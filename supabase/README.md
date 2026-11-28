@@ -121,18 +121,18 @@ Write policies (and authenticated SELECT admin branches) use `(SELECT public.is_
 
 After applying, walk through `probes/admin-catalog-rls.md`.
 
-## Bookings (`20261128233404_bookings_rls.sql`)
+## Bookings (`20261128233404_bookings_rls.sql` + `20261128233902_bookings_rls_select_only.sql`)
 
 Phase D readiness ([#55](https://github.com/hugocardin/campy/issues/55)). Applied live.
 
-| Actor | SELECT | INSERT / UPDATE | DELETE |
-| --- | --- | --- | --- |
-| `anon` | none (`REVOKE ALL`) | none | none |
-| auth guest | own (`user_id = auth.uid()`) | own | none |
-| park owner | sites on parks they own (`is_site_park_owner`) | none (Phase E) | none |
-| `platform_admin` | all | all | all |
+| Actor | SELECT | INSERT / UPDATE / DELETE |
+| --- | --- | --- |
+| `anon` | none (`REVOKE ALL`) | none |
+| auth guest | own (`user_id = auth.uid()`) | none — Phase D RPC / `service_role` |
+| park owner | owned sites (`my_owned_site_ids()`) | none (Phase E) |
+| `platform_admin` | all | none via client grants (`service_role` / future admin RPC) |
 
-Schema: `user_id` NOT NULL + FK → `profiles(id)` ON DELETE RESTRICT. Helper `is_site_park_owner(uuid)` — `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` for `authenticated` only. Grants: authenticated `SELECT, INSERT, UPDATE` only.
+Schema: `user_id` NOT NULL + FK → `profiles(id)` **ON DELETE RESTRICT** (intentional; anonymize/soft-delete for account erasure). `CHECK (check_out > check_in)`. Overlap `EXCLUDE` deferred to Phase D write PR. Helper `my_owned_site_ids()` — `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` for `authenticated` only (public schema like `is_platform_admin`; `private` stays closed). Grants: authenticated **SELECT only**.
 
 Probe: `probes/bookings-rls.md`.
 

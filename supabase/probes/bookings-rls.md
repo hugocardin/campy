@@ -1,22 +1,26 @@
 # Probe: bookings RLS (#55)
 
-Migration: `20261128233404_bookings_rls.sql` (applied live).
+Migrations:
+
+- `20261128233404_bookings_rls.sql` (initial harden; rewritten in-repo for greenfield)
+- `20261128233902_bookings_rls_select_only.sql` (review: SELECT-only + owner helper + dates CHECK)
 
 ## Policy matrix
 
-| Actor | SELECT | INSERT | UPDATE | DELETE |
-| --- | --- | --- | --- | --- |
-| **anon** | no grant | no grant | no grant | no grant |
-| **auth guest** | own rows (`user_id = auth.uid()`) | own (`WITH CHECK`) | own (`USING` + `WITH CHECK`) | no policy / no grant |
-| **park owner** | bookings on sites whose `campgrounds.owner_id = auth.uid()` | none | none | none |
-| **platform_admin** | all | all | all | all |
-| **service_role** | bypass RLS (unchanged grants) | same | same | same |
+| Actor | SELECT | INSERT / UPDATE / DELETE |
+| --- | --- | --- |
+| **anon** | no grant | no grant |
+| **auth guest** | own rows (`user_id = auth.uid()`) | no grant (Phase D RPC / service_role) |
+| **park owner** | bookings on owned sites (`my_owned_site_ids()`) | no grant (Phase E) |
+| **platform_admin** | all | no client grant (service_role / future admin RPC) |
+| **service_role** | bypass RLS | bypass RLS |
 
 Notes:
 
-- PostgREST RLS denial returns **0 rows** / no mutation, not always a hard error.
-- `user_roles.code = 'admin'` is **not** unscoped here — park ownership is via `campgrounds.owner_id`. Unscoped `admin` role can wait for Phase E.
-- Owner writes (confirm/cancel) deferred to Phase E.
+- PostgREST RLS denial returns **0 rows**, not always a hard error.
+- `user_id` FK is **ON DELETE RESTRICT** on purpose (keep history). Hard-delete of a user with bookings fails — anonymize / soft-delete instead.
+- Overlap / double-booking `EXCLUDE` + write RPCs deferred to the Phase D write PR.
+- `user_roles.code = 'admin'` is not unscoped here.
 
 ## 0. Snapshot / inventory
 
@@ -32,32 +36,28 @@ FROM pg_constraint
 WHERE conrelid = 'public.bookings'::regclass
 ORDER BY conname;
 -- bookings_user_id_fkey → profiles(id) ON DELETE RESTRICT
+-- bookings_dates_chk → CHECK (check_out > check_in)
 
-SELECT policyname, cmd, roles, qual, with_check
+SELECT policyname, cmd, roles, qual
 FROM pg_policies
 WHERE schemaname = 'public' AND tablename = 'bookings'
 ORDER BY cmd, policyname;
+-- three SELECT policies only
 
 SELECT grantee, privilege_type
 FROM information_schema.role_table_grants
 WHERE table_schema = 'public' AND table_name = 'bookings'
   AND grantee IN ('anon', 'authenticated')
 ORDER BY grantee, privilege_type;
--- authenticated: SELECT, INSERT, UPDATE only; anon: none
+-- authenticated: SELECT only; anon: none
 
-SELECT has_function_privilege('anon', 'public.is_site_park_owner(uuid)', 'execute') AS anon_exec,
-       has_function_privilege('authenticated', 'public.is_site_park_owner(uuid)', 'execute') AS auth_exec;
--- false, true
+SELECT has_table_privilege('authenticated', 'public.bookings', 'INSERT') AS auth_ins;
+-- false
 ```
 
 ## 1. JWT-sim visibility (seeded booking)
 
-Throwaway seed (service / SQL Editor as postgres), then simulate roles. Clean up after.
-
 ```sql
--- IDs from a live active park (example: Alice Lake AL-1):
--- site_id, guest_user_id (role user), owner_id, other_user_id, platform_admin_id, status pending=1
-
 BEGIN;
 
 INSERT INTO public.bookings (user_id, site_id, check_in, check_out, total_price, status_id)
@@ -67,57 +67,48 @@ VALUES (
   CURRENT_DATE + 30,
   CURRENT_DATE + 32,
   100,
-  1
+  (SELECT id FROM public.booking_statuses WHERE name = 'pending')
 )
 RETURNING id;
 
--- Guest owner of the row
 SET LOCAL ROLE authenticated;
 SELECT set_config(
   'request.jwt.claims',
   json_build_object('sub', '<guest_user_id>', 'role', 'authenticated')::text,
   true
 );
-SELECT count(*) FROM public.bookings; -- expect 1
+SELECT count(*) FROM public.bookings; -- 1
 
--- Other authenticated guest
 SELECT set_config(
   'request.jwt.claims',
   json_build_object('sub', '<other_user_id>', 'role', 'authenticated')::text,
   true
 );
-SELECT count(*) FROM public.bookings; -- expect 0 (RLS denial → 0 rows)
+SELECT count(*) FROM public.bookings; -- 0
 
--- Park owner
 SELECT set_config(
   'request.jwt.claims',
   json_build_object('sub', '<owner_id>', 'role', 'authenticated')::text,
   true
 );
-SELECT count(*) FROM public.bookings; -- expect 1
+SELECT count(*) FROM public.bookings; -- 1
 
--- Platform admin
 SELECT set_config(
   'request.jwt.claims',
   json_build_object('sub', '<platform_admin_id>', 'role', 'authenticated')::text,
   true
 );
-SELECT count(*) FROM public.bookings; -- expect 1
+SELECT count(*) FROM public.bookings; -- 1
 
-ROLLBACK; -- or DELETE the throwaway booking if committed
+ROLLBACK;
 ```
 
 ## 2. Anon / grant checks
 
-```sql
-SELECT has_table_privilege('anon', 'public.bookings', 'SELECT') AS anon_sel,  -- false
-       has_table_privilege('anon', 'public.bookings', 'INSERT') AS anon_ins,  -- false
-       has_table_privilege('authenticated', 'public.bookings', 'DELETE') AS auth_del, -- false
-       has_table_privilege('authenticated', 'public.bookings', 'SELECT') AS auth_sel; -- true
-```
+Anon `GET /rest/v1/bookings` → **42501 permission denied**.
 
-Anon `GET /rest/v1/bookings` → **401/permission denied** or empty (no SELECT grant).
+Authenticated JWT `POST`/`PATCH` → permission denied (no INSERT/UPDATE grant).
 
 ## 3. App pairing
 
-`countMyBookings` filters by `user_id`. RLS denial still returns `count: 0` with `error: null` — when the list UI ships, pair with a seeded-owner visibility probe (section 1) so empty ≠ “policy broken”.
+`countMyBookings` filters by `user_id`. RLS denial still returns `count: 0` with `error: null` — when the list UI ships, pair with section 1.
