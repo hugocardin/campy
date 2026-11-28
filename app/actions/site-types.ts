@@ -234,10 +234,14 @@ export async function updateSiteTypeAction(
           });
         }
         if (error.hint === "site_type_code_protected") {
-          return mapPostgrestError(error, {
-            reason: "site_type_code_protected",
-            field: SiteTypeMissingField.code,
-          });
+          return mapPostgrestError(
+            error,
+            {
+              reason: "site_type_code_protected",
+              field: SiteTypeMissingField.code,
+            },
+            { errorCode: DbErrorCode.DB_RESOURCE_IN_USE },
+          );
         }
       }
       return mapPostgrestError(error);
@@ -288,16 +292,24 @@ export async function deleteSiteTypeAction(id: string): Promise<ActionResult> {
 
     if (error) {
       if (error.code === "23503") {
-        return mapPostgrestError(error, { reason: "resource_in_use" });
+        return mapPostgrestError(
+          error,
+          { reason: "resource_in_use" },
+          { errorCode: DbErrorCode.DB_RESOURCE_IN_USE },
+        );
       }
       if (
         error.code === "23514" &&
         error.hint === "site_type_code_protected"
       ) {
-        return mapPostgrestError(error, {
-          reason: "site_type_code_protected",
-          field: SiteTypeMissingField.code,
-        });
+        return mapPostgrestError(
+          error,
+          {
+            reason: "site_type_code_protected",
+            field: SiteTypeMissingField.code,
+          },
+          { errorCode: DbErrorCode.DB_RESOURCE_IN_USE },
+        );
       }
       return mapPostgrestError(error);
     }
