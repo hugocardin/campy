@@ -16,10 +16,8 @@ export const SITE_TYPE_LABEL_MAX_LENGTH = 120;
 export const SITE_TYPE_CODE_FORMAT = /^[A-Z][A-Z0-9_]*$/;
 
 /**
- * Seeded codes protected from delete/rename (`protect_seeded_site_type_codes`).
- * Behaviour flags now live on `site_types` columns (#67); this list is only
- * for rename/delete protection and locking attribute edits — keep in sync with
- * the SQL trigger.
+ * Seeded codes protected by `protect_seeded_site_type_codes` (rename/delete and
+ * attribute flips). Labels remain editable. Keep in sync with that SQL trigger.
  */
 export const PROTECTED_SITE_TYPE_CODES = [
   "TENT",
@@ -51,9 +49,8 @@ export function normalizeSiteTypeCode(
 }
 
 /**
- * Seeded site type codes. Block delete/rename like hookup amenities
- * (`protect_seeded_site_type_codes` trigger). Attribute edits are also locked
- * in `updateSiteTypeAction` (labels still editable).
+ * Seeded site type codes. Block delete/rename/attribute flips
+ * (`protect_seeded_site_type_codes` + `updateSiteTypeAction`). Labels editable.
  */
 export function isProtectedSiteTypeCode(
   code: string | undefined | null,

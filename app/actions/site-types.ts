@@ -177,7 +177,9 @@ export async function updateSiteTypeAction(
     const existing = await handleDbSingle(
       supabase
         .from("site_types")
-        .select("id, code")
+        .select(
+          "id, code, is_lodging, requires_max_rig, allows_driveway, guest_filterable",
+        )
         .eq("id", input.id)
         .single(),
     );
@@ -185,9 +187,26 @@ export async function updateSiteTypeAction(
       return existing;
     }
 
-    // Seeded codes: labels only — attribute flips are locked (sites already
-    // depend on the seeded behaviour; protect_seeded_* only blocks rename/delete).
-    const updatePayload = isProtectedSiteTypeCode(existing.data.code)
+    const attrs = normalizeAttributes(input);
+    const protectedCode = isProtectedSiteTypeCode(existing.data.code);
+
+    // Seeded codes: labels only. Reject (don't silently drop) attribute flips;
+    // SQL protect_seeded_site_type_codes also blocks them.
+    if (protectedCode) {
+      if (
+        attrs.is_lodging !== Boolean(existing.data.is_lodging) ||
+        attrs.requires_max_rig !== Boolean(existing.data.requires_max_rig) ||
+        attrs.allows_driveway !== Boolean(existing.data.allows_driveway) ||
+        attrs.guest_filterable !== Boolean(existing.data.guest_filterable)
+      ) {
+        return resultError(DbErrorCode.DB_RESOURCE_IN_USE, {
+          reason: "site_type_code_protected",
+          field: SiteTypeMissingField.code,
+        });
+      }
+    }
+
+    const updatePayload = protectedCode
       ? {
           label_en: labelEn.data,
           label_fr: labelFr.data,
@@ -195,7 +214,7 @@ export async function updateSiteTypeAction(
       : {
           label_en: labelEn.data,
           label_fr: labelFr.data,
-          ...normalizeAttributes(input),
+          ...attrs,
         };
 
     const { data, error } = await supabase
@@ -206,8 +225,14 @@ export async function updateSiteTypeAction(
       .single();
 
     if (error) {
-      // site_types_enforce_sites_compatible / lodging CHECK → 23514
+      // protect_seeded_* attribute lock, sites_compat, lodging CHECK → 23514
       if (error.code === "23514") {
+        if (protectedCode) {
+          return resultError(DbErrorCode.DB_RESOURCE_IN_USE, {
+            reason: "site_type_code_protected",
+            field: SiteTypeMissingField.code,
+          });
+        }
         return resultError(DbErrorCode.DB_CHECK_VIOLATION, {
           reason: "site_type_sites_incompatible",
         });
