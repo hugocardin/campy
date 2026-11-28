@@ -11,13 +11,14 @@ Migrations:
 - follow-up hardens CHECK→trigger + shared site-filter helper
 - `20261116034908_drop_require_electricity_search_overloads` (issue #30 — drop boolean compat wrappers; `require_amps` only)
 - `20261128184001_merge_electricity_amps_15_20` (15+20 → combined 15/20A tier stored as `15`)
-- `20261128184549_amps_15_20_review_fix` (re-remap leftovers, validate CHECK, remap `require_amps` 20→15 in normalize)
+- `20261128184549_amps_15_20_review_fix` (re-remap leftovers, validate CHECK; temporary `require_amps` 20→15 later dropped)
+- `20261128225535_drop_amps_legacy_20_compat` (issue #73 — drop temporary `require_amps` 20→15 remap)
 
 ## Filters
 
 | Filter URL | Storage / match |
 | --- | --- |
-| `amps=none,15,30` | `sites.electricity_amps` overlap (`0` = none / empty array); `15` = 15/20A tier; legacy `20` remaps to `15` |
+| `amps=none,15,30` | `sites.electricity_amps` overlap (`0` = none / empty array); `15` = 15/20A tier; raw `20` is ignored (not an allowed amp) |
 | `electricity=1` (legacy) | App maps to amps `15,30,50` (“any amp”) when `amps` absent |
 | `water=1` | same site → `site_amenities` `WATER` |
 | `sewer=1` | same site → `site_amenities` `SEWER` |

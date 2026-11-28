@@ -345,8 +345,8 @@ describe("hookup URL filters", () => {
     );
   });
 
-  it("remaps legacy amps=20 URL token to the 15/20A tier", () => {
-    assert.deepEqual(parseCampgroundAmps({ amps: "20,30" }), [15, 30]);
+  it("drops invalid amps URL tokens including raw 20", () => {
+    assert.deepEqual(parseCampgroundAmps({ amps: "20,30" }), [30]);
   });
 
   it("serializes amps for the URL", () => {
