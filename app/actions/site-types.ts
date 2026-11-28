@@ -225,17 +225,20 @@ export async function updateSiteTypeAction(
       .single();
 
     if (error) {
-      // protect_seeded_* attribute lock, sites_compat, lodging CHECK → 23514
+      // Only map known trigger HINTs; other 23514s (label CHECKs, lodging attrs)
+      // stay generic via mapPostgrestError (logs + errorId).
       if (error.code === "23514") {
-        if (protectedCode) {
-          return resultError(DbErrorCode.DB_RESOURCE_IN_USE, {
+        if (error.hint === "site_type_sites_incompatible") {
+          return mapPostgrestError(error, {
+            reason: "site_type_sites_incompatible",
+          });
+        }
+        if (error.hint === "site_type_code_protected") {
+          return mapPostgrestError(error, {
             reason: "site_type_code_protected",
             field: SiteTypeMissingField.code,
           });
         }
-        return resultError(DbErrorCode.DB_CHECK_VIOLATION, {
-          reason: "site_type_sites_incompatible",
-        });
       }
       return mapPostgrestError(error);
     }

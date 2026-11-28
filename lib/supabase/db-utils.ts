@@ -95,14 +95,23 @@ export function handleUnexpectedError(err: unknown): ActionResult<never> {
   return safeClientError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR, errorId);
 }
 
-/** Maps PostgREST errors to domain codes; never returns Postgres internals to the client. */
-export function mapPostgrestError(error: PostgrestError): ActionResult<never> {
+/**
+ * Maps PostgREST errors to domain codes; never returns Postgres internals.
+ * Optional `extraDetails` (e.g. `reason`) are merged with `errorId` for the client.
+ */
+export function mapPostgrestError(
+  error: PostgrestError,
+  extraDetails?: Record<string, unknown>,
+): ActionResult<never> {
   const errorId = crypto.randomUUID();
   const errorCode = postgrestErrorCode(error);
 
-  logServerError(errorId, "PostgREST error", error, { mappedCode: errorCode });
+  logServerError(errorId, "PostgREST error", error, {
+    mappedCode: errorCode,
+    ...extraDetails,
+  });
 
-  return safeClientError(errorCode, errorId);
+  return resultError(errorCode, { errorId, ...extraDetails });
 }
 
 function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
