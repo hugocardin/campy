@@ -204,12 +204,14 @@ export default function SiteTypesClient({ initialSiteTypes }: Props) {
         ? t_siteTypes("errors.systemCodeProtected", {
             codes: protectedCodesLabel,
           })
-        : details?.reason === "invalid_format"
-          ? t_siteTypes("errors.codeInvalidFormat")
-          : translateErrorCode(errorCode, t_errors, tc("error"), details, {
-              fieldMessages: siteTypeFieldMessages,
-              fieldTooLongMessages: siteTypeFieldTooLongMessages,
-            });
+        : details?.reason === "site_type_sites_incompatible"
+          ? t_siteTypes("errors.sitesIncompatible")
+          : details?.reason === "invalid_format"
+            ? t_siteTypes("errors.codeInvalidFormat")
+            : translateErrorCode(errorCode, t_errors, tc("error"), details, {
+                fieldMessages: siteTypeFieldMessages,
+                fieldTooLongMessages: siteTypeFieldTooLongMessages,
+              });
     setError(
       withErrorReference(message, details, (errorId) =>
         tc("errorReference", { errorId }),

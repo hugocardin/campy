@@ -198,20 +198,29 @@ export async function updateSiteTypeAction(
           ...normalizeAttributes(input),
         };
 
-    const result = await handleDbSingle(
-      supabase
-        .from("site_types")
-        .update(updatePayload)
-        .eq("id", input.id)
-        .select("*")
-        .single(),
-    );
+    const { data, error } = await supabase
+      .from("site_types")
+      .update(updatePayload)
+      .eq("id", input.id)
+      .select("*")
+      .single();
 
-    if (result.success) {
-      revalidateSiteTypeConsumers();
+    if (error) {
+      // site_types_enforce_sites_compatible / lodging CHECK → 23514
+      if (error.code === "23514") {
+        return resultError(DbErrorCode.DB_CHECK_VIOLATION, {
+          reason: "site_type_sites_incompatible",
+        });
+      }
+      return mapPostgrestError(error);
     }
 
-    return result;
+    if (!data) {
+      return resultError(DbErrorCode.DB_NOT_FOUND, { reason: "not_updated" });
+    }
+
+    revalidateSiteTypeConsumers();
+    return resultSuccess(data);
   } catch (err) {
     return handleUnexpectedError(err);
   }

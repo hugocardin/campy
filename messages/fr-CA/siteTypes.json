@@ -31,7 +31,8 @@
     "labelEnRequired": "Le libellé anglais est obligatoire.",
     "labelFrRequired": "Le libellé français est obligatoire.",
     "labelTooLong": "Le libellé doit comporter au plus {max} caractères.",
-    "systemCodeProtected": "{codes} sont utilisés par les formulaires d'emplacement, la recherche invitée et les règles de la base de données, et ne peuvent pas être supprimés ni voir leurs attributs modifiés."
+    "systemCodeProtected": "{codes} sont utilisés par les formulaires d'emplacement, la recherche invitée et les règles de la base de données, et ne peuvent pas être supprimés ni voir leurs attributs modifiés.",
+    "sitesIncompatible": "Des emplacements utilisant ce type ont encore une longueur max ou une entrée (ou manquent une longueur max requise). Mettez à jour ces emplacements d'abord, puis modifiez les attributs du type."
   },
 
   "badges": {

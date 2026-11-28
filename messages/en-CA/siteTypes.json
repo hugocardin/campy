@@ -31,7 +31,8 @@
     "labelEnRequired": "English label is required.",
     "labelFrRequired": "French label is required.",
     "labelTooLong": "Label must be {max} characters or fewer.",
-    "systemCodeProtected": "{codes} are used by site forms, guest search, and database rules and cannot be deleted or have their attributes changed."
+    "systemCodeProtected": "{codes} are used by site forms, guest search, and database rules and cannot be deleted or have their attributes changed.",
+    "sitesIncompatible": "Some sites using this type still have a max rig length or driveway set (or are missing a required max rig length). Update those sites first, then change the type attributes."
   },
 
   "badges": {
