@@ -545,7 +545,7 @@ export default function CampgroundListControls({
         router.replace(query ? `${pathname}?${query}` : pathname);
       });
     });
-  }, [filterNav, pathname, router, startListTransition]);
+  }, [filterNav, lodgingCodes, pathname, router, startListTransition]);
 
   // Clear filter-flush flag when the list transition ends (not an effect —
   // avoids react-hooks/set-state-in-effect while keeping the flag honest).

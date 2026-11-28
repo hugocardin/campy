@@ -71,6 +71,97 @@ const EMPTY_CREATE: DraftAttrs & { code: string } = {
   guest_filterable: false,
 };
 
+function applyLodgingDefaults<T extends DraftAttrs>(
+  draft: T,
+  lodging: boolean,
+): T {
+  if (!lodging) return { ...draft, is_lodging: false };
+  return {
+    ...draft,
+    is_lodging: true,
+    requires_max_rig: false,
+    allows_driveway: false,
+  };
+}
+
+type AttrCheckboxLabels = {
+  isLodging: string;
+  requiresMaxRig: string;
+  allowsDriveway: string;
+  guestFilterable: string;
+};
+
+function SiteTypeAttrCheckboxes({
+  value,
+  onChange,
+  idPrefix,
+  disabled,
+  labels,
+}: {
+  value: DraftAttrs;
+  onChange: (next: DraftAttrs) => void;
+  idPrefix: string;
+  disabled: boolean;
+  labels: AttrCheckboxLabels;
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id={`${idPrefix}-lodging`}
+          checked={value.is_lodging}
+          disabled={disabled}
+          onCheckedChange={(checked) =>
+            onChange(applyLodgingDefaults(value, checked === true))
+          }
+        />
+        <Label htmlFor={`${idPrefix}-lodging`} className="font-normal">
+          {labels.isLodging}
+        </Label>
+      </div>
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id={`${idPrefix}-max-rig`}
+          checked={value.requires_max_rig}
+          disabled={disabled || value.is_lodging}
+          onCheckedChange={(checked) =>
+            onChange({ ...value, requires_max_rig: checked === true })
+          }
+        />
+        <Label htmlFor={`${idPrefix}-max-rig`} className="font-normal">
+          {labels.requiresMaxRig}
+        </Label>
+      </div>
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id={`${idPrefix}-driveway`}
+          checked={value.allows_driveway}
+          disabled={disabled || value.is_lodging}
+          onCheckedChange={(checked) =>
+            onChange({ ...value, allows_driveway: checked === true })
+          }
+        />
+        <Label htmlFor={`${idPrefix}-driveway`} className="font-normal">
+          {labels.allowsDriveway}
+        </Label>
+      </div>
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id={`${idPrefix}-guest`}
+          checked={value.guest_filterable}
+          disabled={disabled}
+          onCheckedChange={(checked) =>
+            onChange({ ...value, guest_filterable: checked === true })
+          }
+        />
+        <Label htmlFor={`${idPrefix}-guest`} className="font-normal">
+          {labels.guestFilterable}
+        </Label>
+      </div>
+    </div>
+  );
+}
+
 export default function SiteTypesClient({ initialSiteTypes }: Props) {
   const tc = useTranslations("common");
   const t_siteTypes = useTranslations("siteTypes");
@@ -121,14 +212,11 @@ export default function SiteTypesClient({ initialSiteTypes }: Props) {
     );
   };
 
-  const applyLodgingDefaults = <T extends DraftAttrs>(draft: T, lodging: boolean): T => {
-    if (!lodging) return { ...draft, is_lodging: false };
-    return {
-      ...draft,
-      is_lodging: true,
-      requires_max_rig: false,
-      allows_driveway: false,
-    };
+  const attrLabels: AttrCheckboxLabels = {
+    isLodging: t_siteTypes("form.isLodging"),
+    requiresMaxRig: t_siteTypes("form.requiresMaxRig"),
+    allowsDriveway: t_siteTypes("form.allowsDriveway"),
+    guestFilterable: t_siteTypes("form.guestFilterable"),
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -204,71 +292,6 @@ export default function SiteTypesClient({ initialSiteTypes }: Props) {
     }
   };
 
-  const AttrCheckboxes = ({
-    value,
-    onChange,
-    idPrefix,
-  }: {
-    value: DraftAttrs;
-    onChange: (next: DraftAttrs) => void;
-    idPrefix: string;
-  }) => (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id={`${idPrefix}-lodging`}
-          checked={value.is_lodging}
-          disabled={submitting}
-          onCheckedChange={(checked) =>
-            onChange(applyLodgingDefaults(value, checked === true))
-          }
-        />
-        <Label htmlFor={`${idPrefix}-lodging`} className="font-normal">
-          {t_siteTypes("form.isLodging")}
-        </Label>
-      </div>
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id={`${idPrefix}-max-rig`}
-          checked={value.requires_max_rig}
-          disabled={submitting || value.is_lodging}
-          onCheckedChange={(checked) =>
-            onChange({ ...value, requires_max_rig: checked === true })
-          }
-        />
-        <Label htmlFor={`${idPrefix}-max-rig`} className="font-normal">
-          {t_siteTypes("form.requiresMaxRig")}
-        </Label>
-      </div>
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id={`${idPrefix}-driveway`}
-          checked={value.allows_driveway}
-          disabled={submitting || value.is_lodging}
-          onCheckedChange={(checked) =>
-            onChange({ ...value, allows_driveway: checked === true })
-          }
-        />
-        <Label htmlFor={`${idPrefix}-driveway`} className="font-normal">
-          {t_siteTypes("form.allowsDriveway")}
-        </Label>
-      </div>
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id={`${idPrefix}-guest`}
-          checked={value.guest_filterable}
-          disabled={submitting}
-          onCheckedChange={(checked) =>
-            onChange({ ...value, guest_filterable: checked === true })
-          }
-        />
-        <Label htmlFor={`${idPrefix}-guest`} className="font-normal">
-          {t_siteTypes("form.guestFilterable")}
-        </Label>
-      </div>
-    </div>
-  );
-
   return (
     <div className="space-y-8">
       <ErrorAlert errorMsg={error}></ErrorAlert>
@@ -328,9 +351,11 @@ export default function SiteTypesClient({ initialSiteTypes }: Props) {
             />
           </div>
         </div>
-        <AttrCheckboxes
+        <SiteTypeAttrCheckboxes
           idPrefix="create"
           value={createForm}
+          disabled={submitting}
+          labels={attrLabels}
           onChange={(next) => setCreateForm((prev) => ({ ...prev, ...next }))}
         />
         <Button
@@ -430,9 +455,11 @@ export default function SiteTypesClient({ initialSiteTypes }: Props) {
                               disabled={submitting}
                             />
                           </div>
-                          <AttrCheckboxes
+                          <SiteTypeAttrCheckboxes
                             idPrefix={`edit-${siteType.id}`}
                             value={editForm}
+                            disabled={submitting}
+                            labels={attrLabels}
                             onChange={setEditForm}
                           />
                         </div>
