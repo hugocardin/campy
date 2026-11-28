@@ -13,6 +13,7 @@ import {
   formatCampgroundAmpsParam,
   parseCampgroundSiteFilters,
   parseCampgroundSort,
+  resolveHookupRpcFilters,
   sanitizeCampgroundSearchTerm,
   validateCampgroundGeo,
 } from "@/lib/campground-search";
@@ -138,10 +139,11 @@ function siteFilterRpcArgs(
     maxPrice: filters.maxPrice,
     sort,
   });
+  const hookups = resolveHookupRpcFilters(filters);
   return {
-    require_amps: electricityAmpsToRpcArg(filters.amps),
-    require_water: filters.water,
-    require_sewer: filters.sewer,
+    require_amps: electricityAmpsToRpcArg(hookups.amps),
+    require_water: hookups.water,
+    require_sewer: hookups.sewer,
     require_dump_station: filters.dumpStation,
     require_driveway_type: filters.drivewayType ?? null,
     min_rig_length: filters.rigLength ?? null,
@@ -165,8 +167,14 @@ export function buildCampgroundSiteFiltersCacheKey(
   const params = new URLSearchParams();
   const amps = formatCampgroundAmpsParam(filters.amps);
   if (amps) params.set("amps", amps);
-  if (filters.water) params.set("water", "1");
-  if (filters.sewer) params.set("sewer", "1");
+  if (filters.fullHookup) {
+    params.set("fullHookup", "1");
+    params.set("water", "1");
+    params.set("sewer", "1");
+  } else {
+    if (filters.water) params.set("water", "1");
+    if (filters.sewer) params.set("sewer", "1");
+  }
   if (filters.dumpStation) params.set("dump", "1");
   const driveway = formatDrivewayUrlParam(filters.drivewayType);
   if (driveway) params.set("driveway", driveway);
@@ -191,6 +199,7 @@ function parseSiteFiltersCacheKey(key: string): CampgroundSiteFilters {
     amps: params.get("amps") ?? undefined,
     water: params.get("water") ?? undefined,
     sewer: params.get("sewer") ?? undefined,
+    fullHookup: params.get("fullHookup") ?? undefined,
     dump: params.get("dump") ?? undefined,
     driveway: params.get("driveway") ?? undefined,
     rigLength: params.get("rigLength") ?? undefined,

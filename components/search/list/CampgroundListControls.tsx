@@ -168,7 +168,16 @@ const HOOKUP_AMENITY_FILTERS: {
 }[] = [
   { key: "water", labelKey: "filterWater" },
   { key: "sewer", labelKey: "filterSewer" },
-];
+] as const;
+
+/** Amp options with power (excludes "None") — used when enabling full hookup. */
+function ampsWithoutNone(
+  amps: ElectricityAmpFilterOption[],
+): ElectricityAmpFilterOption[] {
+  return normalizeElectricityAmpFilters(amps).filter(
+    (opt) => opt !== ELECTRICITY_AMP_NONE,
+  );
+}
 
 const SITE_TYPE_LABEL_KEYS: Record<
   GuestSiteTypeCode,
@@ -197,6 +206,7 @@ function queryStateFromFilters(
     | "amps"
     | "water"
     | "sewer"
+    | "fullHookup"
     | "dumpStation"
     | "drivewayType"
     | "rigLength"
@@ -217,6 +227,7 @@ function queryStateFromFilters(
     amps: filters.amps,
     water: filters.water,
     sewer: filters.sewer,
+    fullHookup: filters.fullHookup,
     dumpStation: filters.dumpStation,
     drivewayType: filters.drivewayType,
     rigLength: rigLengthUrlState,
@@ -296,6 +307,7 @@ export default function CampgroundListControls({
     electricity: searchParams.get("electricity") ?? undefined,
     water: searchParams.get("water") ?? undefined,
     sewer: searchParams.get("sewer") ?? undefined,
+    fullHookup: searchParams.get("fullHookup") ?? undefined,
     dump: searchParams.get("dump") ?? undefined,
     driveway: searchParams.get("driveway") ?? undefined,
     rigLength: searchParams.get("rigLength") ?? undefined,
@@ -1402,15 +1414,20 @@ export default function CampgroundListControls({
                   disabled={discreteControlsDisabled}
                   onCheckedChange={(checked) => {
                     const latest = currentQueryBase();
+                    const nextAmps = toggleAmpFilter(
+                      latest.amps,
+                      value,
+                      checked === true,
+                    );
+                    // "None" conflicts with full hookup (needs electricity > 0).
+                    const clearsFullHookup =
+                      checked === true && value === ELECTRICITY_AMP_NONE;
                     replaceWithFilters(
                       {
                         q: search,
                         sort: latest.sort,
-                        amps: toggleAmpFilter(
-                          latest.amps,
-                          value,
-                          checked === true,
-                        ),
+                        amps: nextAmps,
+                        ...(clearsFullHookup ? { fullHookup: false } : {}),
                       },
                       { debounce: true },
                     );
@@ -1431,6 +1448,36 @@ export default function CampgroundListControls({
           <legend className="text-sm font-medium text-muted-foreground mr-1 float-left">
             {t("waterSewerLabel")}
           </legend>
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="hookup-fullHookup"
+              checked={localFilters.fullHookup}
+              disabled={discreteControlsDisabled}
+              aria-describedby="full-hookup-hint"
+              onCheckedChange={(checked) => {
+                const on = checked === true;
+                const latest = currentQueryBase();
+                replaceWithFilters(
+                  {
+                    q: search,
+                    sort: latest.sort,
+                    fullHookup: on,
+                    // Implies water + sewer; drop "None" so electricity stays > 0.
+                    water: on ? true : latest.water,
+                    sewer: on ? true : latest.sewer,
+                    amps: on ? ampsWithoutNone(latest.amps) : latest.amps,
+                  },
+                  { debounce: true },
+                );
+              }}
+            />
+            <Label
+              htmlFor="hookup-fullHookup"
+              className="font-normal cursor-pointer"
+            >
+              {t("filterFullHookup")}
+            </Label>
+          </div>
           {HOOKUP_AMENITY_FILTERS.map(({ key, labelKey }) => {
             const id = `hookup-${key}`;
             return (
@@ -1440,11 +1487,14 @@ export default function CampgroundListControls({
                   checked={localFilters[key]}
                   disabled={discreteControlsDisabled}
                   onCheckedChange={(checked) => {
+                    const on = checked === true;
                     replaceWithFilters(
                       {
                         q: search,
                         sort: currentQueryBase().sort,
-                        [key]: checked === true,
+                        [key]: on,
+                        // Breaking water or sewer clears the convenience combo.
+                        ...(!on ? { fullHookup: false } : {}),
                       },
                       { debounce: true },
                     );
@@ -1457,6 +1507,12 @@ export default function CampgroundListControls({
             );
           })}
         </fieldset>
+        <p
+          id="full-hookup-hint"
+          className="text-xs text-muted-foreground"
+        >
+          {t("fullHookupHint")}
+        </p>
 
         <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
           {showCampingSiteAttrs ? (

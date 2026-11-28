@@ -50,6 +50,8 @@
     "noResultsForCurrencyScope": "No parks match “{query}” with this max price in {currency}. Clear the price filter, try another currency, or change your search.",
     "electricityAmpsLabel": "Electricity (amps)",
     "waterSewerLabel": "Water & sewer",
+    "filterFullHookup": "Full hookup",
+    "fullHookupHint": "Water, sewer, and electricity (any amps) on the same site.",
     "drivewayLabel": "Driveway",
     "drivewayAny": "Any driveway",
     "drivewayPullThrough": "Pull-through",
@@ -59,7 +61,7 @@
     "rigLengthPlaceholderM": "e.g. 11",
     "rigLengthUnitGroupLabel": "Length unit",
 
-    "siteFiltersHint": "Shows parks with at least one site that matches selected site types, any selected amp (or None), every selected water/sewer hookup, driveway, rig length, and max price (when set).",
+    "siteFiltersHint": "Shows parks with at least one site that matches selected site types, any selected amp (or None), every selected water/sewer hookup (or full hookup), driveway, rig length, and max price (when set).",
     "filterAmpNone": "None",
     "filterAmp15": "15/20 A",
     "filterAmp30": "30 A",

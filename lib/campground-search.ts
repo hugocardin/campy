@@ -11,6 +11,7 @@ import {
   parseDrivewayUrlParam,
 } from "@/lib/driveway-type";
 import {
+  ELECTRICITY_AMP_NONE,
   ELECTRICITY_AMP_VALUES,
   type ElectricityAmpFilterOption,
   normalizeElectricityAmpFilters,
@@ -76,6 +77,11 @@ export type CampgroundHookupFilters = {
   amps: ElectricityAmpFilterOption[];
   water: boolean;
   sewer: boolean;
+  /**
+   * Convenience: water + sewer + any non-zero electricity on the same site.
+   * Does not require a specific amp tier — see {@link resolveHookupRpcFilters}.
+   */
+  fullHookup: boolean;
 };
 
 /** Guest site/park filters beyond geo/province (issue #25/#26/#27/#24). */
@@ -111,6 +117,7 @@ export type CampgroundListFilters = {
   amps?: ElectricityAmpFilterOption[];
   water?: boolean;
   sewer?: boolean;
+  fullHookup?: boolean;
   dumpStation?: boolean;
   drivewayType?: DrivewayType;
   rigLength?: number;
@@ -302,11 +309,15 @@ export function parseCampgroundHookups(params: {
   electricity?: string;
   water?: string;
   sewer?: string;
+  fullHookup?: string;
 }): CampgroundHookupFilters {
+  const fullHookup = parseHookupFlag(params.fullHookup);
   return {
     amps: parseCampgroundAmps(params),
-    water: parseHookupFlag(params.water),
-    sewer: parseHookupFlag(params.sewer),
+    // Full hookup implies water + sewer in UI and RPC; keep URL honest too.
+    water: fullHookup || parseHookupFlag(params.water),
+    sewer: fullHookup || parseHookupFlag(params.sewer),
+    fullHookup,
   };
 }
 
@@ -320,6 +331,7 @@ export function parseCampgroundSiteFilters(params: {
   electricity?: string;
   water?: string;
   sewer?: string;
+  fullHookup?: string;
   dump?: string;
   driveway?: string;
   rigLength?: string;
@@ -355,7 +367,40 @@ export function parseCampgroundSiteFilters(params: {
 export function anyHookupFilterActive(
   hookups: CampgroundHookupFilters,
 ): boolean {
-  return hookups.amps.length > 0 || hookups.water || hookups.sewer;
+  return (
+    hookups.amps.length > 0 ||
+    hookups.water ||
+    hookups.sewer ||
+    hookups.fullHookup
+  );
+}
+
+/**
+ * Expand guest hookup UI state into RPC-ready water / sewer / amp filters.
+ *
+ * Full hookup = water + sewer + any non-zero electricity (`electricity_amps`
+ * overlaps 15|30|50). When the guest also picked specific amp tiers, those
+ * still apply (stricter). "None" is dropped while full hookup is on.
+ */
+export function resolveHookupRpcFilters(
+  hookups: CampgroundHookupFilters,
+): Pick<CampgroundHookupFilters, "amps" | "water" | "sewer"> {
+  const water = hookups.water || hookups.fullHookup;
+  const sewer = hookups.sewer || hookups.fullHookup;
+  if (!hookups.fullHookup) {
+    return { amps: hookups.amps, water, sewer };
+  }
+  const withoutNone = normalizeElectricityAmpFilters(hookups.amps).filter(
+    (opt) => opt !== ELECTRICITY_AMP_NONE,
+  );
+  return {
+    water,
+    sewer,
+    amps:
+      withoutNone.length > 0
+        ? withoutNone
+        : [...ELECTRICITY_AMP_VALUES],
+  };
 }
 
 export function anySiteFilterActive(filters: CampgroundSiteFilters): boolean {

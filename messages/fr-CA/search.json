@@ -50,6 +50,8 @@
     "noResultsForCurrencyScope": "Aucun camping ne correspond à « {query} » avec ce prix max en {currency}. Effacez le filtre de prix, essayez une autre devise ou modifiez votre recherche.",
     "electricityAmpsLabel": "Électricité (ampères)",
     "waterSewerLabel": "Eau et égouts",
+    "filterFullHookup": "Branchements complets",
+    "fullHookupHint": "Eau, égouts et électricité (tout ampérage) sur le même emplacement.",
     "drivewayLabel": "Allée",
     "drivewayAny": "Toute allée",
     "drivewayPullThrough": "Traversante",
@@ -59,7 +61,7 @@
     "rigLengthPlaceholderM": "ex. 11",
     "rigLengthUnitGroupLabel": "Unité de longueur",
 
-    "siteFiltersHint": "Affiche les campings ayant au moins un emplacement qui correspond aux types choisis, à l’un des ampérages (ou Aucun), à tous les branchements eau/égouts, à l’allée, à la longueur de véhicule et au prix max (si indiqués).",
+    "siteFiltersHint": "Affiche les campings ayant au moins un emplacement qui correspond aux types choisis, à l’un des ampérages (ou Aucun), à tous les branchements eau/égouts (ou branchements complets), à l’allée, à la longueur de véhicule et au prix max (si indiqués).",
     "filterAmpNone": "Aucun",
     "filterAmp15": "15/20 A",
     "filterAmp30": "30 A",

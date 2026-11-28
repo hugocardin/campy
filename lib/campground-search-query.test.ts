@@ -20,6 +20,7 @@ const base = {
   amps: [30 as const, "none" as const],
   water: false,
   sewer: true,
+  fullHookup: false,
   dumpStation: true,
   drivewayType: "PULL_THROUGH" as const,
   rigLength: 35,
@@ -112,6 +113,7 @@ describe("buildCampgroundSearchParams / clear", () => {
       amps: [],
       water: false,
       sewer: false,
+      fullHookup: false,
       dumpStation: false,
       siteTypes: [],
       amenityCodes: [],
@@ -294,6 +296,7 @@ describe("buildCampgroundSearchParams / clear", () => {
         amps: ["none", 30],
         water: false,
         sewer: true,
+        fullHookup: false,
         dumpStation: true,
         drivewayType: "BACK_IN",
         rigLength: 28,
@@ -302,12 +305,29 @@ describe("buildCampgroundSearchParams / clear", () => {
         maxPrice: 60,
         amenityCodes: ["WIFI", "POOL"],
       }),
-      "none,30|0|1|1|BACK_IN|28|camping|tent|60||pool,wifi",
+      "none,30|0|1|0|1|BACK_IN|28|camping|tent|60||pool,wifi",
     );
     assert.equal(
-      hookupsKey({ amps: [], water: false, sewer: false }),
-      "|0|0",
+      hookupsKey({ amps: [], water: false, sewer: false, fullHookup: false }),
+      "|0|0|0",
     );
+  });
+
+  it("emits fullHookup with implied water and sewer", () => {
+    const params = buildCampgroundSearchParams({
+      ...base,
+      fullHookup: true,
+      water: true,
+      sewer: true,
+      amps: [],
+      lat: undefined,
+      lng: undefined,
+      radiusKm: undefined,
+    });
+    assert.equal(params.get("fullHookup"), "1");
+    assert.equal(params.get("water"), "1");
+    assert.equal(params.get("sewer"), "1");
+    assert.equal(params.get("amps"), null);
   });
 
   it("clears camping site types when switching to lodging", () => {

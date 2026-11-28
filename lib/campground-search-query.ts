@@ -50,6 +50,7 @@ export type CampgroundQueryState = {
   amps: ElectricityAmpFilterOption[];
   water: boolean;
   sewer: boolean;
+  fullHookup: boolean;
   dumpStation: boolean;
   drivewayType?: DrivewayType;
   /**
@@ -111,6 +112,7 @@ export function withLatestCampgroundFilters(
     amps: "amps" in patch ? (patch.amps ?? []) : latest.amps,
     water: patch.water ?? latest.water,
     sewer: patch.sewer ?? latest.sewer,
+    fullHookup: patch.fullHookup ?? latest.fullHookup,
     dumpStation: patch.dumpStation ?? latest.dumpStation,
     stayKind,
     // Drop fine types incompatible with coarse stay (#24).
@@ -130,12 +132,16 @@ export function withLatestCampgroundFilters(
 }
 
 export function hookupsFromQueryState(
-  state: Pick<CampgroundQueryState, "amps" | "water" | "sewer">,
+  state: Pick<
+    CampgroundQueryState,
+    "amps" | "water" | "sewer" | "fullHookup"
+  >,
 ): CampgroundHookupFilters {
   return {
     amps: state.amps,
     water: state.water,
     sewer: state.sewer,
+    fullHookup: state.fullHookup,
   };
 }
 
@@ -145,6 +151,7 @@ export function siteFiltersFromQueryState(
     | "amps"
     | "water"
     | "sewer"
+    | "fullHookup"
     | "dumpStation"
     | "drivewayType"
     | "rigLength"
@@ -161,6 +168,7 @@ export function siteFiltersFromQueryState(
     amps: state.amps,
     water: state.water,
     sewer: state.sewer,
+    fullHookup: state.fullHookup,
     dumpStation: state.dumpStation,
     drivewayType: campingOk ? state.drivewayType : undefined,
     // null (explicit clear) → no RPC filter.
@@ -179,6 +187,7 @@ export function hookupsKey(hookups: CampgroundHookupFilters): string {
     amps,
     hookups.water ? "1" : "0",
     hookups.sewer ? "1" : "0",
+    hookups.fullHookup ? "1" : "0",
   ].join("|");
 }
 
@@ -241,8 +250,15 @@ export function buildCampgroundSearchParams(
   }
   const ampsParam = formatCampgroundAmpsParam(next.amps);
   if (ampsParam) params.set("amps", ampsParam);
-  if (next.water) params.set("water", "1");
-  if (next.sewer) params.set("sewer", "1");
+  if (next.fullHookup) {
+    // Full hookup implies water + sewer; emit all three for shareable URLs.
+    params.set("fullHookup", "1");
+    params.set("water", "1");
+    params.set("sewer", "1");
+  } else {
+    if (next.water) params.set("water", "1");
+    if (next.sewer) params.set("sewer", "1");
+  }
   if (next.dumpStation) params.set("dump", "1");
   const stayParam = formatStayKindParam(next.stayKind);
   if (stayParam) params.set("stay", stayParam);
@@ -304,6 +320,7 @@ export function clearedCampgroundQueryState(): CampgroundQueryState {
     amps: [],
     water: false,
     sewer: false,
+    fullHookup: false,
     dumpStation: false,
     siteTypes: [],
     amenityCodes: [],
