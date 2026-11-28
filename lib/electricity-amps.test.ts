@@ -51,11 +51,11 @@ describe("electricity amps helpers", () => {
       ok: true,
       amps: [15, 50],
     });
-    assert.equal(parseElectricityAmpsInput([20]).ok, false);
+    assert.equal(parseElectricityAmpsInput([20]).ok, false); // invalid entry
     assert.equal(parseElectricityAmpsInput(undefined).ok, false);
     assert.equal(parseElectricityAmpsInput([25]).ok, false);
-    assert.equal(parseElectricityAmpsInput([15, 15]).ok, false);
-    assert.equal(parseElectricityAmpsInput([15, 20]).ok, false);
+    assert.equal(parseElectricityAmpsInput([15, 15]).ok, false); // duplicate
+    assert.equal(parseElectricityAmpsInput([15, 20]).ok, false); // invalid entry, not dedupe
   });
 
   it("normalizes guest filter options including none; drops invalid amps", () => {

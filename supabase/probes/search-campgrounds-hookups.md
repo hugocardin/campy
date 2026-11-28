@@ -12,7 +12,7 @@ Migrations:
 - `20261116034908_drop_require_electricity_search_overloads` (issue #30 — drop boolean compat wrappers; `require_amps` only)
 - `20261128184001_merge_electricity_amps_15_20` (15+20 → combined 15/20A tier stored as `15`)
 - `20261128184549_amps_15_20_review_fix` (re-remap leftovers, validate CHECK; temporary `require_amps` 20→15 later dropped)
-- `20261128225535_drop_amps_legacy_20_compat` (issue #73 — drop temporary `require_amps` 20→15 remap)
+- `20261128225535_drop_amps_legacy_20_compat` / `20261128225920_drop_amps_legacy_20_review_fix` (issue #73 — drop temporary `require_amps` 20→15 remap; amps-only, no `guest_filterable`)
 
 ## Filters
 

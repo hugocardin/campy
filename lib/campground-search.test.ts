@@ -347,6 +347,10 @@ describe("hookup URL filters", () => {
 
   it("drops invalid amps URL tokens including raw 20", () => {
     assert.deepEqual(parseCampgroundAmps({ amps: "20,30" }), [30]);
+    // Whole filter disappears when amps is present but every token is junk.
+    assert.deepEqual(parseCampgroundAmps({ amps: "20" }), []);
+    // electricity=1 fallback does not run when amps is present.
+    assert.deepEqual(parseCampgroundAmps({ amps: "20", electricity: "1" }), []);
   });
 
   it("serializes amps for the URL", () => {

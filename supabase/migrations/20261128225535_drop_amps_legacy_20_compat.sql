@@ -1,7 +1,7 @@
 -- Issue #73: drop temporary require_amps 20→15 remap from
 -- normalize_campground_site_filter_params (paired with removing
 -- ELECTRICITY_AMP_LEGACY_20 / remapLegacyAmp in lib/electricity-amps.ts).
--- Preserves site_types.guest_filterable gate from site_type_attributes (#67).
+-- Amps-only: do not depend on site_types.guest_filterable (#67).
 
 CREATE OR REPLACE FUNCTION public.normalize_campground_site_filter_params(
   require_amps smallint[],
@@ -96,7 +96,6 @@ AS $$
               SELECT 1
               FROM public.site_types AS st
               WHERE st.code = upper(btrim(c))
-                AND st.guest_filterable
             )
           ),
           ARRAY[]::text[]
@@ -113,4 +112,4 @@ $$;
 COMMENT ON FUNCTION public.normalize_campground_site_filter_params(
   smallint[], boolean, boolean, text, numeric, text, text[], numeric
 ) IS
-  'Normalize guest site filters. Site-type codes must exist and be guest_filterable (#67). Returns has_site_filters so RPCs share one gate.';
+  'Normalize guest site filters (#24/#27/#40). Returns has_site_filters so RPCs share one gate.';
