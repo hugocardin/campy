@@ -285,7 +285,9 @@ export function parseHookupFlag(value: string | undefined): boolean {
 
 /**
  * Parse `amps` URL param: comma-separated `none` / `15` / `30` / `50`.
- * Legacy `20` remaps to `15` (combined 15/20A tier).
+ * Unknown tokens (including raw `20`) are dropped; if every token is junk the
+ * electricity filter disappears entirely (`[]`), and the legacy `electricity=1`
+ * fallback does not run when `amps` is present (even if all tokens are invalid).
  * Legacy `electricity=1` (when `amps` absent) → all amp values ("any amp").
  */
 export function parseCampgroundAmps(params: {

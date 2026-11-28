@@ -20,13 +20,6 @@ export const ELECTRICITY_AMP_VALUES = [
 
 export type ElectricityAmp = (typeof ELECTRICITY_AMP_VALUES)[number];
 
-/**
- * Legacy separate 20A value; remapped to {@link ELECTRICITY_AMP_15_20}.
- * @deprecated Temporary compat for stale URLs / clients. Remove together with the
- * SQL `normalize_campground_site_filter_params` 20→15 remap — see #73.
- */
-export const ELECTRICITY_AMP_LEGACY_20 = 20;
-
 /** Guest filter token for sites with no electricity (`{}`). */
 export const ELECTRICITY_AMP_NONE = "none" as const;
 
@@ -56,30 +49,22 @@ export function isElectricityAmp(value: number): value is ElectricityAmp {
   return AMP_SET.has(value);
 }
 
-/** Map legacy 20 → combined 15/20A tier; other integers unchanged. */
-export function remapLegacyAmp(value: number): number {
-  return value === ELECTRICITY_AMP_LEGACY_20 ? ELECTRICITY_AMP_15_20 : value;
-}
-
 /**
  * Parse a single amp. Strings must be plain decimal digits (`/^\d+$/`).
  * Numbers must be integers in the allowed set.
- * Legacy `20` remaps to {@link ELECTRICITY_AMP_15_20}.
  */
 export function parseElectricityAmp(value: unknown): ElectricityAmp | undefined {
   if (typeof value === "number") {
     if (!Number.isInteger(value)) return undefined;
-    const remapped = remapLegacyAmp(value);
-    if (!isElectricityAmp(remapped)) return undefined;
-    return remapped;
+    if (!isElectricityAmp(value)) return undefined;
+    return value;
   }
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   if (!/^\d+$/.test(trimmed)) return undefined;
   const n = Number(trimmed);
-  const remapped = remapLegacyAmp(n);
-  if (!isElectricityAmp(remapped)) return undefined;
-  return remapped;
+  if (!isElectricityAmp(n)) return undefined;
+  return n;
 }
 
 /** Dedupe + keep fixed list order. Drops invalid values. */
@@ -97,8 +82,6 @@ export function normalizeElectricityAmps(
 /**
  * Strict parse for admin writes: reject non-arrays and any invalid/duplicate
  * entries (do not silently drop junk). Empty array = no electricity.
- * Legacy 20 is a temporary compat shim → stored as 15; [15, 20] is a
- * duplicate → invalid.
  */
 export function parseElectricityAmpsInput(
   value: unknown,
@@ -120,7 +103,7 @@ export function parseElectricityAmpsInput(
     parsed.push(amp);
   }
   const normalized = normalizeElectricityAmps(parsed);
-  // Reject duplicates after legacy 20→15 remap (e.g. [15, 20]).
+  // Reject duplicates (e.g. [15, 15]).
   if (parsed.length !== normalized.length) {
     return { ok: false, reason: "invalid" };
   }
@@ -129,7 +112,7 @@ export function parseElectricityAmpsInput(
 
 /**
  * Guest filter options: none / 15 (15/20A) / 30 / 50.
- * Dedupes, drops junk, remaps legacy 20→15, keeps stable order (none first).
+ * Dedupes, drops junk, keeps stable order (none first).
  */
 export function normalizeElectricityAmpFilters(
   values: readonly unknown[],
