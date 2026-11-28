@@ -179,6 +179,15 @@ export function unionElectricityAmps(
   return ELECTRICITY_AMP_VALUES.filter((amp) => selected.has(amp));
 }
 
+/** Drop the guest "None" token; keep ordered amp tiers. */
+export function ampsWithoutNone(
+  filters: readonly ElectricityAmpFilterOption[],
+): ElectricityAmpFilterOption[] {
+  return normalizeElectricityAmpFilters(filters).filter(
+    (opt) => opt !== ELECTRICITY_AMP_NONE,
+  );
+}
+
 /**
  * Map filter options to RPC `require_amps` (0 = none).
  * Empty filter → null (no electricity restriction).

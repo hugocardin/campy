@@ -56,6 +56,7 @@ export default async function Home({ searchParams }: PageProps) {
     electricity: firstParam(params.electricity),
     water: firstParam(params.water),
     sewer: firstParam(params.sewer),
+    fullHookup: firstParam(params.fullHookup),
     dump: firstParam(params.dump),
     driveway: firstParam(params.driveway),
     rigLength: firstParam(params.rigLength),

@@ -197,6 +197,7 @@ function queryStateFromFilters(
     | "amps"
     | "water"
     | "sewer"
+    | "fullHookup"
     | "dumpStation"
     | "drivewayType"
     | "rigLength"
@@ -217,6 +218,7 @@ function queryStateFromFilters(
     amps: filters.amps,
     water: filters.water,
     sewer: filters.sewer,
+    fullHookup: filters.fullHookup,
     dumpStation: filters.dumpStation,
     drivewayType: filters.drivewayType,
     rigLength: rigLengthUrlState,
@@ -296,6 +298,7 @@ export default function CampgroundListControls({
     electricity: searchParams.get("electricity") ?? undefined,
     water: searchParams.get("water") ?? undefined,
     sewer: searchParams.get("sewer") ?? undefined,
+    fullHookup: searchParams.get("fullHookup") ?? undefined,
     dump: searchParams.get("dump") ?? undefined,
     driveway: searchParams.get("driveway") ?? undefined,
     rigLength: searchParams.get("rigLength") ?? undefined,
@@ -1402,15 +1405,16 @@ export default function CampgroundListControls({
                   disabled={discreteControlsDisabled}
                   onCheckedChange={(checked) => {
                     const latest = currentQueryBase();
+                    const on = checked === true;
+                    // Checking None clears Full hookup; withLatest normalizes.
                     replaceWithFilters(
                       {
                         q: search,
                         sort: latest.sort,
-                        amps: toggleAmpFilter(
-                          latest.amps,
-                          value,
-                          checked === true,
-                        ),
+                        amps: toggleAmpFilter(latest.amps, value, on),
+                        ...(on && value === ELECTRICITY_AMP_NONE
+                          ? { fullHookup: false }
+                          : {}),
                       },
                       { debounce: true },
                     );
@@ -1431,14 +1435,43 @@ export default function CampgroundListControls({
           <legend className="text-sm font-medium text-muted-foreground mr-1 float-left">
             {t("waterSewerLabel")}
           </legend>
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="hookup-fullHookup"
+              checked={localFilters.fullHookup}
+              disabled={discreteControlsDisabled}
+              aria-describedby="full-hookup-hint"
+              onCheckedChange={(checked) => {
+                // Own flag only — water/sewer stay as stored; normalize strips
+                // amp None. RPC ORs water/sewer; UI shows them checked+disabled.
+                replaceWithFilters(
+                  {
+                    q: search,
+                    sort: currentQueryBase().sort,
+                    fullHookup: checked === true,
+                  },
+                  { debounce: true },
+                );
+              }}
+            />
+            <Label
+              htmlFor="hookup-fullHookup"
+              className="font-normal cursor-pointer"
+            >
+              {t("filterFullHookup")}
+            </Label>
+          </div>
           {HOOKUP_AMENITY_FILTERS.map(({ key, labelKey }) => {
             const id = `hookup-${key}`;
+            const impliedByFullHookup = localFilters.fullHookup;
             return (
               <div key={key} className="flex items-center gap-2">
                 <Checkbox
                   id={id}
-                  checked={localFilters[key]}
-                  disabled={discreteControlsDisabled}
+                  checked={localFilters[key] || impliedByFullHookup}
+                  disabled={
+                    discreteControlsDisabled || impliedByFullHookup
+                  }
                   onCheckedChange={(checked) => {
                     replaceWithFilters(
                       {
@@ -1457,6 +1490,12 @@ export default function CampgroundListControls({
             );
           })}
         </fieldset>
+        <p
+          id="full-hookup-hint"
+          className="text-xs text-muted-foreground"
+        >
+          {t("fullHookupHint")}
+        </p>
 
         <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
           {showCampingSiteAttrs ? (

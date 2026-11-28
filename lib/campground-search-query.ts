@@ -3,8 +3,9 @@ import {
   CampgroundRadiusKm,
   CampgroundSiteFilters,
   CampgroundSort,
+  appendHookupSearchParams,
   campgroundSortQueryValue,
-  formatCampgroundAmpsParam,
+  normalizeHookupFilters,
   validateCampgroundGeo,
 } from "@/lib/campground-search";
 import { provinceFilterKey } from "@/lib/canadian-provinces";
@@ -50,6 +51,7 @@ export type CampgroundQueryState = {
   amps: ElectricityAmpFilterOption[];
   water: boolean;
   sewer: boolean;
+  fullHookup: boolean;
   dumpStation: boolean;
   drivewayType?: DrivewayType;
   /**
@@ -100,6 +102,12 @@ export function withLatestCampgroundFilters(
     "amenityCodes" in patch
       ? (patch.amenityCodes ?? [])
       : latest.amenityCodes;
+  const hookups = normalizeHookupFilters({
+    amps: "amps" in patch ? (patch.amps ?? []) : latest.amps,
+    water: patch.water ?? latest.water,
+    sewer: patch.sewer ?? latest.sewer,
+    fullHookup: patch.fullHookup ?? latest.fullHookup,
+  });
   return {
     q: patch.q,
     sort: patch.sort,
@@ -108,9 +116,7 @@ export function withLatestCampgroundFilters(
     lng: "lng" in patch ? patch.lng : latest.lng,
     radiusKm: "radiusKm" in patch ? patch.radiusKm : latest.radiusKm,
     place: "place" in patch ? patch.place : latest.place,
-    amps: "amps" in patch ? (patch.amps ?? []) : latest.amps,
-    water: patch.water ?? latest.water,
-    sewer: patch.sewer ?? latest.sewer,
+    ...hookups,
     dumpStation: patch.dumpStation ?? latest.dumpStation,
     stayKind,
     // Drop fine types incompatible with coarse stay (#24).
@@ -130,13 +136,17 @@ export function withLatestCampgroundFilters(
 }
 
 export function hookupsFromQueryState(
-  state: Pick<CampgroundQueryState, "amps" | "water" | "sewer">,
+  state: Pick<
+    CampgroundQueryState,
+    "amps" | "water" | "sewer" | "fullHookup"
+  >,
 ): CampgroundHookupFilters {
-  return {
+  return normalizeHookupFilters({
     amps: state.amps,
     water: state.water,
     sewer: state.sewer,
-  };
+    fullHookup: state.fullHookup,
+  });
 }
 
 export function siteFiltersFromQueryState(
@@ -145,6 +155,7 @@ export function siteFiltersFromQueryState(
     | "amps"
     | "water"
     | "sewer"
+    | "fullHookup"
     | "dumpStation"
     | "drivewayType"
     | "rigLength"
@@ -158,9 +169,7 @@ export function siteFiltersFromQueryState(
   const siteTypes = siteTypesForStayKind(state.siteTypes, state.stayKind);
   const campingOk = campingSiteAttrsAllowed(state.stayKind, siteTypes);
   return {
-    amps: state.amps,
-    water: state.water,
-    sewer: state.sewer,
+    ...hookupsFromQueryState(state),
     dumpStation: state.dumpStation,
     drivewayType: campingOk ? state.drivewayType : undefined,
     // null (explicit clear) → no RPC filter.
@@ -179,6 +188,7 @@ export function hookupsKey(hookups: CampgroundHookupFilters): string {
     amps,
     hookups.water ? "1" : "0",
     hookups.sewer ? "1" : "0",
+    hookups.fullHookup ? "1" : "0",
   ].join("|");
 }
 
@@ -239,10 +249,7 @@ export function buildCampgroundSearchParams(
   if (geo && placeLabel) {
     params.set("place", placeLabel);
   }
-  const ampsParam = formatCampgroundAmpsParam(next.amps);
-  if (ampsParam) params.set("amps", ampsParam);
-  if (next.water) params.set("water", "1");
-  if (next.sewer) params.set("sewer", "1");
+  appendHookupSearchParams(params, hookupsFromQueryState(next));
   if (next.dumpStation) params.set("dump", "1");
   const stayParam = formatStayKindParam(next.stayKind);
   if (stayParam) params.set("stay", stayParam);
@@ -304,6 +311,7 @@ export function clearedCampgroundQueryState(): CampgroundQueryState {
     amps: [],
     water: false,
     sewer: false,
+    fullHookup: false,
     dumpStation: false,
     siteTypes: [],
     amenityCodes: [],

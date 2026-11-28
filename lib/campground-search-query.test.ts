@@ -20,6 +20,7 @@ const base = {
   amps: [30 as const, "none" as const],
   water: false,
   sewer: true,
+  fullHookup: false,
   dumpStation: true,
   drivewayType: "PULL_THROUGH" as const,
   rigLength: 35,
@@ -36,7 +37,8 @@ describe("withLatestCampgroundFilters", () => {
       sort: "city",
     });
     assert.equal(next.sort, "city");
-    assert.deepEqual(next.amps, [30, "none"]);
+    // normalizeHookupFilters / normalizeElectricityAmpFilters order none first.
+    assert.deepEqual(next.amps, ["none", 30]);
     assert.equal(next.water, false);
     assert.equal(next.sewer, true);
     assert.equal(next.dumpStation, true);
@@ -112,6 +114,7 @@ describe("buildCampgroundSearchParams / clear", () => {
       amps: [],
       water: false,
       sewer: false,
+      fullHookup: false,
       dumpStation: false,
       siteTypes: [],
       amenityCodes: [],
@@ -294,6 +297,7 @@ describe("buildCampgroundSearchParams / clear", () => {
         amps: ["none", 30],
         water: false,
         sewer: true,
+        fullHookup: false,
         dumpStation: true,
         drivewayType: "BACK_IN",
         rigLength: 28,
@@ -302,12 +306,43 @@ describe("buildCampgroundSearchParams / clear", () => {
         maxPrice: 60,
         amenityCodes: ["WIFI", "POOL"],
       }),
-      "none,30|0|1|1|BACK_IN|28|camping|tent|60||pool,wifi",
+      "none,30|0|1|0|1|BACK_IN|28|camping|tent|60||pool,wifi",
     );
     assert.equal(
-      hookupsKey({ amps: [], water: false, sewer: false }),
-      "|0|0",
+      hookupsKey({ amps: [], water: false, sewer: false, fullHookup: false }),
+      "|0|0|0",
     );
+  });
+
+  it("emits fullHookup without forcing water/sewer into the URL", () => {
+    const params = buildCampgroundSearchParams({
+      ...base,
+      fullHookup: true,
+      water: false,
+      sewer: false,
+      amps: ["none", 30],
+      lat: undefined,
+      lng: undefined,
+      radiusKm: undefined,
+    });
+    assert.equal(params.get("fullHookup"), "1");
+    // Stored water/sewer stay off; RPC ORs them. Amp none stripped by normalize.
+    assert.equal(params.get("water"), null);
+    assert.equal(params.get("sewer"), null);
+    assert.equal(params.get("amps"), "30");
+  });
+
+  it("normalizes fullHookup + none when patching query state", () => {
+    const next = withLatestCampgroundFilters(base, {
+      q: "lake",
+      sort: "name",
+      fullHookup: true,
+      amps: ["none"],
+    });
+    assert.equal(next.fullHookup, true);
+    assert.deepEqual(next.amps, []);
+    assert.equal(next.water, false);
+    assert.equal(next.sewer, true);
   });
 
   it("clears camping site types when switching to lodging", () => {

@@ -19,9 +19,12 @@ import {
   parseCampgroundHookups,
   parseCampgroundPlaceLabel,
   parseCampgroundRadiusKm,
+  appendResolvedHookupSearchParams,
+  normalizeHookupFilters,
   parseCampgroundSiteFilters,
   parseCampgroundSort,
   parseHookupFlag,
+  resolveHookupRpcFilters,
   roundCampgroundCoord,
   sanitizeCampgroundSearchTerm,
   validateCampgroundGeo,
@@ -213,16 +216,123 @@ describe("hookup URL filters", () => {
         water: "true",
         sewer: "1",
       }),
-      { amps: ["none", 30], water: false, sewer: true },
+      { amps: ["none", 30], water: false, sewer: true, fullHookup: false },
     );
     assert.equal(
-      anyHookupFilterActive({ amps: [], water: false, sewer: false }),
+      anyHookupFilterActive({
+        amps: [],
+        water: false,
+        sewer: false,
+        fullHookup: false,
+      }),
       false,
     );
     assert.equal(
-      anyHookupFilterActive({ amps: [30], water: false, sewer: false }),
+      anyHookupFilterActive({
+        amps: [30],
+        water: false,
+        sewer: false,
+        fullHookup: false,
+      }),
       true,
     );
+  });
+
+  it("parses fullHookup without forcing water/sewer into state", () => {
+    assert.deepEqual(
+      parseCampgroundHookups({ fullHookup: "1" }),
+      {
+        amps: [],
+        water: false,
+        sewer: false,
+        fullHookup: true,
+      },
+    );
+    assert.equal(
+      anyHookupFilterActive({
+        amps: [],
+        water: false,
+        sewer: false,
+        fullHookup: true,
+      }),
+      true,
+    );
+  });
+
+  it("strips amp none when fullHookup is on (URL normalize)", () => {
+    assert.deepEqual(
+      normalizeHookupFilters({
+        amps: ["none", 50],
+        water: false,
+        sewer: false,
+        fullHookup: true,
+      }),
+      { amps: [50], water: false, sewer: false, fullHookup: true },
+    );
+    assert.deepEqual(
+      parseCampgroundHookups({ fullHookup: "1", amps: "none" }),
+      { amps: [], water: false, sewer: false, fullHookup: true },
+    );
+  });
+
+  it("expands fullHookup to any non-zero amps for the RPC", () => {
+    assert.deepEqual(
+      resolveHookupRpcFilters({
+        amps: [],
+        water: false,
+        sewer: false,
+        fullHookup: true,
+      }),
+      {
+        amps: [...ELECTRICITY_AMP_VALUES],
+        water: true,
+        sewer: true,
+      },
+    );
+    assert.deepEqual(
+      resolveHookupRpcFilters({
+        amps: ["none", 50],
+        water: true,
+        sewer: true,
+        fullHookup: true,
+      }),
+      {
+        amps: [50],
+        water: true,
+        sewer: true,
+      },
+    );
+    assert.deepEqual(
+      resolveHookupRpcFilters({
+        amps: [30],
+        water: true,
+        sewer: false,
+        fullHookup: false,
+      }),
+      { amps: [30], water: true, sewer: false },
+    );
+  });
+
+  it("resolved hookup params collide fullHookup with water+sewer+all amps", () => {
+    const fromFlag = new URLSearchParams();
+    appendResolvedHookupSearchParams(fromFlag, {
+      amps: [],
+      water: false,
+      sewer: false,
+      fullHookup: true,
+    });
+    const fromExpanded = new URLSearchParams();
+    appendResolvedHookupSearchParams(fromExpanded, {
+      amps: [...ELECTRICITY_AMP_VALUES],
+      water: true,
+      sewer: true,
+      fullHookup: false,
+    });
+    assert.equal(fromFlag.toString(), fromExpanded.toString());
+    assert.equal(fromFlag.get("amps"), "15,30,50");
+    assert.equal(fromFlag.get("water"), "1");
+    assert.equal(fromFlag.get("sewer"), "1");
+    assert.equal(fromFlag.get("fullHookup"), null);
   });
 
   it("maps legacy electricity=1 to any amp when amps absent", () => {
@@ -259,6 +369,7 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
         amps: [],
         water: true,
         sewer: false,
+        fullHookup: false,
         dumpStation: true,
         drivewayType: "PULL_THROUGH",
         rigLength: 35,
@@ -330,6 +441,7 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
         amps: [],
         water: false,
         sewer: false,
+        fullHookup: false,
         dumpStation: false,
         siteTypes: [],
         amenityCodes: [],
@@ -341,6 +453,7 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
         amps: [],
         water: false,
         sewer: false,
+        fullHookup: false,
         dumpStation: true,
         siteTypes: [],
         amenityCodes: [],
@@ -352,6 +465,7 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
         amps: [],
         water: false,
         sewer: false,
+        fullHookup: false,
         dumpStation: false,
         siteTypes: ["TENT"],
         amenityCodes: [],
@@ -363,6 +477,7 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
         amps: [],
         water: false,
         sewer: false,
+        fullHookup: false,
         dumpStation: false,
         siteTypes: [],
         maxPrice: 40,
@@ -375,6 +490,7 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
         amps: [],
         water: false,
         sewer: false,
+        fullHookup: false,
         dumpStation: false,
         siteTypes: [],
         amenityCodes: ["WIFI"],
@@ -382,7 +498,24 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
       true,
     );
     assert.equal(
-      anyHookupFilterActive({ amps: [], water: false, sewer: false }),
+      anySiteFilterActive({
+        amps: [],
+        water: false,
+        sewer: false,
+        fullHookup: true,
+        dumpStation: false,
+        siteTypes: [],
+        amenityCodes: [],
+      }),
+      true,
+    );
+    assert.equal(
+      anyHookupFilterActive({
+        amps: [],
+        water: false,
+        sewer: false,
+        fullHookup: false,
+      }),
       false,
     );
   });
