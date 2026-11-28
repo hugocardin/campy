@@ -3,6 +3,8 @@ import "server-only";
 import { handleUnexpectedError } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 
+import { BOOKING_GUEST_COLUMNS } from "./guest-columns";
+
 export type MyBookingsCount = {
   /** Rows for this user when the query succeeds. */
   count: number;
@@ -20,6 +22,8 @@ export type MyBookingsCount = {
  * Filters by `user_id` in the app. Does not broaden grants. On hard failures
  * returns `{ count: 0, unavailable: true }` so the page can show a neutral
  * “couldn't load” state instead of claiming there are no reservations.
+ *
+ * Column grants omit commission/Stripe — use `BOOKING_GUEST_COLUMNS` (never `*`).
  */
 export async function countMyBookings(
   userId: string,
@@ -29,7 +33,8 @@ export async function countMyBookings(
 
     const { count, error } = await supabase
       .from("bookings")
-      .select("id", { count: "exact", head: true })
+      // subset of BOOKING_GUEST_COLUMNS (head count only needs a granted col)
+      .select(BOOKING_GUEST_COLUMNS[0], { count: "exact", head: true })
       .eq("user_id", userId);
 
     if (error) {

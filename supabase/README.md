@@ -134,6 +134,8 @@ Phase D readiness ([#55](https://github.com/hugocardin/campy/issues/55)). Applie
 
 Schema: `user_id` NOT NULL + FK → `profiles(id)` **ON DELETE RESTRICT** (intentional; see [#80](https://github.com/hugocardin/campy/issues/80)). `CHECK (check_out > check_in)`. Overlap `EXCLUDE` → [#80](https://github.com/hugocardin/campy/issues/80). Helper `my_owned_site_ids()` — `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` for `authenticated` only.
 
+**Client queries:** authenticated has **column-level** SELECT only (`20261128234324`). Do **not** use `.select('*')` — PostgREST expands `*` to every column and fails with `42501` on ungranted ones. Use `BOOKING_GUEST_COLUMNS` / `BOOKING_GUEST_SELECT` from `data/bookings/guest-columns.ts` (keep in sync when adding columns or extending the grant).
+
 Probe: `probes/bookings-rls.md`.
 
 ## Profiles / user_roles (`20261031035111_profiles_user_roles_rls.sql`)

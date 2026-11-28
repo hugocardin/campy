@@ -1,7 +1,8 @@
 -- #55 review: hide commission + Stripe columns from authenticated PostgREST.
 -- Matches guest_no_commission precedent. Owner/admin still use service_role or
--- future RPCs for those fields. Idempotent (same column list as end of
--- 20261128233902 after this PR's amend).
+-- future RPCs for those fields. Idempotent.
+-- App must list columns explicitly (see data/bookings/guest-columns.ts);
+-- PostgREST select('*') fails when any column is ungranted.
 
 BEGIN;
 
