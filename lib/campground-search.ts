@@ -342,27 +342,35 @@ export function normalizeHookupFilters(
  * URL params (issues #27 / #24). Rig length and driveway are ignored when
  * stay=lodging. Fine site types incompatible with stay are dropped.
  */
-export function parseCampgroundSiteFilters(params: {
-  amps?: string;
-  electricity?: string;
-  water?: string;
-  sewer?: string;
-  fullHookup?: string;
-  dump?: string;
-  driveway?: string;
-  rigLength?: string;
-  stay?: string;
-  types?: string;
-  maxPrice?: string;
-  currency?: string;
-  amenities?: string;
-}): CampgroundSiteFilters {
+export function parseCampgroundSiteFilters(
+  params: {
+    amps?: string;
+    electricity?: string;
+    water?: string;
+    sewer?: string;
+    fullHookup?: string;
+    dump?: string;
+    driveway?: string;
+    rigLength?: string;
+    stay?: string;
+    types?: string;
+    maxPrice?: string;
+    currency?: string;
+    amenities?: string;
+  },
+  lodgingCodes?: ReadonlySet<string> | null,
+): CampgroundSiteFilters {
   const stayKind = parseStayKind(params.stay);
   const siteTypes = siteTypesForStayKind(
     parseGuestSiteTypes(params.types),
     stayKind,
+    lodgingCodes,
   );
-  const campingFilters = campingSiteAttrsAllowed(stayKind, siteTypes);
+  const campingFilters = campingSiteAttrsAllowed(
+    stayKind,
+    siteTypes,
+    lodgingCodes,
+  );
   return {
     ...parseCampgroundHookups(params),
     dumpStation: parseHookupFlag(params.dump),

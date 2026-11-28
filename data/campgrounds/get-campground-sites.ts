@@ -23,7 +23,11 @@ type SiteListRow = {
   electricity_amps: number[] | null;
   driveway_type: string | null;
   photos?: unknown;
-  site_types: { code: string };
+  site_types: {
+    code: string;
+    is_lodging: boolean;
+    allows_driveway: boolean;
+  };
 };
 
 type SiteDetailRow = SiteListRow & {
@@ -38,6 +42,8 @@ function toDomainList(row: SiteListRow): Site {
     description: row.description,
     site_type_id: row.site_type_id,
     site_type_code: row.site_types.code,
+    site_type_is_lodging: Boolean(row.site_types.is_lodging),
+    site_type_allows_driveway: Boolean(row.site_types.allows_driveway),
     max_rig_length: row.max_rig_length,
     price_per_night: row.price_per_night_base,
     // pricing_rules intentionally omitted — not selected on list / guest.
@@ -79,7 +85,7 @@ export const getSitesOfCampground = cache(
             driveway_type,
             description,
             photos,
-            site_types!inner (code)
+            site_types!inner (code, is_lodging, allows_driveway)
           `,
           )
           .eq("campground_id", campgroundId)
@@ -120,7 +126,7 @@ export const getSiteOfCampground = cache(
             driveway_type,
             description,
             photos,
-            site_types!inner (code)
+            site_types!inner (code, is_lodging, allows_driveway)
           `,
           )
           .eq("id", siteId)

@@ -19,11 +19,8 @@ import { sitePhotoPathPrefix } from "@/lib/park-media";
 import { removeParkMediaByPrefix } from "@/lib/park-media-storage";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
-import {
-  isLodgingSiteType,
-  normalizeStoredRigLengthFeet,
-  siteTypeRequiresMaxRigLength,
-} from "@/lib/site-rig-length";
+import { normalizeStoredRigLengthFeet } from "@/lib/site-rig-length";
+import type { SiteTypeAttributes } from "@/lib/site-types/attributes";
 import {
   type ParsePricingRulesReason,
   type PricingRulesObject,
@@ -56,26 +53,35 @@ function revalidateSitePages(campgroundId: string, siteId: string) {
   revalidateLocalizedPath(routes.campgroundDetail(campgroundId));
 }
 
-async function resolveSiteTypeCode(
+async function resolveSiteTypeAttributes(
   supabase: SupabaseClient,
   siteTypeId: number,
-): Promise<ActionResult<string>> {
+): Promise<ActionResult<SiteTypeAttributes>> {
   const result = await handleDbSingle(
     supabase
       .from("site_types")
-      .select("code")
+      .select("is_lodging, requires_max_rig, allows_driveway, guest_filterable")
       .eq("id", siteTypeId)
       .single(),
   );
   if (!result.success) {
     return result;
   }
-  return { success: true, data: String(result.data.code) };
+  const row = result.data as SiteTypeAttributes;
+  return {
+    success: true,
+    data: {
+      is_lodging: Boolean(row.is_lodging),
+      requires_max_rig: Boolean(row.requires_max_rig),
+      allows_driveway: Boolean(row.allows_driveway),
+      guest_filterable: Boolean(row.guest_filterable),
+    },
+  };
 }
 
-/** Apply lodging/RV max_rig + driveway rules before write (issue #27). */
+/** Apply lodging/RV max_rig + driveway rules before write (issue #27 / #67). */
 function normalizeSiteWriteFields(
-  siteTypeCode: string,
+  attrs: SiteTypeAttributes,
   maxRigLength: number | undefined,
   drivewayType: DrivewayType | null,
 ):
@@ -85,7 +91,7 @@ function normalizeSiteWriteFields(
       driveway_type: DrivewayType | null;
     }
   | { ok: false; error: ActionResult } {
-  if (isLodgingSiteType(siteTypeCode)) {
+  if (attrs.is_lodging) {
     return { ok: true, max_rig_length: null, driveway_type: null };
   }
 
@@ -103,7 +109,7 @@ function normalizeSiteWriteFields(
     normalizedMaxRig = parsed.feet;
   }
 
-  if (siteTypeRequiresMaxRigLength(siteTypeCode)) {
+  if (attrs.requires_max_rig) {
     if (normalizedMaxRig == null) {
       return {
         ok: false,
@@ -113,10 +119,13 @@ function normalizeSiteWriteFields(
       };
     }
   }
+
+  const normalizedDriveway = attrs.allows_driveway ? drivewayType : null;
+
   return {
     ok: true,
     max_rig_length: normalizedMaxRig,
-    driveway_type: drivewayType,
+    driveway_type: normalizedDriveway,
   };
 }
 
@@ -192,7 +201,10 @@ export async function updateSiteAction(
   try {
     const supabase = await createClient();
 
-    const typeResult = await resolveSiteTypeCode(supabase, input.site_type_id);
+    const typeResult = await resolveSiteTypeAttributes(
+      supabase,
+      input.site_type_id,
+    );
     if (!typeResult.success) {
       return typeResult;
     }
@@ -282,7 +294,10 @@ export async function createSiteAction(
   try {
     const supabase = await createClient();
 
-    const typeResult = await resolveSiteTypeCode(supabase, input.site_type_id);
+    const typeResult = await resolveSiteTypeAttributes(
+      supabase,
+      input.site_type_id,
+    );
     if (!typeResult.success) {
       return typeResult;
     }

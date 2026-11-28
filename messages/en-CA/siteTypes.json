@@ -5,23 +5,43 @@
 
   "form": {
     "codeLabel": "Site type code",
-    "createCodePlaceholder": "e.g. TENT, RV, LODGING"
+    "createCodePlaceholder": "e.g. TENT, RV, LODGING, CABIN",
+    "labelEn": "English label",
+    "labelFr": "French label",
+    "labelEnPlaceholder": "e.g. Tent",
+    "labelFrPlaceholder": "e.g. Tente",
+    "isLodging": "Lodging (cabins / indoor stays)",
+    "requiresMaxRig": "Requires max rig length",
+    "allowsDriveway": "Allows driveway type",
+    "guestFilterable": "Show in guest site-type filters"
+  },
+
+  "table": {
+    "attributes": "Attributes"
   },
 
   "hints": {
-    "customTypes": "Custom codes are allowed for catalog experiments. Until type attributes live on site_types, they behave like TENT (camping): optional rig length, driveway allowed, stay under camping search — and they are not guest-filterable by fine type."
+    "customTypes": "Attributes on each type control lodging vs camping search, whether sites need a max rig length or driveway, and whether guests can filter by this fine type. New custom types default to camping-like (optional rig, driveway allowed) and are not guest-filterable until you enable that."
   },
 
   "errors": {
     "codeRequired": "Site type code is required but was not provided.",
     "codeTooLong": "Site type code must be {max} characters or fewer.",
     "codeInvalidFormat": "Site type code must start with a letter and use only A–Z, digits, and underscores (e.g. RV_AND_TENT).",
+    "labelEnRequired": "English label is required.",
+    "labelFrRequired": "French label is required.",
+    "labelTooLong": "Label must be 120 characters or fewer.",
     "systemCodeProtected": "{codes} are used by site forms, guest search, and database rules and cannot be deleted."
   },
 
   "badges": {
     "system": "System",
-    "systemTitle": "{codes} are protected system codes and cannot be deleted."
+    "systemTitle": "{codes} are protected system codes and cannot be deleted.",
+    "lodging": "Lodging",
+    "camping": "Camping",
+    "requiresMaxRig": "Max rig required",
+    "allowsDriveway": "Driveway",
+    "guestFilterable": "Guest filter"
   },
 
   "actions": {

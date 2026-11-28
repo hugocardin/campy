@@ -1,17 +1,17 @@
 /**
- * Site-type rules and guest/admin rig-length units (issues #27 / #32).
+ * Guest/admin rig-length units (issues #27 / #32).
  *
  * Canonical storage is **feet** on `sites.max_rig_length` (and guest URL
  * `rigLength`). Metres are a display / input unit only; convert at the edge.
  * Site-card / admin read views use {@link formatRigLength} (dual ft + m).
  *
- * Keep site-type rules in sync with SQL `sites_enforce_type_attributes`
- * (`supabase/migrations/20261116024448_*` / `20261116024947_*`).
- * Codes are duplicated in SQL/TS intentionally for now;
- * a `site_types` flag column can centralize later.
+ * Site-type lodging / max-rig / driveway rules live on `site_types` columns
+ * (`is_lodging`, `requires_max_rig`, `allows_driveway`) — see
+ * `lib/site-types/attributes.ts` and SQL `sites_enforce_type_attributes` (#67).
  *
- * Guest `min_rig` matching a TENT site that has optional max_rig_length set is
- * intentional (same-site capacity), not limited to RV / RV_AND_TENT.
+ * Guest `min_rig` matching a camping site that has optional max_rig_length set
+ * is intentional (same-site capacity), not limited to types that require max
+ * rig.
  *
  * URL params (guest search):
  * - `rigLength=<feet>` — always canonical feet (same as DB / RPC `min_rig_length`).
@@ -23,28 +23,6 @@
  *   preference / feet default". Does not change the numeric meaning of
  *   `rigLength`.
  */
-/**
- * Canonical seeded site-type codes (guest filters, lodging/rig rules, SQL).
- * Also drives delete/rename protection in `lib/site-types/code.ts` and the
- * `protect_seeded_site_type_codes` trigger — keep those lists in sync when
- * adding a seeded type.
- */
-export const SITE_TYPE_CODES = [
-  "TENT",
-  "RV",
-  "RV_AND_TENT",
-  "LODGING",
-] as const;
-
-export type SiteTypeCode = (typeof SITE_TYPE_CODES)[number];
-
-/** Types that require a positive max_rig_length. */
-export const SITE_TYPES_REQUIRING_MAX_RIG = ["RV", "RV_AND_TENT"] as const;
-
-export type SiteTypeRequiringMaxRig =
-  (typeof SITE_TYPES_REQUIRING_MAX_RIG)[number];
-
-const REQUIRES_MAX_RIG = new Set<string>(SITE_TYPES_REQUIRING_MAX_RIG);
 
 /** International foot (exact). */
 export const METRES_PER_FOOT = 0.3048;
@@ -68,16 +46,6 @@ export type ParseRigLengthFailureReason = "empty" | "invalid" | "over_max";
 export type ParseRigLengthResult =
   | { ok: true; feet: number }
   | { ok: false; reason: ParseRigLengthFailureReason };
-
-export function isLodgingSiteType(code: string | undefined | null): boolean {
-  return (code ?? "").trim().toUpperCase() === "LODGING";
-}
-
-export function siteTypeRequiresMaxRigLength(
-  code: string | undefined | null,
-): boolean {
-  return REQUIRES_MAX_RIG.has((code ?? "").trim().toUpperCase());
-}
 
 export function maxRigLengthInUnit(unit: RigLengthUnit): number {
   return unit === "m" ? RIG_LENGTH_MAX_M : RIG_LENGTH_MAX_FT;

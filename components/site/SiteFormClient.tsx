@@ -32,12 +32,9 @@ import {
 } from "@/lib/electricity-amps";
 import RigLengthInput from "@/components/rig-length/RigLengthInput";
 import { useRigLengthInput } from "@/components/rig-length/useRigLengthInput";
-import {
-  isLodgingSiteType,
-  siteTypeRequiresMaxRigLength,
-} from "@/lib/site-rig-length";
+import { siteTypeLabel } from "@/lib/site-types/attributes";
 import { cn } from "@/lib/utils";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   ActionResult,
   translateErrorCode,
@@ -116,13 +113,15 @@ export default function SiteFormClient({
     },
   });
 
-  const selectedTypeCode = useMemo(() => {
+  const locale = useLocale();
+  const selectedType = useMemo(() => {
     if (!form.site_type_id) return undefined;
-    return siteTypes.find((t) => String(t.id) === form.site_type_id)?.code;
+    return siteTypes.find((t) => String(t.id) === form.site_type_id);
   }, [form.site_type_id, siteTypes]);
 
-  const isLodging = isLodgingSiteType(selectedTypeCode);
-  const requiresMaxRig = siteTypeRequiresMaxRigLength(selectedTypeCode);
+  const isLodging = Boolean(selectedType?.is_lodging);
+  const requiresMaxRig = Boolean(selectedType?.requires_max_rig);
+  const allowsDriveway = selectedType ? selectedType.allows_driveway : true;
   const invalidMaxLengthMessage = t_sites(
     "errors.invalidMaxLength",
     invalidLengthParams,
@@ -290,13 +289,13 @@ export default function SiteFormClient({
   };
 
   const handleSiteTypeChange = (value: string) => {
-    const nextCode = siteTypes.find((t) => String(t.id) === value)?.code;
+    const next = siteTypes.find((t) => String(t.id) === value);
     setForm((prev) => ({
       ...prev,
       site_type_id: value,
-      // Clear rig length + driveway when switching to lodging.
-      max_rig_length: isLodgingSiteType(nextCode) ? "" : prev.max_rig_length,
-      driveway_type: isLodgingSiteType(nextCode) ? "" : prev.driveway_type,
+      // Clear rig length when lodging; clear driveway when disallowed.
+      max_rig_length: next?.is_lodging ? "" : prev.max_rig_length,
+      driveway_type: next && !next.allows_driveway ? "" : prev.driveway_type,
     }));
     setError(null);
   };
@@ -412,7 +411,7 @@ export default function SiteFormClient({
                 <SelectContent>
                   {sortedSiteTypes.map((siteType) => (
                     <SelectItem key={siteType.id} value={String(siteType.id)}>
-                      {siteType.code}
+                      {`${siteTypeLabel(siteType, locale)} (${siteType.code})`}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -519,7 +518,7 @@ export default function SiteFormClient({
               ) : null}
             </div>
 
-            {!isLodging ? (
+            {allowsDriveway ? (
               <div>
                 <Label htmlFor="driveway_type">
                   {t_sites("form.drivewayLabel")}

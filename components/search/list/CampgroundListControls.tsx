@@ -61,11 +61,13 @@ import {
   normalizeGuestAmenityCodes,
 } from "@/lib/guest-amenity-codes";
 import {
-  GUEST_SITE_TYPE_CODES,
   type GuestSiteTypeCode,
+  type GuestSiteTypeOption,
   campingSiteAttrsAllowed,
+  lodgingCodesFromOptions,
   normalizeGuestSiteTypes,
 } from "@/lib/guest-site-types";
+import { siteTypeLabel } from "@/lib/site-types/attributes";
 import { PASSWORD_MANAGER_IGNORE_PROPS } from "@/lib/password-manager-ignore";
 import { routes } from "@/lib/routes";
 import {
@@ -87,6 +89,7 @@ import { useSearchParams } from "next/navigation";
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useTransition,
@@ -111,6 +114,8 @@ type Props = {
   provinces: string[];
   /** Admin amenity catalog minus water/sewer/dump/electricity (+ any URL-only codes). */
   amenityOptions?: GuestAmenityOption[];
+  /** Guest-filterable site types (+ URL-only stale codes). */
+  siteTypeOptions?: GuestSiteTypeOption[];
   /**
    * Server-resolved unit for first paint / URL-absent case (issue #42 step 2).
    * Same rule as `detailQuery.rigUnit` on the home page — do not re-derive.
@@ -169,16 +174,6 @@ const HOOKUP_AMENITY_FILTERS: {
   { key: "water", labelKey: "filterWater" },
   { key: "sewer", labelKey: "filterSewer" },
 ];
-
-const SITE_TYPE_LABEL_KEYS: Record<
-  GuestSiteTypeCode,
-  "siteTypeTENT" | "siteTypeRV" | "siteTypeRV_AND_TENT" | "siteTypeLODGING"
-> = {
-  TENT: "siteTypeTENT",
-  RV: "siteTypeRV",
-  RV_AND_TENT: "siteTypeRV_AND_TENT",
-  LODGING: "siteTypeLODGING",
-};
 
 function toggleAmpFilter(
   current: ElectricityAmpFilterOption[],
@@ -259,6 +254,7 @@ export default function CampgroundListControls({
   resultsTruncated = false,
   provinces,
   amenityOptions = [],
+  siteTypeOptions = [],
   initialRigUnit,
   preferredRigUnit = null,
   defaultRigLength = null,
@@ -268,6 +264,10 @@ export default function CampgroundListControls({
   const tAmenities = useTranslations("amenities");
   const tProvinces = useTranslations("search.provinces");
   const locale = useLocale();
+  const lodgingCodes = useMemo(
+    () => lodgingCodesFromOptions(siteTypeOptions),
+    [siteTypeOptions],
+  );
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -293,21 +293,24 @@ export default function CampgroundListControls({
   );
   // Place label only meaningful with active geo.
   const placeLabel = geo ? placeParam : undefined;
-  const urlFiltersParsed = parseCampgroundSiteFilters({
-    amps: searchParams.get("amps") ?? undefined,
-    electricity: searchParams.get("electricity") ?? undefined,
-    water: searchParams.get("water") ?? undefined,
-    sewer: searchParams.get("sewer") ?? undefined,
-    fullHookup: searchParams.get("fullHookup") ?? undefined,
-    dump: searchParams.get("dump") ?? undefined,
-    driveway: searchParams.get("driveway") ?? undefined,
-    rigLength: searchParams.get("rigLength") ?? undefined,
-    stay: searchParams.get("stay") ?? undefined,
-    types: searchParams.get("types") ?? undefined,
-    maxPrice: searchParams.get("maxPrice") ?? undefined,
-    currency: searchParams.get("currency") ?? undefined,
-    amenities: searchParams.get("amenities") ?? undefined,
-  });
+  const urlFiltersParsed = parseCampgroundSiteFilters(
+    {
+      amps: searchParams.get("amps") ?? undefined,
+      electricity: searchParams.get("electricity") ?? undefined,
+      water: searchParams.get("water") ?? undefined,
+      sewer: searchParams.get("sewer") ?? undefined,
+      fullHookup: searchParams.get("fullHookup") ?? undefined,
+      dump: searchParams.get("dump") ?? undefined,
+      driveway: searchParams.get("driveway") ?? undefined,
+      rigLength: searchParams.get("rigLength") ?? undefined,
+      stay: searchParams.get("stay") ?? undefined,
+      types: searchParams.get("types") ?? undefined,
+      maxPrice: searchParams.get("maxPrice") ?? undefined,
+      currency: searchParams.get("currency") ?? undefined,
+      amenities: searchParams.get("amenities") ?? undefined,
+    },
+    lodgingCodes,
+  );
   // Same precedence as the server (`resolveGuestRigLengthUnit` / State).
   const urlRigUnit = resolveGuestRigLengthUnit(
     searchParams.get("rigUnit"),
@@ -317,6 +320,7 @@ export default function CampgroundListControls({
   const campingOk = campingSiteAttrsAllowed(
     urlFiltersParsed.stayKind,
     urlFiltersParsed.siteTypes,
+    lodgingCodes,
   );
   const rigLengthParamPresent = searchParams.has("rigLength");
   const urlRigResolved = resolveGuestRigLengthState({
@@ -460,7 +464,7 @@ export default function CampgroundListControls({
       q: pending.place ? "" : searchRef.current,
     };
     latestParamsRef.current = next;
-    const params = buildCampgroundSearchParams(next);
+    const params = buildCampgroundSearchParams(next, lodgingCodes);
     if (!campgroundSearchParamsEqual(params, lastReplacedParamsRef.current)) {
       const query = params.toString();
       const path = window.location.pathname;
@@ -518,7 +522,7 @@ export default function CampgroundListControls({
       latestParamsRef.current = next;
       // Match lastPushedQ to what we actually push (not the pre-merge scheduled q).
       setLastPushedQ(next.q.trim());
-      const params = buildCampgroundSearchParams(next);
+      const params = buildCampgroundSearchParams(next, lodgingCodes);
       // Skip when equal to the last push (or external URL we adopted) — not the
       // possibly-stale in-flight `searchParams` during isListPending.
       if (campgroundSearchParamsEqual(params, lastReplacedParamsRef.current)) {
@@ -825,6 +829,7 @@ export default function CampgroundListControls({
     const campingAttrsOk = campingSiteAttrsAllowed(
       normalized.stayKind,
       normalized.siteTypes,
+      lodgingCodes,
     );
     // URL state (omit / null / number) vs resolved feet for localFilters /
     // lastPushed key — must match what URL sync will resolve after replace,
@@ -835,7 +840,7 @@ export default function CampgroundListControls({
       campingAttrsOk,
     );
     const filtersForKey = {
-      ...siteFiltersFromQueryState(normalized),
+      ...siteFiltersFromQueryState(normalized, lodgingCodes),
       rigLength: resolvedFeet,
     };
     const nextKey = siteFiltersKey(filtersForKey);
@@ -891,7 +896,7 @@ export default function CampgroundListControls({
         lat: roundCampgroundCoord(place.lat),
         lng: roundCampgroundCoord(place.lng),
         radiusKm,
-      }),
+      }, lodgingCodes),
     );
   }
 
@@ -939,7 +944,7 @@ export default function CampgroundListControls({
         sort: leavePatch?.sort ?? latest.sort,
         rigLength: feet,
         rigUnit: nextUnit,
-      }),
+      }, lodgingCodes),
     );
   }
 
@@ -983,7 +988,7 @@ export default function CampgroundListControls({
         // Flush only when camping stays allowed; lodging clears via withLatest.
         ...("rigLength" in patch ? {} : { rigLength }),
         ...("maxPrice" in patch ? {} : { maxPrice }),
-      }),
+      }, lodgingCodes),
       options?.debounce ? { debounce: true } : undefined,
     );
   }
@@ -1017,7 +1022,7 @@ export default function CampgroundListControls({
         q: search,
         ...leavePatch,
         place: undefined,
-        rigLength: campingSiteAttrsAllowed(latest.stayKind, latest.siteTypes)
+        rigLength: campingSiteAttrsAllowed(latest.stayKind, latest.siteTypes, lodgingCodes)
           ? rigLength
           : undefined,
         maxPrice,
@@ -1117,11 +1122,12 @@ export default function CampgroundListControls({
   const showCampingSiteAttrs = campingSiteAttrsAllowed(
     localFilters.stayKind,
     localFilters.siteTypes,
+    lodgingCodes,
   );
-  // Fine site-type checkboxes: hide LODGING when stay=camping and vice versa.
-  const visibleSiteTypes = GUEST_SITE_TYPE_CODES.filter((code) => {
-    if (localFilters.stayKind === "lodging") return code === "LODGING";
-    if (localFilters.stayKind === "camping") return code !== "LODGING";
+  // Fine site-type checkboxes: hide lodging types when stay=camping and vice versa.
+  const visibleSiteTypes = siteTypeOptions.filter((opt) => {
+    if (localFilters.stayKind === "lodging") return opt.is_lodging;
+    if (localFilters.stayKind === "camping") return !opt.is_lodging;
     return true;
   });
 
@@ -1356,7 +1362,8 @@ export default function CampgroundListControls({
           <legend className="text-sm font-medium text-muted-foreground mr-1 float-left">
             {t("siteTypesLabel")}
           </legend>
-          {visibleSiteTypes.map((code) => {
+          {visibleSiteTypes.map((opt) => {
+            const code = opt.code;
             const id = `site-type-${code}`;
             return (
               <div key={code} className="flex items-center gap-2">
@@ -1381,7 +1388,7 @@ export default function CampgroundListControls({
                   }}
                 />
                 <Label htmlFor={id} className="font-normal cursor-pointer">
-                  {t(SITE_TYPE_LABEL_KEYS[code])}
+                  {siteTypeLabel(opt, locale)}
                 </Label>
               </div>
             );
@@ -1568,7 +1575,7 @@ export default function CampgroundListControls({
                         sort: latest.sort,
                         rigLength: resolveRigDraft(),
                         rigUnit: rigUnitRef.current,
-                      }),
+                      }, lodgingCodes),
                     );
                   }, SEARCH_INPUT_DEBOUNCE_MS);
                 }}
@@ -1617,7 +1624,7 @@ export default function CampgroundListControls({
                         maxPrice: resolveMaxPriceDraft(),
                         priceCurrency:
                           latest.priceCurrency ?? GUEST_PRICE_CURRENCY,
-                      }),
+                      }, lodgingCodes),
                     );
                   }, SEARCH_INPUT_DEBOUNCE_MS);
                 }}

@@ -30,6 +30,9 @@ const base = {
   amenityCodes: ["WIFI", "PET_FRIENDLY"],
 };
 
+/** Seeded lodging codes from `site_types.is_lodging` (#67). */
+const SEED_LODGING_CODES = new Set(["LODGING"]);
+
 describe("withLatestCampgroundFilters", () => {
   it("preserves site filters when only sort changes", () => {
     const next = withLatestCampgroundFilters(base, {
@@ -88,7 +91,7 @@ describe("buildCampgroundSearchParams / clear", () => {
     // base fixture has no rigUnit → omitted until the guest sets a unit.
     assert.equal(params.get("rigUnit"), null);
     assert.equal(params.get("stay"), "camping");
-    assert.equal(params.get("types"), "tent,rv");
+    assert.equal(params.get("types"), "rv,tent");
     assert.equal(params.get("maxPrice"), "80");
     // maxPrice implies currency scope (default CAD).
     assert.equal(params.get("currency"), "CAD");
@@ -346,21 +349,29 @@ describe("buildCampgroundSearchParams / clear", () => {
   });
 
   it("clears camping site types when switching to lodging", () => {
-    const next = withLatestCampgroundFilters(base, {
-      q: "lake",
-      sort: "name",
-      stayKind: "lodging",
-    });
+    const next = withLatestCampgroundFilters(
+      base,
+      {
+        q: "lake",
+        sort: "name",
+        stayKind: "lodging",
+      },
+      SEED_LODGING_CODES,
+    );
     assert.deepEqual(next.siteTypes, []);
   });
 
   it("clears driveway when fine types become lodging-only; keeps rigLength", () => {
-    const next = withLatestCampgroundFilters(base, {
-      q: "lake",
-      sort: "name",
-      siteTypes: ["LODGING"],
-      stayKind: undefined,
-    });
+    const next = withLatestCampgroundFilters(
+      base,
+      {
+        q: "lake",
+        sort: "name",
+        siteTypes: ["LODGING"],
+        stayKind: undefined,
+      },
+      SEED_LODGING_CODES,
+    );
     assert.deepEqual(next.siteTypes, ["LODGING"]);
     assert.equal(next.rigLength, 35);
     assert.equal(next.drivewayType, undefined);

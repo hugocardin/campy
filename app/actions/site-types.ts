@@ -24,11 +24,75 @@ import { createClient } from "@/lib/supabase/server";
 
 export interface SiteTypeCreateInput {
   code: string;
+  label_en: string;
+  label_fr: string;
+  is_lodging?: boolean;
+  requires_max_rig?: boolean;
+  allows_driveway?: boolean;
+  guest_filterable?: boolean;
+}
+
+export interface SiteTypeUpdateInput {
+  id: string;
+  label_en: string;
+  label_fr: string;
+  is_lodging: boolean;
+  requires_max_rig: boolean;
+  allows_driveway: boolean;
+  guest_filterable: boolean;
 }
 
 function revalidateSiteTypeConsumers() {
-  // Site type create/delete changes pickers and views across platform admin.
+  // Site type create/delete/update changes pickers and guest filters.
   revalidateLocalizedPath(routes.platformAdmin.root(), "layout");
+  revalidateLocalizedPath(routes.home());
+}
+
+function normalizeLabel(
+  input: unknown,
+  field: string,
+): ActionResult<string> {
+  if (typeof input !== "string") {
+    return resultError(CommonErrorCode.COMMON_MISSING_FIELD, { field });
+  }
+  const trimmed = input.trim();
+  if (!trimmed) {
+    return resultError(CommonErrorCode.COMMON_MISSING_FIELD, { field });
+  }
+  if (trimmed.length > 120) {
+    return resultError(CommonErrorCode.COMMON_FIELD_TOO_LONG, { field });
+  }
+  return resultSuccess(trimmed);
+}
+
+function normalizeAttributes(input: {
+  is_lodging?: boolean;
+  requires_max_rig?: boolean;
+  allows_driveway?: boolean;
+  guest_filterable?: boolean;
+}): {
+  is_lodging: boolean;
+  requires_max_rig: boolean;
+  allows_driveway: boolean;
+  guest_filterable: boolean;
+} {
+  const is_lodging = Boolean(input.is_lodging);
+  // Lodging types never require max rig or allow driveway (DB CHECK).
+  if (is_lodging) {
+    return {
+      is_lodging: true,
+      requires_max_rig: false,
+      allows_driveway: false,
+      guest_filterable: Boolean(input.guest_filterable),
+    };
+  }
+  return {
+    is_lodging: false,
+    requires_max_rig: Boolean(input.requires_max_rig),
+    allows_driveway:
+      input.allows_driveway === undefined ? true : Boolean(input.allows_driveway),
+    guest_filterable: Boolean(input.guest_filterable),
+  };
 }
 
 export async function createSiteTypeAction(
@@ -58,12 +122,67 @@ export async function createSiteTypeAction(
       });
     }
 
+    const labelEn = normalizeLabel(input.label_en, SiteTypeMissingField.labelEn);
+    if (!labelEn.success) return labelEn;
+    const labelFr = normalizeLabel(input.label_fr, SiteTypeMissingField.labelFr);
+    if (!labelFr.success) return labelFr;
+
+    const attrs = normalizeAttributes(input);
     const supabase = await createClient();
 
     const result = await handleDbSingle(
       supabase
         .from("site_types")
-        .insert({ code: normalized.code })
+        .insert({
+          code: normalized.code,
+          label_en: labelEn.data,
+          label_fr: labelFr.data,
+          ...attrs,
+        })
+        .select("*")
+        .single(),
+    );
+
+    if (result.success) {
+      revalidateSiteTypeConsumers();
+    }
+
+    return result;
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export async function updateSiteTypeAction(
+  input: SiteTypeUpdateInput,
+): Promise<ActionResult> {
+  const auth = await requirePlatformAdmin();
+  if (!auth.success) {
+    return auth;
+  }
+
+  try {
+    if (!input.id) {
+      return resultError(CommonErrorCode.COMMON_MISSING_FIELD, { field: "id" });
+    }
+
+    const labelEn = normalizeLabel(input.label_en, SiteTypeMissingField.labelEn);
+    if (!labelEn.success) return labelEn;
+    const labelFr = normalizeLabel(input.label_fr, SiteTypeMissingField.labelFr);
+    if (!labelFr.success) return labelFr;
+
+    const attrs = normalizeAttributes(input);
+    const supabase = await createClient();
+
+    const result = await handleDbSingle(
+      supabase
+        .from("site_types")
+        .update({
+          label_en: labelEn.data,
+          label_fr: labelFr.data,
+          ...attrs,
+        })
+        .eq("id", input.id)
         .select("*")
         .single(),
     );

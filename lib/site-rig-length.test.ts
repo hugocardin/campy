@@ -9,7 +9,6 @@ import {
   formatRigLength,
   formatRigLengthForDisplay,
   formatRigLengthUnitParam,
-  isLodgingSiteType,
   metresToFeet,
   parseGuestRigLength,
   parseRigLengthToFeet,
@@ -20,19 +19,9 @@ import {
   resolveGuestRigLengthFeet,
   resolveGuestRigLengthState,
   resolveGuestRigLengthUnit,
-  siteTypeRequiresMaxRigLength,
 } from "./site-rig-length";
 
 describe("site-rig-length", () => {
-  it("classifies site types", () => {
-    assert.equal(isLodgingSiteType("LODGING"), true);
-    assert.equal(isLodgingSiteType("RV"), false);
-    assert.equal(siteTypeRequiresMaxRigLength("RV"), true);
-    assert.equal(siteTypeRequiresMaxRigLength("RV_AND_TENT"), true);
-    assert.equal(siteTypeRequiresMaxRigLength("TENT"), false);
-    assert.equal(siteTypeRequiresMaxRigLength("LODGING"), false);
-  });
-
   it("derives metre max from feet so conversion never exceeds the feet cap", () => {
     assert.equal(RIG_LENGTH_MAX_M, 60.96);
     assert.ok(metresToFeet(RIG_LENGTH_MAX_M) <= RIG_LENGTH_MAX_FT + 1e-9);
