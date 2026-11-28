@@ -2,7 +2,7 @@
 -- Live 20261128233404 granted INSERT/UPDATE + guest write policies; that lets any
 -- signed-in user forge status/price/Stripe and grief currency lock. Converge to
 -- SELECT-only + my_owned_site_ids() owner policy + dates CHECK.
--- Idempotent. Companion rewrite of 20261128233404 for greenfield applies.
+-- Idempotent. Do not rewrite 20261128233404 — that file is the live-applied body.
 
 BEGIN;
 
@@ -63,9 +63,22 @@ CREATE POLICY bookings_select_platform_admin ON public.bookings
   USING ((SELECT public.is_platform_admin()));
 
 REVOKE ALL ON TABLE public.bookings FROM anon, authenticated;
-GRANT SELECT ON TABLE public.bookings TO authenticated;
+
+-- Guest-visible columns only (no commission / Stripe — see guest_no_commission).
+GRANT SELECT (
+  id,
+  user_id,
+  site_id,
+  check_in,
+  check_out,
+  nights,
+  total_price,
+  status_id,
+  created_at,
+  updated_at
+) ON TABLE public.bookings TO authenticated;
 
 COMMENT ON TABLE public.bookings IS
-  'Guest reservations. RLS (#55): own-row / park-owner / platform_admin SELECT; anon revoked; no client write grants (Phase D RPC). FK user_id → profiles ON DELETE RESTRICT.';
+  'Guest reservations. RLS (#55): own-row / park-owner / platform_admin SELECT; anon revoked; no client write grants (Phase D RPC). Authenticated SELECT omits commission_amount + Stripe ids. FK user_id → profiles ON DELETE RESTRICT.';
 
 COMMIT;

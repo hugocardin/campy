@@ -1,9 +1,10 @@
 # Probe: bookings RLS (#55)
 
-Migrations:
+Migrations (apply in order; do not rewrite already-applied bodies):
 
-- `20261128233404_bookings_rls.sql` (initial harden; rewritten in-repo for greenfield)
-- `20261128233902_bookings_rls_select_only.sql` (review: SELECT-only + owner helper + dates CHECK)
+- `20261128233404_bookings_rls.sql` — live-applied initial harden (INSERT/UPDATE grants; keep as applied)
+- `20261128233902_bookings_rls_select_only.sql` — SELECT-only + `my_owned_site_ids()` + dates CHECK + column SELECT
+- `20261128234324_bookings_rls_select_columns.sql` — column SELECT allow-list (commission/Stripe omitted)
 
 ## Policy matrix
 
@@ -44,15 +45,16 @@ WHERE schemaname = 'public' AND tablename = 'bookings'
 ORDER BY cmd, policyname;
 -- three SELECT policies only
 
-SELECT grantee, privilege_type
-FROM information_schema.role_table_grants
-WHERE table_schema = 'public' AND table_name = 'bookings'
-  AND grantee IN ('anon', 'authenticated')
-ORDER BY grantee, privilege_type;
--- authenticated: SELECT only; anon: none
-
 SELECT has_table_privilege('authenticated', 'public.bookings', 'INSERT') AS auth_ins;
 -- false
+
+SELECT column_name
+FROM information_schema.column_privileges
+WHERE table_schema = 'public' AND table_name = 'bookings'
+  AND grantee = 'authenticated' AND privilege_type = 'SELECT'
+ORDER BY column_name;
+-- id, user_id, site_id, check_in, check_out, nights, total_price, status_id,
+-- created_at, updated_at — NOT commission_amount / stripe_*
 ```
 
 ## 1. JWT-sim visibility (seeded booking)
