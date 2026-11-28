@@ -36,8 +36,9 @@ import {
 
 /**
  * Search-center / accent colours (circle + marker highlight).
- * Keep the CSS drop-shadow in globals.css (`.campground-marker--highlighted`)
- * aligned with MAP_ACCENT_STROKE.
+ * Keep the CSS drop-shadow in globals.css
+ * (`.campground-marker--highlighted .campground-marker__pin`) aligned with
+ * MAP_ACCENT_STROKE.
  */
 const MAP_ACCENT_STROKE = "#0f766e";
 const MAP_ACCENT_FILL = "#14b8a6";
@@ -278,21 +279,50 @@ function FitMarkers({
 }
 
 /**
- * DivIcon with an inner pin image. Hover/highlight scales the inner pin from
- * its tip — never set transform-origin/scale on the Leaflet-positioned root
- * (that element uses inline translate3d for geographic placement).
+ * Pin geometry — single source for DivIcon html, iconSize, and anchors.
  * Images served from /public/leaflet (copied from leaflet/dist/images).
  */
-const CAMPGROUND_ICON_SIZE: [number, number] = [25, 41];
+const CAMPGROUND_ICON_W = 25;
+const CAMPGROUND_ICON_H = 41;
+const CAMPGROUND_SHADOW_SIZE = 41;
+const CAMPGROUND_ICON_SIZE: [number, number] = [
+  CAMPGROUND_ICON_W,
+  CAMPGROUND_ICON_H,
+];
+const CAMPGROUND_ICON_ANCHOR: [number, number] = [
+  Math.floor(CAMPGROUND_ICON_W / 2),
+  CAMPGROUND_ICON_H,
+];
+/** Leaflet default popup offset for a 41px-tall tip-anchored pin. */
+const CAMPGROUND_POPUP_ANCHOR: [number, number] = [1, -34];
+
+// Fallback for any Marker without an explicit icon (bundlers break Icon.Default paths).
+const DefaultIcon = L.icon({
+  iconUrl: "/leaflet/marker-icon.png",
+  iconRetinaUrl: "/leaflet/marker-icon-2x.png",
+  shadowUrl: "/leaflet/marker-shadow.png",
+  iconSize: CAMPGROUND_ICON_SIZE,
+  iconAnchor: CAMPGROUND_ICON_ANCHOR,
+  popupAnchor: CAMPGROUND_POPUP_ANCHOR,
+  shadowSize: [CAMPGROUND_SHADOW_SIZE, CAMPGROUND_SHADOW_SIZE],
+});
+L.Marker.prototype.options.icon = DefaultIcon;
+
+/**
+ * DivIcon with inner pin (+ ground shadow). Hover/highlight scales only the
+ * pin from its tip — never transform-origin/scale the Leaflet-positioned root
+ * (that element uses inline translate3d for geographic placement).
+ */
 const CampgroundIcon = L.divIcon({
   className: "campground-marker",
-  html:
-    '<img class="campground-marker__pin" src="/leaflet/marker-icon.png" srcset="/leaflet/marker-icon-2x.png 2x" width="25" height="41" alt="" draggable="false" />',
+  html: `<img class="campground-marker__shadow" src="/leaflet/marker-shadow.png" width="${CAMPGROUND_SHADOW_SIZE}" height="${CAMPGROUND_SHADOW_SIZE}" alt="" draggable="false" /><img class="campground-marker__pin" src="/leaflet/marker-icon.png" srcset="/leaflet/marker-icon-2x.png 2x" width="${CAMPGROUND_ICON_W}" height="${CAMPGROUND_ICON_H}" alt="" draggable="false" />`,
   iconSize: CAMPGROUND_ICON_SIZE,
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
+  iconAnchor: CAMPGROUND_ICON_ANCHOR,
+  popupAnchor: CAMPGROUND_POPUP_ANCHOR,
 });
 
+/** Beat layer-point `y` so the highlighted pin stays above neighbors. */
+const MARKER_HIGHLIGHT_Z_OFFSET = 10_000;
 const MARKER_HIGHLIGHT_CLASS = "campground-marker--highlighted";
 
 type CampgroundMarkerProps = {
@@ -334,11 +364,21 @@ const CampgroundMarker = memo(function CampgroundMarker({
 
   // Highlight class on the DivIcon root (list ↔ map sync via highlightedId).
   // Visual scale/glow lives on the inner .campground-marker__pin so the tip
-  // stays geographically anchored.
+  // stays geographically anchored. Re-apply on Leaflet `add` in case the icon
+  // element is recreated while still highlighted (setIcon / remount).
   useEffect(() => {
-    const el = markerRef.current?.getElement();
-    if (!el) return;
-    el.classList.toggle(MARKER_HIGHLIGHT_CLASS, isHighlighted);
+    const marker = markerRef.current;
+    if (!marker) return;
+    const apply = () => {
+      const el = marker.getElement();
+      if (!el) return;
+      el.classList.toggle(MARKER_HIGHLIGHT_CLASS, isHighlighted);
+    };
+    apply();
+    marker.on("add", apply);
+    return () => {
+      marker.off("add", apply);
+    };
   }, [isHighlighted]);
 
   // Keyboard parity: Leaflet markers are focusable by default.
@@ -360,9 +400,10 @@ const CampgroundMarker = memo(function CampgroundMarker({
     <Marker
       ref={markerRef}
       position={[campground.location.lat, campground.location.lng]}
+      title={campground.name}
       opacity={faded ? 0.5 : 1}
       icon={CampgroundIcon}
-      zIndexOffset={isHighlighted ? 1000 : 0}
+      zIndexOffset={isHighlighted ? MARKER_HIGHLIGHT_Z_OFFSET : 0}
       eventHandlers={eventHandlers}
     >
       <Popup>

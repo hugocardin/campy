@@ -165,22 +165,32 @@
  * Drop-shadow teal matches MAP_ACCENT_STROKE (#0f766e) in CampgroundsMap.tsx.
  */
 .campground-marker {
+  /* className replaces leaflet-div-icon; reset is a safeguard if that changes. */
   background: transparent;
   border: none;
 }
 
-.campground-marker__pin {
-  display: block;
-  width: 25px;
-  height: 41px;
-  transform-origin: bottom center;
-  transition:
-    transform 120ms ease,
-    filter 120ms ease;
+.campground-marker__shadow {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  pointer-events: none;
 }
 
-.campground-marker--highlighted {
-  z-index: 1000 !important;
+.campground-marker__pin {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: bottom center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .campground-marker__pin {
+    transition:
+      transform 120ms ease,
+      filter 120ms ease;
+  }
 }
 
 .campground-marker--highlighted .campground-marker__pin {
