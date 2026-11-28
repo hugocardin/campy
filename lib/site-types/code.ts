@@ -1,14 +1,32 @@
 import { normalizeLookupCode } from "@/lib/lookup-code";
-import { SITE_TYPE_CODES } from "@/lib/site-rig-length";
 
 /**
  * App-level cap for site type `code` (UTF-16 length after trim + uppercase).
- * Mirrored by `site_types_code_format` CHECK (length ≤ 64 + identifier).
+ * Mirrored by `site_types_code_format` CHECK (length ≤ 64 + regex).
  */
 export const SITE_TYPE_CODE_MAX_LENGTH = 64;
 
+/**
+ * App-level cap for `label_en` / `label_fr` (UTF-16 length after trim).
+ * Mirrored by `site_types_label_*_length` CHECKs.
+ */
+export const SITE_TYPE_LABEL_MAX_LENGTH = 120;
+
 /** Identifier shape after normalize (no spaces/punctuation; URL- and i18n-safe). */
 export const SITE_TYPE_CODE_FORMAT = /^[A-Z][A-Z0-9_]*$/;
+
+/**
+ * Seeded codes protected by `protect_seeded_site_type_codes` (rename/delete and
+ * attribute flips). Labels remain editable. Keep in sync with that SQL trigger.
+ */
+export const PROTECTED_SITE_TYPE_CODES = [
+  "TENT",
+  "RV",
+  "RV_AND_TENT",
+  "LODGING",
+] as const;
+
+const PROTECTED_SITE_TYPE_CODE_SET = new Set<string>(PROTECTED_SITE_TYPE_CODES);
 
 export type NormalizeSiteTypeCodeResult =
   | { ok: true; code: string }
@@ -31,22 +49,13 @@ export function normalizeSiteTypeCode(
 }
 
 /**
- * Seeded codes hard-coded in SQL (`sites_enforce_type_attributes`, search RPCs)
- * and guest filters (`GUEST_SITE_TYPE_CODES` ← {@link SITE_TYPE_CODES}).
- * Delete/rename protection reuses that same set — intentional coupling today;
- * see comment on `SITE_TYPE_CODES` in `lib/site-rig-length.ts`.
- */
-const PROTECTED_SITE_TYPE_CODES = new Set<string>(SITE_TYPE_CODES);
-
-/**
- * Seeded / hard-coded site type codes used by guest search, site forms, and
- * SQL `sites_enforce_type_attributes`. Block delete/rename like hookup amenities
- * (`protect_seeded_site_type_codes` trigger).
+ * Seeded site type codes. Block delete/rename/attribute flips
+ * (`protect_seeded_site_type_codes` + `updateSiteTypeAction`). Labels editable.
  */
 export function isProtectedSiteTypeCode(
   code: string | undefined | null,
 ): boolean {
-  return PROTECTED_SITE_TYPE_CODES.has((code ?? "").trim().toUpperCase());
+  return PROTECTED_SITE_TYPE_CODE_SET.has((code ?? "").trim().toUpperCase());
 }
 
 /**
@@ -55,6 +64,16 @@ export function isProtectedSiteTypeCode(
  */
 export function formatProtectedSiteTypeCodes(locale: string): string {
   return new Intl.ListFormat(locale, { type: "conjunction" }).format(
-    SITE_TYPE_CODES,
+    PROTECTED_SITE_TYPE_CODES,
   );
+}
+
+/** True when a string looks like a site type code (after trim + uppercase). */
+export function isSiteTypeCodeShape(
+  value: string | undefined | null,
+): boolean {
+  if (value == null) return false;
+  const code = value.trim().toUpperCase();
+  if (!code || code.length > SITE_TYPE_CODE_MAX_LENGTH) return false;
+  return SITE_TYPE_CODE_FORMAT.test(code);
 }

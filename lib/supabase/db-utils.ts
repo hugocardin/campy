@@ -19,6 +19,12 @@ type SupabaseAuthResult = AuthTokenResponsePassword | AuthResponse;
 /** Client-safe details: correlation id only — never Postgres/Node internals. */
 type SafeErrorDetails = { errorId: string };
 
+/** Optional client-safe extras callers may attach (never Postgres internals). */
+export type MapPostgrestExtraDetails = {
+  reason?: string;
+  field?: string;
+};
+
 export async function handleAuthResponse(
   authFn: () => Promise<SupabaseAuthResult>,
 ): Promise<ActionResult<void>> {
@@ -95,14 +101,27 @@ export function handleUnexpectedError(err: unknown): ActionResult<never> {
   return safeClientError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR, errorId);
 }
 
-/** Maps PostgREST errors to domain codes; never returns Postgres internals to the client. */
-export function mapPostgrestError(error: PostgrestError): ActionResult<never> {
+/**
+ * Maps PostgREST errors to domain codes; never returns Postgres internals.
+ * Optional `extraDetails` (`reason` / `field` only) are merged for the client;
+ * `errorId` is always last so callers cannot overwrite the logged reference.
+ * Pass `errorCode` to keep a stable domain code when the Postgres SQLSTATE
+ * would map differently (e.g. FK-in-use → `DB_RESOURCE_IN_USE`).
+ */
+export function mapPostgrestError(
+  error: PostgrestError,
+  extraDetails?: MapPostgrestExtraDetails,
+  options?: { errorCode?: DbErrorCodeType },
+): ActionResult<never> {
   const errorId = crypto.randomUUID();
-  const errorCode = postgrestErrorCode(error);
+  const errorCode = options?.errorCode ?? postgrestErrorCode(error);
 
-  logServerError(errorId, "PostgREST error", error, { mappedCode: errorCode });
+  logServerError(errorId, "PostgREST error", error, {
+    mappedCode: errorCode,
+    ...extraDetails,
+  });
 
-  return safeClientError(errorCode, errorId);
+  return resultError(errorCode, { ...extraDetails, errorId });
 }
 
 function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {

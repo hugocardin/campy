@@ -33,6 +33,8 @@ export const AmenityMissingField = {
  */
 export const SiteTypeMissingField = {
   code: "siteType.code",
+  labelEn: "siteType.label_en",
+  labelFr: "siteType.label_fr",
 } as const;
 
 /** Optional per-call hooks for translating ActionResult errors. */

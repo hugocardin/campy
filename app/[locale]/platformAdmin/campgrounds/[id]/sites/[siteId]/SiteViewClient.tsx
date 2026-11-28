@@ -11,7 +11,6 @@ import {
   ELECTRICITY_AMP_MESSAGE_KEYS,
   formatElectricityAmpsWithLabels,
 } from "@/lib/electricity-amps";
-import { isLodgingSiteType } from "@/lib/site-rig-length";
 import {
   formatPricingRulesForEditor,
   isEmptyPricingRules,
@@ -123,29 +122,29 @@ export default function SiteViewClient({
                 </div>
               </div>
 
-              {!isLodgingSiteType(site.site_type_code) ? (
-                <>
-                  <div>
-                    <h3 className="text-sm font-medium text-muted-foreground mb-1">
-                      {t_sites("form.maxRigLengthLabel")}
-                    </h3>
-                    <p>
-                      <FormattedRigLength feet={site.max_rig_length} />
-                    </p>
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-medium text-muted-foreground mb-1">
-                      {t_sites("form.drivewayLabel")}
-                    </h3>
-                    <p>
-                      {site.driveway_type === "PULL_THROUGH"
-                        ? t_sites("form.drivewayPullThrough")
-                        : site.driveway_type === "BACK_IN"
-                          ? t_sites("form.drivewayBackIn")
-                          : t_sites("form.drivewayPlaceholder")}
-                    </p>
-                  </div>
-                </>
+              {!site.site_type_is_lodging ? (
+                <div>
+                  <h3 className="text-sm font-medium text-muted-foreground mb-1">
+                    {t_sites("form.maxRigLengthLabel")}
+                  </h3>
+                  <p>
+                    <FormattedRigLength feet={site.max_rig_length} />
+                  </p>
+                </div>
+              ) : null}
+              {site.site_type_allows_driveway ? (
+                <div>
+                  <h3 className="text-sm font-medium text-muted-foreground mb-1">
+                    {t_sites("form.drivewayLabel")}
+                  </h3>
+                  <p>
+                    {site.driveway_type === "PULL_THROUGH"
+                      ? t_sites("form.drivewayPullThrough")
+                      : site.driveway_type === "BACK_IN"
+                        ? t_sites("form.drivewayBackIn")
+                        : t_sites("form.drivewayPlaceholder")}
+                  </p>
+                </div>
               ) : null}
 
               <div>

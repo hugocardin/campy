@@ -7,6 +7,7 @@ import {
   getCampgrounds,
 } from "@/data/campgrounds/get-campgrounds";
 import { getCurrentRigSearchPrefs } from "@/data/profile/get-rig-search-prefs";
+import { getAllSiteTypes } from "@/data/site-types/get-site-types";
 import { resolveGuestPriceCurrencyFilter } from "@/lib/campground-price";
 import {
   parseCampgroundGeo,
@@ -16,7 +17,12 @@ import {
 import { campgroundSearchKey } from "@/lib/campground-search-query";
 import { getActionErrorId, translateErrorCode } from "@/lib/errors";
 import { guestAmenityOptionsFromCatalogAndSelection } from "@/lib/guest-amenity-codes";
-import { campingSiteAttrsAllowed } from "@/lib/guest-site-types";
+import {
+  campingSiteAttrsAllowed,
+  guestSiteTypeOptionsFromCatalogAndSelection,
+  lodgingCodesFromOptions,
+  parseGuestSiteTypes,
+} from "@/lib/guest-site-types";
 import type { CampgroundDetailQuery } from "@/lib/routes";
 import {
   resolveGuestRigLengthState,
@@ -51,34 +57,22 @@ export default async function Home({ searchParams }: PageProps) {
     lng: firstParam(params.lng),
     radiusKm: firstParam(params.radiusKm),
   });
-  const siteFiltersParsed = parseCampgroundSiteFilters({
-    amps: firstParam(params.amps),
-    electricity: firstParam(params.electricity),
-    water: firstParam(params.water),
-    sewer: firstParam(params.sewer),
-    fullHookup: firstParam(params.fullHookup),
-    dump: firstParam(params.dump),
-    driveway: firstParam(params.driveway),
-    rigLength: firstParam(params.rigLength),
-    stay: firstParam(params.stay),
-    types: firstParam(params.types),
-    maxPrice: firstParam(params.maxPrice),
-    currency: firstParam(params.currency),
-    amenities: firstParam(params.amenities),
-  });
   const sort = parseCampgroundSort(firstParam(params.sort), {
     geoActive: Boolean(geo),
   });
   const rigUnitParam = firstParam(params.rigUnit);
   const rigUnitParamPresent = "rigUnit" in params;
   const rigLengthParamPresent = "rigLength" in params;
+  const typesParamRaw = firstParam(params.types);
 
-  // Prefs + provinces + amenity catalog in parallel; campgrounds need length first.
-  const [prefs, provincesResult, amenitiesResult] = await Promise.all([
-    getCurrentRigSearchPrefs(),
-    getCampgroundProvinces(),
-    getAllAmenities(),
-  ]);
+  // Prefs + provinces + amenity/site-type catalogs in parallel; campgrounds need length first.
+  const [prefs, provincesResult, amenitiesResult, siteTypesResult] =
+    await Promise.all([
+      getCurrentRigSearchPrefs(),
+      getCampgroundProvinces(),
+      getAllAmenities(),
+      getAllSiteTypes(),
+    ]);
   const { preferredRigUnit, defaultRigLength } = prefs;
   if (!amenitiesResult.success) {
     console.warn(
@@ -86,16 +80,49 @@ export default async function Home({ searchParams }: PageProps) {
       amenitiesResult.errorCode,
     );
   }
+  if (!siteTypesResult.success) {
+    console.warn(
+      "[Home] getAllSiteTypes failed; site-type checkboxes fall back to URL codes",
+      siteTypesResult.errorCode,
+    );
+  }
+  const siteTypeCatalog = siteTypesResult.success ? siteTypesResult.data : [];
+  const lodgingCodes = lodgingCodesFromOptions(siteTypeCatalog);
+  const siteFiltersParsed = parseCampgroundSiteFilters(
+    {
+      amps: firstParam(params.amps),
+      electricity: firstParam(params.electricity),
+      water: firstParam(params.water),
+      sewer: firstParam(params.sewer),
+      fullHookup: firstParam(params.fullHookup),
+      dump: firstParam(params.dump),
+      driveway: firstParam(params.driveway),
+      rigLength: firstParam(params.rigLength),
+      stay: firstParam(params.stay),
+      types: typesParamRaw,
+      maxPrice: firstParam(params.maxPrice),
+      currency: firstParam(params.currency),
+      amenities: firstParam(params.amenities),
+    },
+    lodgingCodes,
+  );
   // Catalog checkboxes + URL-only (stale) codes so the guest can uncheck.
   // RPC fail-closes unknown codes so results stay honest.
   const guestAmenityOptions = guestAmenityOptionsFromCatalogAndSelection(
     amenitiesResult.success ? amenitiesResult.data : [],
     siteFiltersParsed.amenityCodes,
   );
+  const guestSiteTypeOptions = guestSiteTypeOptionsFromCatalogAndSelection(
+    siteTypeCatalog,
+    siteFiltersParsed.siteTypes.length > 0
+      ? siteFiltersParsed.siteTypes
+      : parseGuestSiteTypes(typesParamRaw),
+  );
 
   const campingOk = campingSiteAttrsAllowed(
     siteFiltersParsed.stayKind,
     siteFiltersParsed.siteTypes,
+    lodgingCodes,
   );
   const resolvedRig = resolveGuestRigLengthState({
     raw: firstParam(params.rigLength),
@@ -184,6 +211,7 @@ export default async function Home({ searchParams }: PageProps) {
               resultsTruncated={truncated}
               provinces={provinces}
               amenityOptions={guestAmenityOptions}
+              siteTypeOptions={guestSiteTypeOptions}
               initialRigUnit={resolvedRigUnit}
               preferredRigUnit={preferredRigUnit}
               defaultRigLength={defaultRigLength}

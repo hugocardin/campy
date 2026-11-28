@@ -8,6 +8,10 @@ export interface Site {
   description: string;
   site_type_id: number;
   site_type_code: string;
+  /** From `site_types.is_lodging` (joined). */
+  site_type_is_lodging: boolean;
+  /** From `site_types.allows_driveway` (joined). */
+  site_type_allows_driveway: boolean;
   max_rig_length: number | null;
   price_per_night: number;
   /**

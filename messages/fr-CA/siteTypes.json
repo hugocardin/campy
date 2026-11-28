@@ -5,23 +5,44 @@
 
   "form": {
     "codeLabel": "Code du type d'emplacement",
-    "createCodePlaceholder": "ex. TENT, RV, LODGING"
+    "createCodePlaceholder": "ex. TENT, RV, LODGING, CABIN",
+    "labelEn": "Libellé anglais",
+    "labelFr": "Libellé français",
+    "labelEnPlaceholder": "ex. Tent",
+    "labelFrPlaceholder": "ex. Tente",
+    "isLodging": "Hébergement (chalets / séjours intérieurs)",
+    "requiresMaxRig": "Exige une longueur max de véhicule",
+    "allowsDriveway": "Permet un type d'entrée",
+    "guestFilterable": "Afficher dans les filtres de type côté invité"
+  },
+
+  "table": {
+    "attributes": "Attributs"
   },
 
   "hints": {
-    "customTypes": "Les codes personnalisés sont permis pour des essais de catalogue. Tant que les attributs de type ne sont pas sur site_types, ils se comportent comme TENT (camping) : longueur de véhicule optionnelle, entrée permise, inclus dans la recherche camping — et ils ne sont pas filtrables par type fin côté invité."
+    "customTypes": "Les attributs de chaque type contrôlent la recherche hébergement vs camping, si les emplacements exigent une longueur max ou une entrée, et si les invités peuvent filtrer par ce type fin. Les nouveaux types personnalisés se comportent comme le camping (longueur optionnelle, entrée permise) et ne sont pas filtrables côté invité tant que vous ne l'activez pas."
   },
 
   "errors": {
     "codeRequired": "Le code du type d'emplacement est obligatoire, mais n'a pas été fourni.",
     "codeTooLong": "Le code du type d'emplacement doit comporter au plus {max} caractères.",
     "codeInvalidFormat": "Le code du type d'emplacement doit commencer par une lettre et n'utiliser que A–Z, des chiffres et des tirets bas (ex. RV_AND_TENT).",
-    "systemCodeProtected": "{codes} sont utilisés par les formulaires d'emplacement, la recherche invitée et les règles de la base de données, et ne peuvent pas être supprimés."
+    "labelEnRequired": "Le libellé anglais est obligatoire.",
+    "labelFrRequired": "Le libellé français est obligatoire.",
+    "labelTooLong": "Le libellé doit comporter au plus {max} caractères.",
+    "systemCodeProtected": "{codes} sont utilisés par les formulaires d'emplacement, la recherche invitée et les règles de la base de données, et ne peuvent pas être supprimés ni voir leurs attributs modifiés.",
+    "sitesIncompatible": "Des emplacements utilisant ce type ont encore une longueur max. du véhicule ou un type d’allée (ou n’ont pas la longueur max. requise). Mettez d’abord ces emplacements à jour, puis modifiez les attributs du type."
   },
 
   "badges": {
     "system": "Système",
-    "systemTitle": "{codes} sont des codes système protégés et ne peuvent pas être supprimés."
+    "systemTitle": "{codes} sont des codes système protégés; les attributs sont verrouillés (les libellés restent modifiables).",
+    "lodging": "Hébergement",
+    "camping": "Emplacement camping",
+    "requiresMaxRig": "Longueur max requise",
+    "allowsDriveway": "Entrée",
+    "guestFilterable": "Filtre invité"
   },
 
   "actions": {

@@ -82,13 +82,22 @@ export type CampgroundQueryState = {
 export function withLatestCampgroundFilters(
   latest: CampgroundQueryState,
   patch: Partial<CampgroundQueryState> & Pick<CampgroundQueryState, "q" | "sort">,
+  lodgingCodes?: ReadonlySet<string> | null,
 ): CampgroundQueryState {
   const stayKind =
     "stayKind" in patch ? patch.stayKind : latest.stayKind;
   const siteTypesRaw =
     "siteTypes" in patch ? (patch.siteTypes ?? []) : latest.siteTypes;
-  const siteTypes = siteTypesForStayKind(siteTypesRaw, stayKind);
-  const campingOk = campingSiteAttrsAllowed(stayKind, siteTypes);
+  const siteTypes = siteTypesForStayKind(
+    siteTypesRaw,
+    stayKind,
+    lodgingCodes,
+  );
+  const campingOk = campingSiteAttrsAllowed(
+    stayKind,
+    siteTypes,
+    lodgingCodes,
+  );
   const rigLengthRaw =
     "rigLength" in patch ? patch.rigLength : latest.rigLength;
   const rigUnitRaw = "rigUnit" in patch ? patch.rigUnit : latest.rigUnit;
@@ -165,9 +174,18 @@ export function siteFiltersFromQueryState(
     | "priceCurrency"
     | "amenityCodes"
   >,
+  lodgingCodes?: ReadonlySet<string> | null,
 ): CampgroundSiteFilters {
-  const siteTypes = siteTypesForStayKind(state.siteTypes, state.stayKind);
-  const campingOk = campingSiteAttrsAllowed(state.stayKind, siteTypes);
+  const siteTypes = siteTypesForStayKind(
+    state.siteTypes,
+    state.stayKind,
+    lodgingCodes,
+  );
+  const campingOk = campingSiteAttrsAllowed(
+    state.stayKind,
+    siteTypes,
+    lodgingCodes,
+  );
   return {
     ...hookupsFromQueryState(state),
     dumpStation: state.dumpStation,
@@ -225,6 +243,7 @@ export function campgroundSearchParamsEqual(
 /** Build guest search URLSearchParams from query state (omit defaults / falsy). */
 export function buildCampgroundSearchParams(
   next: CampgroundQueryState,
+  lodgingCodes?: ReadonlySet<string> | null,
 ): URLSearchParams {
   const params = new URLSearchParams();
   const trimmedQ = next.q.trim();
@@ -253,7 +272,7 @@ export function buildCampgroundSearchParams(
   if (next.dumpStation) params.set("dump", "1");
   const stayParam = formatStayKindParam(next.stayKind);
   if (stayParam) params.set("stay", stayParam);
-  if (campingSiteAttrsAllowed(next.stayKind, next.siteTypes)) {
+  if (campingSiteAttrsAllowed(next.stayKind, next.siteTypes, lodgingCodes)) {
     const drivewayParam = formatDrivewayUrlParam(next.drivewayType);
     if (drivewayParam) params.set("driveway", drivewayParam);
   }
@@ -277,7 +296,7 @@ export function buildCampgroundSearchParams(
     params.set("rigUnit", unitParam);
   }
   const typesParam = formatGuestSiteTypesParam(
-    siteTypesForStayKind(next.siteTypes, next.stayKind),
+    siteTypesForStayKind(next.siteTypes, next.stayKind, lodgingCodes),
   );
   if (typesParam) params.set("types", typesParam);
   const maxPriceParam = formatGuestMaxPriceParam(next.maxPrice);

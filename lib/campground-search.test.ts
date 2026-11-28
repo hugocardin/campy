@@ -407,24 +407,32 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
   });
 
   it("ignores rig length and driveway when fine types are lodging-only", () => {
-    const filters = parseCampgroundSiteFilters({
-      types: "lodging",
-      rigLength: "40",
-      driveway: "pull_through",
-    });
+    const lodgingCodes = new Set(["LODGING"]);
+    const filters = parseCampgroundSiteFilters(
+      {
+        types: "lodging",
+        rigLength: "40",
+        driveway: "pull_through",
+      },
+      lodgingCodes,
+    );
     assert.deepEqual(filters.siteTypes, ["LODGING"]);
     assert.equal(filters.rigLength, undefined);
     assert.equal(filters.drivewayType, undefined);
   });
 
   it("parses fine site types and maxPrice; drops types incompatible with stay", () => {
+    const lodgingCodes = new Set(["LODGING"]);
     assert.deepEqual(
-      parseCampgroundSiteFilters({
-        types: "tent,rv,lodging",
-        maxPrice: "75",
-        stay: "camping",
-      }).siteTypes,
-      ["TENT", "RV"],
+      parseCampgroundSiteFilters(
+        {
+          types: "tent,rv,lodging",
+          maxPrice: "75",
+          stay: "camping",
+        },
+        lodgingCodes,
+      ).siteTypes,
+      ["RV", "TENT"],
     );
     assert.equal(
       parseCampgroundSiteFilters({ maxPrice: "75" }).maxPrice,

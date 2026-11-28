@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   formatProtectedSiteTypeCodes,
   isProtectedSiteTypeCode,
+  isSiteTypeCodeShape,
   normalizeSiteTypeCode,
   SITE_TYPE_CODE_MAX_LENGTH,
 } from "./code";
@@ -107,5 +108,14 @@ describe("formatProtectedSiteTypeCodes", () => {
       formatProtectedSiteTypeCodes("fr-CA"),
       "TENT, RV, RV_AND_TENT et LODGING",
     );
+  });
+});
+
+describe("isSiteTypeCodeShape", () => {
+  it("accepts identifier-shaped codes", () => {
+    assert.equal(isSiteTypeCodeShape("CABIN"), true);
+    assert.equal(isSiteTypeCodeShape("rv_and_tent"), true);
+    assert.equal(isSiteTypeCodeShape("1BAD"), false);
+    assert.equal(isSiteTypeCodeShape("bad code"), false);
   });
 });
