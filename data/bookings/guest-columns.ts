@@ -21,5 +21,8 @@ export const BOOKING_GUEST_COLUMNS = [
 
 export type BookingGuestColumn = (typeof BOOKING_GUEST_COLUMNS)[number];
 
+/** Safe column for head/count queries (must stay in BOOKING_GUEST_COLUMNS). */
+export const BOOKING_COUNT_COLUMN = "id" satisfies BookingGuestColumn;
+
 /** Comma-joined select list for Supabase `.select(...)`. */
 export const BOOKING_GUEST_SELECT = BOOKING_GUEST_COLUMNS.join(",");

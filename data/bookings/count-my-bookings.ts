@@ -3,7 +3,7 @@ import "server-only";
 import { handleUnexpectedError } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 
-import { BOOKING_GUEST_COLUMNS } from "./guest-columns";
+import { BOOKING_COUNT_COLUMN } from "./guest-columns";
 
 export type MyBookingsCount = {
   /** Rows for this user when the query succeeds. */
@@ -33,8 +33,7 @@ export async function countMyBookings(
 
     const { count, error } = await supabase
       .from("bookings")
-      // subset of BOOKING_GUEST_COLUMNS (head count only needs a granted col)
-      .select(BOOKING_GUEST_COLUMNS[0], { count: "exact", head: true })
+      .select(BOOKING_COUNT_COLUMN, { count: "exact", head: true })
       .eq("user_id", userId);
 
     if (error) {
