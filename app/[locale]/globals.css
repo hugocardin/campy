@@ -170,13 +170,6 @@
   border: none;
 }
 
-.campground-marker__shadow {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  pointer-events: none;
-}
-
 .campground-marker__pin {
   display: block;
   position: relative;

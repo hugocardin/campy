@@ -309,13 +309,16 @@ const DefaultIcon = L.icon({
 L.Marker.prototype.options.icon = DefaultIcon;
 
 /**
- * DivIcon with inner pin (+ ground shadow). Hover/highlight scales only the
- * pin from its tip — never transform-origin/scale the Leaflet-positioned root
- * (that element uses inline translate3d for geographic placement).
+ * DivIcon with inner pin only (no embedded ground shadow). A shadow inside
+ * markerPane stacks with each pin's z-index and can cover neighbours; glow on
+ * highlight is enough for search. DefaultIcon above still uses shadowUrl for
+ * any non-DivIcon Marker. Hover/highlight scales only the pin from its tip —
+ * never transform-origin/scale the Leaflet-positioned root (inline translate3d).
+ * Stable module constant — react-leaflet must not setIcon on these markers.
  */
 const CampgroundIcon = L.divIcon({
   className: "campground-marker",
-  html: `<img class="campground-marker__shadow" src="/leaflet/marker-shadow.png" width="${CAMPGROUND_SHADOW_SIZE}" height="${CAMPGROUND_SHADOW_SIZE}" alt="" draggable="false" /><img class="campground-marker__pin" src="/leaflet/marker-icon.png" srcset="/leaflet/marker-icon-2x.png 2x" width="${CAMPGROUND_ICON_W}" height="${CAMPGROUND_ICON_H}" alt="" draggable="false" />`,
+  html: `<img class="campground-marker__pin" src="/leaflet/marker-icon.png" srcset="/leaflet/marker-icon-2x.png 2x" width="${CAMPGROUND_ICON_W}" height="${CAMPGROUND_ICON_H}" alt="" draggable="false" />`,
   iconSize: CAMPGROUND_ICON_SIZE,
   iconAnchor: CAMPGROUND_ICON_ANCHOR,
   popupAnchor: CAMPGROUND_POPUP_ANCHOR,
@@ -364,8 +367,9 @@ const CampgroundMarker = memo(function CampgroundMarker({
 
   // Highlight class on the DivIcon root (list ↔ map sync via highlightedId).
   // Visual scale/glow lives on the inner .campground-marker__pin so the tip
-  // stays geographically anchored. Re-apply on Leaflet `add` in case the icon
-  // element is recreated while still highlighted (setIcon / remount).
+  // stays geographically anchored. Re-apply on Leaflet `add` for remove/re-add
+  // while still highlighted. Does not cover setIcon (_initIcon) — CampgroundIcon
+  // must stay a stable module constant so react-leaflet never calls setIcon.
   useEffect(() => {
     const marker = markerRef.current;
     if (!marker) return;
