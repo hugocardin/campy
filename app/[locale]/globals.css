@@ -159,14 +159,31 @@
 }
 
 /*
- * Guest search list ↔ map hover: highlight the pin body.
- * L.icon markers: getElement() IS the <img>, so no descendant `img` selector.
- * Use `scale` (not `transform`) so Leaflet's inline translate3d is preserved.
+ * Guest search list ↔ map hover (list card or map pin → same highlightedId).
+ * DivIcon root is Leaflet-positioned (translate3d); never scale/transform-origin
+ * that root or the tip jumps. Scale + glow the inner pin from its tip instead.
  * Drop-shadow teal matches MAP_ACCENT_STROKE (#0f766e) in CampgroundsMap.tsx.
  */
-.campground-marker--highlighted {
-  filter: drop-shadow(0 0 6px rgba(15, 118, 110, 0.85));
-  z-index: 1000 !important;
-  scale: 1.12;
+.campground-marker {
+  background: transparent;
+  border: none;
+}
+
+.campground-marker__pin {
+  display: block;
+  width: 25px;
+  height: 41px;
   transform-origin: bottom center;
+  transition:
+    transform 120ms ease,
+    filter 120ms ease;
+}
+
+.campground-marker--highlighted {
+  z-index: 1000 !important;
+}
+
+.campground-marker--highlighted .campground-marker__pin {
+  transform: scale(1.12);
+  filter: drop-shadow(0 0 6px rgba(15, 118, 110, 0.85));
 }

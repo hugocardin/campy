@@ -277,17 +277,21 @@ function FitMarkers({
   return null;
 }
 
-// Served from /public/leaflet (copied from leaflet/dist/images) — not unpkg.
-const DefaultIcon = L.icon({
-  iconUrl: "/leaflet/marker-icon.png",
-  iconRetinaUrl: "/leaflet/marker-icon-2x.png",
-  shadowUrl: "/leaflet/marker-shadow.png",
-  iconSize: [25, 41],
+/**
+ * DivIcon with an inner pin image. Hover/highlight scales the inner pin from
+ * its tip — never set transform-origin/scale on the Leaflet-positioned root
+ * (that element uses inline translate3d for geographic placement).
+ * Images served from /public/leaflet (copied from leaflet/dist/images).
+ */
+const CAMPGROUND_ICON_SIZE: [number, number] = [25, 41];
+const CampgroundIcon = L.divIcon({
+  className: "campground-marker",
+  html:
+    '<img class="campground-marker__pin" src="/leaflet/marker-icon.png" srcset="/leaflet/marker-icon-2x.png 2x" width="25" height="41" alt="" draggable="false" />',
+  iconSize: CAMPGROUND_ICON_SIZE,
   iconAnchor: [12, 41],
   popupAnchor: [1, -34],
-  shadowSize: [41, 41],
 });
-L.Marker.prototype.options.icon = DefaultIcon;
 
 const MARKER_HIGHLIGHT_CLASS = "campground-marker--highlighted";
 
@@ -328,7 +332,9 @@ const CampgroundMarker = memo(function CampgroundMarker({
     [campground.id, faded, onHover],
   );
 
-  // CSS class on the pin body — no icon swap, no tip-centered CircleMarker.
+  // Highlight class on the DivIcon root (list ↔ map sync via highlightedId).
+  // Visual scale/glow lives on the inner .campground-marker__pin so the tip
+  // stays geographically anchored.
   useEffect(() => {
     const el = markerRef.current?.getElement();
     if (!el) return;
@@ -355,7 +361,7 @@ const CampgroundMarker = memo(function CampgroundMarker({
       ref={markerRef}
       position={[campground.location.lat, campground.location.lng]}
       opacity={faded ? 0.5 : 1}
-      icon={DefaultIcon}
+      icon={CampgroundIcon}
       zIndexOffset={isHighlighted ? 1000 : 0}
       eventHandlers={eventHandlers}
     >
