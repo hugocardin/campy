@@ -121,6 +121,21 @@ Write policies (and authenticated SELECT admin branches) use `(SELECT public.is_
 
 After applying, walk through `probes/admin-catalog-rls.md`.
 
+## Bookings (`20261128233404_bookings_rls.sql`)
+
+Phase D readiness ([#55](https://github.com/hugocardin/campy/issues/55)). Applied live.
+
+| Actor | SELECT | INSERT / UPDATE | DELETE |
+| --- | --- | --- | --- |
+| `anon` | none (`REVOKE ALL`) | none | none |
+| auth guest | own (`user_id = auth.uid()`) | own | none |
+| park owner | sites on parks they own (`is_site_park_owner`) | none (Phase E) | none |
+| `platform_admin` | all | all | all |
+
+Schema: `user_id` NOT NULL + FK → `profiles(id)` ON DELETE RESTRICT. Helper `is_site_park_owner(uuid)` — `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` for `authenticated` only. Grants: authenticated `SELECT, INSERT, UPDATE` only.
+
+Probe: `probes/bookings-rls.md`.
+
 ## Profiles / user_roles (`20261031035111_profiles_user_roles_rls.sql`)
 
 **Apply after** `20261031030842` (`is_platform_admin()`).

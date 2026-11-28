@@ -9,8 +9,7 @@ export type MyBookingsCount = {
   /**
    * True when the read errored (missing grants / schema / transport) or threw.
    * Note: an RLS policy denial returns 0 rows with `error: null`, not this flag.
-   * TODO(#55): harden bookings RLS before booking writes; pair with a seeded
-   * owner-visibility probe when the list ships.
+   * Bookings RLS (#55) is live; pair list UI with a seeded-owner visibility probe.
    */
   unavailable: boolean;
 };

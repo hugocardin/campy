@@ -75,5 +75,5 @@ App contract: `lib/booking-status.ts` `BOOKING_STATUS_NAMES` (resolve by name).
 
 ## Out of scope
 
-- Full `bookings` RLS + grant harden → [#55](https://github.com/hugocardin/campy/issues/55) (Phase D)
+- Full `bookings` RLS + grant harden → [#55](https://github.com/hugocardin/campy/issues/55) — landed `20261128233404_bookings_rls` (see `probes/bookings-rls.md`)
 - Commission value CHECKs → [#61](https://github.com/hugocardin/campy/issues/61)
