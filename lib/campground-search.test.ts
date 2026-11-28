@@ -19,6 +19,8 @@ import {
   parseCampgroundHookups,
   parseCampgroundPlaceLabel,
   parseCampgroundRadiusKm,
+  appendResolvedHookupSearchParams,
+  normalizeHookupFilters,
   parseCampgroundSiteFilters,
   parseCampgroundSort,
   parseHookupFlag,
@@ -236,13 +238,13 @@ describe("hookup URL filters", () => {
     );
   });
 
-  it("parses fullHookup and implies water + sewer", () => {
+  it("parses fullHookup without forcing water/sewer into state", () => {
     assert.deepEqual(
       parseCampgroundHookups({ fullHookup: "1" }),
       {
         amps: [],
-        water: true,
-        sewer: true,
+        water: false,
+        sewer: false,
         fullHookup: true,
       },
     );
@@ -254,6 +256,22 @@ describe("hookup URL filters", () => {
         fullHookup: true,
       }),
       true,
+    );
+  });
+
+  it("strips amp none when fullHookup is on (URL normalize)", () => {
+    assert.deepEqual(
+      normalizeHookupFilters({
+        amps: ["none", 50],
+        water: false,
+        sewer: false,
+        fullHookup: true,
+      }),
+      { amps: [50], water: false, sewer: false, fullHookup: true },
+    );
+    assert.deepEqual(
+      parseCampgroundHookups({ fullHookup: "1", amps: "none" }),
+      { amps: [], water: false, sewer: false, fullHookup: true },
     );
   });
 
@@ -293,6 +311,28 @@ describe("hookup URL filters", () => {
       }),
       { amps: [30], water: true, sewer: false },
     );
+  });
+
+  it("resolved hookup params collide fullHookup with water+sewer+all amps", () => {
+    const fromFlag = new URLSearchParams();
+    appendResolvedHookupSearchParams(fromFlag, {
+      amps: [],
+      water: false,
+      sewer: false,
+      fullHookup: true,
+    });
+    const fromExpanded = new URLSearchParams();
+    appendResolvedHookupSearchParams(fromExpanded, {
+      amps: [...ELECTRICITY_AMP_VALUES],
+      water: true,
+      sewer: true,
+      fullHookup: false,
+    });
+    assert.equal(fromFlag.toString(), fromExpanded.toString());
+    assert.equal(fromFlag.get("amps"), "15,30,50");
+    assert.equal(fromFlag.get("water"), "1");
+    assert.equal(fromFlag.get("sewer"), "1");
+    assert.equal(fromFlag.get("fullHookup"), null);
   });
 
   it("maps legacy electricity=1 to any amp when amps absent", () => {

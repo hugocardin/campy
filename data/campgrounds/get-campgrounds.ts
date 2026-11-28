@@ -9,8 +9,8 @@ import {
   CampgroundSiteFilters,
   CampgroundSort,
   SEARCH_CAMPGROUNDS_LIMIT,
+  appendResolvedHookupSearchParams,
   campgroundRadiusMeters,
-  formatCampgroundAmpsParam,
   parseCampgroundSiteFilters,
   parseCampgroundSort,
   resolveHookupRpcFilters,
@@ -165,16 +165,8 @@ export function buildCampgroundSiteFiltersCacheKey(
   filters: CampgroundSiteFilters,
 ): string {
   const params = new URLSearchParams();
-  const amps = formatCampgroundAmpsParam(filters.amps);
-  if (amps) params.set("amps", amps);
-  if (filters.fullHookup) {
-    params.set("fullHookup", "1");
-    params.set("water", "1");
-    params.set("sewer", "1");
-  } else {
-    if (filters.water) params.set("water", "1");
-    if (filters.sewer) params.set("sewer", "1");
-  }
+  // Resolved hookups so fullHookup=1 and water+sewer+all-amps share one entry.
+  appendResolvedHookupSearchParams(params, filters);
   if (filters.dumpStation) params.set("dump", "1");
   const driveway = formatDrivewayUrlParam(filters.drivewayType);
   if (driveway) params.set("driveway", driveway);

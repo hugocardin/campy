@@ -7,6 +7,7 @@ import {
   ELECTRICITY_AMP_NONE_RPC,
   ELECTRICITY_AMP_SUMMARY_JOINER,
   ELECTRICITY_AMP_VALUES,
+  ampsWithoutNone,
   electricityAmpsToRpcArg,
   formatElectricityAmpsWithLabels,
   normalizeElectricityAmpFilters,
@@ -109,5 +110,10 @@ describe("electricity amps helpers", () => {
       electricityAmpsToRpcArg(normalizeElectricityAmpFilters([15, 20, 30, 50])),
       [15, 30, 50],
     );
+  });
+
+  it("ampsWithoutNone drops the none token", () => {
+    assert.deepEqual(ampsWithoutNone([ELECTRICITY_AMP_NONE, 50, 15]), [15, 50]);
+    assert.deepEqual(ampsWithoutNone([ELECTRICITY_AMP_NONE]), []);
   });
 });

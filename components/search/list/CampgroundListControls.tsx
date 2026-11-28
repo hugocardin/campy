@@ -168,16 +168,7 @@ const HOOKUP_AMENITY_FILTERS: {
 }[] = [
   { key: "water", labelKey: "filterWater" },
   { key: "sewer", labelKey: "filterSewer" },
-] as const;
-
-/** Amp options with power (excludes "None") — used when enabling full hookup. */
-function ampsWithoutNone(
-  amps: ElectricityAmpFilterOption[],
-): ElectricityAmpFilterOption[] {
-  return normalizeElectricityAmpFilters(amps).filter(
-    (opt) => opt !== ELECTRICITY_AMP_NONE,
-  );
-}
+];
 
 const SITE_TYPE_LABEL_KEYS: Record<
   GuestSiteTypeCode,
@@ -1414,20 +1405,16 @@ export default function CampgroundListControls({
                   disabled={discreteControlsDisabled}
                   onCheckedChange={(checked) => {
                     const latest = currentQueryBase();
-                    const nextAmps = toggleAmpFilter(
-                      latest.amps,
-                      value,
-                      checked === true,
-                    );
-                    // "None" conflicts with full hookup (needs electricity > 0).
-                    const clearsFullHookup =
-                      checked === true && value === ELECTRICITY_AMP_NONE;
+                    const on = checked === true;
+                    // Checking None clears Full hookup; withLatest normalizes.
                     replaceWithFilters(
                       {
                         q: search,
                         sort: latest.sort,
-                        amps: nextAmps,
-                        ...(clearsFullHookup ? { fullHookup: false } : {}),
+                        amps: toggleAmpFilter(latest.amps, value, on),
+                        ...(on && value === ELECTRICITY_AMP_NONE
+                          ? { fullHookup: false }
+                          : {}),
                       },
                       { debounce: true },
                     );
@@ -1455,17 +1442,13 @@ export default function CampgroundListControls({
               disabled={discreteControlsDisabled}
               aria-describedby="full-hookup-hint"
               onCheckedChange={(checked) => {
-                const on = checked === true;
-                const latest = currentQueryBase();
+                // Own flag only — water/sewer stay as stored; normalize strips
+                // amp None. RPC ORs water/sewer; UI shows them checked+disabled.
                 replaceWithFilters(
                   {
                     q: search,
-                    sort: latest.sort,
-                    fullHookup: on,
-                    // Implies water + sewer; drop "None" so electricity stays > 0.
-                    water: on ? true : latest.water,
-                    sewer: on ? true : latest.sewer,
-                    amps: on ? ampsWithoutNone(latest.amps) : latest.amps,
+                    sort: currentQueryBase().sort,
+                    fullHookup: checked === true,
                   },
                   { debounce: true },
                 );
@@ -1480,21 +1463,21 @@ export default function CampgroundListControls({
           </div>
           {HOOKUP_AMENITY_FILTERS.map(({ key, labelKey }) => {
             const id = `hookup-${key}`;
+            const impliedByFullHookup = localFilters.fullHookup;
             return (
               <div key={key} className="flex items-center gap-2">
                 <Checkbox
                   id={id}
-                  checked={localFilters[key]}
-                  disabled={discreteControlsDisabled}
+                  checked={localFilters[key] || impliedByFullHookup}
+                  disabled={
+                    discreteControlsDisabled || impliedByFullHookup
+                  }
                   onCheckedChange={(checked) => {
-                    const on = checked === true;
                     replaceWithFilters(
                       {
                         q: search,
                         sort: currentQueryBase().sort,
-                        [key]: on,
-                        // Breaking water or sewer clears the convenience combo.
-                        ...(!on ? { fullHookup: false } : {}),
+                        [key]: checked === true,
                       },
                       { debounce: true },
                     );
