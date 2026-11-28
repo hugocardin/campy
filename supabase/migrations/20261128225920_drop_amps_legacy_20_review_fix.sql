@@ -1,7 +1,8 @@
 -- Issue #73 review follow-up: recreate normalize without guest_filterable.
 -- 20261128225535 was applied live with a #67-only column; this restores
 -- amps-only behaviour so live matches the corrected repo migration file.
--- #67 should re-CREATE with guest_filterable after this version when it lands.
+-- Gate restored after this version by #78
+-- `20261128230026_site_types_guest_filterable_normalize` (applied live).
 
 CREATE OR REPLACE FUNCTION public.normalize_campground_site_filter_params(
   require_amps smallint[],
