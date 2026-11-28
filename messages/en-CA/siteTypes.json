@@ -30,13 +30,13 @@
     "codeInvalidFormat": "Site type code must start with a letter and use only A–Z, digits, and underscores (e.g. RV_AND_TENT).",
     "labelEnRequired": "English label is required.",
     "labelFrRequired": "French label is required.",
-    "labelTooLong": "Label must be 120 characters or fewer.",
-    "systemCodeProtected": "{codes} are used by site forms, guest search, and database rules and cannot be deleted."
+    "labelTooLong": "Label must be {max} characters or fewer.",
+    "systemCodeProtected": "{codes} are used by site forms, guest search, and database rules and cannot be deleted or have their attributes changed."
   },
 
   "badges": {
     "system": "System",
-    "systemTitle": "{codes} are protected system codes and cannot be deleted.",
+    "systemTitle": "{codes} are protected system codes; attributes are locked (labels can still be edited).",
     "lodging": "Lodging",
     "camping": "Camping",
     "requiresMaxRig": "Max rig required",

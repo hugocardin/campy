@@ -115,4 +115,35 @@ describe("guestSiteTypeOptionsFromCatalogAndSelection", () => {
       false,
     );
   });
+
+  it("preserves is_lodging from full catalog for non-filterable stale codes", () => {
+    const options = guestSiteTypeOptionsFromCatalogAndSelection(
+      [
+        {
+          code: "TENT",
+          is_lodging: false,
+          label_en: "Tent",
+          label_fr: "Tente",
+          guest_filterable: true,
+        },
+        {
+          code: "CABIN",
+          is_lodging: true,
+          label_en: "Cabin",
+          label_fr: "Chalet",
+          guest_filterable: false,
+        },
+      ],
+      ["CABIN"],
+    );
+    assert.equal(options.find((o) => o.code === "CABIN")?.is_lodging, true);
+    assert.equal(options.find((o) => o.code === "CABIN")?.label_en, "Cabin");
+  });
+});
+
+describe("normalizeGuestSiteTypes cap", () => {
+  it("disables the filter when more than GUEST_SITE_TYPE_CODES_MAX codes", () => {
+    const codes = Array.from({ length: 17 }, (_, i) => `TYPE${i}`);
+    assert.deepEqual(normalizeGuestSiteTypes(codes), []);
+  });
 });

@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 
 import {
   isLodgingSiteTypeAttrs,
-  lodgingCodeSet,
   siteTypeAllowsDrivewayAttrs,
   siteTypeLabel,
   siteTypeRequiresMaxRigLengthAttrs,
@@ -36,14 +35,5 @@ describe("attribute helpers", () => {
     );
     assert.equal(siteTypeAllowsDrivewayAttrs({ allows_driveway: false }), false);
     assert.equal(siteTypeAllowsDrivewayAttrs(null), true);
-  });
-
-  it("builds lodging code sets", () => {
-    const set = lodgingCodeSet([
-      { code: "TENT", is_lodging: false },
-      { code: "cabin", is_lodging: true },
-    ]);
-    assert.equal(set.has("CABIN"), true);
-    assert.equal(set.has("TENT"), false);
   });
 });

@@ -6,13 +6,20 @@ import { normalizeLookupCode } from "@/lib/lookup-code";
  */
 export const SITE_TYPE_CODE_MAX_LENGTH = 64;
 
+/**
+ * App-level cap for `label_en` / `label_fr` (UTF-16 length after trim).
+ * Mirrored by `site_types_label_*_length` CHECKs.
+ */
+export const SITE_TYPE_LABEL_MAX_LENGTH = 120;
+
 /** Identifier shape after normalize (no spaces/punctuation; URL- and i18n-safe). */
 export const SITE_TYPE_CODE_FORMAT = /^[A-Z][A-Z0-9_]*$/;
 
 /**
  * Seeded codes protected from delete/rename (`protect_seeded_site_type_codes`).
  * Behaviour flags now live on `site_types` columns (#67); this list is only
- * for rename/delete protection — keep in sync with the SQL trigger.
+ * for rename/delete protection and locking attribute edits — keep in sync with
+ * the SQL trigger.
  */
 export const PROTECTED_SITE_TYPE_CODES = [
   "TENT",
@@ -44,9 +51,9 @@ export function normalizeSiteTypeCode(
 }
 
 /**
- * Seeded / hard-coded site type codes used by guest search, site forms, and
- * SQL historically. Block delete/rename like hookup amenities
- * (`protect_seeded_site_type_codes` trigger).
+ * Seeded site type codes. Block delete/rename like hookup amenities
+ * (`protect_seeded_site_type_codes` trigger). Attribute edits are also locked
+ * in `updateSiteTypeAction` (labels still editable).
  */
 export function isProtectedSiteTypeCode(
   code: string | undefined | null,

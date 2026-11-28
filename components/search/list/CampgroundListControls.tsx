@@ -249,12 +249,15 @@ function toggleAmenityFilter(
   return normalizeGuestAmenityCodes([...set]);
 }
 
+const EMPTY_AMENITY_OPTIONS: never[] = [];
+const EMPTY_SITE_TYPE_OPTIONS: GuestSiteTypeOption[] = [];
+
 export default function CampgroundListControls({
   resultCount,
   resultsTruncated = false,
   provinces,
-  amenityOptions = [],
-  siteTypeOptions = [],
+  amenityOptions = EMPTY_AMENITY_OPTIONS,
+  siteTypeOptions = EMPTY_SITE_TYPE_OPTIONS,
   initialRigUnit,
   preferredRigUnit = null,
   defaultRigLength = null,

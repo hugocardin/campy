@@ -32,7 +32,12 @@ import {
 } from "@/lib/electricity-amps";
 import RigLengthInput from "@/components/rig-length/RigLengthInput";
 import { useRigLengthInput } from "@/components/rig-length/useRigLengthInput";
-import { siteTypeLabel } from "@/lib/site-types/attributes";
+import {
+  isLodgingSiteTypeAttrs,
+  siteTypeAllowsDrivewayAttrs,
+  siteTypeLabel,
+  siteTypeRequiresMaxRigLengthAttrs,
+} from "@/lib/site-types/attributes";
 import { cn } from "@/lib/utils";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -119,9 +124,9 @@ export default function SiteFormClient({
     return siteTypes.find((t) => String(t.id) === form.site_type_id);
   }, [form.site_type_id, siteTypes]);
 
-  const isLodging = Boolean(selectedType?.is_lodging);
-  const requiresMaxRig = Boolean(selectedType?.requires_max_rig);
-  const allowsDriveway = selectedType ? selectedType.allows_driveway : true;
+  const isLodging = isLodgingSiteTypeAttrs(selectedType);
+  const requiresMaxRig = siteTypeRequiresMaxRigLengthAttrs(selectedType);
+  const allowsDriveway = siteTypeAllowsDrivewayAttrs(selectedType);
   const invalidMaxLengthMessage = t_sites(
     "errors.invalidMaxLength",
     invalidLengthParams,

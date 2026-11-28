@@ -33,6 +33,7 @@ import {
   formatProtectedSiteTypeCodes,
   isProtectedSiteTypeCode,
   SITE_TYPE_CODE_MAX_LENGTH,
+  SITE_TYPE_LABEL_MAX_LENGTH,
 } from "@/lib/site-types/code";
 import { siteTypeLabel } from "@/lib/site-types/attributes";
 import { useLocale, useTranslations } from "next-intl";
@@ -186,8 +187,12 @@ export default function SiteTypesClient({ initialSiteTypes }: Props) {
     [SiteTypeMissingField.code]: t_siteTypes("errors.codeTooLong", {
       max: SITE_TYPE_CODE_MAX_LENGTH,
     }),
-    [SiteTypeMissingField.labelEn]: t_siteTypes("errors.labelTooLong"),
-    [SiteTypeMissingField.labelFr]: t_siteTypes("errors.labelTooLong"),
+    [SiteTypeMissingField.labelEn]: t_siteTypes("errors.labelTooLong", {
+      max: SITE_TYPE_LABEL_MAX_LENGTH,
+    }),
+    [SiteTypeMissingField.labelFr]: t_siteTypes("errors.labelTooLong", {
+      max: SITE_TYPE_LABEL_MAX_LENGTH,
+    }),
   };
 
   const showActionError = (
@@ -329,7 +334,7 @@ export default function SiteTypesClient({ initialSiteTypes }: Props) {
                 setCreateForm((prev) => ({ ...prev, label_en: e.target.value }))
               }
               placeholder={t_siteTypes("form.labelEnPlaceholder")}
-              maxLength={120}
+              maxLength={SITE_TYPE_LABEL_MAX_LENGTH}
               disabled={submitting}
               required
             />
@@ -345,7 +350,7 @@ export default function SiteTypesClient({ initialSiteTypes }: Props) {
                 setCreateForm((prev) => ({ ...prev, label_fr: e.target.value }))
               }
               placeholder={t_siteTypes("form.labelFrPlaceholder")}
-              maxLength={120}
+              maxLength={SITE_TYPE_LABEL_MAX_LENGTH}
               disabled={submitting}
               required
             />
@@ -434,7 +439,7 @@ export default function SiteTypesClient({ initialSiteTypes }: Props) {
                                   label_en: e.target.value,
                                 })
                               }
-                              maxLength={120}
+                              maxLength={SITE_TYPE_LABEL_MAX_LENGTH}
                               disabled={submitting}
                             />
                           </div>
@@ -451,14 +456,14 @@ export default function SiteTypesClient({ initialSiteTypes }: Props) {
                                   label_fr: e.target.value,
                                 })
                               }
-                              maxLength={120}
+                              maxLength={SITE_TYPE_LABEL_MAX_LENGTH}
                               disabled={submitting}
                             />
                           </div>
                           <SiteTypeAttrCheckboxes
                             idPrefix={`edit-${siteType.id}`}
                             value={editForm}
-                            disabled={submitting}
+                            disabled={submitting || protectedCode}
                             labels={attrLabels}
                             onChange={setEditForm}
                           />

@@ -13,6 +13,7 @@ import { routes } from "@/lib/routes";
 import {
   isProtectedSiteTypeCode,
   normalizeSiteTypeCode,
+  SITE_TYPE_LABEL_MAX_LENGTH,
 } from "@/lib/site-types/code";
 import {
   handleDbSingle,
@@ -59,7 +60,7 @@ function normalizeLabel(
   if (!trimmed) {
     return resultError(CommonErrorCode.COMMON_MISSING_FIELD, { field });
   }
-  if (trimmed.length > 120) {
+  if (trimmed.length > SITE_TYPE_LABEL_MAX_LENGTH) {
     return resultError(CommonErrorCode.COMMON_FIELD_TOO_LONG, { field });
   }
   return resultSuccess(trimmed);
@@ -171,17 +172,36 @@ export async function updateSiteTypeAction(
     const labelFr = normalizeLabel(input.label_fr, SiteTypeMissingField.labelFr);
     if (!labelFr.success) return labelFr;
 
-    const attrs = normalizeAttributes(input);
     const supabase = await createClient();
+
+    const existing = await handleDbSingle(
+      supabase
+        .from("site_types")
+        .select("id, code")
+        .eq("id", input.id)
+        .single(),
+    );
+    if (!existing.success) {
+      return existing;
+    }
+
+    // Seeded codes: labels only — attribute flips are locked (sites already
+    // depend on the seeded behaviour; protect_seeded_* only blocks rename/delete).
+    const updatePayload = isProtectedSiteTypeCode(existing.data.code)
+      ? {
+          label_en: labelEn.data,
+          label_fr: labelFr.data,
+        }
+      : {
+          label_en: labelEn.data,
+          label_fr: labelFr.data,
+          ...normalizeAttributes(input),
+        };
 
     const result = await handleDbSingle(
       supabase
         .from("site_types")
-        .update({
-          label_en: labelEn.data,
-          label_fr: labelFr.data,
-          ...attrs,
-        })
+        .update(updatePayload)
         .eq("id", input.id)
         .select("*")
         .single(),

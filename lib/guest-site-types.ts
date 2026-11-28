@@ -31,7 +31,9 @@ export function isGuestSiteTypeCode(
 
 /**
  * Dedupe + stable A–Z order. Keeps well-formed codes only.
- * Does not require a catalog (RPC fail-closes unknown / non-filterable).
+ * Caps at {@link GUEST_SITE_TYPE_CODES_MAX} (RPC disables the filter above that).
+ * Unknown / non-filterable codes are left for the RPC, which fail-closes when
+ * none survive (`site_types_filter` NULL).
  */
 export function normalizeGuestSiteTypes(
   types: readonly GuestSiteTypeCode[] | undefined | null,
@@ -43,7 +45,10 @@ export function normalizeGuestSiteTypes(
     if (!isSiteTypeCodeShape(code)) continue;
     selected.add(code);
   }
-  return [...selected].sort((a, b) => a.localeCompare(b));
+  const ordered = [...selected].sort((a, b) => a.localeCompare(b));
+  // Match RPC: oversized input disables the fine-type filter.
+  if (ordered.length > GUEST_SITE_TYPE_CODES_MAX) return [];
+  return ordered;
 }
 
 /**
@@ -128,27 +133,42 @@ export function guestSearchSiteTypeCatalog<
 
 /**
  * Checkbox options: guest_filterable catalog plus URL-only (stale) codes so
- * the guest can uncheck. Unknown codes default to non-lodging labels=code.
+ * the guest can uncheck. Stale codes look up `is_lodging` / labels from the
+ * full catalog when present (keeps client lodgingCodes aligned with server).
+ * Truly unknown codes default to non-lodging labels=code.
  */
 export function guestSiteTypeOptionsFromCatalogAndSelection(
   catalog: readonly GuestSiteTypeOption[],
   selected: readonly string[],
 ): GuestSiteTypeOption[] {
-  const byCode = new Map<string, GuestSiteTypeOption>();
-  for (const row of guestSearchSiteTypeCatalog(catalog)) {
+  const allByCode = new Map<string, GuestSiteTypeOption>();
+  for (const row of catalog) {
     const code = row.code.trim().toUpperCase();
     if (!code) continue;
-    byCode.set(code, {
+    allByCode.set(code, {
       code,
       is_lodging: row.is_lodging,
       label_en: row.label_en,
       label_fr: row.label_fr,
-      guest_filterable: true,
+      guest_filterable: row.guest_filterable,
     });
+  }
+
+  const byCode = new Map<string, GuestSiteTypeOption>();
+  for (const row of guestSearchSiteTypeCatalog(catalog)) {
+    const code = row.code.trim().toUpperCase();
+    if (!code) continue;
+    const known = allByCode.get(code)!;
+    byCode.set(code, { ...known, guest_filterable: true });
   }
   for (const raw of selected) {
     const code = String(raw).trim().toUpperCase();
     if (!isSiteTypeCodeShape(code) || byCode.has(code)) continue;
+    const known = allByCode.get(code);
+    if (known) {
+      byCode.set(code, { ...known, guest_filterable: false });
+      continue;
+    }
     byCode.set(code, {
       code,
       is_lodging: false,

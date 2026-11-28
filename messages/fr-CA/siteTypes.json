@@ -30,15 +30,15 @@
     "codeInvalidFormat": "Le code du type d'emplacement doit commencer par une lettre et n'utiliser que A–Z, des chiffres et des tirets bas (ex. RV_AND_TENT).",
     "labelEnRequired": "Le libellé anglais est obligatoire.",
     "labelFrRequired": "Le libellé français est obligatoire.",
-    "labelTooLong": "Le libellé doit comporter au plus 120 caractères.",
-    "systemCodeProtected": "{codes} sont utilisés par les formulaires d'emplacement, la recherche invitée et les règles de la base de données, et ne peuvent pas être supprimés."
+    "labelTooLong": "Le libellé doit comporter au plus {max} caractères.",
+    "systemCodeProtected": "{codes} sont utilisés par les formulaires d'emplacement, la recherche invitée et les règles de la base de données, et ne peuvent pas être supprimés ni voir leurs attributs modifiés."
   },
 
   "badges": {
     "system": "Système",
-    "systemTitle": "{codes} sont des codes système protégés et ne peuvent pas être supprimés.",
+    "systemTitle": "{codes} sont des codes système protégés; les attributs sont verrouillés (les libellés restent modifiables).",
     "lodging": "Hébergement",
-    "camping": "Camping / VR",
+    "camping": "Emplacement camping",
     "requiresMaxRig": "Longueur max requise",
     "allowsDriveway": "Entrée",
     "guestFilterable": "Filtre invité"

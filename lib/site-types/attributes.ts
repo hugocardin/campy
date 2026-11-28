@@ -29,14 +29,6 @@ export function siteTypeLabel(
   return fb || "";
 }
 
-export function lodgingCodeSet<T extends { code: string; is_lodging: boolean }>(
-  types: readonly T[],
-): Set<string> {
-  return new Set(
-    types.filter((t) => t.is_lodging).map((t) => t.code.trim().toUpperCase()),
-  );
-}
-
 export function isLodgingSiteTypeAttrs(
   attrs: Pick<SiteTypeAttributes, "is_lodging"> | undefined | null,
 ): boolean {
