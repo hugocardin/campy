@@ -138,12 +138,14 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
     case "23514": // check_violation
       return DbErrorCode.DB_CHECK_VIOLATION;
 
-    case "23P01": // exclusion_violation — only bookings_no_overlap → dates copy
-      if (
-        typeof error.message === "string" &&
-        error.message.includes("bookings_no_overlap")
-      ) {
-        return DbErrorCode.DB_DATES_UNAVAILABLE;
+    case "23P01": // exclusion_violation — named constraints only
+      if (typeof error.message === "string") {
+        if (error.message.includes("bookings_no_overlap")) {
+          return DbErrorCode.DB_DATES_UNAVAILABLE;
+        }
+        if (error.message.includes("site_availability_blocks_no_overlap")) {
+          return DbErrorCode.DB_AVAILABILITY_BLOCK_OVERLAP;
+        }
       }
       return DbErrorCode.DB_UNHANDLED_DATABASE_ERROR;
 
@@ -152,6 +154,12 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
 
     case "U0002": // open pending hold cap (bookings_pending_hold_guard)
       return DbErrorCode.DB_TOO_MANY_PENDING_HOLDS;
+
+    case "U0003": // block overlaps live booking
+      return DbErrorCode.DB_AVAILABILITY_BLOCK_HAS_BOOKINGS;
+
+    case "U0004": // booking overlaps availability block
+      return DbErrorCode.DB_DATES_UNAVAILABLE;
 
     case "42501": // insufficient_privilege
       return DbErrorCode.DB_PERMISSION_DENIED;

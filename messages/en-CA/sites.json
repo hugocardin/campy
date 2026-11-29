@@ -78,6 +78,32 @@
     "deleteSiteDescription": "Permanently delete \"{name}\" and its photos from storage. Sites with bookings cannot be deleted."
   },
 
+  "availability": {
+    "manage": "Availability",
+    "addTitle": "Block dates",
+    "listTitle": "Blocked ranges",
+    "listHint": "Showing current and upcoming blocks (past ranges are hidden).",
+    "empty": "No current or upcoming blocked dates on this site.",
+    "rangeHint": "Enter the first and last nights to block (inclusive). Stored the same way as booking check-in / check-out.",
+    "firstNightLabel": "First night",
+    "lastNightLabel": "Last night",
+    "preview": "Blocks {nights, plural, one {# night} other {# nights}}: {first} – {last}",
+    "noteLabel": "Note (optional)",
+    "notePlaceholder": "e.g. Maintenance, closed for season",
+    "addBlock": "Add block",
+    "rangeLabel": "{first} – {last} ({nights, plural, one {# night} other {# nights}})",
+    "deleteTitle": "Remove blocked range?",
+    "deleteDescription": "Remove the block {first} – {last}? Guests will be able to book these nights again.",
+    "errors": {
+      "invalidStart": "Enter a valid first night.",
+      "invalidEnd": "Enter a valid last night.",
+      "range": "Last night must be on or after the first night.",
+      "tooLong": "That range is too long. Split it into shorter blocks.",
+      "noteTooLong": "Note must be at most {max, number} characters.",
+      "noteControl": "Note cannot include control characters."
+    }
+  },
+
   "media": {
     "title": "Site photos",
     "hint": "Guest campground pages show these when present. JPEG, PNG, or WebP.",
@@ -133,6 +159,17 @@
     "meta": {
       "title": "Manage site's amenities | Admin | Campy",
       "description": "Manage a site's amenities"
+    }
+  },
+
+  "AdminSiteAvailabilityPage": {
+    "pageHeader": {
+      "title": "Availability — {name}",
+      "description": "Block nights when this site should not accept guest bookings."
+    },
+    "meta": {
+      "title": "Site availability | Admin | Campy",
+      "description": "Manage blocked dates for a site"
     }
   },
 

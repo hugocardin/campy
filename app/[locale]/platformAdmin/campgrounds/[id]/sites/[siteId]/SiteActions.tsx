@@ -3,6 +3,7 @@
 import { deleteSiteAction } from "@/app/actions/site-admin";
 import { EditButton } from "@/components/buttons/EditButton";
 import { ManageAmenitiesButton } from "@/components/buttons/ManageAmenitiesButton";
+import { ManageAvailabilityButton } from "@/components/buttons/ManageAvailabilityButton";
 import { DeleteButtonWithConfirmation } from "@/components/dialogs/DeleteButtonWithConfirmation";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { routes } from "@/lib/routes";
@@ -70,6 +71,13 @@ export function SiteActions({
             siteId,
           )}
         ></ManageAmenitiesButton>
+
+        <ManageAvailabilityButton
+          href={routes.platformAdmin.campgroundSiteAvailability(
+            campgroundId,
+            siteId,
+          )}
+        />
 
         <EditButton
           href={routes.platformAdmin.campgroundSiteEdit(campgroundId, siteId)}

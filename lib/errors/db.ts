@@ -12,6 +12,10 @@ export const DbErrorCode = {
   DB_RESOURCE_IN_USE: "DB_RESOURCE_IN_USE",
   /** Overlapping pending/confirmed booking (EXCLUDE 23P01). */
   DB_DATES_UNAVAILABLE: "DB_DATES_UNAVAILABLE",
+  /** Overlapping site availability block (EXCLUDE 23P01 on site_availability_blocks_no_overlap). */
+  DB_AVAILABILITY_BLOCK_OVERLAP: "DB_AVAILABILITY_BLOCK_OVERLAP",
+  /** Block overlaps pending/confirmed bookings (U0003). */
+  DB_AVAILABILITY_BLOCK_HAS_BOOKINGS: "DB_AVAILABILITY_BLOCK_HAS_BOOKINGS",
   /** Soft-deleted profile cannot create/reattach bookings (U0001). */
   DB_ACCOUNT_DELETED: "DB_ACCOUNT_DELETED",
   /** Open pending hold cap exceeded (U0002). */
