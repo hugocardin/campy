@@ -131,4 +131,31 @@ SELECT public._campy_profile_is_live('<user_id>'::uuid);
 
 -- Table trigger: INSERT for soft-deleted user_id → U0001 (app: DB_ACCOUNT_DELETED);
 -- missing profile → FK 23503; UPDATE with unchanged user_id is a no-op skip
+DO $live$
+DECLARE
+  v_site uuid;
+  v_deleted uuid;
+  v_pending int;
+  v_sqlstate text;
+BEGIN
+  SELECT id INTO v_site FROM public.sites LIMIT 1;
+  SELECT id INTO v_deleted FROM public.profiles WHERE deleted_at IS NOT NULL LIMIT 1;
+  SELECT id INTO v_pending FROM public.booking_statuses WHERE name = 'pending';
+  IF v_deleted IS NULL THEN
+    RAISE NOTICE 'skip soft-deleted insert probe: no deleted_at profile in DB';
+    RETURN;
+  END IF;
+  BEGIN
+    INSERT INTO public.bookings (user_id, site_id, check_in, check_out, total_price, status_id)
+    VALUES (v_deleted, v_site, DATE '2029-06-01', DATE '2029-06-03', 10, v_pending);
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_sqlstate = RETURNED_SQLSTATE;
+    IF v_sqlstate IS DISTINCT FROM 'U0001' THEN
+      RAISE EXCEPTION 'expected U0001 for soft-deleted guest, got %', v_sqlstate;
+    END IF;
+  END;
+  IF v_sqlstate IS NULL THEN
+    RAISE EXCEPTION 'expected soft-deleted insert to fail with U0001';
+  END IF;
+END $live$;
 ```

@@ -134,12 +134,20 @@ Phase D readiness ([#55](https://github.com/hugocardin/campy/issues/55)). Applie
 
 Schema: `user_id` NOT NULL + FK → `profiles(id)` **ON DELETE RESTRICT** (intentional; see [#80](https://github.com/hugocardin/campy/issues/80)). `CHECK (check_out > check_in)`. Overlap `EXCLUDE` `bookings_no_overlap` (`btree_gist`; pending/confirmed only; half-open `[check_in, check_out)`) — [#80](https://github.com/hugocardin/campy/issues/80) / `20261129001925`. App maps `23P01` → `DB_DATES_UNAVAILABLE` **only when** the message names `bookings_no_overlap` (other exclusions → generic). Helper `my_owned_site_ids()` — `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` for `authenticated` only.
 
+**Custom SQLSTATEs** (Campy-defined; do not reuse without updating the app map + this table):
+
+| SQLSTATE | Raised by | App `DbErrorCode` |
+| --- | --- | --- |
+| `U0001` | `bookings_require_live_guest` (soft-deleted guest) | `DB_ACCOUNT_DELETED` |
+
+Built-in codes the app also maps for bookings: `23P01` + message contains `bookings_no_overlap` → `DB_DATES_UNAVAILABLE`; FK miss on `user_id` → `23503` / `DB_INVALID_REFERENCE`.
+
 **Account deletion** (one server action / route; `anonymize_profile_for_deletion` is **service_role only** — `20261129002624` + `profiles_anonymize_drop_guc`):
 
 1. Call `rpc('anonymize_profile_for_deletion', { p_user_id })` (strips profile PII, sets `deleted_at`, demotes to `user`, tombstone email via `_campy_anonymized_email`).
 2. Auth Admin API on the same user: set email to the **same** tombstone with `email_confirm: true` (avoid confirmation mail to `.invalid`); clear `phone` / `raw_user_meta_data` (OAuth name/avatar); ban the user; revoke sessions / refresh tokens. Keep the `auth.users` row — do **not** `deleteUser` when booking history must stay (CASCADE → profiles → bookings RESTRICT / BEFORE DELETE trigger).
 3. If step 2 fails after step 1: profile is already tombstoned (safe); retry Auth scrub/ban. Do not leave an anonymized-but-unbanned session.
-4. Access JWTs can remain valid until `exp` after ban — Phase D write RPCs must gate with `_campy_write_caller_allowed()` (`trusted writer OR` live JWT via `_campy_caller_is_live()`). Do not call `_campy_caller_is_live()` alone for service_role/cron paths (`auth.uid()` is NULL → false). RPCs that take `p_user_id` should also call `_campy_profile_is_live` (service_role EXECUTE only — not a client probe). Table trigger `trg_bookings_require_live_guest` enforces live guests on every INSERT/UPDATE OF `user_id` (`FOR SHARE` vs anonymize).
+4. Access JWTs can remain valid until `exp` after ban — Phase D write RPCs must gate with `_campy_write_caller_allowed()` (`trusted writer OR` live JWT via `_campy_caller_is_live()`). Do not call `_campy_caller_is_live()` alone for service_role/cron paths (`auth.uid()` is NULL → false). RPCs that take `p_user_id` should also call `_campy_profile_is_live` (service_role EXECUTE only — not a client probe). Table trigger `trg_bookings_require_live_guest` enforces live guests on every INSERT/UPDATE OF `user_id` (`FOR SHARE` vs anonymize): missing profile falls through to FK `23503`; soft-deleted raises **`U0001`** → app `DB_ACCOUNT_DELETED` (Phase D booking UI should sign the user out on that code — copy currently asks them to).
 
 Dashboard `auth.admin.deleteUser` alone is the wrong path when bookings exist.
 
