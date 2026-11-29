@@ -3,6 +3,7 @@
 import {
   ActionResult,
   CommonErrorCode,
+  DbErrorCode,
   resultError,
   resultSuccess,
 } from "@/lib/errors";
@@ -11,15 +12,16 @@ import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
 import {
   parseSiteAvailabilityBlockInput,
-  type ParseSiteAvailabilityBlockErr,
+  type ParseSiteAvailabilityBlockReason,
 } from "@/lib/site-availability-blocks";
 import {
-  handleDbNoData,
+  handleDbResponse,
   handleDbSingle,
   handleUnexpectedError,
 } from "@/lib/supabase/db-utils";
 import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
 import { createClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 function revalidateAvailabilityPages(campgroundId: string, siteId: string) {
   revalidateLocalizedPath(
@@ -30,43 +32,36 @@ function revalidateAvailabilityPages(campgroundId: string, siteId: string) {
   );
 }
 
+/** Server parse failure: reason in details for the same UI copy as client. */
 function mapParseReason(
-  reason: ParseSiteAvailabilityBlockErr["reason"],
+  reason: ParseSiteAvailabilityBlockReason,
 ): ActionResult<never> {
-  switch (reason) {
-    case "invalid_start":
-      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-        field: "starts_on",
-      });
-    case "invalid_end":
-      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-        field: "ends_on",
-      });
-    case "range":
-      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-        field: "ends_on",
-        reason: "range",
-      });
-    case "too_long":
-      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-        field: "ends_on",
-        reason: "too_long",
-      });
-    case "note_too_long":
-      return resultError(CommonErrorCode.COMMON_FIELD_TOO_LONG, {
-        field: "note",
-      });
-    case "note_control":
-      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-        field: "note",
-      });
-  }
+  const code =
+    reason === "note_too_long"
+      ? CommonErrorCode.COMMON_FIELD_TOO_LONG
+      : CommonErrorCode.COMMON_INVALID_FIELD;
+  return resultError(code, { reason, field: "availability" });
+}
+
+async function assertSiteInCampground(
+  supabase: SupabaseClient,
+  campgroundId: string,
+  siteId: string,
+): Promise<ActionResult<{ id: string }>> {
+  return handleDbSingle(
+    supabase
+      .from("sites")
+      .select("id")
+      .eq("id", siteId)
+      .eq("campground_id", campgroundId)
+      .single(),
+  );
 }
 
 export async function createSiteAvailabilityBlockAction(
   campgroundId: string,
   siteId: string,
-  input: { startsOn: string; endsOn: string; note?: string | null },
+  input: { firstNight: string; lastNight: string; note?: string | null },
 ): Promise<ActionResult<{ id: string }>> {
   try {
     const auth = await requirePlatformAdmin();
@@ -87,19 +82,16 @@ export async function createSiteAvailabilityBlockAction(
 
     const supabase = await createClient();
 
-    // Ensure site belongs to the campground (admin UI path).
-    const siteCheck = await handleDbSingle(
-      supabase
-        .from("sites")
-        .select("id")
-        .eq("id", siteId)
-        .eq("campground_id", campgroundId)
-        .single(),
+    const siteCheck = await assertSiteInCampground(
+      supabase,
+      campgroundId,
+      siteId,
     );
     if (!siteCheck.success) {
       return siteCheck;
     }
 
+    // Do not send created_by — trigger always stamps auth.uid().
     const insert = await handleDbSingle(
       supabase
         .from("site_availability_blocks")
@@ -143,16 +135,30 @@ export async function deleteSiteAvailabilityBlockAction(
 
     const supabase = await createClient();
 
-    const result = await handleDbNoData(
+    const siteCheck = await assertSiteInCampground(
+      supabase,
+      campgroundId,
+      siteId,
+    );
+    if (!siteCheck.success) {
+      return siteCheck;
+    }
+
+    const deleted = await handleDbResponse(
       supabase
         .from("site_availability_blocks")
         .delete()
         .eq("id", blockId)
-        .eq("site_id", siteId),
+        .eq("site_id", siteId)
+        .select("id"),
     );
 
-    if (!result.success) {
-      return result;
+    if (!deleted.success) {
+      return deleted;
+    }
+
+    if (!deleted.data || deleted.data.length === 0) {
+      return resultError(DbErrorCode.DB_NOT_FOUND);
     }
 
     revalidateAvailabilityPages(campgroundId, siteId);

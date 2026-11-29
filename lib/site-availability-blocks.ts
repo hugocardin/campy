@@ -1,18 +1,26 @@
 /**
  * Site availability blocks (D4) — half-open [starts_on, ends_on) nights,
  * same calendar semantics as bookings.check_in / check_out.
+ *
+ * Admin UI collects inclusive first/last night; we convert last→exclusive
+ * ends_on (+1 day) before write.
  */
 
 export const SITE_AVAILABILITY_NOTE_MAX = 500;
 
-/** Max nights in one block (admin sanity; ~3 years). */
+/** Max nights in one block (~3 years). Keep in sync with DB CHECK. */
 export const SITE_AVAILABILITY_MAX_NIGHTS = 1096;
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Control chars matching Postgres `[[:cntrl:]]` in UTF-8 (C0 + DEL + C1). */
+const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f-\u009f]/;
+
 export type SiteAvailabilityBlockInput = {
-  startsOn: string;
-  endsOn: string;
+  /** First blocked night (inclusive), YYYY-MM-DD. */
+  firstNight: string;
+  /** Last blocked night (inclusive), YYYY-MM-DD. */
+  lastNight: string;
   note?: string | null;
 };
 
@@ -22,22 +30,36 @@ export type ParseSiteAvailabilityBlockOk = {
   endsOn: string;
   note: string | null;
   nights: number;
+  firstNight: string;
+  lastNight: string;
 };
+
+export type ParseSiteAvailabilityBlockReason =
+  | "invalid_start"
+  | "invalid_end"
+  | "range"
+  | "too_long"
+  | "note_too_long"
+  | "note_control";
 
 export type ParseSiteAvailabilityBlockErr = {
   ok: false;
-  reason:
-    | "invalid_start"
-    | "invalid_end"
-    | "range"
-    | "too_long"
-    | "note_too_long"
-    | "note_control";
+  reason: ParseSiteAvailabilityBlockReason;
 };
 
 export type ParseSiteAvailabilityBlockResult =
   | ParseSiteAvailabilityBlockOk
   | ParseSiteAvailabilityBlockErr;
+
+/** next-intl message keys under `sites.availability` for parse failures. */
+export const AVAILABILITY_PARSE_REASON_MESSAGE_KEY = {
+  invalid_start: "errors.invalidStart",
+  invalid_end: "errors.invalidEnd",
+  range: "errors.range",
+  too_long: "errors.tooLong",
+  note_too_long: "errors.noteTooLong",
+  note_control: "errors.noteControl",
+} as const satisfies Record<ParseSiteAvailabilityBlockReason, string>;
 
 /** True when `value` is a real calendar YYYY-MM-DD (rejects 2026-02-31). */
 export function isIsoDateString(value: unknown): value is string {
@@ -51,6 +73,16 @@ export function isIsoDateString(value: unknown): value is string {
     dt.getUTCMonth() === m - 1 &&
     dt.getUTCDate() === d
   );
+}
+
+/** Add (or subtract) whole UTC calendar days to an ISO date string. */
+export function addUtcDays(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number) as [number, number, number];
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  const yyyy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 /** Inclusive start → exclusive end night count (UTC calendar dates). */
@@ -85,27 +117,34 @@ export function normalizeAvailabilityNote(
   if (trimmed.length > SITE_AVAILABILITY_NOTE_MAX) {
     return { ok: false, reason: "note_too_long" };
   }
-  if (/[\u0000-\u001f\u007f]/.test(trimmed)) {
+  if (CONTROL_CHARS_RE.test(trimmed)) {
     return { ok: false, reason: "note_control" };
   }
   return { ok: true, note: trimmed };
 }
 
 /**
- * Validate + normalize a block write. Dates must be ISO calendar days;
- * `endsOn` exclusive and at least one night after `startsOn`.
+ * Validate + normalize a block write from inclusive first/last night.
+ * Stores half-open [startsOn, endsOn) with endsOn = lastNight + 1 day.
  */
 export function parseSiteAvailabilityBlockInput(
   input: SiteAvailabilityBlockInput,
 ): ParseSiteAvailabilityBlockResult {
-  if (!isIsoDateString(input.startsOn)) {
+  if (!isIsoDateString(input.firstNight)) {
     return { ok: false, reason: "invalid_start" };
   }
-  if (!isIsoDateString(input.endsOn)) {
+  if (!isIsoDateString(input.lastNight)) {
     return { ok: false, reason: "invalid_end" };
   }
 
-  const nights = nightsBetween(input.startsOn, input.endsOn);
+  if (input.lastNight < input.firstNight) {
+    return { ok: false, reason: "range" };
+  }
+
+  const startsOn = input.firstNight;
+  const endsOn = addUtcDays(input.lastNight, 1);
+  const nights = nightsBetween(startsOn, endsOn);
+
   if (nights < 1) {
     return { ok: false, reason: "range" };
   }
@@ -120,9 +159,30 @@ export function parseSiteAvailabilityBlockInput(
 
   return {
     ok: true,
-    startsOn: input.startsOn,
-    endsOn: input.endsOn,
+    startsOn,
+    endsOn,
     note: noteResult.note,
     nights,
+    firstNight: input.firstNight,
+    lastNight: input.lastNight,
   };
+}
+
+/** Inclusive last night from stored exclusive ends_on. */
+export function inclusiveLastNight(endsOn: string): string {
+  return addUtcDays(endsOn, -1);
+}
+
+/**
+ * UTC calendar "today" minus one day — default list lower bound so a
+ * locally-still-active block near midnight is not hidden (no park TZ yet).
+ */
+export function availabilityListFloorUtcDate(now = new Date()): string {
+  const y = now.getUTCFullYear();
+  const m = now.getUTCMonth();
+  const d = now.getUTCDate();
+  return addUtcDays(
+    `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+    -1,
+  );
 }

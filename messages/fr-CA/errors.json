@@ -23,6 +23,7 @@
   "DB_RESOURCE_IN_USE": "Cet élément est encore utilisé et ne peut pas être supprimé.",
   "DB_DATES_UNAVAILABLE": "Ces dates ne sont plus disponibles. Veuillez choisir d'autres dates.",
   "DB_AVAILABILITY_BLOCK_OVERLAP": "Ce bloc chevauche une plage déjà bloquée sur cet emplacement. Ajustez les dates et réessayez.",
+  "DB_AVAILABILITY_BLOCK_HAS_BOOKINGS": "Ces nuits ont déjà une réservation en attente ou confirmée. Annulez ou ajustez ces réservations avant de bloquer les dates.",
   "DB_ACCOUNT_DELETED": "Ce compte a été supprimé.",
   "DB_TOO_MANY_PENDING_HOLDS": "Vous avez déjà le nombre maximal de réservations en attente. Terminez ou annulez-en une avant d'en commencer une autre.",
   "DB_UNHANDLED_DATABASE_ERROR": "Une erreur de base de données s'est produite. Veuillez réessayer.",

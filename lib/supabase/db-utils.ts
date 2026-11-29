@@ -155,6 +155,12 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
     case "U0002": // open pending hold cap (bookings_pending_hold_guard)
       return DbErrorCode.DB_TOO_MANY_PENDING_HOLDS;
 
+    case "U0003": // block overlaps live booking
+      return DbErrorCode.DB_AVAILABILITY_BLOCK_HAS_BOOKINGS;
+
+    case "U0004": // booking overlaps availability block
+      return DbErrorCode.DB_DATES_UNAVAILABLE;
+
     case "42501": // insufficient_privilege
       return DbErrorCode.DB_PERMISSION_DENIED;
 

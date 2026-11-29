@@ -1,41 +1,33 @@
-# Probe: site availability blocks (D4)
+# Probe: site availability blocks (D4 / #86)
 
-Migration (applied live; in-repo file matches stamp):
+Migrations (applied live; in-repo files match stamps):
 
-- `20261129211038_site_availability_blocks.sql` — table + EXCLUDE + RLS + `site_dates_blocked`
+- `20261129211038_site_availability_blocks.sql` — table + EXCLUDE + RLS + helper
+- `20261129211745_site_availability_blocks_review_fix.sql` — created_by harden, owner SELECT-only, fail-closed helper, max nights, block↔booking triggers + site lock
 
 ## 0. Inventory
 
 ```sql
-SELECT column_name, data_type, is_nullable
-FROM information_schema.columns
-WHERE table_schema = 'public' AND table_name = 'site_availability_blocks'
-ORDER BY ordinal_position;
-
-SELECT conname, pg_get_constraintdef(oid)
-FROM pg_constraint
+SELECT conname FROM pg_constraint
 WHERE conrelid = 'public.site_availability_blocks'::regclass
 ORDER BY conname;
--- expect site_availability_blocks_no_overlap:
--- EXCLUDE USING gist (site_id WITH =, daterange(starts_on, ends_on, '[)') WITH &&)
+-- includes site_availability_blocks_no_overlap, site_availability_blocks_max_nights_chk
 
-SELECT policyname, cmd
-FROM pg_policies
-WHERE schemaname = 'public' AND tablename = 'site_availability_blocks'
+SELECT policyname, cmd FROM pg_policies
+WHERE tablename = 'site_availability_blocks'
 ORDER BY policyname;
-
-SELECT has_table_privilege('anon', 'public.site_availability_blocks', 'select') AS anon_select;
--- false
+-- platform_admin CRUD + park_owner SELECT only (no owner INSERT/UPDATE/DELETE)
 
 SELECT has_function_privilege(
-  'authenticated',
-  'public.site_dates_blocked(uuid, date, date)',
-  'execute'
-) AS auth_exec_site_dates_blocked;
--- true
+  'authenticated', 'public.site_dates_blocked(uuid, date, date)', 'execute'
+) AS auth_exec; -- false
+
+SELECT has_function_privilege(
+  'service_role', 'public.site_dates_blocked(uuid, date, date)', 'execute'
+) AS service_exec; -- true
 ```
 
-## 1. Overlap EXCLUDE + helper
+## 1. Overlap / fail-closed / live-booking refuse
 
 ```sql
 BEGIN;
@@ -43,57 +35,61 @@ BEGIN;
 DO $probe$
 DECLARE
   v_site uuid;
-  v_blocked boolean;
+  v_user uuid;
+  v_pending int;
 BEGIN
   SELECT s.id INTO v_site FROM public.sites AS s LIMIT 1;
-  IF v_site IS NULL THEN
-    RAISE EXCEPTION 'probe needs at least one site';
+  SELECT p.id INTO v_user FROM public.profiles AS p WHERE p.deleted_at IS NULL LIMIT 1;
+  v_pending := public._campy_booking_status_id('pending');
+  IF v_site IS NULL OR v_user IS NULL OR v_pending IS NULL THEN
+    RAISE EXCEPTION 'probe needs site + live profile + pending status';
+  END IF;
+
+  -- Fail closed
+  IF NOT public.site_dates_blocked(v_site, NULL, CURRENT_DATE) THEN
+    RAISE EXCEPTION 'expected fail-closed true for NULL check_in';
   END IF;
 
   INSERT INTO public.site_availability_blocks (site_id, starts_on, ends_on, note)
-  VALUES (v_site, DATE '2099-07-04', DATE '2099-07-06', 'probe block');
+  VALUES (v_site, DATE '2099-08-01', DATE '2099-08-03', 'probe');
 
-  -- Overlap must fail
+  -- Block over live booking must fail U0003
+  INSERT INTO public.bookings (
+    user_id, site_id, check_in, check_out, total_price, status_id
+  ) VALUES (
+    v_user, v_site, DATE '2099-08-10', DATE '2099-08-12', 1, v_pending
+  );
+
   BEGIN
     INSERT INTO public.site_availability_blocks (site_id, starts_on, ends_on)
-    VALUES (v_site, DATE '2099-07-05', DATE '2099-07-07');
-    RAISE EXCEPTION 'expected exclusion_violation';
+    VALUES (v_site, DATE '2099-08-10', DATE '2099-08-11');
+    RAISE EXCEPTION 'expected U0003';
   EXCEPTION
-    WHEN exclusion_violation THEN
-      NULL; -- ok
+    WHEN SQLSTATE 'U0003' THEN NULL;
   END;
 
-  -- Adjacent OK
-  INSERT INTO public.site_availability_blocks (site_id, starts_on, ends_on)
-  VALUES (v_site, DATE '2099-07-06', DATE '2099-07-08');
-
-  v_blocked := public.site_dates_blocked(
-    v_site, DATE '2099-07-04', DATE '2099-07-05'
-  );
-  IF NOT v_blocked THEN
-    RAISE EXCEPTION 'expected site_dates_blocked true for overlapping stay';
-  END IF;
-
-  v_blocked := public.site_dates_blocked(
-    v_site, DATE '2099-07-10', DATE '2099-07-12'
-  );
-  IF v_blocked THEN
-    RAISE EXCEPTION 'expected site_dates_blocked false for clear stay';
-  END IF;
+  -- Booking over block must fail U0004
+  BEGIN
+    INSERT INTO public.bookings (
+      user_id, site_id, check_in, check_out, total_price, status_id
+    ) VALUES (
+      v_user, v_site, DATE '2099-08-01', DATE '2099-08-02', 1, v_pending
+    );
+    RAISE EXCEPTION 'expected U0004';
+  EXCEPTION
+    WHEN SQLSTATE 'U0004' THEN NULL;
+  END;
 END;
 $probe$;
 
 ROLLBACK;
 ```
 
-## 2. D5 / D7 consumption note
+## 2. D5 consumption
 
-Create-booking (D5):
+1. `PERFORM public._campy_lock_site_availability(p_site_id);`
+2. Inline-release expired holds; validate live guest.
+3. If `site_dates_blocked(...)` OR rely on `trg_bookings_refuse_blocked_dates` → guest `DB_DATES_UNAVAILABLE`.
+4. INSERT booking; map `bookings_no_overlap` `23P01` the same way.
 
-```sql
-IF public.site_dates_blocked(p_site_id, p_check_in, p_check_out) THEN
-  -- raise / return the same guest-facing dates-unavailable path as bookings_no_overlap
-END IF;
-```
-
-Date search (D7): exclude sites where `site_dates_blocked` is true **or** a pending/confirmed booking overlaps the guest stay (`bookings_no_overlap` predicate).
+D7: set-based `NOT EXISTS` on `site_availability_blocks` + booking overlap predicate inside the search RPC.

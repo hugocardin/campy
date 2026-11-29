@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  addUtcDays,
+  availabilityListFloorUtcDate,
+  inclusiveLastNight,
   isIsoDateString,
   nightsBetween,
   normalizeAvailabilityNote,
@@ -24,6 +27,14 @@ describe("isIsoDateString", () => {
   });
 });
 
+describe("addUtcDays / inclusiveLastNight", () => {
+  it("adds and subtracts calendar days in UTC", () => {
+    assert.equal(addUtcDays("2026-07-04", 1), "2026-07-05");
+    assert.equal(addUtcDays("2026-12-31", 1), "2027-01-01");
+    assert.equal(inclusiveLastNight("2026-07-06"), "2026-07-05");
+  });
+});
+
 describe("nightsBetween", () => {
   it("counts half-open nights", () => {
     assert.equal(nightsBetween("2026-07-04", "2026-07-05"), 1);
@@ -43,20 +54,21 @@ describe("normalizeAvailabilityNote", () => {
     });
   });
 
-  it("rejects overlong and control characters", () => {
+  it("rejects overlong, C0, and C1 control characters", () => {
     assert.equal(
       normalizeAvailabilityNote("x".repeat(SITE_AVAILABILITY_NOTE_MAX + 1)).ok,
       false,
     );
     assert.equal(normalizeAvailabilityNote("bad\nline").ok, false);
+    assert.equal(normalizeAvailabilityNote("bad\u0085line").ok, false);
   });
 });
 
 describe("parseSiteAvailabilityBlockInput", () => {
-  it("accepts a one-night block", () => {
+  it("accepts inclusive first/last and stores exclusive ends_on", () => {
     const result = parseSiteAvailabilityBlockInput({
-      startsOn: "2026-07-04",
-      endsOn: "2026-07-05",
+      firstNight: "2026-07-04",
+      lastNight: "2026-07-04",
       note: " Closed for fireworks ",
     });
     assert.deepEqual(result, {
@@ -65,39 +77,56 @@ describe("parseSiteAvailabilityBlockInput", () => {
       endsOn: "2026-07-05",
       note: "Closed for fireworks",
       nights: 1,
+      firstNight: "2026-07-04",
+      lastNight: "2026-07-04",
     });
   });
 
-  it("rejects inverted and zero-night ranges", () => {
+  it("accepts a multi-night inclusive range", () => {
+    const result = parseSiteAvailabilityBlockInput({
+      firstNight: "2026-07-04",
+      lastNight: "2026-07-06",
+    });
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.equal(result.startsOn, "2026-07-04");
+      assert.equal(result.endsOn, "2026-07-07");
+      assert.equal(result.nights, 3);
+    }
+  });
+
+  it("rejects inverted ranges", () => {
     assert.equal(
       parseSiteAvailabilityBlockInput({
-        startsOn: "2026-07-05",
-        endsOn: "2026-07-05",
-      }).ok,
-      false,
-    );
-    assert.equal(
-      parseSiteAvailabilityBlockInput({
-        startsOn: "2026-07-05",
-        endsOn: "2026-07-04",
+        firstNight: "2026-07-05",
+        lastNight: "2026-07-04",
       }).ok,
       false,
     );
   });
 
   it("rejects ranges longer than the max nights cap", () => {
-    const start = "2020-01-01";
-    const endMs =
-      Date.UTC(2020, 0, 1) +
-      (SITE_AVAILABILITY_MAX_NIGHTS + 1) * 86_400_000;
-    const end = new Date(endMs).toISOString().slice(0, 10);
+    const firstNight = "2020-01-01";
+    const lastNight = addUtcDays(
+      firstNight,
+      SITE_AVAILABILITY_MAX_NIGHTS,
+    );
     const tooLong = parseSiteAvailabilityBlockInput({
-      startsOn: start,
-      endsOn: end,
+      firstNight,
+      lastNight,
     });
     assert.equal(tooLong.ok, false);
     if (!tooLong.ok) {
       assert.equal(tooLong.reason, "too_long");
     }
+  });
+});
+
+describe("availabilityListFloorUtcDate", () => {
+  it("returns UTC today minus one day", () => {
+    const floor = availabilityListFloorUtcDate(
+      new Date(Date.UTC(2026, 6, 4, 15, 0, 0)),
+    );
+    assert.equal(floor, "2026-07-03");
   });
 });

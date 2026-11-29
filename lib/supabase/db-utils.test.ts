@@ -271,6 +271,31 @@ describe("mapPostgrestError", () => {
     assertSafeFailure(result, DbErrorCode.DB_ACCOUNT_DELETED);
   });
 
+  it("maps U0003 block-has-bookings to DB_AVAILABILITY_BLOCK_HAS_BOOKINGS", () => {
+    const result = mapPostgrestError(
+      new PostgrestError({
+        message: "site_availability_blocks overlaps pending/confirmed booking",
+        details: "",
+        hint: "Cancel or adjust overlapping bookings before blocking these nights.",
+        code: "U0003",
+      }),
+    );
+    assertSafeFailure(result, DbErrorCode.DB_AVAILABILITY_BLOCK_HAS_BOOKINGS);
+  });
+
+  it("maps U0004 booking-hits-block to DB_DATES_UNAVAILABLE", () => {
+    const result = mapPostgrestError(
+      new PostgrestError({
+        message:
+          "bookings conflict with site_availability_blocks (site_dates_blocked)",
+        details: "",
+        hint: "Choose dates that are not owner-blocked.",
+        code: "U0004",
+      }),
+    );
+    assertSafeFailure(result, DbErrorCode.DB_DATES_UNAVAILABLE);
+  });
+
   it("maps pending hold cap U0002 to DB_TOO_MANY_PENDING_HOLDS", () => {
     const result = mapPostgrestError(
       new PostgrestError({

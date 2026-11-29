@@ -37,8 +37,6 @@ const IDENTICAL_VALUE_ALLOWLIST = new Set([
   "sites.electricityAmps.amp50",
   // SI metre abbreviation is identical in en-CA / fr-CA
   "common.units.m",
-  // Date range mask (ISO dates + arrow) identical across locales
-  "sites.availability.rangeLabel",
 
   // Official names identical in en-CA / fr-CA
   "search.provinces.AB",

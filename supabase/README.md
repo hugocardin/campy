@@ -142,8 +142,10 @@ Schema: `user_id` NOT NULL + FK → `profiles(id)` **ON DELETE RESTRICT** (inten
 | --- | --- | --- |
 | `U0001` | `bookings_require_live_guest` (soft-deleted guest) | `DB_ACCOUNT_DELETED` |
 | `U0002` | `bookings_pending_hold_guard` (open pending cap) | `DB_TOO_MANY_PENDING_HOLDS` |
+| `U0003` | `site_availability_blocks_refuse_live_bookings` | `DB_AVAILABILITY_BLOCK_HAS_BOOKINGS` |
+| `U0004` | `bookings_refuse_blocked_dates` | `DB_DATES_UNAVAILABLE` |
 
-Built-in codes the app also maps for bookings: `23P01` + message contains `bookings_no_overlap` → `DB_DATES_UNAVAILABLE`; FK miss on `user_id` → `23503` / `DB_INVALID_REFERENCE`.
+Built-in codes the app also maps for bookings: `23P01` + message contains `bookings_no_overlap` → `DB_DATES_UNAVAILABLE`; `23P01` + `site_availability_blocks_no_overlap` → `DB_AVAILABILITY_BLOCK_OVERLAP`; FK miss on `user_id` → `23503` / `DB_INVALID_REFERENCE`.
 
 **Account deletion** (one server action / route; `anonymize_profile_for_deletion` is **service_role only** — `20261129002624` + `profiles_anonymize_drop_guc`):
 
@@ -158,22 +160,27 @@ Dashboard `auth.admin.deleteUser` alone is the wrong path when bookings exist.
 
 Probes: `probes/bookings-rls.md`, `probes/bookings-overlap-80.md`, `probes/bookings-hold-82.md`.
 
-## Site availability blocks (`20261129211038_site_availability_blocks`)
+## Site availability blocks (`20261129211038` + review `20261129211745`)
 
-Owner/admin calendar for nights a site must not accept guest bookings (Phase D4). Applied live.
+Owner/admin calendar for nights a site must not accept guest bookings (Phase D4 / [#86](https://github.com/hugocardin/campy/pull/86)). Applied live.
 
 | Actor | SELECT | INSERT / UPDATE / DELETE |
 | --- | --- | --- |
 | `anon` | none | none |
 | auth guest | none | none |
-| park owner | owned sites (`my_owned_site_ids()`) | owned sites (Phase E calendar; D4 UI is platform admin) |
-| `platform_admin` | all | all |
+| park owner | owned sites (`my_owned_site_ids()`) | none until Phase E UI |
+| `platform_admin` | all | all (D4 admin UI) |
 
-Schema: `site_id` → `sites` **ON DELETE CASCADE**; half-open `[starts_on, ends_on)` (same as bookings `check_in`/`check_out`); optional trimmed `note` (≤500); `created_by` → `profiles` **ON DELETE SET NULL**. Overlap `EXCLUDE` `site_availability_blocks_no_overlap` (GiST / `btree_gist`). App maps that `23P01` → `DB_AVAILABILITY_BLOCK_OVERLAP`.
+Schema: `site_id` → `sites` **ON DELETE CASCADE**; half-open `[starts_on, ends_on)` (same as bookings `check_in`/`check_out`); optional trimmed `note` (≤500; `[[:cntrl:]]` forbidden); `created_by` always stamped from `auth.uid()` on INSERT (clients cannot spoof; NULL for system/service_role); `CHECK (ends_on - starts_on <= 1096)`. Overlap `EXCLUDE` `site_availability_blocks_no_overlap` (GiST / `btree_gist`) → app `DB_AVAILABILITY_BLOCK_OVERLAP`.
 
-**Helper:** `public.site_dates_blocked(site_id, check_in, check_out)` — `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` for `authenticated` + `service_role`. Returns true when any block overlaps the stay. **D5 create-booking** should call it (or the same `daterange &&` predicate) and map true → guest `DB_DATES_UNAVAILABLE` (alongside `bookings_no_overlap`). **D7 date search** filters sites where this is false and no live pending/confirmed booking overlaps.
+**Integrity (block ↔ booking):** triggers take `_campy_lock_site_availability(site_id)` then refuse:
 
-Platform admin UI: `/platformAdmin/campgrounds/[id]/sites/[siteId]/availability`.
+- block overlapping pending/confirmed booking → **`U0003`** → `DB_AVAILABILITY_BLOCK_HAS_BOOKINGS`
+- pending/confirmed booking overlapping a block → **`U0004`** → `DB_DATES_UNAVAILABLE`
+
+**Helper:** `public.site_dates_blocked(site_id, check_in, check_out)` — `SECURITY DEFINER`, `search_path = ''`, **`EXECUTE` service_role only** (not authenticated — avoids RLS bypass). Returns **true** when a block overlaps **or** args are invalid (fail closed). **D5:** call `_campy_lock_site_availability` then `site_dates_blocked` (or rely on `trg_bookings_refuse_blocked_dates`) before INSERT; still map `bookings_no_overlap` `23P01` → `DB_DATES_UNAVAILABLE`. **D7:** prefer set-based `NOT EXISTS (... daterange && ...)` inside the search RPC (GiST-friendly), not per-row helper calls.
+
+Platform admin UI: `/platformAdmin/campgrounds/[id]/sites/[siteId]/availability` (inclusive first/last night; stores exclusive `ends_on`).
 
 Probe: `probes/site-availability-blocks.md`.
 
