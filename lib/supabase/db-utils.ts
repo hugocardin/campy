@@ -147,6 +147,9 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
       }
       return DbErrorCode.DB_UNHANDLED_DATABASE_ERROR;
 
+    case "U0001": // soft-deleted profile (bookings_require_live_guest)
+      return DbErrorCode.DB_ACCOUNT_DELETED;
+
     case "42501": // insufficient_privilege
       return DbErrorCode.DB_PERMISSION_DENIED;
 

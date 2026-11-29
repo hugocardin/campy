@@ -246,6 +246,18 @@ describe("mapPostgrestError", () => {
     assertSafeFailure(result, DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
   });
 
+  it("maps soft-deleted guest U0001 to DB_ACCOUNT_DELETED", () => {
+    const result = mapPostgrestError(
+      new PostgrestError({
+        message: "Cannot book for a soft-deleted profile",
+        details: "profiles.deleted_at is set",
+        hint: "",
+        code: "U0001",
+      }),
+    );
+    assertSafeFailure(result, DbErrorCode.DB_ACCOUNT_DELETED);
+  });
+
   it("maps unknown PostgREST codes to DB_UNHANDLED_DATABASE_ERROR safely", () => {
     const result = mapPostgrestError(
       new PostgrestError({

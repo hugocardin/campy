@@ -129,6 +129,6 @@ SELECT public._campy_caller_is_live() AS live,
 SELECT public._campy_profile_is_live('<user_id>'::uuid);
 -- false after anonymize; true for live profiles
 
--- Table trigger: INSERT for soft-deleted user_id → P0001 (not 23514);
+-- Table trigger: INSERT for soft-deleted user_id → U0001 (app: DB_ACCOUNT_DELETED);
 -- missing profile → FK 23503; UPDATE with unchanged user_id is a no-op skip
 ```
