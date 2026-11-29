@@ -2,10 +2,10 @@ import "server-only";
 
 /**
  * Columns granted to `authenticated` on `public.bookings`
- * (`20261128234324_bookings_rls_select_columns` + `hold_expires_at` in
- * `20261129005356_bookings_pending_hold_ttl`). Omits `commission_amount`
- * and Stripe ids. PostgREST `select('*')` fails when any column is ungranted —
- * always list columns from this allow-list (or a subset).
+ * (`20261128234324_bookings_rls_select_columns` + hold columns in
+ * `20261129005356` / `20261129011331_bookings_pending_since`). Omits
+ * `commission_amount` and Stripe ids. PostgREST `select('*')` fails when any
+ * column is ungranted — always list columns from this allow-list (or a subset).
  */
 export const BOOKING_GUEST_COLUMNS = [
   "id",
@@ -17,6 +17,7 @@ export const BOOKING_GUEST_COLUMNS = [
   "total_price",
   "status_id",
   "hold_expires_at",
+  "pending_since",
   "created_at",
   "updated_at",
 ] as const;

@@ -6,9 +6,10 @@ Migrations (applied live; in-repo files match stamps):
 - `20261129005404_bookings_no_overlap_precheck.sql` — one-shot conflict listing + GiST rebuild (do not copy)
 - `20261129010236_bookings_hold_review_fix.sql` — advisory lock, clamp, expiry-aware cap, trigger order, backfill, anonymize cancels pending
 - `20261129010932_bookings_hold_pg_cron.sql` — pg_cron `*/5` sweeper; INSERT-only inline cancel; re-enter pending fresh 2h window; restore anonymize PII comments
+- `20261129011331_bookings_pending_since.sql` — `pending_since` for stay-pending clamp; daily `purge-cron-job-run-details`
 - Companion: `20261129001925_bookings_no_overlap.sql` amended for greenfield (lock + capped listing)
 
-SQL is source of truth: TTL **30 minutes**; max hold **2 hours**; max open pending **3** / user.
+SQL is source of truth: TTL **30 minutes**; max hold **2 hours** from `pending_since`; max open pending **3** / user.
 
 ## 0. Inventory
 
@@ -157,7 +158,11 @@ Verify pg_cron:
 ```sql
 SELECT jobid, jobname, schedule, command
 FROM cron.job
-WHERE jobname = 'cancel-expired-booking-holds';
+WHERE jobname IN (
+  'cancel-expired-booking-holds',
+  'purge-cron-job-run-details'
+)
+ORDER BY jobname;
 ```
 
 Phase D create RPC should also cancel expired holds inline (caller + overlapping site/dates) before INSERT — cron is cleanup; trigger only releases the caller's expired holds on INSERT.
