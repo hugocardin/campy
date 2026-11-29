@@ -125,7 +125,9 @@ Editable allow-list columns must be NULL after anonymize (probe when adding prof
 SELECT public._campy_caller_is_live() AS live,
        public._campy_write_caller_allowed() AS write_ok;
 
--- Target guest for admin/cron paths
+-- Target guest for admin/cron (service_role only; authenticated has no EXECUTE)
 SELECT public._campy_profile_is_live('<user_id>'::uuid);
 -- false after anonymize; true for live profiles
+
+-- Table trigger: INSERT booking for soft-deleted user_id → check_violation
 ```
