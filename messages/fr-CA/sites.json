@@ -78,6 +78,30 @@
     "deleteSiteDescription": "Supprimer définitivement «\u00A0{name}\u00A0» et ses photos du stockage. Les emplacements avec des réservations ne peuvent pas être supprimés."
   },
 
+  "availability": {
+    "manage": "Disponibilité",
+    "addTitle": "Bloquer des dates",
+    "listTitle": "Plages bloquées",
+    "empty": "Aucune date bloquée sur cet emplacement.",
+    "rangeHint": "Les dates utilisent les mêmes nuits semi-ouvertes que les réservations\u00A0: nuit de début inclusive, date de fin exclusive (le matin après la dernière nuit bloquée). Exemple\u00A0: 2026-07-04 → 2026-07-05 bloque seulement la nuit du 4 juillet.",
+    "startsOnLabel": "Début",
+    "endsOnLabel": "Fin (exclusive)",
+    "noteLabel": "Note (facultatif)",
+    "notePlaceholder": "p.\u00A0ex. Entretien, fermeture saisonnière",
+    "addBlock": "Ajouter le bloc",
+    "rangeLabel": "{start} → {end}",
+    "deleteTitle": "Retirer la plage bloquée\u00A0?",
+    "deleteDescription": "Retirer le bloc {start} → {end}\u00A0? Les visiteurs pourront à nouveau réserver ces nuits (sauf réservation existante).",
+    "errors": {
+      "invalidStart": "Entrez une date de début valide.",
+      "invalidEnd": "Entrez une date de fin valide.",
+      "range": "La date de fin doit être après la date de début (au moins une nuit).",
+      "tooLong": "Cette plage est trop longue. Divisez-la en blocs plus courts.",
+      "noteTooLong": "La note doit comporter au plus {max, number} caractères.",
+      "noteControl": "La note ne peut pas contenir de caractères de contrôle."
+    }
+  },
+
   "media": {
     "title": "Photos de l'emplacement",
     "hint": "Les pages visiteurs les affichent lorsqu'elles sont présentes. JPEG, PNG ou WebP.",
@@ -133,6 +157,17 @@
     "meta": {
       "title": "Gérer les commodités de l'emplacement | Administration | Campy",
       "description": "Gérer les commodités d'un emplacement"
+    }
+  },
+
+  "AdminSiteAvailabilityPage": {
+    "pageHeader": {
+      "title": "Disponibilité — {name}",
+      "description": "Bloquez les nuits où cet emplacement ne doit pas accepter de réservations."
+    },
+    "meta": {
+      "title": "Disponibilité de l'emplacement | Administration | Campy",
+      "description": "Gérer les dates bloquées d'un emplacement"
     }
   },
 

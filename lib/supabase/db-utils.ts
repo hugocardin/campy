@@ -138,12 +138,14 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
     case "23514": // check_violation
       return DbErrorCode.DB_CHECK_VIOLATION;
 
-    case "23P01": // exclusion_violation — only bookings_no_overlap → dates copy
-      if (
-        typeof error.message === "string" &&
-        error.message.includes("bookings_no_overlap")
-      ) {
-        return DbErrorCode.DB_DATES_UNAVAILABLE;
+    case "23P01": // exclusion_violation — named constraints only
+      if (typeof error.message === "string") {
+        if (error.message.includes("bookings_no_overlap")) {
+          return DbErrorCode.DB_DATES_UNAVAILABLE;
+        }
+        if (error.message.includes("site_availability_blocks_no_overlap")) {
+          return DbErrorCode.DB_AVAILABILITY_BLOCK_OVERLAP;
+        }
       }
       return DbErrorCode.DB_UNHANDLED_DATABASE_ERROR;
 

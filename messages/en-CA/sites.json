@@ -78,6 +78,30 @@
     "deleteSiteDescription": "Permanently delete \"{name}\" and its photos from storage. Sites with bookings cannot be deleted."
   },
 
+  "availability": {
+    "manage": "Availability",
+    "addTitle": "Block dates",
+    "listTitle": "Blocked ranges",
+    "empty": "No blocked dates on this site.",
+    "rangeHint": "Dates use the same half-open nights as bookings: start night inclusive, end date exclusive (the morning after the last blocked night). Example: 2026-07-04 → 2026-07-05 blocks only the night of July 4.",
+    "startsOnLabel": "Starts on",
+    "endsOnLabel": "Ends on (exclusive)",
+    "noteLabel": "Note (optional)",
+    "notePlaceholder": "e.g. Maintenance, closed for season",
+    "addBlock": "Add block",
+    "rangeLabel": "{start} → {end}",
+    "deleteTitle": "Remove blocked range?",
+    "deleteDescription": "Remove the block {start} → {end}? Guests will be able to book these nights again (unless a booking occupies them).",
+    "errors": {
+      "invalidStart": "Enter a valid start date.",
+      "invalidEnd": "Enter a valid end date.",
+      "range": "End date must be after the start date (at least one night).",
+      "tooLong": "That range is too long. Split it into shorter blocks.",
+      "noteTooLong": "Note must be at most {max, number} characters.",
+      "noteControl": "Note cannot include control characters."
+    }
+  },
+
   "media": {
     "title": "Site photos",
     "hint": "Guest campground pages show these when present. JPEG, PNG, or WebP.",
@@ -133,6 +157,17 @@
     "meta": {
       "title": "Manage site's amenities | Admin | Campy",
       "description": "Manage a site's amenities"
+    }
+  },
+
+  "AdminSiteAvailabilityPage": {
+    "pageHeader": {
+      "title": "Availability — {name}",
+      "description": "Block nights when this site should not accept guest bookings."
+    },
+    "meta": {
+      "title": "Site availability | Admin | Campy",
+      "description": "Manage blocked dates for a site"
     }
   },
 

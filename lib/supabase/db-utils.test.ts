@@ -234,6 +234,19 @@ describe("mapPostgrestError", () => {
     assertSafeFailure(result, DbErrorCode.DB_DATES_UNAVAILABLE);
   });
 
+  it("maps exclusion_violation 23P01 to DB_AVAILABILITY_BLOCK_OVERLAP for site blocks", () => {
+    const result = mapPostgrestError(
+      new PostgrestError({
+        message:
+          'conflicting key value violates exclusion constraint "site_availability_blocks_no_overlap"',
+        details: "Key (site_id, daterange)=(…, …) conflicts with existing key …",
+        hint: "",
+        code: "23P01",
+      }),
+    );
+    assertSafeFailure(result, DbErrorCode.DB_AVAILABILITY_BLOCK_OVERLAP);
+  });
+
   it("maps other exclusion_violation 23P01 to DB_UNHANDLED_DATABASE_ERROR", () => {
     const result = mapPostgrestError(
       new PostgrestError({

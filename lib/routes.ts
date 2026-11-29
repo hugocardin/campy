@@ -55,5 +55,7 @@ export const routes = {
       `/platformAdmin/campgrounds/${id}/sites/${siteId}/edit`,
     campgroundSiteAmenities: (id: string, siteId: string) =>
       `/platformAdmin/campgrounds/${id}/sites/${siteId}/amenities`,
+    campgroundSiteAvailability: (id: string, siteId: string) =>
+      `/platformAdmin/campgrounds/${id}/sites/${siteId}/availability`,
   },
 } as const;
