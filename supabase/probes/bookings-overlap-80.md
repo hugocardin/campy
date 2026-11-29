@@ -114,3 +114,14 @@ ROLLBACK;
 Last live `platform_admin` anonymize → `P0001`. Soft-deleted admins do not count toward last-admin.
 
 Editable allow-list columns must be NULL after anonymize (probe when adding profile PII).
+
+## 3. Write-caller helpers
+
+```sql
+-- JWT live guest → true / true
+-- Soft-deleted JWT → false / false (after anonymize; roll back)
+-- No JWT (SQL Editor / service_role) → _campy_caller_is_live false;
+--   _campy_write_caller_allowed true when trusted writer
+SELECT public._campy_caller_is_live() AS live,
+       public._campy_write_caller_allowed() AS write_ok;
+```
