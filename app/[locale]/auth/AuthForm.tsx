@@ -21,9 +21,14 @@ import { AUTH_MODES, AuthMode } from "@/lib/types/auth";
 
 type AuthFormProps = {
   redirectTo: string;
+  /** Soft-deleted account landing — show localized errors.DB_ACCOUNT_DELETED. */
+  accountDeletedNotice?: boolean;
 };
 
-export default function AuthForm({ redirectTo }: AuthFormProps) {
+export default function AuthForm({
+  redirectTo,
+  accountDeletedNotice = false,
+}: AuthFormProps) {
   const t_auth = useTranslations("auth");
   const tc = useTranslations("common");
   const t_errors = useTranslations("errors");
@@ -141,6 +146,11 @@ export default function AuthForm({ redirectTo }: AuthFormProps) {
               </div>
             </div>
 
+            {accountDeletedNotice && !error && (
+              <p className="text-sm text-destructive whitespace-pre-line">
+                {t_errors("DB_ACCOUNT_DELETED")}
+              </p>
+            )}
             {error && (
               <p className="text-sm text-destructive whitespace-pre-line">{error}</p>
             )}

@@ -14,6 +14,8 @@ export const DbErrorCode = {
   DB_DATES_UNAVAILABLE: "DB_DATES_UNAVAILABLE",
   /** Soft-deleted profile cannot create/reattach bookings (U0001). */
   DB_ACCOUNT_DELETED: "DB_ACCOUNT_DELETED",
+  /** Open pending hold cap exceeded (U0002). */
+  DB_TOO_MANY_PENDING_HOLDS: "DB_TOO_MANY_PENDING_HOLDS",
 
   // Fallbacks — values must match messages/*/errors.json keys (used by t_errors)
   DB_UNHANDLED_DATABASE_ERROR: "DB_UNHANDLED_DATABASE_ERROR",

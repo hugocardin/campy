@@ -6,6 +6,8 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 
 **Park media (Phase C):** public Storage bucket `park-media` + `campgrounds.cover_photo` + `sites.photos` — see `probes/park-media-storage.md` and migration `20261125025950_park_media_storage.sql`. Orphan cleanup: admin sweep + periodic cron on `/api/cron/park-media-orphan-sweep` (enable steps + `CRON_SECRET` in that probe).
 
+**Pending booking holds (#82):** `bookings.hold_expires_at` + `cancel_expired_booking_holds` sweeper on `/api/cron/booking-hold-sweep` (same `CRON_SECRET` as park-media). See `probes/bookings-hold-82.md`.
+
 ## Layout
 
 | Path | Purpose |
@@ -132,13 +134,14 @@ Phase D readiness ([#55](https://github.com/hugocardin/campy/issues/55)). Applie
 | park owner | owned sites (`my_owned_site_ids()`); same column allow-list | none (Phase E RPC for commission if needed) |
 | `platform_admin` | all rows; same column allow-list via JWT | none via client grants (`service_role` / future admin RPC) |
 
-Schema: `user_id` NOT NULL + FK → `profiles(id)` **ON DELETE RESTRICT** (intentional; see [#80](https://github.com/hugocardin/campy/issues/80)). `CHECK (check_out > check_in)`. Overlap `EXCLUDE` `bookings_no_overlap` (`btree_gist`; pending/confirmed only; half-open `[check_in, check_out)`) — [#80](https://github.com/hugocardin/campy/issues/80) / `20261129001925`. App maps `23P01` → `DB_DATES_UNAVAILABLE` **only when** the message names `bookings_no_overlap` (other exclusions → generic). Helper `my_owned_site_ids()` — `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` for `authenticated` only.
+Schema: `user_id` NOT NULL + FK → `profiles(id)` **ON DELETE RESTRICT** (intentional; see [#80](https://github.com/hugocardin/campy/issues/80)). `CHECK (check_out > check_in)`. Overlap `EXCLUDE` `bookings_no_overlap` (`btree_gist`; pending/confirmed only; half-open `[check_in, check_out)`) — [#80](https://github.com/hugocardin/campy/issues/80) / `20261129001925` + pre-check rebuild `20261129005404` (#82). App maps `23P01` → `DB_DATES_UNAVAILABLE` **only when** the message names `bookings_no_overlap` (other exclusions → generic). Pending holds: `hold_expires_at` (stub 30 min via trigger until create RPC), open-pending cap 3 / user (`U0002`), sweeper `cancel_expired_booking_holds` (#82 / `20261129005356`). Helper `my_owned_site_ids()` — `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` for `authenticated` only.
 
 **Custom SQLSTATEs** (Campy-defined; do not reuse without updating the app map + this table):
 
 | SQLSTATE | Raised by | App `DbErrorCode` |
 | --- | --- | --- |
 | `U0001` | `bookings_require_live_guest` (soft-deleted guest) | `DB_ACCOUNT_DELETED` |
+| `U0002` | `bookings_pending_hold_guard` (open pending cap) | `DB_TOO_MANY_PENDING_HOLDS` |
 
 Built-in codes the app also maps for bookings: `23P01` + message contains `bookings_no_overlap` → `DB_DATES_UNAVAILABLE`; FK miss on `user_id` → `23503` / `DB_INVALID_REFERENCE`.
 
@@ -147,13 +150,13 @@ Built-in codes the app also maps for bookings: `23P01` + message contains `booki
 1. Call `rpc('anonymize_profile_for_deletion', { p_user_id })` (strips profile PII, sets `deleted_at`, demotes to `user`, tombstone email via `_campy_anonymized_email`).
 2. Auth Admin API on the same user: set email to the **same** tombstone with `email_confirm: true` (avoid confirmation mail to `.invalid`); clear `phone` / `raw_user_meta_data` (OAuth name/avatar); ban the user; revoke sessions / refresh tokens. Keep the `auth.users` row — do **not** `deleteUser` when booking history must stay (CASCADE → profiles → bookings RESTRICT / BEFORE DELETE trigger).
 3. If step 2 fails after step 1: profile is already tombstoned (safe); retry Auth scrub/ban. Do not leave an anonymized-but-unbanned session.
-4. Access JWTs can remain valid until `exp` after ban — Phase D write RPCs must gate with `_campy_write_caller_allowed()` (`trusted writer OR` live JWT via `_campy_caller_is_live()`). Do not call `_campy_caller_is_live()` alone for service_role/cron paths (`auth.uid()` is NULL → false). RPCs that take `p_user_id` should also call `_campy_profile_is_live` (service_role EXECUTE only — not a client probe). Table trigger `trg_bookings_require_live_guest` enforces live guests on every INSERT/UPDATE OF `user_id` (`FOR SHARE` vs anonymize): missing profile falls through to FK `23503`; soft-deleted raises **`U0001`** → app `DB_ACCOUNT_DELETED` (Phase D booking UI should sign the user out on that code — copy currently asks them to).
+4. Access JWTs can remain valid until `exp` after ban — Phase D write RPCs must gate with `_campy_write_caller_allowed()` (`trusted writer OR` live JWT via `_campy_caller_is_live()`). Do not call `_campy_caller_is_live()` alone for service_role/cron paths (`auth.uid()` is NULL → false). RPCs that take `p_user_id` should also call `_campy_profile_is_live` (service_role EXECUTE only — not a client probe). Table trigger `trg_bookings_require_live_guest` enforces live guests on every INSERT/UPDATE OF `user_id` (`FOR SHARE` vs anonymize): missing profile falls through to FK `23503`; soft-deleted raises **`U0001`** → app `DB_ACCOUNT_DELETED`. Booking (and other write) actions must call `redirectIfAccountDeleted` / `signOutDeletedAccount` (`lib/bookings/account-deleted.ts`) so the session is cleared server-side — copy is “This account has been deleted.” (#82).
 
 Dashboard `auth.admin.deleteUser` alone is the wrong path when bookings exist.
 
-**Client queries:** authenticated has **column-level** SELECT only (`20261128234324`). Do **not** use `.select('*')` — PostgREST expands `*` to every column and fails with `42501` on ungranted ones. Use `BOOKING_GUEST_COLUMNS` / `BOOKING_GUEST_SELECT` from `data/bookings/guest-columns.ts` (keep in sync when adding columns or extending the grant).
+**Client queries:** authenticated has **column-level** SELECT only (`20261128234324` + `hold_expires_at` in `20261129005356`). Do **not** use `.select('*')` — PostgREST expands `*` to every column and fails with `42501` on ungranted ones. Use `BOOKING_GUEST_COLUMNS` / `BOOKING_GUEST_SELECT` from `data/bookings/guest-columns.ts` (keep in sync when adding columns or extending the grant).
 
-Probes: `probes/bookings-rls.md`, `probes/bookings-overlap-80.md`.
+Probes: `probes/bookings-rls.md`, `probes/bookings-overlap-80.md`, `probes/bookings-hold-82.md`.
 
 ## Profiles / user_roles (`20261031035111_profiles_user_roles_rls.sql`)
 

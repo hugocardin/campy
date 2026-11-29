@@ -258,6 +258,18 @@ describe("mapPostgrestError", () => {
     assertSafeFailure(result, DbErrorCode.DB_ACCOUNT_DELETED);
   });
 
+  it("maps pending hold cap U0002 to DB_TOO_MANY_PENDING_HOLDS", () => {
+    const result = mapPostgrestError(
+      new PostgrestError({
+        message: "Too many open pending booking holds",
+        details: "max_open_pending=3",
+        hint: "",
+        code: "U0002",
+      }),
+    );
+    assertSafeFailure(result, DbErrorCode.DB_TOO_MANY_PENDING_HOLDS);
+  });
+
   it("maps unknown PostgREST codes to DB_UNHANDLED_DATABASE_ERROR safely", () => {
     const result = mapPostgrestError(
       new PostgrestError({
