@@ -6,24 +6,50 @@ import { isAccountDeletedResult } from "@/lib/bookings/account-deleted-result";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
 import { createClient } from "@/lib/supabase/server";
+import { cookies } from "next/headers";
 import { getLocale } from "next-intl/server";
 
-export { isAccountDeletedResult } from "@/lib/bookings/account-deleted-result";
+export {
+  AUTH_REASON_ACCOUNT_DELETED,
+  isAccountDeletedResult,
+} from "@/lib/bookings/account-deleted-result";
+
+async function clearSupabaseAuthCookies(): Promise<void> {
+  const store = await cookies();
+  for (const cookie of store.getAll()) {
+    if (cookie.name.startsWith("sb-")) {
+      store.delete(cookie.name);
+    }
+  }
+}
 
 /**
- * Sign out the current session and redirect to `/auth`.
+ * Sign out the current session and redirect to `/auth?reason=account-deleted`.
  * Call when a booking (or other write) action returns `DB_ACCOUNT_DELETED`
  * so a stale JWT cannot keep driving a live-looking UI (#82).
+ *
+ * Uses `redirect()` which throws `NEXT_REDIRECT` — do not wrap callers in a
+ * `try/catch` that swallows redirects.
  */
 export async function signOutDeletedAccount(): Promise<never> {
   const supabase = await createClient();
-  // Best-effort local revoke; still redirect even if revoke fails.
-  await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+  // auth-js resolves `{ error }` on many failures (does not always throw).
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) {
+    console.error("[account-deleted] signOut failed; clearing sb-* cookies", {
+      message: error.message,
+      status: error.status,
+    });
+    await clearSupabaseAuthCookies();
+  }
 
   revalidateLocalizedPath("/", "layout");
 
   const locale = await getLocale();
-  return redirect({ href: routes.auth(), locale });
+  return redirect({
+    href: routes.authAccountDeleted(),
+    locale,
+  });
 }
 
 /**
@@ -31,6 +57,8 @@ export async function signOutDeletedAccount(): Promise<never> {
  * Otherwise return `result` unchanged for the caller to handle.
  *
  * Wire this at the end of Phase D booking server actions (create / cancel / …).
+ * Import from this `server-only` module — do not re-export from a `"use server"`
+ * file (that would expose a public POST endpoint).
  */
 export async function redirectIfAccountDeleted<T>(
   result: ActionResult<T>,

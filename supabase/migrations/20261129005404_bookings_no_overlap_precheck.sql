@@ -1,5 +1,12 @@
 -- #82: clear pre-check before (re)adding bookings_no_overlap.
 --
+-- Applied live as a one-shot so DBs that ran the original 001925 (no pre-check)
+-- got the listing path once. On DBs that already had the constraint, overlapping
+-- pending/confirmed rows cannot exist, so the pre-check is a no-op and the
+-- DROP+ADD only rebuilds GiST under ACCESS EXCLUSIVE — do not copy this
+-- unconditional rebuild pattern. Greenfield pre-check+lock lives in the amended
+-- `20261129001925` body (#83 review).
+--
 -- WARNING: DROP CONSTRAINT + ADD CONSTRAINT EXCLUDE rebuilds the GiST index
 -- under an ACCESS EXCLUSIVE lock on public.bookings. Fine while the table is
 -- small; avoid re-running casually on a busy large table.

@@ -27,6 +27,8 @@ export const routes = {
   },
 
   auth: () => "/auth",
+  /** Soft-deleted account sign-out landing (`?reason=` allow-list on AuthPage). */
+  authAccountDeleted: () => "/auth?reason=account-deleted",
   profile: () => "/profile",
   profileEdit: () => "/profile/edit",
   /** Guest “My bookings” shell (empty state until Phase D writes). RLS: #55. */

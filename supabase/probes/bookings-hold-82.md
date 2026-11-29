@@ -3,10 +3,11 @@
 Migrations (applied live; in-repo files match stamps):
 
 - `20261129005356_bookings_pending_hold_ttl.sql` — `hold_expires_at`, stub TTL trigger, open-pending cap, `cancel_expired_booking_holds`
-- `20261129005404_bookings_no_overlap_precheck.sql` — conflict listing before EXCLUDE rebuild (ACCESS EXCLUSIVE)
-- Companion: `20261129001925_bookings_no_overlap.sql` header/pre-check aligned for greenfield
+- `20261129005404_bookings_no_overlap_precheck.sql` — one-shot conflict listing + GiST rebuild (do not copy)
+- `20261129010236_bookings_hold_review_fix.sql` — advisory lock, clamp, expiry-aware cap, trigger order, backfill, anonymize cancels pending
+- Companion: `20261129001925_bookings_no_overlap.sql` amended for greenfield (lock + capped listing)
 
-Constants (keep in sync with `lib/bookings/hold.ts`): TTL **30 minutes**; max open pending **3** / user.
+SQL is source of truth: TTL **30 minutes**; max hold **2 hours**; max open pending **3** / user.
 
 ## 0. Inventory
 
@@ -29,7 +30,7 @@ WHERE proname IN (
 SELECT tgname FROM pg_trigger
 WHERE tgrelid = 'public.bookings'::regclass AND NOT tgisinternal
 ORDER BY tgname;
--- trg_bookings_pending_hold_guard, trg_bookings_require_live_guest
+-- trg_bookings_10_require_live_guest, trg_bookings_20_pending_hold_guard
 ```
 
 ## 1. Stub TTL + sweeper (rollback)
@@ -139,8 +140,9 @@ normally empty; skip unless staging has seed conflicts.
 | `CRON_SECRET` | App host (+ optional Actions) | Bearer for `/api/cron/booking-hold-sweep` |
 | `SUPABASE_SERVICE_ROLE_KEY` | App host | RPC `cancel_expired_booking_holds` |
 
-- Vercel Cron: `vercel.json` → `*/5 * * * *` GET (Hobby may coarsen; prefer Supabase `pg_cron` calling the SQL function every 5 min for reliable TTL).
-- Manual / Actions: `.github/workflows/booking-hold-cron.yml` (`workflow_dispatch`).
+- **Primary:** Supabase `pg_cron` calling the SQL function every 5 min (no HTTP / secret).
+- **Backup:** Vercel Cron daily `20 12 * * *` GET (Hobby-safe; do not use `*/5` on Hobby — deploy fails).
+- Manual / Actions: `.github/workflows/booking-hold-cron.yml` (`workflow_dispatch`; overlapping runs OK via SKIP LOCKED).
 - Smoke:
 
 ```bash
@@ -149,7 +151,7 @@ curl -sS -X POST -H "Authorization: Bearer $CRON_SECRET" \
 # {"ok":true,"cancelled":N,"limit":500}
 ```
 
-Optional Supabase pg_cron (SQL only, no HTTP):
+Supabase pg_cron (preferred):
 
 ```sql
 -- select cron.schedule(
@@ -159,8 +161,11 @@ Optional Supabase pg_cron (SQL only, no HTTP):
 -- );
 ```
 
+Phase D create RPC should also cancel expired holds inline (caller + overlapping site/dates) before INSERT — cron is cleanup.
+
 ## 5. Account-deleted sign-out (#82 item 3)
 
-- Copy: `DB_ACCOUNT_DELETED` → “This account has been deleted.” (en) / “Ce compte a été supprimé.” (fr) — no “please sign out”.
-- Helper: `redirectIfAccountDeleted` / `signOutDeletedAccount` in `lib/bookings/account-deleted.ts`.
-- Wire at the end of Phase D create/cancel booking server actions when they land (create RPC still stubbed).
+- Copy: `DB_ACCOUNT_DELETED` → “This account has been deleted.” (en) / “Ce compte a été supprimé.” (fr).
+- Helper: `redirectIfAccountDeleted` / `signOutDeletedAccount` in `lib/bookings/account-deleted.ts` (`server-only`, not a `"use server"` export).
+- Redirect → `/auth?reason=account-deleted`; AuthPage shows the localized message (allow-listed reason only).
+- Wire at the end of Phase D create/cancel booking server actions when they land (create RPC still stubbed). Do not catch `NEXT_REDIRECT`.

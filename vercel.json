@@ -6,7 +6,7 @@
     },
     {
       "path": "/api/cron/booking-hold-sweep",
-      "schedule": "*/5 * * * *"
+      "schedule": "20 12 * * *"
     }
   ]
 }

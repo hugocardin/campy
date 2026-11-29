@@ -1,8 +1,9 @@
 # Manual / backup invoke of pending booking-hold sweeper (#82).
 #
-# Primary schedule is Vercel Cron (`vercel.json` → GET the route with CRON_SECRET)
-# and/or Supabase pg_cron on `cancel_expired_booking_holds` (see probe).
-# This workflow is workflow_dispatch only so both schedulers cannot fire at once.
+# Manual backup invoke of pending booking-hold sweeper (#82).
+# Prefer Supabase pg_cron on `cancel_expired_booking_holds` every 5 min (see probe);
+# Vercel Cron is a daily HTTP backup (`vercel.json`). Overlapping runs are safe
+# thanks to FOR UPDATE SKIP LOCKED in the sweeper.
 name: Booking hold cron
 
 on:
