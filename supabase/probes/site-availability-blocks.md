@@ -4,6 +4,7 @@ Migrations (applied live; in-repo files match stamps):
 
 - `20261129211038_site_availability_blocks.sql` — table + EXCLUDE + RLS + helper
 - `20261129211745_site_availability_blocks_review_fix.sql` — created_by harden, owner SELECT-only, fail-closed helper, max nights, block↔booking triggers + site lock
+- `20261129212134_site_availability_blocks_review_followup.sql` — invalid booking ranges skip U0004; READ COMMITTED note on lock (stamp may sync after apply)
 
 ## 0. Inventory
 

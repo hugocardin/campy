@@ -12,9 +12,9 @@ import { Label } from "@/components/ui/label";
 import type { SiteAvailabilityBlock } from "@/entities/site-availability-block";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import {
-  addUtcDays,
   AVAILABILITY_PARSE_REASON_MESSAGE_KEY,
   inclusiveLastNight,
+  nightsBetween,
   parseSiteAvailabilityBlockInput,
   SITE_AVAILABILITY_NOTE_MAX,
   type ParseSiteAvailabilityBlockReason,
@@ -78,7 +78,7 @@ export default function SiteAvailabilityClient({
     [firstNight, lastNight, note],
   );
 
-  const endMin = firstNight ? addUtcDays(firstNight, 0) : undefined;
+  const endMin = firstNight || undefined;
 
   const messageForReason = (reason: ParseSiteAvailabilityBlockReason) => {
     const key = AVAILABILITY_PARSE_REASON_MESSAGE_KEY[reason];
@@ -228,14 +228,7 @@ export default function SiteAvailabilityClient({
             <ul className="divide-y divide-border">
               {blocks.map((block) => {
                 const last = inclusiveLastNight(block.ends_on);
-                const nights = Math.max(
-                  1,
-                  Math.round(
-                    (parseIsoToUtcDate(block.ends_on).getTime() -
-                      parseIsoToUtcDate(block.starts_on).getTime()) /
-                      86_400_000,
-                  ),
-                );
+                const nights = nightsBetween(block.starts_on, block.ends_on);
                 return (
                   <li
                     key={block.id}

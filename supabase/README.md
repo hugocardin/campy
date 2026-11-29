@@ -173,12 +173,12 @@ Owner/admin calendar for nights a site must not accept guest bookings (Phase D4 
 
 Schema: `site_id` → `sites` **ON DELETE CASCADE**; half-open `[starts_on, ends_on)` (same as bookings `check_in`/`check_out`); optional trimmed `note` (≤500; `[[:cntrl:]]` forbidden); `created_by` always stamped from `auth.uid()` on INSERT (clients cannot spoof; NULL for system/service_role); `CHECK (ends_on - starts_on <= 1096)`. Overlap `EXCLUDE` `site_availability_blocks_no_overlap` (GiST / `btree_gist`) → app `DB_AVAILABILITY_BLOCK_OVERLAP`.
 
-**Integrity (block ↔ booking):** triggers take `_campy_lock_site_availability(site_id)` then refuse:
+**Integrity (block ↔ booking):** triggers take `_campy_lock_site_availability(site_id)` then refuse (race closed under **READ COMMITTED** — Supabase default; D5 must not raise isolation):
 
 - block overlapping pending/confirmed booking → **`U0003`** → `DB_AVAILABILITY_BLOCK_HAS_BOOKINGS`
-- pending/confirmed booking overlapping a block → **`U0004`** → `DB_DATES_UNAVAILABLE`
+- pending/confirmed booking overlapping a block → **`U0004`** → `DB_DATES_UNAVAILABLE` (invalid `check_out <= check_in` skips this trigger so `bookings_dates_chk` can raise)
 
-**Helper:** `public.site_dates_blocked(site_id, check_in, check_out)` — `SECURITY DEFINER`, `search_path = ''`, **`EXECUTE` service_role only** (not authenticated — avoids RLS bypass). Returns **true** when a block overlaps **or** args are invalid (fail closed). **D5:** call `_campy_lock_site_availability` then `site_dates_blocked` (or rely on `trg_bookings_refuse_blocked_dates`) before INSERT; still map `bookings_no_overlap` `23P01` → `DB_DATES_UNAVAILABLE`. **D7:** prefer set-based `NOT EXISTS (... daterange && ...)` inside the search RPC (GiST-friendly), not per-row helper calls.
+**Helper:** `public.site_dates_blocked(site_id, check_in, check_out)` — `SECURITY DEFINER`, `search_path = ''`, **`EXECUTE` service_role only** (not authenticated — avoids RLS bypass). Returns **true** when a block overlaps **or** args are invalid (fail closed for D5/D7 callers). **D5:** call `_campy_lock_site_availability` then `site_dates_blocked` (or rely on `trg_bookings_refuse_blocked_dates`) before INSERT; still map `bookings_no_overlap` `23P01` → `DB_DATES_UNAVAILABLE`. **D7:** prefer set-based `NOT EXISTS (... daterange && ...)` inside the search RPC (GiST-friendly), not per-row helper calls.
 
 Platform admin UI: `/platformAdmin/campgrounds/[id]/sites/[siteId]/availability` (inclusive first/last night; stores exclusive `ends_on`).
 
