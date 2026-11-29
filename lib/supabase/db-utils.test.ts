@@ -222,6 +222,18 @@ describe("mapPostgrestError", () => {
     assertSafeFailure(result, DbErrorCode.DB_DUPLICATE_VALUE);
   });
 
+  it("maps exclusion_violation 23P01 to DB_DATES_UNAVAILABLE", () => {
+    const result = mapPostgrestError(
+      new PostgrestError({
+        message: "conflicting key value violates exclusion constraint \"bookings_no_overlap\"",
+        details: "Key (site_id, daterange)=(…, …) conflicts with existing key …",
+        hint: "",
+        code: "23P01",
+      }),
+    );
+    assertSafeFailure(result, DbErrorCode.DB_DATES_UNAVAILABLE);
+  });
+
   it("maps unknown PostgREST codes to DB_UNHANDLED_DATABASE_ERROR safely", () => {
     const result = mapPostgrestError(
       new PostgrestError({

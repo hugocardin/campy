@@ -10,6 +10,8 @@ export const DbErrorCode = {
   DB_PERMISSION_DENIED: "DB_PERMISSION_DENIED",
   DB_SESSION_EXPIRED: "DB_SESSION_EXPIRED", // JWT expired etc.
   DB_RESOURCE_IN_USE: "DB_RESOURCE_IN_USE",
+  /** Overlapping pending/confirmed booking (EXCLUDE 23P01). */
+  DB_DATES_UNAVAILABLE: "DB_DATES_UNAVAILABLE",
 
   // Fallbacks — values must match messages/*/errors.json keys (used by t_errors)
   DB_UNHANDLED_DATABASE_ERROR: "DB_UNHANDLED_DATABASE_ERROR",

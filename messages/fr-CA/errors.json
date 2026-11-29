@@ -21,6 +21,7 @@
   "DB_PERMISSION_DENIED": "Vous n'avez pas la permission d'effectuer cette action.",
   "DB_SESSION_EXPIRED": "Votre session a expiré. Veuillez vous reconnecter.",
   "DB_RESOURCE_IN_USE": "Cet élément est encore utilisé et ne peut pas être supprimé.",
+  "DB_DATES_UNAVAILABLE": "Ces dates ne sont plus disponibles. Veuillez choisir d'autres dates.",
   "DB_UNHANDLED_DATABASE_ERROR": "Une erreur de base de données s'est produite. Veuillez réessayer.",
   "DB_CONNECTION_ERROR": "Impossible de se connecter au serveur. Vérifiez votre connexion Internet.",
 

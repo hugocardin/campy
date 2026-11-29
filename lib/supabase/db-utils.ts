@@ -138,6 +138,9 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
     case "23514": // check_violation
       return DbErrorCode.DB_CHECK_VIOLATION;
 
+    case "23P01": // exclusion_violation (bookings_no_overlap)
+      return DbErrorCode.DB_DATES_UNAVAILABLE;
+
     case "42501": // insufficient_privilege
       return DbErrorCode.DB_PERMISSION_DENIED;
 

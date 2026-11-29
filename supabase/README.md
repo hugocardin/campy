@@ -132,11 +132,13 @@ Phase D readiness ([#55](https://github.com/hugocardin/campy/issues/55)). Applie
 | park owner | owned sites (`my_owned_site_ids()`); same column allow-list | none (Phase E RPC for commission if needed) |
 | `platform_admin` | all rows; same column allow-list via JWT | none via client grants (`service_role` / future admin RPC) |
 
-Schema: `user_id` NOT NULL + FK → `profiles(id)` **ON DELETE RESTRICT** (intentional; see [#80](https://github.com/hugocardin/campy/issues/80)). `CHECK (check_out > check_in)`. Overlap `EXCLUDE` → [#80](https://github.com/hugocardin/campy/issues/80). Helper `my_owned_site_ids()` — `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` for `authenticated` only.
+Schema: `user_id` NOT NULL + FK → `profiles(id)` **ON DELETE RESTRICT** (intentional; see [#80](https://github.com/hugocardin/campy/issues/80)). `CHECK (check_out > check_in)`. Overlap `EXCLUDE` `bookings_no_overlap` (`btree_gist`; pending/confirmed only; half-open `[check_in, check_out)`) — [#80](https://github.com/hugocardin/campy/issues/80) / `20261129001925`. App maps `23P01` → `DB_DATES_UNAVAILABLE`. Helper `my_owned_site_ids()` — `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` for `authenticated` only.
+
+**Account deletion:** do **not** hard-delete `auth.users` / profiles when booking history must be kept. Call `anonymize_profile_for_deletion(user_id)` (`20261129001953`), then ban + anonymize the Auth user via Admin API. `profiles.deleted_at` marks soft-delete; PII cleared; row kept for `bookings.user_id`. Dashboard `auth.admin.deleteUser` fails when bookings exist (BEFORE DELETE trigger + RESTRICT).
 
 **Client queries:** authenticated has **column-level** SELECT only (`20261128234324`). Do **not** use `.select('*')` — PostgREST expands `*` to every column and fails with `42501` on ungranted ones. Use `BOOKING_GUEST_COLUMNS` / `BOOKING_GUEST_SELECT` from `data/bookings/guest-columns.ts` (keep in sync when adding columns or extending the grant).
 
-Probe: `probes/bookings-rls.md`.
+Probes: `probes/bookings-rls.md`, `probes/bookings-overlap-80.md`.
 
 ## Profiles / user_roles (`20261031035111_profiles_user_roles_rls.sql`)
 
@@ -144,7 +146,7 @@ Probe: `probes/bookings-rls.md`.
 
 | Relation | SELECT | Client writes | Role assignment |
 | --- | --- | --- | --- |
-| `profiles` | own row (`authenticated`) | `GRANT UPDATE` = **allow-list ∩ live** (`full_name`, `default_rig_length`, `preferred_rig_unit`, `preferred_site_type_id`, `notification_preferences`, `bookmarked_campgrounds`); unexpected live cols → **RAISE**. Canonical helper: `private.grant_profiles_authenticated_update_allowlist(text[])` (`20261116140211_*`). `default_rig_length` is **feet** (COMMENT in `20261116062709_*`; metres convert at the app edge like `sites.max_rig_length`). `preferred_rig_unit` is `ft`/`m`/NULL (COMMENT + CHECK in `20261116135119_*`; NULL → locale fallback). CHECKs + `trg_profiles_set_updated_at` in `20261116063554_*` (name 1–120 trimmed / NULL; rig `(0, 200]` / NULL; `updated_at` on every UPDATE; tightened in `20261116064207_*`) | **`set_user_role(user_id, role_code)`** RPC (`SECURITY DEFINER`, `platform_admin` only). Own-only SELECT would make cross-user `PATCH` match 0 rows. |
+| `profiles` | own row (`authenticated`) | `GRANT UPDATE` = **allow-list ∩ live** (`full_name`, `default_rig_length`, `preferred_rig_unit`, `preferred_site_type_id`, `notification_preferences`, `bookmarked_campgrounds`); unexpected live cols → **RAISE**. Canonical helper: `private.grant_profiles_authenticated_update_allowlist(text[])` (`20261116140211_*`; `known_server_cols` includes `deleted_at` from `20261129001953`). `default_rig_length` is **feet** (COMMENT in `20261116062709_*`; metres convert at the app edge like `sites.max_rig_length`). `preferred_rig_unit` is `ft`/`m`/NULL (COMMENT + CHECK in `20261116135119_*`; NULL → locale fallback). CHECKs + `trg_profiles_set_updated_at` in `20261116063554_*` (name 1–120 trimmed / NULL; rig `(0, 200]` / NULL; `updated_at` on every UPDATE; tightened in `20261116064207_*`). Account erasure: `anonymize_profile_for_deletion` (#80) — not hard-delete when bookings exist. | **`set_user_role(user_id, role_code)`** RPC (`SECURITY DEFINER`, `platform_admin` only). Own-only SELECT would make cross-user `PATCH` match 0 rows. |
 | `user_roles` | `authenticated` only (not `anon`) | none — `REVOKE ALL` then no write grants | n/a |
 
 **Defense in depth:** `BEFORE UPDATE` trigger `trg_restrict_profile_role_id_change` locks `id` / `email` / `role_id`. Trusted writers (`auth.role()` / jwt claims = `service_role`, or `session_user` ∈ (`postgres`,`supabase_admin`)) — **not** `supabase_auth_admin` generally. Email sync from GoTrue is allowed only when `session_user = supabase_auth_admin` and `profiles.email` matches normalized `auth.users.email`. Role changes: `is_platform_admin()` or trusted writer; last-admin via advisory xact lock then `COUNT` (no `FOR UPDATE`).
