@@ -4,7 +4,8 @@ Migrations (applied live; in-repo files match stamps):
 
 - `20261129001925_bookings_no_overlap.sql` — `btree_gist` + `bookings_no_overlap` EXCLUDE
 - `20261129001953_profiles_anonymize_for_deletion.sql` — `profiles.deleted_at` + `anonymize_profile_for_deletion`
-- `20261129002624_profiles_anonymize_review_fix.sql` — service_role-only EXECUTE; demote role; tombstone GUC; sync skip; last-admin ignores `deleted_at`
+- `20261129002624_profiles_anonymize_review_fix.sql` — service_role-only EXECUTE; demote role; sync skip; last-admin ignores `deleted_at`
+- `20261129003045_profiles_anonymize_drop_guc.sql` — drop unused anonymize GUC; add `_campy_caller_is_live()`
 
 ## 0. Inventory
 

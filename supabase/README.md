@@ -132,13 +132,14 @@ Phase D readiness ([#55](https://github.com/hugocardin/campy/issues/55)). Applie
 | park owner | owned sites (`my_owned_site_ids()`); same column allow-list | none (Phase E RPC for commission if needed) |
 | `platform_admin` | all rows; same column allow-list via JWT | none via client grants (`service_role` / future admin RPC) |
 
-Schema: `user_id` NOT NULL + FK → `profiles(id)` **ON DELETE RESTRICT** (intentional; see [#80](https://github.com/hugocardin/campy/issues/80)). `CHECK (check_out > check_in)`. Overlap `EXCLUDE` `bookings_no_overlap` (`btree_gist`; pending/confirmed only; half-open `[check_in, check_out)`) — [#80](https://github.com/hugocardin/campy/issues/80) / `20261129001925`. App maps `23P01` → `DB_DATES_UNAVAILABLE`. Helper `my_owned_site_ids()` — `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` for `authenticated` only.
+Schema: `user_id` NOT NULL + FK → `profiles(id)` **ON DELETE RESTRICT** (intentional; see [#80](https://github.com/hugocardin/campy/issues/80)). `CHECK (check_out > check_in)`. Overlap `EXCLUDE` `bookings_no_overlap` (`btree_gist`; pending/confirmed only; half-open `[check_in, check_out)`) — [#80](https://github.com/hugocardin/campy/issues/80) / `20261129001925`. App maps `23P01` → `DB_DATES_UNAVAILABLE` **only when** the message names `bookings_no_overlap` (other exclusions → generic). Helper `my_owned_site_ids()` — `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` for `authenticated` only.
 
-**Account deletion** (one server action / route; `anonymize_profile_for_deletion` is **service_role only** — `20261129002524`):
+**Account deletion** (one server action / route; `anonymize_profile_for_deletion` is **service_role only** — `20261129002624` + `profiles_anonymize_drop_guc`):
 
 1. Call `rpc('anonymize_profile_for_deletion', { p_user_id })` (strips profile PII, sets `deleted_at`, demotes to `user`, tombstone email via `_campy_anonymized_email`).
-2. Auth Admin API on the same user: set email to the **same** tombstone (`deleted-<uuid>@anonymized.invalid`); clear `phone` / `raw_user_meta_data` (OAuth name/avatar); ban the user; revoke sessions / refresh tokens. Keep the `auth.users` row — do **not** `deleteUser` when booking history must stay (CASCADE → profiles → bookings RESTRICT / BEFORE DELETE trigger).
+2. Auth Admin API on the same user: set email to the **same** tombstone with `email_confirm: true` (avoid confirmation mail to `.invalid`); clear `phone` / `raw_user_meta_data` (OAuth name/avatar); ban the user; revoke sessions / refresh tokens. Keep the `auth.users` row — do **not** `deleteUser` when booking history must stay (CASCADE → profiles → bookings RESTRICT / BEFORE DELETE trigger).
 3. If step 2 fails after step 1: profile is already tombstoned (safe); retry Auth scrub/ban. Do not leave an anonymized-but-unbanned session.
+4. Access JWTs can remain valid until `exp` after ban — Phase D write RPCs must call `_campy_caller_is_live()` (refuse when `deleted_at` is set).
 
 Dashboard `auth.admin.deleteUser` alone is the wrong path when bookings exist.
 
