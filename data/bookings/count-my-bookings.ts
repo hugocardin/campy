@@ -3,14 +3,15 @@ import "server-only";
 import { handleUnexpectedError } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 
+import { BOOKING_COUNT_COLUMN } from "./guest-columns";
+
 export type MyBookingsCount = {
   /** Rows for this user when the query succeeds. */
   count: number;
   /**
    * True when the read errored (missing grants / schema / transport) or threw.
    * Note: an RLS policy denial returns 0 rows with `error: null`, not this flag.
-   * TODO(#55): harden bookings RLS before booking writes; pair with a seeded
-   * owner-visibility probe when the list ships.
+   * Bookings RLS (#55) is live; pair list UI with a seeded-owner visibility probe.
    */
   unavailable: boolean;
 };
@@ -21,6 +22,8 @@ export type MyBookingsCount = {
  * Filters by `user_id` in the app. Does not broaden grants. On hard failures
  * returns `{ count: 0, unavailable: true }` so the page can show a neutral
  * “couldn't load” state instead of claiming there are no reservations.
+ *
+ * Column grants omit commission/Stripe — use `BOOKING_GUEST_COLUMNS` (never `*`).
  */
 export async function countMyBookings(
   userId: string,
@@ -30,7 +33,7 @@ export async function countMyBookings(
 
     const { count, error } = await supabase
       .from("bookings")
-      .select("id", { count: "exact", head: true })
+      .select(BOOKING_COUNT_COLUMN, { count: "exact", head: true })
       .eq("user_id", userId);
 
     if (error) {

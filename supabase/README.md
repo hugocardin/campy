@@ -121,6 +121,23 @@ Write policies (and authenticated SELECT admin branches) use `(SELECT public.is_
 
 After applying, walk through `probes/admin-catalog-rls.md`.
 
+## Bookings (`20261128233404` → `20261128233902` → `20261128234324`)
+
+Phase D readiness ([#55](https://github.com/hugocardin/campy/issues/55)). Applied live. Keep `20261128233404` as the live-applied body; later files converge.
+
+| Actor | SELECT | INSERT / UPDATE / DELETE |
+| --- | --- | --- |
+| `anon` | none (`REVOKE ALL`) | none |
+| auth guest | own (`user_id = auth.uid()`); columns omit commission + Stripe | none — Phase D RPC / `service_role` |
+| park owner | owned sites (`my_owned_site_ids()`); same column allow-list | none (Phase E RPC for commission if needed) |
+| `platform_admin` | all rows; same column allow-list via JWT | none via client grants (`service_role` / future admin RPC) |
+
+Schema: `user_id` NOT NULL + FK → `profiles(id)` **ON DELETE RESTRICT** (intentional; see [#80](https://github.com/hugocardin/campy/issues/80)). `CHECK (check_out > check_in)`. Overlap `EXCLUDE` → [#80](https://github.com/hugocardin/campy/issues/80). Helper `my_owned_site_ids()` — `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` for `authenticated` only.
+
+**Client queries:** authenticated has **column-level** SELECT only (`20261128234324`). Do **not** use `.select('*')` — PostgREST expands `*` to every column and fails with `42501` on ungranted ones. Use `BOOKING_GUEST_COLUMNS` / `BOOKING_GUEST_SELECT` from `data/bookings/guest-columns.ts` (keep in sync when adding columns or extending the grant).
+
+Probe: `probes/bookings-rls.md`.
+
 ## Profiles / user_roles (`20261031035111_profiles_user_roles_rls.sql`)
 
 **Apply after** `20261031030842` (`is_platform_admin()`).
