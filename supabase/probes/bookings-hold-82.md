@@ -1,0 +1,166 @@
+# Probe: pending hold TTL + overlap pre-check + account-deleted sign-out (#82)
+
+Migrations (applied live; in-repo files match stamps):
+
+- `20261129005356_bookings_pending_hold_ttl.sql` — `hold_expires_at`, stub TTL trigger, open-pending cap, `cancel_expired_booking_holds`
+- `20261129005404_bookings_no_overlap_precheck.sql` — conflict listing before EXCLUDE rebuild (ACCESS EXCLUSIVE)
+- Companion: `20261129001925_bookings_no_overlap.sql` header/pre-check aligned for greenfield
+
+Constants (keep in sync with `lib/bookings/hold.ts`): TTL **30 minutes**; max open pending **3** / user.
+
+## 0. Inventory
+
+```sql
+SELECT column_name
+FROM information_schema.columns
+WHERE table_schema = 'public' AND table_name = 'bookings'
+  AND column_name = 'hold_expires_at';
+
+SELECT indexname FROM pg_indexes
+WHERE schemaname = 'public' AND indexname = 'bookings_pending_hold_expires_at_idx';
+
+SELECT proname FROM pg_proc
+WHERE proname IN (
+  'cancel_expired_booking_holds',
+  'bookings_pending_hold_guard',
+  '_campy_booking_status_id'
+);
+
+SELECT tgname FROM pg_trigger
+WHERE tgrelid = 'public.bookings'::regclass AND NOT tgisinternal
+ORDER BY tgname;
+-- trg_bookings_pending_hold_guard, trg_bookings_require_live_guest
+```
+
+## 1. Stub TTL + sweeper (rollback)
+
+```sql
+BEGIN;
+
+DO $probe$
+DECLARE
+  v_site uuid;
+  v_user uuid;
+  v_pending int;
+  v_id uuid;
+  v_exp timestamptz;
+  v_n int;
+  v_status int;
+BEGIN
+  SELECT id INTO v_site FROM public.sites LIMIT 1;
+  SELECT id INTO v_user FROM public.profiles WHERE deleted_at IS NULL LIMIT 1;
+  SELECT id INTO v_pending FROM public.booking_statuses WHERE name = 'pending';
+
+  INSERT INTO public.bookings (user_id, site_id, check_in, check_out, total_price, status_id)
+  VALUES (v_user, v_site, DATE '2031-04-01', DATE '2031-04-03', 10, v_pending)
+  RETURNING id, hold_expires_at INTO v_id, v_exp;
+
+  IF v_exp IS NULL OR v_exp <= clock_timestamp()
+     OR v_exp > clock_timestamp() + interval '31 minutes' THEN
+    RAISE EXCEPTION 'unexpected stub hold_expires_at %', v_exp;
+  END IF;
+
+  UPDATE public.bookings
+  SET hold_expires_at = clock_timestamp() - interval '1 minute'
+  WHERE id = v_id;
+
+  v_n := public.cancel_expired_booking_holds(10);
+  IF v_n < 1 THEN
+    RAISE EXCEPTION 'sweeper cancelled % (expected >= 1)', v_n;
+  END IF;
+
+  SELECT status_id INTO v_status FROM public.bookings WHERE id = v_id;
+  IF v_status IS DISTINCT FROM (SELECT id FROM public.booking_statuses WHERE name = 'cancelled') THEN
+    RAISE EXCEPTION 'expected cancelled after sweep';
+  END IF;
+END $probe$;
+
+ROLLBACK;
+```
+
+## 2. Open-pending cap (rollback)
+
+```sql
+BEGIN;
+
+DO $cap$
+DECLARE
+  v_site uuid;
+  v_user uuid;
+  v_pending int;
+  v_sqlstate text;
+  i int;
+BEGIN
+  SELECT id INTO v_site FROM public.sites LIMIT 1;
+  SELECT id INTO v_user FROM public.profiles WHERE deleted_at IS NULL LIMIT 1;
+  SELECT id INTO v_pending FROM public.booking_statuses WHERE name = 'pending';
+
+  FOR i IN 1..3 LOOP
+    INSERT INTO public.bookings (user_id, site_id, check_in, check_out, total_price, status_id)
+    VALUES (
+      v_user,
+      v_site,
+      (DATE '2031-05-01' + (i * 10)),
+      (DATE '2031-05-03' + (i * 10)),
+      10,
+      v_pending
+    );
+  END LOOP;
+
+  BEGIN
+    INSERT INTO public.bookings (user_id, site_id, check_in, check_out, total_price, status_id)
+    VALUES (v_user, v_site, DATE '2031-06-01', DATE '2031-06-03', 10, v_pending);
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_sqlstate = RETURNED_SQLSTATE;
+    IF v_sqlstate IS DISTINCT FROM 'U0002' THEN
+      RAISE EXCEPTION 'expected U0002, got %', v_sqlstate;
+    END IF;
+  END;
+  IF v_sqlstate IS NULL THEN
+    RAISE EXCEPTION 'expected 4th pending to fail with U0002';
+  END IF;
+END $cap$;
+
+ROLLBACK;
+```
+
+App: `U0002` → `DB_TOO_MANY_PENDING_HOLDS` (`lib/supabase/db-utils.ts`).
+
+## 3. Overlap pre-check message (optional)
+
+With two overlapping pending rows on the same site, re-running the pre-check DO block (or
+`20261129005404`) should `P0001` listing both ids — not a bare `23P01`. Live table is
+normally empty; skip unless staging has seed conflicts.
+
+## 4. Cron route
+
+| Env | Where | Notes |
+| --- | --- | --- |
+| `CRON_SECRET` | App host (+ optional Actions) | Bearer for `/api/cron/booking-hold-sweep` |
+| `SUPABASE_SERVICE_ROLE_KEY` | App host | RPC `cancel_expired_booking_holds` |
+
+- Vercel Cron: `vercel.json` → `*/5 * * * *` GET (Hobby may coarsen; prefer Supabase `pg_cron` calling the SQL function every 5 min for reliable TTL).
+- Manual / Actions: `.github/workflows/booking-hold-cron.yml` (`workflow_dispatch`).
+- Smoke:
+
+```bash
+curl -sS -X POST -H "Authorization: Bearer $CRON_SECRET" \
+  "$CAMPY_APP_URL/api/cron/booking-hold-sweep"
+# {"ok":true,"cancelled":N,"limit":500}
+```
+
+Optional Supabase pg_cron (SQL only, no HTTP):
+
+```sql
+-- select cron.schedule(
+--   'cancel-expired-booking-holds',
+--   '*/5 * * * *',
+--   $$SELECT public.cancel_expired_booking_holds(500);$$
+-- );
+```
+
+## 5. Account-deleted sign-out (#82 item 3)
+
+- Copy: `DB_ACCOUNT_DELETED` → “This account has been deleted.” (en) / “Ce compte a été supprimé.” (fr) — no “please sign out”.
+- Helper: `redirectIfAccountDeleted` / `signOutDeletedAccount` in `lib/bookings/account-deleted.ts`.
+- Wire at the end of Phase D create/cancel booking server actions when they land (create RPC still stubbed).

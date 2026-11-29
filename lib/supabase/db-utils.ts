@@ -150,6 +150,9 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
     case "U0001": // soft-deleted profile (bookings_require_live_guest)
       return DbErrorCode.DB_ACCOUNT_DELETED;
 
+    case "U0002": // open pending hold cap (bookings_pending_hold_guard)
+      return DbErrorCode.DB_TOO_MANY_PENDING_HOLDS;
+
     case "42501": // insufficient_privilege
       return DbErrorCode.DB_PERMISSION_DENIED;
 
