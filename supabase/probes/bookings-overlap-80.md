@@ -4,6 +4,7 @@ Migrations (applied live; in-repo files match stamps):
 
 - `20261129001925_bookings_no_overlap.sql` — `btree_gist` + `bookings_no_overlap` EXCLUDE
 - `20261129001953_profiles_anonymize_for_deletion.sql` — `profiles.deleted_at` + `anonymize_profile_for_deletion`
+- `20261129002624_profiles_anonymize_review_fix.sql` — service_role-only EXECUTE; demote role; tombstone GUC; sync skip; last-admin ignores `deleted_at`
 
 ## 0. Inventory
 
@@ -103,10 +104,12 @@ SELECT public.anonymize_profile_for_deletion('<non_admin_user_id>'::uuid);
 ROLLBACK;
 ```
 
-**Delete-account / admin path (app):**
+**Delete-account / admin path (app — one server action; service_role RPC only):**
 
-1. `rpc('anonymize_profile_for_deletion', { p_user_id })`
-2. Auth Admin: ban user + set anonymized email (keep `auth.users` row — do **not** `deleteUser` when booking history must stay; cascade would hit RESTRICT / BEFORE DELETE trigger)
-3. Sign out / revoke sessions
+1. `rpc('anonymize_profile_for_deletion', { p_user_id })` via service-role client
+2. Auth Admin on the same user: email = `_campy_anonymized_email(id)`; clear phone + `raw_user_meta_data`; ban; revoke sessions/refresh tokens. Keep `auth.users` — do **not** `deleteUser` when history must stay.
+3. If Auth half fails after step 1: profile is already tombstoned; retry Auth scrub/ban.
 
-Last `platform_admin` anonymize → `P0001`.
+Last live `platform_admin` anonymize → `P0001`. Soft-deleted admins do not count toward last-admin.
+
+Editable allow-list columns must be NULL after anonymize (probe when adding profile PII).
