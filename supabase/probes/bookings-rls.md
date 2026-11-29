@@ -19,8 +19,8 @@ Migrations (apply in order; do not rewrite already-applied bodies):
 Notes:
 
 - PostgREST RLS denial returns **0 rows**, not always a hard error.
-- `user_id` FK is **ON DELETE RESTRICT** on purpose (keep history). Hard-delete of a user with bookings fails — anonymize / soft-delete instead.
-- Overlap / double-booking `EXCLUDE` + write RPCs deferred to the Phase D write PR.
+- `user_id` FK is **ON DELETE RESTRICT** on purpose (keep history). Hard-delete of a user with bookings fails — use `anonymize_profile_for_deletion` (#80).
+- Overlap `EXCLUDE` (`bookings_no_overlap`) landed in `20261129001925` (#80). Write RPCs still Phase D.
 - `user_roles.code = 'admin'` is not unscoped here.
 
 ## 0. Snapshot / inventory
@@ -38,6 +38,7 @@ WHERE conrelid = 'public.bookings'::regclass
 ORDER BY conname;
 -- bookings_user_id_fkey → profiles(id) ON DELETE RESTRICT
 -- bookings_dates_chk → CHECK (check_out > check_in)
+-- bookings_no_overlap → EXCLUDE gist (site_id =, daterange '[)' &&) WHERE status_id IN (1,2)
 
 SELECT policyname, cmd, roles, qual
 FROM pg_policies

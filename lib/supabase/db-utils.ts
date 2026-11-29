@@ -138,6 +138,18 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
     case "23514": // check_violation
       return DbErrorCode.DB_CHECK_VIOLATION;
 
+    case "23P01": // exclusion_violation — only bookings_no_overlap → dates copy
+      if (
+        typeof error.message === "string" &&
+        error.message.includes("bookings_no_overlap")
+      ) {
+        return DbErrorCode.DB_DATES_UNAVAILABLE;
+      }
+      return DbErrorCode.DB_UNHANDLED_DATABASE_ERROR;
+
+    case "U0001": // soft-deleted profile (bookings_require_live_guest)
+      return DbErrorCode.DB_ACCOUNT_DELETED;
+
     case "42501": // insufficient_privilege
       return DbErrorCode.DB_PERMISSION_DENIED;
 

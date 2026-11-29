@@ -222,6 +222,42 @@ describe("mapPostgrestError", () => {
     assertSafeFailure(result, DbErrorCode.DB_DUPLICATE_VALUE);
   });
 
+  it("maps exclusion_violation 23P01 to DB_DATES_UNAVAILABLE for bookings_no_overlap", () => {
+    const result = mapPostgrestError(
+      new PostgrestError({
+        message: "conflicting key value violates exclusion constraint \"bookings_no_overlap\"",
+        details: "Key (site_id, daterange)=(…, …) conflicts with existing key …",
+        hint: "",
+        code: "23P01",
+      }),
+    );
+    assertSafeFailure(result, DbErrorCode.DB_DATES_UNAVAILABLE);
+  });
+
+  it("maps other exclusion_violation 23P01 to DB_UNHANDLED_DATABASE_ERROR", () => {
+    const result = mapPostgrestError(
+      new PostgrestError({
+        message: "conflicting key value violates exclusion constraint \"other_excl\"",
+        details: "Key (…) conflicts with existing key …",
+        hint: "",
+        code: "23P01",
+      }),
+    );
+    assertSafeFailure(result, DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
+  });
+
+  it("maps soft-deleted guest U0001 to DB_ACCOUNT_DELETED", () => {
+    const result = mapPostgrestError(
+      new PostgrestError({
+        message: "Cannot book for a soft-deleted profile",
+        details: "profiles.deleted_at is set",
+        hint: "",
+        code: "U0001",
+      }),
+    );
+    assertSafeFailure(result, DbErrorCode.DB_ACCOUNT_DELETED);
+  });
+
   it("maps unknown PostgREST codes to DB_UNHANDLED_DATABASE_ERROR safely", () => {
     const result = mapPostgrestError(
       new PostgrestError({
