@@ -5,6 +5,7 @@ Migrations (applied live; in-repo files match stamps):
 - `20261129005356_bookings_pending_hold_ttl.sql` — `hold_expires_at`, stub TTL trigger, open-pending cap, `cancel_expired_booking_holds`
 - `20261129005404_bookings_no_overlap_precheck.sql` — one-shot conflict listing + GiST rebuild (do not copy)
 - `20261129010236_bookings_hold_review_fix.sql` — advisory lock, clamp, expiry-aware cap, trigger order, backfill, anonymize cancels pending
+- `20261129010932_bookings_hold_pg_cron.sql` — pg_cron `*/5` sweeper; INSERT-only inline cancel; re-enter pending fresh 2h window; restore anonymize PII comments
 - Companion: `20261129001925_bookings_no_overlap.sql` amended for greenfield (lock + capped listing)
 
 SQL is source of truth: TTL **30 minutes**; max hold **2 hours**; max open pending **3** / user.
@@ -140,7 +141,7 @@ normally empty; skip unless staging has seed conflicts.
 | `CRON_SECRET` | App host (+ optional Actions) | Bearer for `/api/cron/booking-hold-sweep` |
 | `SUPABASE_SERVICE_ROLE_KEY` | App host | RPC `cancel_expired_booking_holds` |
 
-- **Primary:** Supabase `pg_cron` calling the SQL function every 5 min (no HTTP / secret).
+- **Primary:** Supabase `pg_cron` job `cancel-expired-booking-holds` → `SELECT public.cancel_expired_booking_holds(500)` every 5 min (applied in `20261129010932`).
 - **Backup:** Vercel Cron daily `20 12 * * *` GET (Hobby-safe; do not use `*/5` on Hobby — deploy fails).
 - Manual / Actions: `.github/workflows/booking-hold-cron.yml` (`workflow_dispatch`; overlapping runs OK via SKIP LOCKED).
 - Smoke:
@@ -151,21 +152,20 @@ curl -sS -X POST -H "Authorization: Bearer $CRON_SECRET" \
 # {"ok":true,"cancelled":N,"limit":500}
 ```
 
-Supabase pg_cron (preferred):
+Verify pg_cron:
 
 ```sql
--- select cron.schedule(
---   'cancel-expired-booking-holds',
---   '*/5 * * * *',
---   $$SELECT public.cancel_expired_booking_holds(500);$$
--- );
+SELECT jobid, jobname, schedule, command
+FROM cron.job
+WHERE jobname = 'cancel-expired-booking-holds';
 ```
 
-Phase D create RPC should also cancel expired holds inline (caller + overlapping site/dates) before INSERT — cron is cleanup.
+Phase D create RPC should also cancel expired holds inline (caller + overlapping site/dates) before INSERT — cron is cleanup; trigger only releases the caller's expired holds on INSERT.
 
 ## 5. Account-deleted sign-out (#82 item 3)
 
 - Copy: `DB_ACCOUNT_DELETED` → “This account has been deleted.” (en) / “Ce compte a été supprimé.” (fr).
 - Helper: `redirectIfAccountDeleted` / `signOutDeletedAccount` in `lib/bookings/account-deleted.ts` (`server-only`, not a `"use server"` export).
-- Redirect → `/auth?reason=account-deleted`; AuthPage shows the localized message (allow-listed reason only).
+- Redirect → `/auth?reason=account-deleted` (`routes.authAccountDeleted` uses `AUTH_REASON_ACCOUNT_DELETED`).
+- AuthPage: live sessions always redirect away (ignore crafted/stale `?reason=`); notice only when signed out.
 - Wire at the end of Phase D create/cancel booking server actions when they land (create RPC still stubbed). Do not catch `NEXT_REDIRECT`.

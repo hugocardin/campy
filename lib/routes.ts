@@ -1,3 +1,4 @@
+import { AUTH_REASON_ACCOUNT_DELETED } from "@/lib/bookings/account-deleted-result";
 import {
   formatRigLengthUnitParam,
   type RigLengthUnit,
@@ -28,7 +29,7 @@ export const routes = {
 
   auth: () => "/auth",
   /** Soft-deleted account sign-out landing (`?reason=` allow-list on AuthPage). */
-  authAccountDeleted: () => "/auth?reason=account-deleted",
+  authAccountDeleted: () => `/auth?reason=${AUTH_REASON_ACCOUNT_DELETED}`,
   profile: () => "/profile",
   profileEdit: () => "/profile/edit",
   /** Guest “My bookings” shell (empty state until Phase D writes). RLS: #55. */

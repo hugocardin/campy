@@ -28,8 +28,9 @@ export default async function AuthPage({
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Soft-deleted flow: stay on /auth and show the notice even if cookies linger.
-  if (user && !accountDeletedNotice) {
+  // Live sessions always leave auth (ignore crafted/stale ?reason=account-deleted).
+  // Soft-deleted guests land here only after signOutDeletedAccount cleared the session.
+  if (user) {
     const locale = await getLocale();
     return redirect({ href: redirectTo, locale });
   }

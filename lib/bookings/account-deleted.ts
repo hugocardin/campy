@@ -33,12 +33,16 @@ async function clearSupabaseAuthCookies(): Promise<void> {
  */
 export async function signOutDeletedAccount(): Promise<never> {
   const supabase = await createClient();
-  // auth-js resolves `{ error }` on many failures (does not always throw).
-  const { error } = await supabase.auth.signOut({ scope: "local" });
+  // auth-js usually resolves `{ error }`; wrap rejects so cookie fallback still runs.
+  const { error } = await supabase.auth
+    .signOut({ scope: "local" })
+    .catch((e: unknown) => ({
+      error: e instanceof Error ? e : new Error(String(e)),
+    }));
   if (error) {
     console.error("[account-deleted] signOut failed; clearing sb-* cookies", {
       message: error.message,
-      status: error.status,
+      status: "status" in error ? error.status : undefined,
     });
     await clearSupabaseAuthCookies();
   }

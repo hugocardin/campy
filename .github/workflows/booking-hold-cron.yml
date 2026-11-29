@@ -1,5 +1,3 @@
-# Manual / backup invoke of pending booking-hold sweeper (#82).
-#
 # Manual backup invoke of pending booking-hold sweeper (#82).
 # Prefer Supabase pg_cron on `cancel_expired_booking_holds` every 5 min (see probe);
 # Vercel Cron is a daily HTTP backup (`vercel.json`). Overlapping runs are safe
