@@ -124,4 +124,8 @@ Editable allow-list columns must be NULL after anonymize (probe when adding prof
 --   _campy_write_caller_allowed true when trusted writer
 SELECT public._campy_caller_is_live() AS live,
        public._campy_write_caller_allowed() AS write_ok;
+
+-- Target guest for admin/cron paths
+SELECT public._campy_profile_is_live('<user_id>'::uuid);
+-- false after anonymize; true for live profiles
 ```
