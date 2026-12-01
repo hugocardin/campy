@@ -111,6 +111,9 @@ export async function createBookingAction(input: {
 }): Promise<ActionResult<BookingRpcRow>> {
   try {
     if (!isSimulatedPaymentsEnabled()) {
+      console.warn(
+        "[bookings] createBookingAction refused: set CAMPY_SIMULATED_PAYMENTS=1 for the D5 stub (Phase F Stripe later).",
+      );
       return resultError(DbErrorCode.DB_PERMISSION_DENIED, {
         reason: "simulated_payments_disabled",
       });
@@ -196,6 +199,9 @@ export async function simulateBookingPaymentAction(input: {
     }
 
     if (!isSimulatedPaymentsEnabled()) {
+      console.warn(
+        "[bookings] simulateBookingPaymentAction refused: set CAMPY_SIMULATED_PAYMENTS=1 for the D5 stub (Phase F Stripe later).",
+      );
       return resultError(DbErrorCode.DB_PERMISSION_DENIED, {
         reason: "simulated_payments_disabled",
       });
@@ -243,7 +249,6 @@ export async function simulateBookingPaymentAction(input: {
 
     revalidateBookingPages(input.campgroundId, input.siteId);
 
-    // Prefer explicit RPC outcome over inferring from caller intent + status.
     if (row.outcome === "hold_expired") {
       return resultError(BookingErrorCode.BOOKING_HOLD_EXPIRED, {
         bookingId: row.id,
@@ -258,19 +263,11 @@ export async function simulateBookingPaymentAction(input: {
       return resultSuccess(row);
     }
 
-    // Legacy fallback if outcome missing (should not happen after follow-up migration).
-    if (input.success && row.status_name === "cancelled") {
-      return resultError(BookingErrorCode.BOOKING_HOLD_EXPIRED, {
-        bookingId: row.id,
-      });
-    }
-    if (!input.success) {
-      return resultError(BookingErrorCode.BOOKING_PAYMENT_FAILED, {
-        bookingId: row.id,
-      });
-    }
-
-    return resultSuccess(row);
+    console.error(
+      "[bookings] simulate_booking_payment missing/unknown outcome",
+      { bookingId: row.id, outcome: row.outcome },
+    );
+    return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
   } catch (err) {
     return handleUnexpectedError(err);
   }
@@ -315,6 +312,20 @@ export async function cancelPendingBookingHoldAction(input: {
     }
 
     revalidateBookingPages(input.campgroundId, input.siteId);
+
+    if (row.outcome === "hold_expired") {
+      return resultError(BookingErrorCode.BOOKING_HOLD_EXPIRED, {
+        bookingId: row.id,
+      });
+    }
+    if (row.outcome !== "cancelled_by_guest") {
+      console.error(
+        "[bookings] cancel_pending_booking_hold missing/unknown outcome",
+        { bookingId: row.id, outcome: row.outcome },
+      );
+      return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
+    }
+
     return resultSuccess(row);
   } catch (err) {
     return handleUnexpectedError(err);

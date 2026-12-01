@@ -199,6 +199,19 @@ export default function BookSiteClient({
       });
       if (!result.success) {
         showActionError(result.errorCode, result.details);
+        const reason =
+          result.details && typeof result.details.reason === "string"
+            ? result.details.reason
+            : null;
+        // Hold already gone (other tab / sweep / confirmed) — leave pay step.
+        if (
+          result.errorCode === "DB_NOT_FOUND" ||
+          result.errorCode === "BOOKING_HOLD_EXPIRED" ||
+          reason === "not_pending"
+        ) {
+          resetToDates();
+          router.refresh();
+        }
         return;
       }
       resetToDates(result.data);

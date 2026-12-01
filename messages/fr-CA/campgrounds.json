@@ -198,7 +198,7 @@
     "estimate": "{nights, plural, one {# nuit} many {# nuits} other {# nuits}} · environ {total}",
     "holdCta": "Réserver les dates",
     "holding": "Réservation…",
-    "paymentsUnavailable": "La réservation en ligne est temporairement indisponible sur cet environnement (paiements simulés désactivés). Définissez CAMPY_SIMULATED_PAYMENTS=1 sur l'hôte de l'app pour le stub D5, ou attendez Stripe en phase F.",
+    "paymentsUnavailable": "La réservation en ligne n'est pas encore disponible. Revenez bientôt.",
     "payTitle": "Paiement simulé",
     "payStubNotice": "Le paiement est simulé pour l'instant (la phase F ajoutera Stripe). Utilisez les boutons ci-dessous pour réussir ou faire échouer le paiement fictif.",
     "payAmount": "Montant dû : {total}",

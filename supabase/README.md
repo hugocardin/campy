@@ -188,7 +188,7 @@ Guest writes are **SECURITY DEFINER RPCs** only (no PostgREST INSERT/UPDATE gran
 | --- | --- | --- |
 | `create_booking(site, check_in, check_out, user?)` | `authenticated` + `service_role` | Pending hold; server-owned `total_price` / `status_id` / `commission_amount`. Gates via `_campy_write_caller_allowed` + `_campy_profile_is_live`. JWT forces `auth.uid()`; service_role may pass `p_user_id`. |
 | `simulate_booking_payment(booking_id, success)` | **`service_role` only** | **Phase F Stripe stub.** App action verifies JWT ownership then calls admin client; requires `CAMPY_SIMULATED_PAYMENTS=1`. Returns `outcome` `confirmed` \| `payment_failed` \| `hold_expired`. App maps those to success / `BOOKING_PAYMENT_FAILED` / `BOOKING_HOLD_EXPIRED`. |
-| `cancel_pending_booking_hold(booking_id)` | `authenticated` + `service_role` | Guest releases own pending hold (“Change dates”). `outcome` `cancelled_by_guest`. |
+| `cancel_pending_booking_hold(booking_id)` | `authenticated` + `service_role` | Guest releases own pending hold (“Change dates”). `outcome` `cancelled_by_guest`, or `hold_expired` when TTL already passed. |
 
 **App host env:** set `CAMPY_SIMULATED_PAYMENTS=1` to enable D5 hold + stub pay UI/actions. When unset, create/simulate actions refuse and the book page shows unavailable copy (no orphan pending holds).
 
