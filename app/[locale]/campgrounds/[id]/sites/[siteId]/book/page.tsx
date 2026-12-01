@@ -1,5 +1,6 @@
 import BookSiteClient from "@/components/booking/BookSiteClient";
 import { BackHeader } from "@/components/layout/back-header";
+import { getMyLivePendingHoldForSite } from "@/data/bookings/get-my-live-pending-hold";
 import { getCampgroundById } from "@/data/campgrounds/get-campground";
 import { getSiteOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { resolveCampgroundPriceCurrency } from "@/lib/campground-price";
@@ -97,6 +98,10 @@ export default async function BookSitePage({ params }: PageProps) {
 
   const currency = resolveCampgroundPriceCurrency(campground.priceCurrency);
 
+  const pendingHold = await getMyLivePendingHoldForSite(user.id, siteId);
+  const initialHold =
+    pendingHold.success && pendingHold.data ? pendingHold.data : null;
+
   return (
     <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
       <BackHeader
@@ -115,6 +120,7 @@ export default async function BookSitePage({ params }: PageProps) {
         pricePerNight={Number(site.price_per_night)}
         minStayNights={site.min_stay_nights}
         currency={currency}
+        initialHold={initialHold}
       />
     </div>
   );

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   BOOKING_MAX_NIGHTS,
+  bookingEarliestCheckInUtcDate,
   bookingTodayUtcDate,
   estimateBookingTotal,
   parseCreateBookingStay,
@@ -11,7 +12,7 @@ describe("parseCreateBookingStay", () => {
   it("converts inclusive last night to exclusive check_out", () => {
     const result = parseCreateBookingStay(
       { checkIn: "2030-06-01", lastNight: "2030-06-03" },
-      { todayUtc: "2030-01-01", minStayNights: 1 },
+      { earliestCheckInUtc: "2030-01-01", minStayNights: 1 },
     );
     assert.equal(result.ok, true);
     if (!result.ok) return;
@@ -23,15 +24,23 @@ describe("parseCreateBookingStay", () => {
   it("rejects past check-in", () => {
     const result = parseCreateBookingStay(
       { checkIn: "2020-01-01", lastNight: "2020-01-02" },
-      { todayUtc: "2030-01-01" },
+      { earliestCheckInUtc: "2030-01-01" },
     );
     assert.deepEqual(result, { ok: false, reason: "in_past" });
+  });
+
+  it("allows UTC yesterday (Americas evening floor)", () => {
+    const result = parseCreateBookingStay(
+      { checkIn: "2030-01-01", lastNight: "2030-01-02" },
+      { earliestCheckInUtc: "2030-01-01", minStayNights: 1 },
+    );
+    assert.equal(result.ok, true);
   });
 
   it("rejects below min stay", () => {
     const result = parseCreateBookingStay(
       { checkIn: "2030-06-01", lastNight: "2030-06-01" },
-      { todayUtc: "2030-01-01", minStayNights: 2 },
+      { earliestCheckInUtc: "2030-01-01", minStayNights: 2 },
     );
     assert.deepEqual(result, { ok: false, reason: "below_min_stay" });
   });
@@ -39,7 +48,7 @@ describe("parseCreateBookingStay", () => {
   it("rejects over max nights", () => {
     const long = parseCreateBookingStay(
       { checkIn: "2030-01-01", lastNight: "2030-04-15" },
-      { todayUtc: "2029-12-01" },
+      { earliestCheckInUtc: "2029-12-01" },
     );
     assert.equal(long.ok, false);
     if (long.ok) return;
@@ -48,11 +57,18 @@ describe("parseCreateBookingStay", () => {
   });
 });
 
-describe("bookingTodayUtcDate", () => {
+describe("bookingTodayUtcDate / earliest", () => {
   it("formats UTC calendar date", () => {
     assert.equal(
       bookingTodayUtcDate(new Date(Date.UTC(2026, 11, 1, 15, 0, 0))),
       "2026-12-01",
+    );
+  });
+
+  it("earliest is today minus one UTC day", () => {
+    assert.equal(
+      bookingEarliestCheckInUtcDate(new Date(Date.UTC(2026, 11, 1, 15, 0, 0))),
+      "2026-11-30",
     );
   });
 });

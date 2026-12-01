@@ -1,6 +1,7 @@
 # Probe: create_booking + simulate_booking_payment (D5)
 
-Migration: `20261201175114_create_booking_rpc.sql` (apply live; in-repo body matches).
+Migrations: `20261201175114_create_booking_rpc.sql` + review
+`20261201180518_create_booking_review_fix.sql` (apply live).
 
 ## 0. Inventory
 
@@ -13,6 +14,8 @@ ORDER BY 1;
 
 SELECT has_function_privilege('authenticated', 'public.create_booking(uuid,date,date,uuid)', 'EXECUTE');
 -- true
+SELECT has_function_privilege('authenticated', 'public.simulate_booking_payment(uuid,boolean)', 'EXECUTE');
+-- false (service_role only after review fix)
 SELECT has_function_privilege('anon', 'public.create_booking(uuid,date,date,uuid)', 'EXECUTE');
 -- false
 SELECT has_table_privilege('authenticated', 'public.bookings', 'INSERT');

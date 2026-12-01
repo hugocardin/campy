@@ -20,6 +20,7 @@ import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import type { GuestPriceCurrency } from "@/lib/campground-price";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { routes } from "@/lib/routes";
+import { inclusiveLastNight } from "@/lib/site-availability-blocks";
 import { Link, useRouter } from "@/i18n/navigation";
 import { Loader2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -33,6 +34,8 @@ type Props = {
   pricePerNight: number;
   minStayNights: number;
   currency: GuestPriceCurrency;
+  /** Resume pay step after refresh when a live pending hold exists. */
+  initialHold?: BookingRpcRow | null;
 };
 
 type Step = "dates" | "pay" | "confirmed";
@@ -57,6 +60,7 @@ export default function BookSiteClient({
   pricePerNight,
   minStayNights,
   currency,
+  initialHold = null,
 }: Props) {
   const t = useTranslations("campgrounds.BookSitePage");
   const tErrors = useTranslations("errors");
@@ -66,10 +70,12 @@ export default function BookSiteClient({
 
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [checkIn, setCheckIn] = useState("");
-  const [lastNight, setLastNight] = useState("");
-  const [step, setStep] = useState<Step>("dates");
-  const [hold, setHold] = useState<BookingRpcRow | null>(null);
+  const [checkIn, setCheckIn] = useState(initialHold?.check_in ?? "");
+  const [lastNight, setLastNight] = useState(
+    initialHold ? inclusiveLastNight(initialHold.check_out) : "",
+  );
+  const [step, setStep] = useState<Step>(initialHold ? "pay" : "dates");
+  const [hold, setHold] = useState<BookingRpcRow | null>(initialHold);
 
   const preview = useMemo(
     () =>
@@ -125,7 +131,6 @@ export default function BookSiteClient({
         siteId,
         checkIn,
         lastNight,
-        minStayNights,
       });
       if (!result.success) {
         showActionError(result.errorCode, result.details);

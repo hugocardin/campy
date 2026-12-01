@@ -54,7 +54,7 @@ export const CREATE_BOOKING_PARSE_REASON_MESSAGE_KEY = {
   below_min_stay: "errors.belowMinStay",
 } as const satisfies Record<ParseCreateBookingStayReason, string>;
 
-/** UTC calendar "today" for booking check-in floor. */
+/** UTC calendar "today". */
 export function bookingTodayUtcDate(now = new Date()): string {
   const y = now.getUTCFullYear();
   const m = String(now.getUTCMonth() + 1).padStart(2, "0");
@@ -63,12 +63,21 @@ export function bookingTodayUtcDate(now = new Date()): string {
 }
 
 /**
+ * Earliest allowed check-in (UTC today − 1 day).
+ * Matches create_booking until park-local TZ exists — covers Americas evening
+ * arrivals when UTC has already rolled past midnight.
+ */
+export function bookingEarliestCheckInUtcDate(now = new Date()): string {
+  return addUtcDays(bookingTodayUtcDate(now), -1);
+}
+
+/**
  * Validate guest stay from inclusive check-in / last night.
  * Stores half-open [checkIn, checkOut) with checkOut = lastNight + 1 day.
  */
 export function parseCreateBookingStay(
   input: CreateBookingStayInput,
-  options?: { minStayNights?: number; todayUtc?: string },
+  options?: { minStayNights?: number; earliestCheckInUtc?: string },
 ): ParseCreateBookingStayResult {
   if (!isIsoDateString(input.checkIn)) {
     return { ok: false, reason: "invalid_check_in" };
@@ -81,8 +90,9 @@ export function parseCreateBookingStay(
     return { ok: false, reason: "range" };
   }
 
-  const today = options?.todayUtc ?? bookingTodayUtcDate();
-  if (input.checkIn < today) {
+  const earliest =
+    options?.earliestCheckInUtc ?? bookingEarliestCheckInUtcDate();
+  if (input.checkIn < earliest) {
     return { ok: false, reason: "in_past" };
   }
 
