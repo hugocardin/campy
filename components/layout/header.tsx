@@ -19,10 +19,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { authRedirectTarget } from "@/lib/bookings/book-query";
 import { USER_ROLE_PLATEFORMADMIN } from "@/lib/constants";
 import { useUserRole } from "@/lib/hooks/use-user-role";
 import { routes } from "@/lib/routes";
-import { unstable_rethrow } from "next/navigation";
+import { unstable_rethrow, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import LocaleSwitcher from "../LocaleSwitcher";
@@ -32,6 +33,7 @@ export default function Header() {
   const tc = useTranslations("common");
   const t_auth = useTranslations("auth");
   const pathname = usePathname();
+  const searchParams = useSearchParams();
 
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -39,6 +41,14 @@ export default function Header() {
   const supabase = createClient();
   // Monotonic id so a late getSession / auth event cannot overwrite a newer one.
   const authSyncId = useRef(0);
+
+  const search = searchParams.toString();
+  const signInHref =
+    pathname === routes.auth() || pathname.startsWith(`${routes.auth()}/`)
+      ? routes.auth()
+      : routes.auth({
+          redirect: authRedirectTarget(pathname, search ? `?${search}` : ""),
+        });
 
   const applyUser = (next: User | null, syncId: number) => {
     if (syncId !== authSyncId.current) return;
@@ -225,7 +235,7 @@ export default function Header() {
             </DropdownMenu>
           ) : (
             <Button variant="default" size="sm" asChild>
-              <Link href={routes.auth()}>
+              <Link href={signInHref}>
                 {t_auth("signIn")} / {t_auth("signUp")}
               </Link>
             </Button>

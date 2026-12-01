@@ -1,5 +1,9 @@
 import { AUTH_REASON_ACCOUNT_DELETED } from "@/lib/bookings/account-deleted-result";
 import {
+  buildBookStaySearchParams,
+  type BookStayQuery,
+} from "@/lib/bookings/book-query";
+import {
   formatRigLengthUnitParam,
   type RigLengthUnit,
 } from "@/lib/site-rig-length";
@@ -11,6 +15,13 @@ export type CampgroundDetailQuery = {
    * detail does not filter/highlight by length yet).
    */
   rigUnit?: RigLengthUnit;
+};
+
+export type CampgroundSiteBookQuery = BookStayQuery;
+
+export type AuthQuery = {
+  /** Post-auth return path (locale-free or locale-prefixed; sanitized at auth). */
+  redirect?: string;
 };
 
 export const routes = {
@@ -26,11 +37,26 @@ export const routes = {
       ? `/campgrounds/${id}?rigUnit=${unit}`
       : `/campgrounds/${id}`;
   },
-  /** Guest book shell for one site (D5 create-booking + simulated pay). */
-  campgroundSiteBook: (campgroundId: string, siteId: string) =>
-    `/campgrounds/${campgroundId}/sites/${siteId}/book`,
+  /**
+   * Guest book shell for one site (D5 create-booking + simulated pay).
+   * Optional stay nights on the URL so auth round-trips restore criteria (D6).
+   */
+  campgroundSiteBook: (
+    campgroundId: string,
+    siteId: string,
+    query?: CampgroundSiteBookQuery,
+  ) => {
+    const path = `/campgrounds/${campgroundId}/sites/${siteId}/book`;
+    const qs = buildBookStaySearchParams(query).toString();
+    return qs ? `${path}?${qs}` : path;
+  },
 
-  auth: () => "/auth",
+  auth: (query?: AuthQuery) => {
+    if (!query?.redirect) return "/auth";
+    const params = new URLSearchParams();
+    params.set("redirect", query.redirect);
+    return `/auth?${params.toString()}`;
+  },
   /** Soft-deleted account sign-out landing (`?reason=` allow-list on AuthPage). */
   authAccountDeleted: () => `/auth?reason=${AUTH_REASON_ACCOUNT_DELETED}`,
   profile: () => "/profile",

@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { BookingRpcRow } from "@/lib/bookings/rpc-row";
+import type { BookStayQuery } from "@/lib/bookings/book-query";
 import {
   BOOKING_MAX_NIGHTS,
   CREATE_BOOKING_PARSE_REASON_MESSAGE_KEY,
@@ -21,12 +22,17 @@ import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import type { GuestPriceCurrency } from "@/lib/campground-price";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { routes } from "@/lib/routes";
-import { inclusiveLastNight } from "@/lib/site-availability-blocks";
+import {
+  inclusiveLastNight,
+  isIsoDateString,
+} from "@/lib/site-availability-blocks";
 import { Link, useRouter } from "@/i18n/navigation";
 import { Loader2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
+  useEffect,
   useMemo,
+  useRef,
   useState,
   useTransition,
   type ReactNode,
@@ -42,6 +48,8 @@ type Props = {
   currency: GuestPriceCurrency;
   /** Resume pay step after refresh when a live pending hold exists. */
   initialHold?: BookingRpcRow | null;
+  /** Stay nights restored from the book URL after auth (D6). */
+  initialStay?: BookStayQuery;
   /** App host must set CAMPY_SIMULATED_PAYMENTS=1 for D5 stub pay. */
   simulatedPaymentsEnabled: boolean;
 };
@@ -69,6 +77,7 @@ export default function BookSiteClient({
   minStayNights,
   currency,
   initialHold = null,
+  initialStay = {},
   simulatedPaymentsEnabled,
 }: Props) {
   const t = useTranslations("campgrounds.BookSitePage");
@@ -82,9 +91,13 @@ export default function BookSiteClient({
     kind: "error" | "notice";
     content: ReactNode;
   } | null>(null);
-  const [checkIn, setCheckIn] = useState(initialHold?.check_in ?? "");
+  const [checkIn, setCheckIn] = useState(
+    initialHold?.check_in ?? initialStay.checkIn ?? "",
+  );
   const [lastNight, setLastNight] = useState(
-    initialHold ? inclusiveLastNight(initialHold.check_out) : "",
+    initialHold
+      ? inclusiveLastNight(initialHold.check_out)
+      : (initialStay.lastNight ?? ""),
   );
   const [step, setStep] = useState<Step>(
     initialHold && simulatedPaymentsEnabled ? "pay" : "dates",
@@ -92,6 +105,21 @@ export default function BookSiteClient({
   const [hold, setHold] = useState<BookingRpcRow | null>(
     simulatedPaymentsEnabled ? initialHold : null,
   );
+  const lastBookHrefRef = useRef<string | null>(null);
+
+  // Keep stay nights on the book URL so auth / refresh restores them (D6).
+  useEffect(() => {
+    const nextStay: BookStayQuery = {
+      ...(isIsoDateString(checkIn) ? { checkIn } : {}),
+      ...(isIsoDateString(lastNight) ? { lastNight } : {}),
+    };
+    const href = routes.campgroundSiteBook(campgroundId, siteId, nextStay);
+    if (lastBookHrefRef.current === href) {
+      return;
+    }
+    lastBookHrefRef.current = href;
+    router.replace(href);
+  }, [campgroundId, siteId, checkIn, lastNight, router]);
 
   const clearBanner = () => setBanner(null);
   const showError = (content: ReactNode) =>

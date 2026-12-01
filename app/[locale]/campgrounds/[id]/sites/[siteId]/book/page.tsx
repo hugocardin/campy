@@ -3,6 +3,7 @@ import { BackHeader } from "@/components/layout/back-header";
 import { getMyLivePendingHoldForSite } from "@/data/bookings/get-my-live-pending-hold";
 import { getCampgroundById } from "@/data/campgrounds/get-campground";
 import { getSiteOfCampground } from "@/data/campgrounds/get-campground-sites";
+import { parseBookStayQuery } from "@/lib/bookings/book-query";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { resolveCampgroundPriceCurrency } from "@/lib/campground-price";
 import { isUuid } from "@/lib/is-uuid";
@@ -16,6 +17,7 @@ const PAGE_NAMESPACE = "campgrounds.BookSitePage" as const;
 
 type PageProps = {
   params: Promise<{ locale: string; id: string; siteId: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
 
 export async function generateMetadata({ params }: PageProps) {
@@ -53,13 +55,17 @@ export async function generateMetadata({ params }: PageProps) {
   };
 }
 
-export default async function BookSitePage({ params }: PageProps) {
+export default async function BookSitePage({ params, searchParams }: PageProps) {
   const { locale, id: campgroundId, siteId } = await params;
+  const search = await searchParams;
+  const stayQuery = parseBookStayQuery(search);
   const t = await getTranslations(PAGE_NAMESPACE);
 
   if (!isUuid(campgroundId) || !isUuid(siteId)) {
     notFound();
   }
+
+  const bookHref = routes.campgroundSiteBook(campgroundId, siteId, stayQuery);
 
   const supabase = await createClient();
   const {
@@ -67,8 +73,9 @@ export default async function BookSitePage({ params }: PageProps) {
   } = await supabase.auth.getUser();
 
   if (!user) {
+    // Defense in depth: middleware usually sets ?redirect= first; keep stay query.
     return redirect({
-      href: routes.auth(),
+      href: routes.auth({ redirect: bookHref }),
       locale,
     });
   }
@@ -123,6 +130,7 @@ export default async function BookSitePage({ params }: PageProps) {
         minStayNights={site.min_stay_nights}
         currency={currency}
         initialHold={initialHold}
+        initialStay={stayQuery}
         simulatedPaymentsEnabled={simulatedPaymentsEnabled}
       />
     </div>
