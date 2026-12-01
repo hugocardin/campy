@@ -206,7 +206,7 @@
     "paySuccessCta": "Payer (succès)",
     "payFailureCta": "Payer (échec)",
     "changeDatesCta": "Changer les dates",
-    "holdNoLongerActive": "Cette option n'est plus active. Si vous avez déjà payé, ouvrez",
+    "holdNoLongerActive": "Cette option n'est plus active. Si vous avez déjà payé, consultez <link>Mes réservations</link>.",
     "confirmedTitle": "Réservation confirmée",
     "confirmedDescription": "Votre paiement simulé a réussi et le séjour est confirmé.",
     "confirmedTotal": "Total : {total}",

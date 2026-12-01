@@ -25,7 +25,12 @@ import { inclusiveLastNight } from "@/lib/site-availability-blocks";
 import { Link, useRouter } from "@/i18n/navigation";
 import { Loader2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useMemo, useState, useTransition } from "react";
+import {
+  useMemo,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 
 type Props = {
   campgroundId: string;
@@ -75,8 +80,7 @@ export default function BookSiteClient({
   const [isPending, startTransition] = useTransition();
   const [banner, setBanner] = useState<{
     kind: "error" | "notice";
-    text: string;
-    linkToBookings?: boolean;
+    content: ReactNode;
   } | null>(null);
   const [checkIn, setCheckIn] = useState(initialHold?.check_in ?? "");
   const [lastNight, setLastNight] = useState(
@@ -90,38 +94,39 @@ export default function BookSiteClient({
   );
 
   const clearBanner = () => setBanner(null);
-  const showError = (text: string) =>
-    setBanner({ kind: "error", text });
+  const showError = (content: ReactNode) =>
+    setBanner({ kind: "error", content });
   const showHoldGoneNotice = () =>
     setBanner({
       kind: "notice",
-      text: t("holdNoLongerActive"),
-      linkToBookings: true,
-    });
-
-  const bannerNode = banner ? (
-    <p
-      className={
-        banner.kind === "notice"
-          ? "text-sm text-muted-foreground"
-          : "text-sm text-destructive"
-      }
-      role={banner.kind === "error" ? "alert" : "status"}
-    >
-      {banner.text}
-      {banner.linkToBookings ? (
-        <>
-          {" "}
+      content: t.rich("holdNoLongerActive", {
+        link: (chunks) => (
           <Link
             href={routes.profileBookings()}
             className="underline underline-offset-2"
           >
-            {t("myBookingsCta")}
+            {chunks}
           </Link>
-        </>
-      ) : null}
-    </p>
-  ) : null;
+        ),
+      }),
+    });
+
+  // Live region lives outside step cards so content updates announce after pay→dates.
+  const bannerNode = (
+    <div
+      className={
+        banner?.kind === "notice"
+          ? "text-sm text-muted-foreground"
+          : banner?.kind === "error"
+            ? "text-sm text-destructive"
+            : "sr-only"
+      }
+      role="alert"
+      aria-live={banner?.kind === "notice" ? "polite" : "assertive"}
+    >
+      {banner?.content ?? null}
+    </div>
+  );
 
   const preview = useMemo(
     () =>
@@ -226,8 +231,9 @@ export default function BookSiteClient({
           return;
         }
         if (result.errorCode === "DB_NOT_FOUND" || reason === "not_pending") {
+          // May already be confirmed elsewhere — clear dates so we don't invite a re-hold.
           showHoldGoneNotice();
-          resetToDates(currentHold);
+          resetToDates();
           router.refresh();
           return;
         }
@@ -264,7 +270,7 @@ export default function BookSiteClient({
         }
         if (result.errorCode === "DB_NOT_FOUND" || reason === "not_pending") {
           showHoldGoneNotice();
-          resetToDates(currentHold);
+          resetToDates();
           router.refresh();
           return;
         }
@@ -308,6 +314,8 @@ export default function BookSiteClient({
           </p>
         </CardContent>
       </Card>
+
+      {bannerNode}
 
       {step === "dates" ? (
         <Card>
@@ -354,7 +362,6 @@ export default function BookSiteClient({
                 })}
               </p>
             ) : null}
-            {bannerNode}
             <Button
               onClick={onHold}
               disabled={isPending || !preview.ok || !simulatedPaymentsEnabled}
@@ -391,7 +398,6 @@ export default function BookSiteClient({
                 })}
               </p>
             ) : null}
-            {bannerNode}
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               <Button onClick={() => onPay(true)} disabled={isPending}>
                 {isPending ? (
