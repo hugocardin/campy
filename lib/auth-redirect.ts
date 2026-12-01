@@ -41,7 +41,7 @@ export type BuildSignUpEmailRedirectToInput = {
   safeRedirect: string;
   /** Active next-intl locale (`en-CA` / `fr-CA`) so the callback can restore it. */
   locale: string;
-  /** Public origin candidates (request origin first, then SITE_URL). */
+  /** Optional origin overrides for tests (then `NEXT_PUBLIC_SITE_URL`). */
   siteUrlCandidates?: Array<string | null | undefined>;
 };
 
