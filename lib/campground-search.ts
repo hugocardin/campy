@@ -111,6 +111,33 @@ export function parseSearchStayDates(params: {
   };
 }
 
+/** next-intl key under `search.controls` for the stay-dates hint line. */
+export type StayDatesHintKey =
+  | "stayDatesHint"
+  | "stayDatesActiveHint"
+  | "stayDatesErrorRange"
+  | "stayDatesErrorTooLong"
+  | "stayDatesErrorInPast";
+
+/**
+ * Map draft stay dates → hint message key (empty/incomplete → default hint;
+ * valid pair → active; invalid → matching error).
+ */
+export function stayDatesHintKey(params: {
+  checkIn?: string;
+  lastNight?: string;
+  earliestCheckInUtc?: string;
+}): StayDatesHintKey {
+  const reason = searchStayDatesInvalidReason(params);
+  if (reason === "range") return "stayDatesErrorRange";
+  if (reason === "too_long") return "stayDatesErrorTooLong";
+  if (reason === "in_past") return "stayDatesErrorInPast";
+  if (reason == null && parseSearchStayDates(params) != null) {
+    return "stayDatesActiveHint";
+  }
+  return "stayDatesHint";
+}
+
 /**
  * Guest sort keys. Must stay in sync with `search_campgrounds` /
  * `search_campgrounds_near` `sort_key` whitelists (near accepts all;
@@ -552,7 +579,10 @@ export function appendResolvedHookupSearchParams(
   if (resolved.sewer) params.set("sewer", "1");
 }
 
-export function anySiteFilterActive(filters: CampgroundSiteFilters): boolean {
+export function anySiteFilterActive(
+  filters: CampgroundSiteFilters,
+  options?: { earliestCheckInUtc?: string },
+): boolean {
   return (
     anyHookupFilterActive(filters) ||
     filters.dumpStation ||
@@ -565,6 +595,7 @@ export function anySiteFilterActive(filters: CampgroundSiteFilters): boolean {
     parseSearchStayDates({
       checkIn: filters.checkIn,
       lastNight: filters.lastNight,
+      earliestCheckInUtc: options?.earliestCheckInUtc,
     }) != null
   );
 }

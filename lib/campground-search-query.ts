@@ -229,10 +229,14 @@ export function hookupsKey(hookups: CampgroundHookupFilters): string {
 }
 
 /** Stable key for optimistic site-filter sync (includes dump/driveway/rig/stay/types/price/amenities/dates). */
-export function siteFiltersKey(filters: CampgroundSiteFilters): string {
+export function siteFiltersKey(
+  filters: CampgroundSiteFilters,
+  options?: { earliestCheckInUtc?: string },
+): string {
   const stay = parseSearchStayDates({
     checkIn: filters.checkIn,
     lastNight: filters.lastNight,
+    earliestCheckInUtc: options?.earliestCheckInUtc,
   });
   return [
     hookupsKey(filters),
@@ -269,6 +273,7 @@ export function campgroundSearchParamsEqual(
 export function buildCampgroundSearchParams(
   next: CampgroundQueryState,
   lodgingCodes?: ReadonlySet<string> | null,
+  options?: { earliestCheckInUtc?: string },
 ): URLSearchParams {
   const params = new URLSearchParams();
   const trimmedQ = next.q.trim();
@@ -347,6 +352,7 @@ export function buildCampgroundSearchParams(
   const stay = parseSearchStayDates({
     checkIn: next.checkIn,
     lastNight: next.lastNight,
+    earliestCheckInUtc: options?.earliestCheckInUtc,
   });
   if (stay) {
     params.set(SEARCH_QUERY_CHECK_IN, stay.checkIn);

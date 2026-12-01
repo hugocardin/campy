@@ -25,6 +25,8 @@ import {
   parseCampgroundSort,
   parseHookupFlag,
   parseSearchStayDates,
+  searchStayDatesInvalidReason,
+  stayDatesHintKey,
   resolveHookupRpcFilters,
   roundCampgroundCoord,
   sanitizeCampgroundSearchTerm,
@@ -619,6 +621,127 @@ describe("parseSearchStayDates", () => {
         lastNight: "2099-04-01",
       }),
       undefined,
+    );
+  });
+
+  it("pins earliest check-in boundary via injected earliestCheckInUtc", () => {
+    const earliest = "2099-06-15";
+    assert.deepEqual(
+      parseSearchStayDates({
+        checkIn: earliest,
+        lastNight: earliest,
+        earliestCheckInUtc: earliest,
+      })?.checkIn,
+      earliest,
+    );
+    assert.equal(
+      parseSearchStayDates({
+        checkIn: "2099-06-14",
+        lastNight: "2099-06-14",
+        earliestCheckInUtc: earliest,
+      }),
+      undefined,
+    );
+  });
+});
+
+describe("searchStayDatesInvalidReason", () => {
+  const earliest = "2099-06-15";
+
+  it("returns undefined for empty drafts", () => {
+    assert.equal(searchStayDatesInvalidReason({}), undefined);
+  });
+
+  it("reports incomplete when only one side is set", () => {
+    assert.equal(
+      searchStayDatesInvalidReason({ checkIn: "2099-07-01" }),
+      "incomplete",
+    );
+    assert.equal(
+      searchStayDatesInvalidReason({ lastNight: "2099-07-01" }),
+      "incomplete",
+    );
+  });
+
+  it("prefers in_past over range when both apply", () => {
+    assert.equal(
+      searchStayDatesInvalidReason({
+        checkIn: "2099-06-01",
+        lastNight: "2099-05-01",
+        earliestCheckInUtc: earliest,
+      }),
+      "in_past",
+    );
+  });
+
+  it("reports range, too_long, and in_past", () => {
+    assert.equal(
+      searchStayDatesInvalidReason({
+        checkIn: "2099-07-05",
+        lastNight: "2099-07-01",
+        earliestCheckInUtc: earliest,
+      }),
+      "range",
+    );
+    assert.equal(
+      searchStayDatesInvalidReason({
+        checkIn: "2099-01-01",
+        lastNight: "2099-04-01",
+        earliestCheckInUtc: "2099-01-01",
+      }),
+      "too_long",
+    );
+    assert.equal(
+      searchStayDatesInvalidReason({
+        checkIn: "2099-06-14",
+        lastNight: "2099-06-16",
+        earliestCheckInUtc: earliest,
+      }),
+      "in_past",
+    );
+  });
+});
+
+describe("stayDatesHintKey", () => {
+  const earliest = "2099-06-15";
+
+  it("maps reasons and valid pairs to message keys", () => {
+    assert.equal(stayDatesHintKey({}), "stayDatesHint");
+    assert.equal(
+      stayDatesHintKey({ checkIn: "2099-07-01" }),
+      "stayDatesHint",
+    );
+    assert.equal(
+      stayDatesHintKey({
+        checkIn: "2099-07-05",
+        lastNight: "2099-07-01",
+        earliestCheckInUtc: earliest,
+      }),
+      "stayDatesErrorRange",
+    );
+    assert.equal(
+      stayDatesHintKey({
+        checkIn: "2099-01-01",
+        lastNight: "2099-04-01",
+        earliestCheckInUtc: "2099-01-01",
+      }),
+      "stayDatesErrorTooLong",
+    );
+    assert.equal(
+      stayDatesHintKey({
+        checkIn: "2099-06-14",
+        lastNight: "2099-06-16",
+        earliestCheckInUtc: earliest,
+      }),
+      "stayDatesErrorInPast",
+    );
+    assert.equal(
+      stayDatesHintKey({
+        checkIn: "2099-07-01",
+        lastNight: "2099-07-03",
+        earliestCheckInUtc: earliest,
+      }),
+      "stayDatesActiveHint",
     );
   });
 });

@@ -43,7 +43,7 @@
     "stayDatesActiveHint": "Campings ayant au moins un emplacement libre pour ces nuits (réservations en cours et blocages du propriétaire).",
     "stayDatesErrorRange": "La dernière nuit doit être le jour de l’arrivée ou après. Les résultats ne sont pas filtrés par date tant que la plage n’est pas valide.",
     "stayDatesErrorTooLong": "Le séjour peut compter au plus {max} nuits. Les résultats ne sont pas filtrés par date tant que la plage n’est pas valide.",
-    "stayDatesErrorInPast": "L’arrivée ne peut pas être dans le passé. Les résultats ne sont pas filtrés par date tant que les dates sont réservables.",
+    "stayDatesErrorInPast": "L’arrivée ne peut pas être dans le passé. Les résultats ne sont pas filtrés par date tant que les dates ne sont pas réservables.",
     "siteTypesLabel": "Type d’emplacement",
     "siteTypeTENT": "Tente",
     "siteTypeRV": "VR",

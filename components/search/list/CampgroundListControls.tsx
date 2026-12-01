@@ -28,14 +28,10 @@ import {
   parseCampgroundPlaceLabel,
   parseCampgroundSiteFilters,
   parseCampgroundSort,
-  parseSearchStayDates,
-  searchStayDatesInvalidReason,
+  stayDatesHintKey,
   roundCampgroundCoord,
 } from "@/lib/campground-search";
-import {
-  BOOKING_MAX_NIGHTS,
-  bookingEarliestCheckInUtcDate,
-} from "@/lib/bookings/create";
+import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/create";
 import {
   addUtcDays,
   isIsoDateString,
@@ -146,6 +142,11 @@ type Props = {
    * as the home page search RPC — do not re-derive on mount.
    */
   initialRigLength?: number;
+  /**
+   * Server-computed earliest bookable check-in (UTC YYYY-MM-DD). Used for
+   * date `min`, validation hints, and URL emit so SSR/hydration agree.
+   */
+  earliestCheckInUtc: string;
 };
 
 const ALL_PROVINCES = "__all__";
@@ -276,6 +277,7 @@ export default function CampgroundListControls({
   preferredRigUnit = null,
   defaultRigLength = null,
   initialRigLength,
+  earliestCheckInUtc,
 }: Props) {
   const t = useTranslations("search.controls");
   const tAmenities = useTranslations("amenities");
@@ -285,6 +287,11 @@ export default function CampgroundListControls({
     () => lodgingCodesFromOptions(siteTypeOptions),
     [siteTypeOptions],
   );
+  function buildListSearchParams(next: CampgroundQueryState) {
+    return buildCampgroundSearchParams(next, lodgingCodes, {
+      earliestCheckInUtc,
+    });
+  }
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -354,7 +361,7 @@ export default function CampgroundListControls({
     ...urlFiltersParsed,
     rigLength: urlRigLength,
   };
-  const urlFiltersKey = siteFiltersKey(urlFilters);
+  const urlFiltersKey = siteFiltersKey(urlFilters, { earliestCheckInUtc });
   // Include unit + explicit-clear presence so back/forward restores toggle/length.
   const urlRigSyncKey = `${urlFiltersKey}|${urlRigUnit}|${
     rigLengthParamPresent ? "1" : "0"
@@ -489,7 +496,7 @@ export default function CampgroundListControls({
       q: pending.place ? "" : searchRef.current,
     };
     latestParamsRef.current = next;
-    const params = buildCampgroundSearchParams(next, lodgingCodes);
+    const params = buildListSearchParams(next);
     if (!campgroundSearchParamsEqual(params, lastReplacedParamsRef.current)) {
       const query = params.toString();
       const path = window.location.pathname;
@@ -547,7 +554,7 @@ export default function CampgroundListControls({
       latestParamsRef.current = next;
       // Match lastPushedQ to what we actually push (not the pre-merge scheduled q).
       setLastPushedQ(next.q.trim());
-      const params = buildCampgroundSearchParams(next, lodgingCodes);
+      const params = buildListSearchParams(next);
       // Skip when equal to the last push (or external URL we adopted) — not the
       // possibly-stale in-flight `searchParams` during isListPending.
       if (campgroundSearchParamsEqual(params, lastReplacedParamsRef.current)) {
@@ -908,7 +915,7 @@ export default function CampgroundListControls({
       ...siteFiltersFromQueryState(normalized, lodgingCodes),
       rigLength: resolvedFeet,
     };
-    const nextKey = siteFiltersKey(filtersForKey);
+    const nextKey = siteFiltersKey(filtersForKey, { earliestCheckInUtc });
     setLastPushedFiltersKey(nextKey);
     setLastPushedRigUnit(nextUnit);
     setLocalFilters(filtersForKey);
@@ -1165,13 +1172,18 @@ export default function CampgroundListControls({
       placeLabel ||
       provinceParam ||
       geo ||
-      anySiteFilterActive(localFilters),
+      anySiteFilterActive(localFilters, { earliestCheckInUtc }),
   );
   // Disable discrete controls during isListPending so a late URL echo cannot race a
   // mid-click localFilters update (render-time sync adopts URL when keys diverge).
   // Keep them enabled while only filterNavPending so multi-select can continue.
   // Search input stays enabled during isListPending so typing is not blurred/lost.
   const discreteControlsDisabled = geoBusy || isListPending;
+  const stayDatesHint = stayDatesHintKey({
+    checkIn: checkInDraft,
+    lastNight: lastNightDraft,
+    earliestCheckInUtc,
+  });
   // Status through quiet period + any list reload (search typing included).
   const showFilterUpdateStatus = filterNavPending || isListPending;
   // Apply now only for filter-debounce quiet/flush — not search-text reloads.
@@ -1449,7 +1461,7 @@ export default function CampgroundListControls({
               type="date"
               className="mt-1.5 w-44"
               value={checkInDraft}
-              min={bookingEarliestCheckInUtcDate()}
+              min={earliestCheckInUtc}
               // Same race guard as other discrete site filters (isListPending).
               disabled={discreteControlsDisabled}
               autoComplete="off"
@@ -1487,7 +1499,7 @@ export default function CampgroundListControls({
               type="date"
               className="mt-1.5 w-44"
               value={lastNightDraft}
-              min={checkInDraft || bookingEarliestCheckInUtcDate()}
+              min={checkInDraft || earliestCheckInUtc}
               max={
                 isIsoDateString(checkInDraft)
                   ? addUtcDays(checkInDraft, BOOKING_MAX_NIGHTS - 1)
@@ -1512,27 +1524,9 @@ export default function CampgroundListControls({
             />
           </div>
           <p id="stay-dates-hint" className="text-xs text-muted-foreground basis-full">
-            {(() => {
-              const invalid = searchStayDatesInvalidReason({
-                checkIn: checkInDraft,
-                lastNight: lastNightDraft,
-              });
-              if (invalid === "range") return t("stayDatesErrorRange");
-              if (invalid === "too_long") {
-                return t("stayDatesErrorTooLong", { max: BOOKING_MAX_NIGHTS });
-              }
-              if (invalid === "in_past") return t("stayDatesErrorInPast");
-              if (invalid === "incomplete") return t("stayDatesHint");
-              if (
-                parseSearchStayDates({
-                  checkIn: checkInDraft,
-                  lastNight: lastNightDraft,
-                })
-              ) {
-                return t("stayDatesActiveHint");
-              }
-              return t("stayDatesHint");
-            })()}
+            {stayDatesHint === "stayDatesErrorTooLong"
+              ? t(stayDatesHint, { max: BOOKING_MAX_NIGHTS })
+              : t(stayDatesHint)}
           </p>
         </div>
         <fieldset

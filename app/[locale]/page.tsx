@@ -8,6 +8,7 @@ import {
 } from "@/data/campgrounds/get-campgrounds";
 import { getCurrentRigSearchPrefs } from "@/data/profile/get-rig-search-prefs";
 import { getAllSiteTypes } from "@/data/site-types/get-site-types";
+import { bookingEarliestCheckInUtcDate } from "@/lib/bookings/create";
 import { resolveGuestPriceCurrencyFilter } from "@/lib/campground-price";
 import {
   parseCampgroundGeo,
@@ -218,6 +219,7 @@ export default async function Home({ searchParams }: PageProps) {
               preferredRigUnit={preferredRigUnit}
               defaultRigLength={defaultRigLength}
               initialRigLength={resolvedRig.feet}
+              earliestCheckInUtc={bookingEarliestCheckInUtcDate()}
             />
           </Suspense>
         </div>
