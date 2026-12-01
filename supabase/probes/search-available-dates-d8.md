@@ -4,7 +4,8 @@ Migrations (applied live; in-repo files match stamps):
 
 - `20261201194342_search_available_dates_d8.sql` — optional `check_in`/`check_out` on guest search RPCs
 - `20261201195534_search_available_dates_d8_review.sql` — INVOKER matching + `booking_max_nights()`; min_stay + past-date normalize
-- `20261201200409_search_available_dates_d8_private_stay.sql` — `private.site_stay_is_free`; literal `status_id IN (1, 2)`; drop public helper
+- `20261201200409_search_available_dates_d8_private_stay.sql` — first move to `private` + literal status ids
+- `20261201201102_search_available_dates_d8_search_private.sql` — `search_private.site_stay_is_free`; restore `private` lockdown; status-id guard
 
 ## 0. Signatures / grants
 
@@ -18,11 +19,11 @@ WHERE (n.nspname = 'public' AND p.proname IN (
     'campground_matching_site_min_price',
     'normalize_campground_site_filter_params'
   ))
-   OR (n.nspname = 'private' AND p.proname = 'site_stay_is_free')
+   OR (n.nspname = 'search_private' AND p.proname = 'site_stay_is_free')
 ORDER BY n.nspname, 1, 2;
 -- search_* end with check_in date, check_out date
 -- matching ends with p_check_in date, p_check_out date
--- private.site_stay_is_free(uuid, date, date)
+-- search_private.site_stay_is_free(uuid, date, date)
 
 SELECT
   has_function_privilege(
@@ -30,13 +31,24 @@ SELECT
     'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date)',
     'execute'
   ) AS anon_search, -- true
+  has_schema_privilege('anon', 'private', 'USAGE') AS anon_private_usage, -- false
+  has_schema_privilege('anon', 'search_private', 'USAGE') AS anon_search_private_usage, -- true
   has_function_privilege(
     'anon',
-    'private.site_stay_is_free(uuid,date,date)',
+    'search_private.site_stay_is_free(uuid,date,date)',
     'execute'
-  ) AS anon_private_stay, -- true (USAGE on private; not PostgREST-exposed)
+  ) AS anon_search_stay, -- true (not PostgREST-exposed)
+  -- Only this search_private function should be executable by anon:
+  (SELECT count(*) FROM pg_proc p
+   JOIN pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname IN ('private', 'search_private')
+     AND has_function_privilege('anon', p.oid, 'execute')) AS anon_internal_exec_count, -- 1
+  public._campy_booking_status_id('pending') AS pending_id, -- 1
+  public._campy_booking_status_id('confirmed') AS confirmed_id, -- 2
   to_regprocedure('public.site_stay_is_free(uuid,date,date)') IS NULL
     AS public_helper_gone, -- true
+  to_regprocedure('private.site_stay_is_free(uuid,date,date)') IS NULL
+    AS private_helper_gone, -- true
   has_function_privilege(
     'anon',
     'public.site_dates_blocked(uuid,date,date)',
@@ -50,7 +62,7 @@ WHERE n.nspname = 'public' AND p.proname = 'campground_matching_site_min_price';
 
 SELECT prosecdef
 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-WHERE n.nspname = 'private' AND p.proname = 'site_stay_is_free';
+WHERE n.nspname = 'search_private' AND p.proname = 'site_stay_is_free';
 -- true (DEFINER)
 ```
 
