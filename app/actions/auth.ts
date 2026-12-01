@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "@/i18n/navigation";
+import { buildSignUpEmailRedirectTo } from "@/lib/auth-redirect";
 import { ActionResult, resultError, resultSuccess } from "@/lib/errors";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
@@ -30,6 +31,8 @@ export async function authAction(
   redirectTo: string = routes.profile(),
 ): Promise<ActionResult<void>> {
   const supabase = await createClient();
+  // Sanitize once at this trust boundary; finishAuthenticatedRedirect re-checks.
+  const safeRedirect = toSafeInternalHref(redirectTo);
 
   if (mode === AUTH_MODES.SIGNIN) {
     const result = await handleAuthResponse(() =>
@@ -40,10 +43,32 @@ export async function authAction(
       return result;
     }
 
-    return finishAuthenticatedRedirect(redirectTo);
+    return finishAuthenticatedRedirect(safeRedirect);
   }
 
-  const { data, error } = await supabase.auth.signUp({ email, password });
+  // When email confirmation is on, confirmation links must carry the sanitized
+  // redirect via emailRedirectTo (D6.1). Allow-list `/auth/callback**` in
+  // Supabase Auth → URL Configuration → Redirect URLs (see supabase/README.md).
+  // Origin comes only from NEXT_PUBLIC_SITE_URL (no localhost fallback) — never
+  // from request headers (forged Host + wildcard Redirect URLs could poison
+  // confirmation links). Set NEXT_PUBLIC_SITE_URL in .env.local for local confirm.
+  const locale = await getLocale();
+  const emailRedirectTo = buildSignUpEmailRedirectTo({
+    safeRedirect,
+    locale,
+  });
+
+  if (!emailRedirectTo) {
+    console.error(
+      "[authAction] signUp emailRedirectTo omitted — no usable NEXT_PUBLIC_SITE_URL",
+    );
+  }
+
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    ...(emailRedirectTo ? { options: { emailRedirectTo } } : {}),
+  });
 
   if (error) {
     return resultError(mapAuthError(error));
@@ -51,7 +76,7 @@ export async function authAction(
 
   // Email confirmation disabled → immediate session; treat like sign-in.
   if (data.session) {
-    return finishAuthenticatedRedirect(redirectTo);
+    return finishAuthenticatedRedirect(safeRedirect);
   }
 
   // Confirmation required → stay on the form and show "check your email".

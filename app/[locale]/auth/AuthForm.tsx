@@ -16,18 +16,24 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Image from "next/image";
+import {
+  AUTH_REASON_ACCOUNT_DELETED,
+  AUTH_REASON_EMAIL_CONFIRM_FAILED,
+  AUTH_REASON_EMAIL_LINK_EXPIRED,
+  type AuthNoticeReason,
+} from "@/lib/auth-reason";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { AUTH_MODES, AuthMode } from "@/lib/types/auth";
 
 type AuthFormProps = {
   redirectTo: string;
-  /** Soft-deleted account landing — show localized errors.DB_ACCOUNT_DELETED. */
-  accountDeletedNotice?: boolean;
+  /** Allow-listed `/auth?reason=` notice (account deleted / email confirm). */
+  noticeReason?: AuthNoticeReason;
 };
 
 export default function AuthForm({
   redirectTo,
-  accountDeletedNotice = false,
+  noticeReason,
 }: AuthFormProps) {
   const t_auth = useTranslations("auth");
   const tc = useTranslations("common");
@@ -146,9 +152,19 @@ export default function AuthForm({
               </div>
             </div>
 
-            {accountDeletedNotice && !error && (
+            {noticeReason === AUTH_REASON_ACCOUNT_DELETED && !error && (
               <p className="text-sm text-destructive whitespace-pre-line">
                 {t_errors("DB_ACCOUNT_DELETED")}
+              </p>
+            )}
+            {noticeReason === AUTH_REASON_EMAIL_LINK_EXPIRED && !error && (
+              <p className="text-sm text-destructive whitespace-pre-line">
+                {t_auth("notices.emailLinkExpired")}
+              </p>
+            )}
+            {noticeReason === AUTH_REASON_EMAIL_CONFIRM_FAILED && !error && (
+              <p className="text-sm text-amber-700 dark:text-amber-400 whitespace-pre-line">
+                {t_auth("notices.emailConfirmFailed")}
               </p>
             )}
             {error && (

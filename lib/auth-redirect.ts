@@ -1,4 +1,6 @@
+import { configuredSiteOrigin, resolvePublicOrigin } from "@/lib/public-origin";
 import { routes } from "@/lib/routes";
+import { toSafeInternalHref } from "@/lib/safe-internal-href";
 
 /**
  * Post-auth return target for middleware / Sign In: pathname + search
@@ -32,4 +34,50 @@ export function buildSignInHref(pathname: string, search: string): string {
   return routes.auth({
     redirect: authRedirectTarget(pathname, normalizedSearch),
   });
+}
+
+export type BuildSignUpEmailRedirectToInput = {
+  /** Already sanitized via `toSafeInternalHref` at the authAction trust boundary. */
+  safeRedirect: string;
+  /** Active next-intl locale (`en-CA` / `fr-CA`) so the callback can restore it. */
+  locale: string;
+  /** Optional origin overrides for tests (then `NEXT_PUBLIC_SITE_URL`). */
+  siteUrlCandidates?: Array<string | null | undefined>;
+};
+
+/**
+ * Absolute URL for `signUp` `options.emailRedirectTo` (D6.1).
+ *
+ * Points at the non-localized auth callback with sanitized `redirect` + `locale`
+ * so email confirmation can return guests to their book/search criteria.
+ *
+ * Returns `null` when no usable origin can be resolved (malformed env) so
+ * callers can omit `emailRedirectTo` instead of throwing during sign-up.
+ *
+ * Origin is `NEXT_PUBLIC_SITE_URL` only (optional `siteUrlCandidates` for
+ * tests). No localhost constant fallback and no request `Origin`/`Host` —
+ * those are not trusted for confirmation emails.
+ *
+ * Must be allow-listed under Supabase Dashboard → Authentication → URL
+ * Configuration → Redirect URLs (e.g. `https://your.domain/auth/callback**`).
+ * Site URL alone is not enough when confirmation is on.
+ */
+export function buildSignUpEmailRedirectTo(
+  input: BuildSignUpEmailRedirectToInput,
+): string | null {
+  const origin = resolvePublicOrigin([
+    ...(input.siteUrlCandidates ?? []),
+    configuredSiteOrigin(),
+  ]);
+  if (!origin) return null;
+
+  const safe = toSafeInternalHref(input.safeRedirect);
+  try {
+    const url = new URL(`${origin}${routes.authCallback()}`);
+    url.searchParams.set("redirect", safe);
+    url.searchParams.set("locale", input.locale);
+    return url.toString();
+  } catch {
+    return null;
+  }
 }

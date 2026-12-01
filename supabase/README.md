@@ -8,6 +8,69 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 
 **Pending booking holds (#82):** `bookings.hold_expires_at` + `cancel_expired_booking_holds` sweeper on `/api/cron/booking-hold-sweep` (same `CRON_SECRET` as park-media). See `probes/bookings-hold-82.md`.
 
+## Auth redirect allow-list (D6.1 sign-up `emailRedirectTo`)
+
+When **Confirm email** is enabled, `authAction` sign-up passes
+`options.emailRedirectTo` → `{NEXT_PUBLIC_SITE_URL}/auth/callback?redirect=…&locale=…`
+(sanitized via `toSafeInternalHref`). The link origin is **only**
+`NEXT_PUBLIC_SITE_URL` (no `localhost:3000` constant fallback) — never request
+`Origin` / `Host` headers (those are client-influenced; a wildcard Redirect URL +
+forged host could poison confirmation emails).
+
+The callback:
+
+- exchanges a PKCE `?code=` (default Confirm signup → ConfirmationURL flow), or
+- `verifyOtp` when `token_hash` + `type=email|signup` are present (cross-device),
+- then redirects to the locale-prefixed sanitized target on the **same host**
+  that served the callback (forwarded host / request origin — so session cookies
+  stay valid; not forced to `NEXT_PUBLIC_SITE_URL`). Forwarded headers are only
+  trusted when a reverse proxy **overwrites** them (Vercel does); self-hosted
+  deploys must sit behind such a proxy.
+
+**Dashboard (required before relying on confirmation links):**
+
+1. [Authentication → URL Configuration](https://supabase.com/dashboard/project/_/auth/url-configuration)
+2. Set **Site URL** to the production origin (same value as `NEXT_PUBLIC_SITE_URL`).
+3. Add to **Redirect URLs** (prefer exact paths over broad wildcards):
+   - `https://your.domain/auth/callback**`
+   - Local: `http://localhost:3000/auth/callback**`
+
+Without the allow-list entry, GoTrue ignores `emailRedirectTo` and falls back to
+**Site URL**, which drops the `redirect` query (book dates / search filters).
+Confirmation-disabled projects never hit this path (sign-up returns a session
+immediately).
+
+**`NEXT_PUBLIC_SITE_URL` per environment:** set it to the origin guests use for
+that deploy. Locally, put `NEXT_PUBLIC_SITE_URL=http://localhost:3000` in
+`.env.local` — without it, `emailRedirectTo` is omitted and confirmation links
+drop book/search criteria (you'll see a `console.error` in the server log).
+Preview deploys need the preview origin in that env var if you want preview
+confirmation links; leaving production Site URL on a preview pod points emails
+at production.
+
+**PKCE same-browser limitation:** default ConfirmationURL + `exchangeCodeForSession`
+needs the `code_verifier` cookie from the browser that signed up. Opening the
+email on another device confirms the account in GoTrue but the exchange fails;
+the callback then sends the guest to `/auth` with `reason=email-confirm-failed`
+(criteria preserved) so they can sign in.
+
+**Optional cross-device (token hash):** keep the default ConfirmationURL (PKCE)
+unless you need phone/other-browser confirm. If you switch the Confirm signup
+template, `{{ .RedirectTo }}` must already be the full callback URL with a query
+string (`…/auth/callback?redirect=…&locale=…`). Then:
+
+```html
+<!-- Requires Redirect URLs allow-list + emailRedirectTo always set -->
+<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email"
+  >Confirm email address</a
+>
+```
+
+Do **not** append `&token_hash=…` when RedirectTo may be bare Site URL (allow-list
+miss or omitted `emailRedirectTo`) — that yields `https://host&token_hash=…` and
+breaks every confirmation. Prefer `type=email` over deprecated `signup`. The
+callback rejects other OTP types (`recovery`, `magiclink`, …).
+
 ## Layout
 
 | Path | Purpose |

@@ -110,6 +110,7 @@ export default async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     // Skip `/api` and `/api/...` only (not `/apiary` etc.); cron/webhooks auth themselves.
-    "/((?!api(?:/|$)|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpe?g|gif|svg|ico|webp|css|js|mjs|map|txt|xml|woff2?|ttf|eot)$).*)",
+    // Skip `/auth/callback` — non-localized PKCE/email-confirm route (D6.1).
+    "/((?!api(?:/|$)|auth/callback(?:/|$)|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpe?g|gif|svg|ico|webp|css|js|mjs|map|txt|xml|woff2?|ttf|eot)$).*)",
   ],
 };
