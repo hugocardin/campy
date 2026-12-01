@@ -24,6 +24,7 @@ import {
   type ElectricityAmp,
   unionElectricityAmps,
 } from "@/lib/electricity-amps";
+import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import { formatCampgroundLocation } from "@/lib/format-campground-location";
 import { isUuid } from "@/lib/is-uuid";
@@ -141,6 +142,7 @@ export default async function CampgroundDetailsPage({
   const tCampgrounds = await getTranslations("campgrounds");
   const tAmenities = await getTranslations("amenities");
   const tSites = await getTranslations("sites");
+  const bookingEnabled = isSimulatedPaymentsEnabled();
 
   if (!sitesResult.success) {
     console.error("sites load failed", sitesResult.errorCode, sitesResult.details);
@@ -437,16 +439,25 @@ export default async function CampgroundDetailsPage({
                           </TableCell>
                           <TableCell>{site.min_stay_nights}</TableCell>
                           <TableCell>
-                            <Button asChild size="sm" variant="outline">
-                              <Link
-                                href={routes.campgroundSiteBook(
-                                  campground.id,
-                                  site.id,
-                                )}
+                            {bookingEnabled ? (
+                              <Button asChild size="sm" variant="outline">
+                                <Link
+                                  href={routes.campgroundSiteBook(
+                                    campground.id,
+                                    site.id,
+                                  )}
+                                >
+                                  {t("bookSite")}
+                                </Link>
+                              </Button>
+                            ) : (
+                              <span
+                                className="text-xs text-muted-foreground"
+                                title={t("bookSiteUnavailable")}
                               >
-                                {t("bookSite")}
-                              </Link>
-                            </Button>
+                                {t("bookSiteUnavailable")}
+                              </span>
+                            )}
                           </TableCell>
                         </TableRow>
                         );

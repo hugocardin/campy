@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  cancelPendingBookingHoldAction,
   createBookingAction,
   simulateBookingPaymentAction,
 } from "@/app/actions/bookings";
@@ -36,6 +37,8 @@ type Props = {
   currency: GuestPriceCurrency;
   /** Resume pay step after refresh when a live pending hold exists. */
   initialHold?: BookingRpcRow | null;
+  /** App host must set CAMPY_SIMULATED_PAYMENTS=1 for D5 stub pay. */
+  simulatedPaymentsEnabled: boolean;
 };
 
 type Step = "dates" | "pay" | "confirmed";
@@ -61,6 +64,7 @@ export default function BookSiteClient({
   minStayNights,
   currency,
   initialHold = null,
+  simulatedPaymentsEnabled,
 }: Props) {
   const t = useTranslations("campgrounds.BookSitePage");
   const tErrors = useTranslations("errors");
@@ -74,8 +78,12 @@ export default function BookSiteClient({
   const [lastNight, setLastNight] = useState(
     initialHold ? inclusiveLastNight(initialHold.check_out) : "",
   );
-  const [step, setStep] = useState<Step>(initialHold ? "pay" : "dates");
-  const [hold, setHold] = useState<BookingRpcRow | null>(initialHold);
+  const [step, setStep] = useState<Step>(
+    initialHold && simulatedPaymentsEnabled ? "pay" : "dates",
+  );
+  const [hold, setHold] = useState<BookingRpcRow | null>(
+    simulatedPaymentsEnabled ? initialHold : null,
+  );
 
   const preview = useMemo(
     () =>
@@ -119,8 +127,21 @@ export default function BookSiteClient({
     );
   };
 
+  const resetToDates = (row?: BookingRpcRow | null) => {
+    if (row) {
+      setCheckIn(row.check_in);
+      setLastNight(inclusiveLastNight(row.check_out));
+    }
+    setHold(null);
+    setStep("dates");
+  };
+
   const onHold = () => {
     setError(null);
+    if (!simulatedPaymentsEnabled) {
+      setError(t("paymentsUnavailable"));
+      return;
+    }
     if (!preview.ok) {
       setError(messageForReason(preview.reason));
       return;
@@ -154,17 +175,33 @@ export default function BookSiteClient({
       if (!result.success) {
         showActionError(result.errorCode, result.details);
         if (result.errorCode === "BOOKING_PAYMENT_FAILED") {
-          setHold(null);
-          setStep("dates");
+          resetToDates();
         }
         if (result.errorCode === "BOOKING_HOLD_EXPIRED") {
-          setHold(null);
-          setStep("dates");
+          resetToDates();
         }
         return;
       }
       setHold(result.data);
       setStep("confirmed");
+      router.refresh();
+    });
+  };
+
+  const onChangeDates = () => {
+    if (!hold) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await cancelPendingBookingHoldAction({
+        campgroundId,
+        siteId,
+        bookingId: hold.id,
+      });
+      if (!result.success) {
+        showActionError(result.errorCode, result.details);
+        return;
+      }
+      resetToDates(result.data);
       router.refresh();
     });
   };
@@ -211,6 +248,11 @@ export default function BookSiteClient({
             <p className="text-sm text-muted-foreground">
               {t("datesDescription")}
             </p>
+            {!simulatedPaymentsEnabled ? (
+              <p className="text-sm rounded-md border border-dashed border-muted-foreground/40 bg-muted/40 px-3 py-2">
+                {t("paymentsUnavailable")}
+              </p>
+            ) : null}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="check_in">{t("checkInLabel")}</Label>
@@ -219,7 +261,7 @@ export default function BookSiteClient({
                   type="date"
                   value={checkIn}
                   onChange={(e) => setCheckIn(e.target.value)}
-                  disabled={isPending}
+                  disabled={isPending || !simulatedPaymentsEnabled}
                 />
               </div>
               <div className="space-y-2">
@@ -230,7 +272,7 @@ export default function BookSiteClient({
                   value={lastNight}
                   min={checkIn || undefined}
                   onChange={(e) => setLastNight(e.target.value)}
-                  disabled={isPending}
+                  disabled={isPending || !simulatedPaymentsEnabled}
                 />
               </div>
             </div>
@@ -247,7 +289,10 @@ export default function BookSiteClient({
                 {error}
               </p>
             ) : null}
-            <Button onClick={onHold} disabled={isPending || !preview.ok}>
+            <Button
+              onClick={onHold}
+              disabled={isPending || !preview.ok || !simulatedPaymentsEnabled}
+            >
               {isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
@@ -285,7 +330,7 @@ export default function BookSiteClient({
                 {error}
               </p>
             ) : null}
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               <Button onClick={() => onPay(true)} disabled={isPending}>
                 {isPending ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
@@ -298,6 +343,16 @@ export default function BookSiteClient({
                 disabled={isPending}
               >
                 {t("payFailureCta")}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={onChangeDates}
+                disabled={isPending}
+              >
+                {isPending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+                ) : null}
+                {t("changeDatesCta")}
               </Button>
             </div>
           </CardContent>

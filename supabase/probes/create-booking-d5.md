@@ -1,7 +1,10 @@
 # Probe: create_booking + simulate_booking_payment (D5)
 
 Migrations: `20261201175114_create_booking_rpc.sql` + review
-`20261201180518_create_booking_review_fix.sql` (apply live).
+`20261201180518_create_booking_review_fix.sql` +
+`20261201181025_create_booking_review_followup.sql` (apply live).
+
+**App host:** `CAMPY_SIMULATED_PAYMENTS=1` required for create/simulate actions and the book UI.
 
 ## 0. Inventory
 
@@ -9,13 +12,19 @@ Migrations: `20261201175114_create_booking_rpc.sql` + review
 SELECT proname, pg_get_function_identity_arguments(oid) AS args
 FROM pg_proc
 WHERE pronamespace = 'public'::regnamespace
-  AND proname IN ('create_booking', 'simulate_booking_payment')
+  AND proname IN (
+    'create_booking',
+    'simulate_booking_payment',
+    'cancel_pending_booking_hold'
+  )
 ORDER BY 1;
 
 SELECT has_function_privilege('authenticated', 'public.create_booking(uuid,date,date,uuid)', 'EXECUTE');
 -- true
 SELECT has_function_privilege('authenticated', 'public.simulate_booking_payment(uuid,boolean)', 'EXECUTE');
 -- false (service_role only after review fix)
+SELECT has_function_privilege('authenticated', 'public.cancel_pending_booking_hold(uuid)', 'EXECUTE');
+-- true
 SELECT has_function_privilege('anon', 'public.create_booking(uuid,date,date,uuid)', 'EXECUTE');
 -- false
 SELECT has_table_privilege('authenticated', 'public.bookings', 'INSERT');
@@ -33,6 +42,7 @@ DECLARE
   v_user uuid;
   v_id uuid;
   v_status text;
+  v_outcome text;
   v_price numeric;
 BEGIN
   SELECT s.id INTO v_site
@@ -60,11 +70,13 @@ BEGIN
     RAISE EXCEPTION 'unexpected create_booking result % %', v_status, v_price;
   END IF;
 
-  SELECT status_name INTO v_status
+  SELECT status_name, outcome
+  INTO v_status, v_outcome
   FROM public.simulate_booking_payment(v_id, true);
 
-  IF v_status IS DISTINCT FROM 'confirmed' THEN
-    RAISE EXCEPTION 'expected confirmed, got %', v_status;
+  IF v_status IS DISTINCT FROM 'confirmed'
+     OR v_outcome IS DISTINCT FROM 'confirmed' THEN
+    RAISE EXCEPTION 'expected confirmed/confirmed, got % %', v_status, v_outcome;
   END IF;
 END $probe$;
 

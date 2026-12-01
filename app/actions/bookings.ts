@@ -57,10 +57,11 @@ function detailReason(
   if (CREATE_DETAIL_REASONS.has(detail as ParseCreateBookingStayReason)) {
     return detail as ParseCreateBookingStayReason;
   }
-  // Map DB DETAIL aliases that aren't identical to parse reasons.
-  if (detail === "invalid_dates" || detail === "missing_user") {
+  // DB alias for bad date pair — guest-facing stay error.
+  if (detail === "invalid_dates") {
     return "range";
   }
+  // missing_user / unknown DETAIL → not a guest date error (fall through).
   return undefined;
 }
 
@@ -71,11 +72,14 @@ function mapCreateBookingRpcError(error: PostgrestError): ActionResult<never> {
     });
   }
   if (error.code === "22023") {
-    const reason = detailReason(error) ?? "range";
-    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-      field: "stay",
-      reason,
-    });
+    const reason = detailReason(error);
+    if (reason) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "stay",
+        reason,
+      });
+    }
+    return mapPostgrestError(error);
   }
   return mapPostgrestError(error);
 }
@@ -106,6 +110,12 @@ export async function createBookingAction(input: {
   lastNight: string;
 }): Promise<ActionResult<BookingRpcRow>> {
   try {
+    if (!isSimulatedPaymentsEnabled()) {
+      return resultError(DbErrorCode.DB_PERMISSION_DENIED, {
+        reason: "simulated_payments_disabled",
+      });
+    }
+
     if (!isUuid(input.campgroundId) || !isUuid(input.siteId)) {
       return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
         field: "site_id",
@@ -233,19 +243,78 @@ export async function simulateBookingPaymentAction(input: {
 
     revalidateBookingPages(input.campgroundId, input.siteId);
 
-    // Expired hold cancels without RAISE — detect via success intent + cancelled.
+    // Prefer explicit RPC outcome over inferring from caller intent + status.
+    if (row.outcome === "hold_expired") {
+      return resultError(BookingErrorCode.BOOKING_HOLD_EXPIRED, {
+        bookingId: row.id,
+      });
+    }
+    if (row.outcome === "payment_failed") {
+      return resultError(BookingErrorCode.BOOKING_PAYMENT_FAILED, {
+        bookingId: row.id,
+      });
+    }
+    if (row.outcome === "confirmed") {
+      return resultSuccess(row);
+    }
+
+    // Legacy fallback if outcome missing (should not happen after follow-up migration).
     if (input.success && row.status_name === "cancelled") {
       return resultError(BookingErrorCode.BOOKING_HOLD_EXPIRED, {
         bookingId: row.id,
       });
     }
-
     if (!input.success) {
       return resultError(BookingErrorCode.BOOKING_PAYMENT_FAILED, {
         bookingId: row.id,
       });
     }
 
+    return resultSuccess(row);
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export async function cancelPendingBookingHoldAction(input: {
+  campgroundId: string;
+  siteId: string;
+  bookingId: string;
+}): Promise<ActionResult<BookingRpcRow>> {
+  try {
+    if (
+      !isUuid(input.campgroundId) ||
+      !isUuid(input.siteId) ||
+      !isUuid(input.bookingId)
+    ) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "booking_id",
+      });
+    }
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+    }
+
+    const { data, error } = await supabase.rpc("cancel_pending_booking_hold", {
+      p_booking_id: input.bookingId,
+    });
+
+    if (error) {
+      const mapped = mapSimulatePaymentRpcError(error);
+      return redirectIfAccountDeleted(mapped);
+    }
+
+    const row = parseBookingRpcRow(data);
+    if (!row) {
+      return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
+    }
+
+    revalidateBookingPages(input.campgroundId, input.siteId);
     return resultSuccess(row);
   } catch (err) {
     return handleUnexpectedError(err);

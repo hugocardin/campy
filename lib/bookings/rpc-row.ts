@@ -1,7 +1,14 @@
 import { parseBookingStatusName, type BookingStatusName } from "@/lib/booking-status";
 import { isUuid } from "@/lib/is-uuid";
 
-/** Row shape returned by create_booking / simulate_booking_payment. */
+/** Simulate / cancel outcome values (create_booking omits outcome). */
+export type BookingRpcOutcome =
+  | "confirmed"
+  | "payment_failed"
+  | "hold_expired"
+  | "cancelled_by_guest";
+
+/** Row shape returned by create_booking / simulate_booking_payment / cancel. */
 export type BookingRpcRow = {
   id: string;
   user_id: string;
@@ -16,7 +23,24 @@ export type BookingRpcRow = {
   pending_since: string | null;
   created_at: string | null;
   updated_at: string | null;
+  /** Present on simulate / cancel RPCs; absent on create_booking. */
+  outcome?: BookingRpcOutcome;
 };
+
+const BOOKING_RPC_OUTCOMES = new Set<BookingRpcOutcome>([
+  "confirmed",
+  "payment_failed",
+  "hold_expired",
+  "cancelled_by_guest",
+]);
+
+function parseOutcome(value: unknown): BookingRpcOutcome | undefined {
+  if (value == null) return undefined;
+  if (typeof value !== "string") return undefined;
+  return BOOKING_RPC_OUTCOMES.has(value as BookingRpcOutcome)
+    ? (value as BookingRpcOutcome)
+    : undefined;
+}
 
 function asNumber(value: unknown): number | undefined {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -74,6 +98,7 @@ export function parseBookingRpcRow(raw: unknown): BookingRpcRow | undefined {
   const pendingSince = asIsoTimestamp(r.pending_since);
   const createdAt = asIsoTimestamp(r.created_at);
   const updatedAt = asIsoTimestamp(r.updated_at);
+  const outcome = parseOutcome(r.outcome);
 
   if (
     checkIn == null ||
@@ -87,6 +112,11 @@ export function parseBookingRpcRow(raw: unknown): BookingRpcRow | undefined {
     createdAt === undefined ||
     updatedAt === undefined
   ) {
+    return undefined;
+  }
+
+  // Unknown non-null outcome string → reject (do not silently drop).
+  if (r.outcome != null && outcome == null) {
     return undefined;
   }
 
@@ -104,5 +134,6 @@ export function parseBookingRpcRow(raw: unknown): BookingRpcRow | undefined {
     pending_since: pendingSince,
     created_at: createdAt,
     updated_at: updatedAt,
+    ...(outcome != null ? { outcome } : {}),
   };
 }

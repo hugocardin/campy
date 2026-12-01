@@ -3,6 +3,7 @@ import { BackHeader } from "@/components/layout/back-header";
 import { getMyLivePendingHoldForSite } from "@/data/bookings/get-my-live-pending-hold";
 import { getCampgroundById } from "@/data/campgrounds/get-campground";
 import { getSiteOfCampground } from "@/data/campgrounds/get-campground-sites";
+import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { resolveCampgroundPriceCurrency } from "@/lib/campground-price";
 import { isUuid } from "@/lib/is-uuid";
 import { routes } from "@/lib/routes";
@@ -98,6 +99,7 @@ export default async function BookSitePage({ params }: PageProps) {
 
   const currency = resolveCampgroundPriceCurrency(campground.priceCurrency);
 
+  const simulatedPaymentsEnabled = isSimulatedPaymentsEnabled();
   const pendingHold = await getMyLivePendingHoldForSite(user.id, siteId);
   const initialHold =
     pendingHold.success && pendingHold.data ? pendingHold.data : null;
@@ -121,6 +123,7 @@ export default async function BookSitePage({ params }: PageProps) {
         minStayNights={site.min_stay_nights}
         currency={currency}
         initialHold={initialHold}
+        simulatedPaymentsEnabled={simulatedPaymentsEnabled}
       />
     </div>
   );
