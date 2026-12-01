@@ -121,8 +121,8 @@ export default function BookSiteClient({
             ? "text-sm text-destructive"
             : "sr-only"
       }
-      role="alert"
-      aria-live={banner?.kind === "notice" ? "polite" : "assertive"}
+      aria-live={banner?.kind === "error" ? "assertive" : "polite"}
+      aria-atomic="true"
     >
       {banner?.content ?? null}
     </div>
@@ -170,8 +170,14 @@ export default function BookSiteClient({
     );
   };
 
-  const resetToDates = (row?: BookingRpcRow | null) => {
-    if (row) {
+  const resetToDates = (
+    row?: BookingRpcRow | null,
+    opts?: { clearDates?: boolean },
+  ) => {
+    if (opts?.clearDates) {
+      setCheckIn("");
+      setLastNight("");
+    } else if (row) {
       setCheckIn(row.check_in);
       setLastNight(inclusiveLastNight(row.check_out));
     }
@@ -233,7 +239,7 @@ export default function BookSiteClient({
         if (result.errorCode === "DB_NOT_FOUND" || reason === "not_pending") {
           // May already be confirmed elsewhere — clear dates so we don't invite a re-hold.
           showHoldGoneNotice();
-          resetToDates();
+          resetToDates(null, { clearDates: true });
           router.refresh();
           return;
         }
@@ -270,7 +276,7 @@ export default function BookSiteClient({
         }
         if (result.errorCode === "DB_NOT_FOUND" || reason === "not_pending") {
           showHoldGoneNotice();
-          resetToDates();
+          resetToDates(null, { clearDates: true });
           router.refresh();
           return;
         }
