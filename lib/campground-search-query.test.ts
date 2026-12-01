@@ -96,6 +96,25 @@ describe("buildCampgroundSearchParams / clear", () => {
     // maxPrice implies currency scope (default CAD).
     assert.equal(params.get("currency"), "CAD");
     assert.equal(params.get("amenities"), "pet_friendly,wifi");
+    assert.equal(params.get("checkIn"), null);
+    assert.equal(params.get("lastNight"), null);
+  });
+
+  it("emits checkIn/lastNight only for a valid stay pair (D8)", () => {
+    const params = buildCampgroundSearchParams({
+      ...clearedCampgroundQueryState(),
+      checkIn: "2099-07-01",
+      lastNight: "2099-07-03",
+    });
+    assert.equal(params.get("checkIn"), "2099-07-01");
+    assert.equal(params.get("lastNight"), "2099-07-03");
+
+    const incomplete = buildCampgroundSearchParams({
+      ...clearedCampgroundQueryState(),
+      checkIn: "2099-07-01",
+    });
+    assert.equal(incomplete.get("checkIn"), null);
+    assert.equal(incomplete.get("lastNight"), null);
   });
 
   it("emits currency with maxPrice or price-sort preference (sort does not scope)", () => {
@@ -309,7 +328,21 @@ describe("buildCampgroundSearchParams / clear", () => {
         maxPrice: 60,
         amenityCodes: ["WIFI", "POOL"],
       }),
-      "none,30|0|1|0|1|BACK_IN|28|camping|tent|60||pool,wifi",
+      "none,30|0|1|0|1|BACK_IN|28|camping|tent|60||pool,wifi||",
+    );
+    assert.equal(
+      siteFiltersKey({
+        amps: [],
+        water: false,
+        sewer: false,
+        fullHookup: false,
+        dumpStation: false,
+        siteTypes: [],
+        amenityCodes: [],
+        checkIn: "2099-07-01",
+        lastNight: "2099-07-03",
+      }),
+      "|0|0|0|0||||||||2099-07-01|2099-07-03",
     );
     assert.equal(
       hookupsKey({ amps: [], water: false, sewer: false, fullHookup: false }),

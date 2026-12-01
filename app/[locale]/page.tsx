@@ -103,6 +103,8 @@ export default async function Home({ searchParams }: PageProps) {
       maxPrice: firstParam(params.maxPrice),
       currency: firstParam(params.currency),
       amenities: firstParam(params.amenities),
+      checkIn: firstParam(params.checkIn),
+      lastNight: firstParam(params.lastNight),
     },
     lodgingCodes,
   );

@@ -3,9 +3,12 @@ import {
   CampgroundRadiusKm,
   CampgroundSiteFilters,
   CampgroundSort,
+  SEARCH_QUERY_CHECK_IN,
+  SEARCH_QUERY_LAST_NIGHT,
   appendHookupSearchParams,
   campgroundSortQueryValue,
   normalizeHookupFilters,
+  parseSearchStayDates,
   validateCampgroundGeo,
 } from "@/lib/campground-search";
 import { provinceFilterKey } from "@/lib/canadian-provinces";
@@ -33,6 +36,7 @@ import {
   formatRigLengthUnitParam,
   type RigLengthUnit,
 } from "@/lib/site-rig-length";
+import { isIsoDateString } from "@/lib/site-availability-blocks";
 import type { StayKind } from "@/lib/stay-kind";
 import { formatStayKindParam } from "@/lib/stay-kind";
 
@@ -76,6 +80,10 @@ export type CampgroundQueryState = {
   priceCurrency?: GuestPriceCurrency;
   /** Park amenities (URL `amenities`); canonical keys. */
   amenityCodes: string[];
+  /** Inclusive first night (URL `checkIn`); D8. */
+  checkIn?: string;
+  /** Inclusive last night (URL `lastNight`); D8. */
+  lastNight?: string;
 };
 
 /** Merge a partial update onto the latest query state (hookups / geo / province). */
@@ -111,6 +119,9 @@ export function withLatestCampgroundFilters(
     "amenityCodes" in patch
       ? (patch.amenityCodes ?? [])
       : latest.amenityCodes;
+  const checkInRaw = "checkIn" in patch ? patch.checkIn : latest.checkIn;
+  const lastNightRaw =
+    "lastNight" in patch ? patch.lastNight : latest.lastNight;
   const hookups = normalizeHookupFilters({
     amps: "amps" in patch ? (patch.amps ?? []) : latest.amps,
     water: patch.water ?? latest.water,
@@ -141,6 +152,9 @@ export function withLatestCampgroundFilters(
     maxPrice: maxPriceRaw,
     priceCurrency: priceCurrencyRaw,
     amenityCodes: amenityCodesRaw,
+    checkIn: checkInRaw && isIsoDateString(checkInRaw) ? checkInRaw : undefined,
+    lastNight:
+      lastNightRaw && isIsoDateString(lastNightRaw) ? lastNightRaw : undefined,
   };
 }
 
@@ -173,6 +187,8 @@ export function siteFiltersFromQueryState(
     | "maxPrice"
     | "priceCurrency"
     | "amenityCodes"
+    | "checkIn"
+    | "lastNight"
   >,
   lodgingCodes?: ReadonlySet<string> | null,
 ): CampgroundSiteFilters {
@@ -197,6 +213,8 @@ export function siteFiltersFromQueryState(
     maxPrice: state.maxPrice,
     priceCurrency: state.priceCurrency,
     amenityCodes: state.amenityCodes,
+    checkIn: state.checkIn,
+    lastNight: state.lastNight,
   };
 }
 
@@ -210,8 +228,12 @@ export function hookupsKey(hookups: CampgroundHookupFilters): string {
   ].join("|");
 }
 
-/** Stable key for optimistic site-filter sync (includes dump/driveway/rig/stay/types/price/amenities). */
+/** Stable key for optimistic site-filter sync (includes dump/driveway/rig/stay/types/price/amenities/dates). */
 export function siteFiltersKey(filters: CampgroundSiteFilters): string {
+  const stay = parseSearchStayDates({
+    checkIn: filters.checkIn,
+    lastNight: filters.lastNight,
+  });
   return [
     hookupsKey(filters),
     filters.dumpStation ? "1" : "0",
@@ -222,6 +244,9 @@ export function siteFiltersKey(filters: CampgroundSiteFilters): string {
     formatGuestMaxPriceParam(filters.maxPrice) ?? "",
     formatGuestPriceCurrencyParam(filters.priceCurrency) ?? "",
     formatGuestAmenityCodesParam(filters.amenityCodes) ?? "",
+    // Only a valid pair affects RPC results / list sync.
+    stay?.checkIn ?? "",
+    stay?.lastNight ?? "",
   ].join("|");
 }
 
@@ -317,6 +342,16 @@ export function buildCampgroundSearchParams(
   }
   const amenitiesParam = formatGuestAmenityCodesParam(next.amenityCodes);
   if (amenitiesParam) params.set("amenities", amenitiesParam);
+  // Emit stay nights only when the pair is RPC-valid (D8). Draft-only /
+  // incomplete dates stay out of the URL so Clear / share links stay honest.
+  const stay = parseSearchStayDates({
+    checkIn: next.checkIn,
+    lastNight: next.lastNight,
+  });
+  if (stay) {
+    params.set(SEARCH_QUERY_CHECK_IN, stay.checkIn);
+    params.set(SEARCH_QUERY_LAST_NIGHT, stay.lastNight);
+  }
   return params;
 }
 

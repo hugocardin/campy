@@ -24,6 +24,7 @@ import {
   parseCampgroundSiteFilters,
   parseCampgroundSort,
   parseHookupFlag,
+  parseSearchStayDates,
   resolveHookupRpcFilters,
   roundCampgroundCoord,
   sanitizeCampgroundSearchTerm,
@@ -382,6 +383,8 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
         maxPrice: undefined,
         priceCurrency: undefined,
         amenityCodes: [],
+        checkIn: undefined,
+        lastNight: undefined,
       },
     );
   });
@@ -445,6 +448,25 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
       }).priceCurrency,
       "USD",
     );
+  });
+
+  it("parses optional stay dates (D8) without applying incomplete pairs", () => {
+    const both = parseCampgroundSiteFilters({
+      checkIn: "2099-07-01",
+      lastNight: "2099-07-03",
+    });
+    assert.equal(both.checkIn, "2099-07-01");
+    assert.equal(both.lastNight, "2099-07-03");
+    assert.equal(
+      anySiteFilterActive(both),
+      true,
+    );
+    const partial = parseCampgroundSiteFilters({
+      checkIn: "2099-07-01",
+    });
+    assert.equal(partial.checkIn, "2099-07-01");
+    assert.equal(partial.lastNight, undefined);
+    assert.equal(anySiteFilterActive(partial), false);
   });
 
   it("detects any site filter active", () => {
@@ -529,6 +551,42 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
         fullHookup: false,
       }),
       false,
+    );
+  });
+});
+
+describe("parseSearchStayDates", () => {
+  it("converts inclusive last night to exclusive check_out", () => {
+    const stay = parseSearchStayDates({
+      checkIn: "2099-07-01",
+      lastNight: "2099-07-03",
+    });
+    assert.deepEqual(stay, {
+      checkIn: "2099-07-01",
+      lastNight: "2099-07-03",
+      checkOut: "2099-07-04",
+      nights: 3,
+    });
+  });
+
+  it("rejects incomplete, inverted, or too-long stays", () => {
+    assert.equal(
+      parseSearchStayDates({ checkIn: "2099-07-01" }),
+      undefined,
+    );
+    assert.equal(
+      parseSearchStayDates({
+        checkIn: "2099-07-05",
+        lastNight: "2099-07-01",
+      }),
+      undefined,
+    );
+    assert.equal(
+      parseSearchStayDates({
+        checkIn: "2099-01-01",
+        lastNight: "2099-05-01",
+      }),
+      undefined,
     );
   });
 });
