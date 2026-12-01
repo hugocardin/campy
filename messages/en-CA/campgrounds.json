@@ -206,7 +206,7 @@
     "paySuccessCta": "Pay (success)",
     "payFailureCta": "Pay (failure)",
     "changeDatesCta": "Change dates",
-    "holdNoLongerActive": "This hold is no longer active. Check My bookings if you already paid.",
+    "holdNoLongerActive": "This hold is no longer active. If you already paid, open",
     "confirmedTitle": "Booking confirmed",
     "confirmedDescription": "Your simulated payment succeeded and the stay is confirmed.",
     "confirmedTotal": "Total: {total}",

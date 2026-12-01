@@ -73,7 +73,11 @@ export default function BookSiteClient({
   const router = useRouter();
 
   const [isPending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{
+    kind: "error" | "notice";
+    text: string;
+    linkToBookings?: boolean;
+  } | null>(null);
   const [checkIn, setCheckIn] = useState(initialHold?.check_in ?? "");
   const [lastNight, setLastNight] = useState(
     initialHold ? inclusiveLastNight(initialHold.check_out) : "",
@@ -84,6 +88,40 @@ export default function BookSiteClient({
   const [hold, setHold] = useState<BookingRpcRow | null>(
     simulatedPaymentsEnabled ? initialHold : null,
   );
+
+  const clearBanner = () => setBanner(null);
+  const showError = (text: string) =>
+    setBanner({ kind: "error", text });
+  const showHoldGoneNotice = () =>
+    setBanner({
+      kind: "notice",
+      text: t("holdNoLongerActive"),
+      linkToBookings: true,
+    });
+
+  const bannerNode = banner ? (
+    <p
+      className={
+        banner.kind === "notice"
+          ? "text-sm text-muted-foreground"
+          : "text-sm text-destructive"
+      }
+      role={banner.kind === "error" ? "alert" : "status"}
+    >
+      {banner.text}
+      {banner.linkToBookings ? (
+        <>
+          {" "}
+          <Link
+            href={routes.profileBookings()}
+            className="underline underline-offset-2"
+          >
+            {t("myBookingsCta")}
+          </Link>
+        </>
+      ) : null}
+    </p>
+  ) : null;
 
   const preview = useMemo(
     () =>
@@ -115,10 +153,10 @@ export default function BookSiteClient({
     details?: Record<string, unknown>,
   ) => {
     if (details && isParseReason(details.reason)) {
-      setError(messageForReason(details.reason));
+      showError(messageForReason(details.reason));
       return;
     }
-    setError(
+    showError(
       withErrorReference(
         translateErrorCode(errorCode, tErrors, tc("error"), details),
         details,
@@ -137,13 +175,13 @@ export default function BookSiteClient({
   };
 
   const onHold = () => {
-    setError(null);
+    clearBanner();
     if (!simulatedPaymentsEnabled) {
-      setError(t("paymentsUnavailable"));
+      showError(t("paymentsUnavailable"));
       return;
     }
     if (!preview.ok) {
-      setError(messageForReason(preview.reason));
+      showError(messageForReason(preview.reason));
       return;
     }
     startTransition(async () => {
@@ -164,22 +202,36 @@ export default function BookSiteClient({
 
   const onPay = (success: boolean) => {
     if (!hold) return;
-    setError(null);
+    clearBanner();
     startTransition(async () => {
+      const currentHold = hold;
       const result = await simulateBookingPaymentAction({
         campgroundId,
         siteId,
-        bookingId: hold.id,
+        bookingId: currentHold.id,
         success,
       });
       if (!result.success) {
+        const reason =
+          result.details && typeof result.details.reason === "string"
+            ? result.details.reason
+            : null;
+        if (
+          result.errorCode === "BOOKING_PAYMENT_FAILED" ||
+          result.errorCode === "BOOKING_HOLD_EXPIRED"
+        ) {
+          showActionError(result.errorCode, result.details);
+          resetToDates(currentHold);
+          router.refresh();
+          return;
+        }
+        if (result.errorCode === "DB_NOT_FOUND" || reason === "not_pending") {
+          showHoldGoneNotice();
+          resetToDates(currentHold);
+          router.refresh();
+          return;
+        }
         showActionError(result.errorCode, result.details);
-        if (result.errorCode === "BOOKING_PAYMENT_FAILED") {
-          resetToDates();
-        }
-        if (result.errorCode === "BOOKING_HOLD_EXPIRED") {
-          resetToDates();
-        }
         return;
       }
       setHold(result.data);
@@ -190,7 +242,7 @@ export default function BookSiteClient({
 
   const onChangeDates = () => {
     if (!hold) return;
-    setError(null);
+    clearBanner();
     startTransition(async () => {
       const currentHold = hold;
       const result = await cancelPendingBookingHoldAction({
@@ -211,7 +263,7 @@ export default function BookSiteClient({
           return;
         }
         if (result.errorCode === "DB_NOT_FOUND" || reason === "not_pending") {
-          setError(t("holdNoLongerActive"));
+          showHoldGoneNotice();
           resetToDates(currentHold);
           router.refresh();
           return;
@@ -302,11 +354,7 @@ export default function BookSiteClient({
                 })}
               </p>
             ) : null}
-            {error ? (
-              <p className="text-sm text-destructive" role="alert">
-                {error}
-              </p>
-            ) : null}
+            {bannerNode}
             <Button
               onClick={onHold}
               disabled={isPending || !preview.ok || !simulatedPaymentsEnabled}
@@ -343,11 +391,7 @@ export default function BookSiteClient({
                 })}
               </p>
             ) : null}
-            {error ? (
-              <p className="text-sm text-destructive" role="alert">
-                {error}
-              </p>
-            ) : null}
+            {bannerNode}
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               <Button onClick={() => onPay(true)} disabled={isPending}>
                 {isPending ? (
