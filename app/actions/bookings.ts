@@ -5,6 +5,7 @@ import {
   parseCreateBookingStay,
   type ParseCreateBookingStayReason,
 } from "@/lib/bookings/create";
+import { requestBookingConfirmationEmail } from "@/lib/bookings/request-confirmation-email";
 import { parseBookingRpcRow, type BookingRpcRow } from "@/lib/bookings/rpc-row";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import {
@@ -25,6 +26,7 @@ import {
 } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 import type { PostgrestError } from "@supabase/supabase-js";
+import { getLocale } from "next-intl/server";
 
 const CREATE_DETAIL_REASONS = new Set<ParseCreateBookingStayReason>([
   "invalid_check_in",
@@ -260,6 +262,12 @@ export async function simulateBookingPaymentAction(input: {
       });
     }
     if (row.outcome === "confirmed") {
+      // D7: fire-and-forget email — never fail the confirmed booking.
+      const locale = await getLocale();
+      await requestBookingConfirmationEmail({
+        bookingId: row.id,
+        locale,
+      });
       return resultSuccess(row);
     }
 

@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { requestBookingConfirmationEmail } from "./request-confirmation-email";
+
+describe("requestBookingConfirmationEmail", () => {
+  const bookingId = "22222222-2222-4222-8222-222222222222";
+
+  it("returns ok when function reports success", async () => {
+    const result = await requestBookingConfirmationEmail({
+      bookingId,
+      locale: "en-CA",
+      invoke: async () => ({
+        data: { ok: true, booking_id: bookingId },
+        error: null,
+      }),
+    });
+    assert.deepEqual(result, { ok: true, bookingId });
+  });
+
+  it("passes through skipped", async () => {
+    const result = await requestBookingConfirmationEmail({
+      bookingId,
+      invoke: async () => ({
+        data: { ok: true, skipped: "already_sent" },
+        error: null,
+      }),
+    });
+    assert.deepEqual(result, {
+      ok: true,
+      bookingId,
+      skipped: "already_sent",
+    });
+  });
+
+  it("maps invoke transport errors without throwing", async () => {
+    const result = await requestBookingConfirmationEmail({
+      bookingId,
+      invoke: async () => ({
+        data: null,
+        error: { message: "FunctionsFetchError" },
+      }),
+    });
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.error, "FunctionsFetchError");
+      assert.equal(result.bookingId, bookingId);
+    }
+  });
+
+  it("maps function body errors without throwing", async () => {
+    const result = await requestBookingConfirmationEmail({
+      bookingId,
+      invoke: async () => ({
+        data: { ok: false, error: "resend_not_configured" },
+        error: null,
+      }),
+    });
+    assert.deepEqual(result, {
+      ok: false,
+      error: "resend_not_configured",
+      bookingId,
+    });
+  });
+
+  it("swallows unexpected throws", async () => {
+    const result = await requestBookingConfirmationEmail({
+      bookingId,
+      invoke: async () => {
+        throw new Error("boom");
+      },
+    });
+    assert.deepEqual(result, {
+      ok: false,
+      error: "boom",
+      bookingId,
+    });
+  });
+});

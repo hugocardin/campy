@@ -77,6 +77,7 @@ callback rejects other OTP types (`recovery`, `magiclink`, …).
 | --- | --- |
 | `migrations/` | Ordered SQL migrations (apply in filename order) |
 | `probes/` | Manual verification notes / SQL checklists |
+| `functions/` | Edge Functions (D7 `send-booking-confirmation` + Resend) |
 
 There is no full CLI project yet (`config.toml` optional). Prefer **one** apply path per migration to avoid history drift.
 
@@ -256,6 +257,28 @@ Guest writes are **SECURITY DEFINER RPCs** only (no PostgREST INSERT/UPDATE gran
 **App host env:** set `CAMPY_SIMULATED_PAYMENTS=1` to enable D5 hold + stub pay UI/actions. When unset, create/simulate actions refuse and the book page shows unavailable copy (no orphan pending holds).
 
 Review follow-ups: `20261201180518_create_booking_review_fix`, `20261201181025_create_booking_review_followup`. Probe: `probes/create-booking-d5.md`.
+
+## Booking confirmation emails (D7)
+
+Edge Function `send-booking-confirmation` + Resend. App calls it from
+`simulateBookingPaymentAction` only after `outcome === "confirmed"` (never for
+pending holds). Phase F Stripe webhook should reuse the same invoke helper
+(`lib/bookings/request-confirmation-email.ts`).
+
+| Piece | Detail |
+| --- | --- |
+| Migration | `20261201191229_bookings_confirmation_email_sent_at` — server-owned stamp; **not** in `BOOKING_GUEST_COLUMNS` |
+| Function | `supabase/functions/send-booking-confirmation` — `service_role` Bearer only |
+| Email | Guest `profiles.email`; body: park, site, location, first/last night, nights, total (`en-CA` / `fr-CA`) |
+
+**Edge Function secrets** (Dashboard → Edge Functions → Secrets):
+
+| Name | Required | Notes |
+| --- | --- | --- |
+| `RESEND_API_KEY` | to send | From [resend.com/api-keys](https://resend.com/api-keys) |
+| `RESEND_FROM` | no | Default `Campy <onboarding@resend.dev>` (sandbox → account owner only until domain verified) |
+
+Probe: `probes/booking-confirmation-email-d7.md`.
 
 Platform admin UI: `/platformAdmin/campgrounds/[id]/sites/[siteId]/availability` (inclusive first/last night; stores exclusive `ends_on`).
 
