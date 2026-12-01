@@ -146,7 +146,14 @@ export function estimateStayTotal(
   pricingRules: unknown,
   checkIn: string,
   checkOut: string,
+  guests?: number | null,
 ): number {
   if (!Number.isFinite(pricePerNight) || pricePerNight < 0) return 0;
-  return siteStayTotalPrice(pricePerNight, pricingRules ?? {}, checkIn, checkOut);
+  return siteStayTotalPrice(
+    pricePerNight,
+    pricingRules ?? {},
+    checkIn,
+    checkOut,
+    guests,
+  );
 }

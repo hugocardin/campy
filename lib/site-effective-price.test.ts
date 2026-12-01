@@ -113,12 +113,41 @@ describe("sitePriceForNight", () => {
     assert.equal(sitePriceForNight(30, leapEnd, "2028-02-29"), 50);
   });
 
-  it("ignores per-person rules until guest count exists", () => {
+  it("ignores per-person when guests omitted", () => {
     const rules = {
       perPerson: { amount: 10, included: 2 },
       "per-person": { amount: 99 },
     };
     assert.equal(sitePriceForNight(40, rules, "2030-06-05"), 40);
+  });
+
+  it("applies per-person after weekend/season when guests set", () => {
+    const rules = {
+      perPerson: { amount: 10, included: 2 },
+      "per-person": { amount: 99 },
+    };
+    // Prefer perPerson over per-person; 4 guests → 2 extras × 10.
+    assert.equal(sitePriceForNight(40, rules, "2030-06-05", 4), 60);
+    assert.equal(sitePriceForNight(40, rules, "2030-06-05", 2), 40);
+    assert.equal(sitePriceForNight(40, rules, "2030-06-05", 1), 40);
+
+    const withWeekend = {
+      weekend: { multiplier: 1.5 },
+      perPerson: { amount: 10, included: 2 },
+    };
+    // Fri base 40 → weekend 60 → +20 for 4 guests.
+    assert.equal(sitePriceForNight(40, withWeekend, "2030-06-07", 4), 80);
+  });
+
+  it("defaults included to 0 and prefers key aliases", () => {
+    assert.equal(
+      sitePriceForNight(40, { per_person: { amount: 5 } }, "2030-06-05", 2),
+      50,
+    );
+    assert.equal(
+      sitePriceForNight(40, { "per-person": { amount: 7 } }, "2030-06-05", 1),
+      47,
+    );
   });
 
   it("ignores malformed / out-of-bounds rules", () => {
@@ -157,6 +186,19 @@ describe("siteStayTotalPrice / effective nightly", () => {
 
   it("returns base when dates omitted", () => {
     assert.equal(siteEffectiveNightlyPrice(42.5, { weekend: { amount: 99 } }), 42.5);
+  });
+
+  it("applies per-person on undated base when guests set", () => {
+    assert.equal(
+      siteEffectiveNightlyPrice(
+        40,
+        { perPerson: { amount: 10, included: 2 }, weekend: { amount: 99 } },
+        null,
+        null,
+        4,
+      ),
+      60,
+    );
   });
 
   it("returns null/0 for invalid/partial/too-long dates", () => {

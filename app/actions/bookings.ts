@@ -17,6 +17,7 @@ import {
   resultError,
   resultSuccess,
 } from "@/lib/errors";
+import { formatGuestCountParam, parseGuestCount } from "@/lib/guest-count";
 import { isUuid } from "@/lib/is-uuid";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
@@ -141,6 +142,8 @@ export async function createBookingAction(input: {
   siteId: string;
   checkIn: string;
   lastNight: string;
+  /** Optional party size for per-person pricing_rules (A23). */
+  guests?: number | null;
 }): Promise<ActionResult<BookingRpcRow>> {
   try {
     if (!isSimulatedPaymentsEnabled()) {
@@ -191,10 +194,21 @@ export async function createBookingAction(input: {
       return mapParseReason(parsed.reason);
     }
 
+    // Optional guests: accept number or digit string; invalid → omit (no per-person).
+    const guests =
+      typeof input.guests === "number"
+        ? formatGuestCountParam(input.guests) != null
+          ? input.guests
+          : undefined
+        : parseGuestCount(
+            input.guests == null ? undefined : String(input.guests),
+          );
+
     const { data, error } = await supabase.rpc("create_booking", {
       p_site_id: input.siteId,
       p_check_in: parsed.checkIn,
       p_check_out: parsed.checkOut,
+      p_guests: guests ?? null,
     });
 
     if (error) {

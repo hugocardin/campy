@@ -26,6 +26,10 @@ import {
   formatGuestAmenityCodesParam,
 } from "@/lib/guest-amenity-codes";
 import {
+  formatGuestCountParam,
+  SEARCH_QUERY_GUESTS,
+} from "@/lib/guest-count";
+import {
   type GuestSiteTypeCode,
   campingSiteAttrsAllowed,
   formatGuestSiteTypesParam,
@@ -84,6 +88,8 @@ export type CampgroundQueryState = {
   checkIn?: string;
   /** Inclusive last night (URL `lastNight`); D8. */
   lastNight?: string;
+  /** Party size (URL `guests`); A23 — drives per-person pricing. */
+  guests?: number;
 };
 
 /** Merge a partial update onto the latest query state (hookups / geo / province). */
@@ -122,12 +128,14 @@ export function withLatestCampgroundFilters(
   const checkInRaw = "checkIn" in patch ? patch.checkIn : latest.checkIn;
   const lastNightRaw =
     "lastNight" in patch ? patch.lastNight : latest.lastNight;
+  const guestsRaw = "guests" in patch ? patch.guests : latest.guests;
   const hookups = normalizeHookupFilters({
     amps: "amps" in patch ? (patch.amps ?? []) : latest.amps,
     water: patch.water ?? latest.water,
     sewer: patch.sewer ?? latest.sewer,
     fullHookup: patch.fullHookup ?? latest.fullHookup,
   });
+  const guestsParam = formatGuestCountParam(guestsRaw);
   return {
     q: patch.q,
     sort: patch.sort,
@@ -155,6 +163,7 @@ export function withLatestCampgroundFilters(
     checkIn: checkInRaw && isIsoDateString(checkInRaw) ? checkInRaw : undefined,
     lastNight:
       lastNightRaw && isIsoDateString(lastNightRaw) ? lastNightRaw : undefined,
+    guests: guestsParam != null ? Number(guestsParam) : undefined,
   };
 }
 
@@ -189,6 +198,7 @@ export function siteFiltersFromQueryState(
     | "amenityCodes"
     | "checkIn"
     | "lastNight"
+    | "guests"
   >,
   lodgingCodes?: ReadonlySet<string> | null,
 ): CampgroundSiteFilters {
@@ -215,6 +225,7 @@ export function siteFiltersFromQueryState(
     amenityCodes: state.amenityCodes,
     checkIn: state.checkIn,
     lastNight: state.lastNight,
+    guests: state.guests,
   };
 }
 
@@ -251,6 +262,7 @@ export function siteFiltersKey(
     // Only a valid pair affects RPC results / list sync.
     stay?.checkIn ?? "",
     stay?.lastNight ?? "",
+    formatGuestCountParam(filters.guests) ?? "",
   ].join("|");
 }
 
@@ -358,6 +370,8 @@ export function buildCampgroundSearchParams(
     params.set(SEARCH_QUERY_CHECK_IN, stay.checkIn);
     params.set(SEARCH_QUERY_LAST_NIGHT, stay.lastNight);
   }
+  const guestsParam = formatGuestCountParam(next.guests);
+  if (guestsParam) params.set(SEARCH_QUERY_GUESTS, guestsParam);
   return params;
 }
 

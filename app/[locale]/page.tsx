@@ -106,6 +106,7 @@ export default async function Home({ searchParams }: PageProps) {
       amenities: firstParam(params.amenities),
       checkIn: firstParam(params.checkIn),
       lastNight: firstParam(params.lastNight),
+      guests: firstParam(params.guests),
     },
     lodgingCodes,
   );

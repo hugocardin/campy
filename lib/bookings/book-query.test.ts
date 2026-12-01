@@ -7,14 +7,15 @@ import {
 } from "./book-query";
 
 describe("parseBookStayQuery", () => {
-  it("keeps ISO checkIn / lastNight from a record", () => {
+  it("keeps ISO checkIn / lastNight / guests from a record", () => {
     assert.deepEqual(
       parseBookStayQuery({
         checkIn: "2026-07-01",
         lastNight: "2026-07-03",
+        guests: "4",
         extra: "drop-me",
       }),
-      { checkIn: "2026-07-01", lastNight: "2026-07-03" },
+      { checkIn: "2026-07-01", lastNight: "2026-07-03", guests: 4 },
     );
   });
 
@@ -49,6 +50,19 @@ describe("buildBookStaySearchParams", () => {
     assert.equal(buildBookStaySearchParams(null).toString(), "");
     assert.equal(buildBookStaySearchParams({}).toString(), "");
   });
+
+  it("emits guests when valid", () => {
+    const params = buildBookStaySearchParams({
+      checkIn: "2026-07-01",
+      lastNight: "2026-07-03",
+      guests: 3,
+    });
+    assert.equal(params.get("guests"), "3");
+    assert.equal(
+      buildBookStaySearchParams({ guests: 0 }).toString(),
+      "",
+    );
+  });
 });
 
 describe("bookStayQueryEquals", () => {
@@ -59,6 +73,14 @@ describe("bookStayQueryEquals", () => {
         { checkIn: "2026-07-01" },
         { checkIn: "2026-07-01", lastNight: "2026-07-02" },
       ),
+      false,
+    );
+    assert.equal(
+      bookStayQueryEquals({ guests: 2 }, { guests: 2 }),
+      true,
+    );
+    assert.equal(
+      bookStayQueryEquals({ guests: 2 }, { guests: 3 }),
       false,
     );
   });
