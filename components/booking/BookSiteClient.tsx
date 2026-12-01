@@ -192,26 +192,31 @@ export default function BookSiteClient({
     if (!hold) return;
     setError(null);
     startTransition(async () => {
+      const currentHold = hold;
       const result = await cancelPendingBookingHoldAction({
         campgroundId,
         siteId,
-        bookingId: hold.id,
+        bookingId: currentHold.id,
       });
       if (!result.success) {
-        showActionError(result.errorCode, result.details);
         const reason =
           result.details && typeof result.details.reason === "string"
             ? result.details.reason
             : null;
         // Hold already gone (other tab / sweep / confirmed) — leave pay step.
-        if (
-          result.errorCode === "DB_NOT_FOUND" ||
-          result.errorCode === "BOOKING_HOLD_EXPIRED" ||
-          reason === "not_pending"
-        ) {
-          resetToDates();
+        if (result.errorCode === "BOOKING_HOLD_EXPIRED") {
+          // Cancel committed; treat like success for Change dates.
+          resetToDates(currentHold);
           router.refresh();
+          return;
         }
+        if (result.errorCode === "DB_NOT_FOUND" || reason === "not_pending") {
+          setError(t("holdNoLongerActive"));
+          resetToDates(currentHold);
+          router.refresh();
+          return;
+        }
+        showActionError(result.errorCode, result.details);
         return;
       }
       resetToDates(result.data);
