@@ -51,7 +51,7 @@
     "siteTypeLODGING": "Cabin / lodging",
     "maxPriceLabel": "Max nightly price",
     "maxPricePlaceholder": "e.g. 75",
-    "maxPriceHint": "Parks with at least one matching site at or below this listed nightly rate in the selected currency. No currency conversion — other currencies are excluded when a max price is set.",
+    "maxPriceHint": "Parks with at least one matching site at or below this nightly rate in the selected currency. With stay dates, the rate is the average for those nights (weekend/season rules); without dates, the listed base price. No currency conversion — other currencies are excluded when a max price is set.",
     "priceCurrencyLabel": "Price currency",
     "priceCurrencyScopeNote": "Prices in {currency} · parks listed in other currencies are hidden (no conversion).",
     "noResultsCurrencyScope": "No parks match this max price in {currency}. Clear the price filter or try another currency.",

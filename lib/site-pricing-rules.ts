@@ -1,10 +1,8 @@
 /**
  * `sites.pricing_rules` is jsonb default `'{}'::jsonb`.
- * Column comment on `price_per_night_base` mentions future weekend/season/
- * per-person rules, but there is no typed schema yet — guest search ignores
- * this column until date-aware pricing (Phase D).
- *
- * Admin UI: safe JSON **object** editor only. Do not invent a booking engine.
+ * Evaluation (weekend / season) lives in `lib/site-effective-price.ts` and
+ * SQL `site_price_for_night`. Per-person keys are reserved until guest-count
+ * search (#24 §2). Admin UI: safe JSON **object** editor only.
  */
 
 /** Max length of the *compact* serialized payload (UTF-16 code units). */

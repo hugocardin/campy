@@ -30,6 +30,8 @@ import {
   inclusiveLastNight,
   isIsoDateString,
 } from "@/lib/site-availability-blocks";
+import { siteEffectiveNightlyPrice } from "@/lib/site-effective-price";
+import type { PricingRulesObject } from "@/lib/site-pricing-rules";
 import { Link, getPathname, useRouter } from "@/i18n/navigation";
 import { Loader2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -47,7 +49,10 @@ type Props = {
   campgroundName: string;
   siteId: string;
   siteName: string;
+  /** Listed base nightly (`sites.price_per_night_base`). */
   pricePerNight: number;
+  /** Optional weekend/season rules — same object booking RPC evaluates. */
+  pricingRules?: PricingRulesObject;
   minStayNights: number;
   currency: GuestPriceCurrency;
   /** Resume pay step after refresh when a live pending hold exists. */
@@ -78,6 +83,7 @@ export default function BookSiteClient({
   siteId,
   siteName,
   pricePerNight,
+  pricingRules,
   minStayNights,
   currency,
   initialHold = null,
@@ -197,8 +203,22 @@ export default function BookSiteClient({
 
   const estimate =
     preview.ok
-      ? estimateBookingTotal(pricePerNight, preview.nights)
+      ? estimateBookingTotal(pricePerNight, preview.nights, {
+          pricingRules,
+          checkIn: preview.checkIn,
+          checkOut: preview.checkOut,
+        })
       : null;
+
+  const displayNightly =
+    preview.ok
+      ? (siteEffectiveNightlyPrice(
+          pricePerNight,
+          pricingRules ?? {},
+          preview.checkIn,
+          preview.checkOut,
+        ) ?? pricePerNight)
+      : pricePerNight;
 
   const messageForReason = (reason: ParseCreateBookingStayReason) => {
     const key = CREATE_BOOKING_PARSE_REASON_MESSAGE_KEY[reason];
@@ -370,7 +390,7 @@ export default function BookSiteClient({
             <span className="text-muted-foreground">
               {t("pricePerNightLabel")}:{" "}
             </span>
-            {formatMoney(pricePerNight)}
+            {formatMoney(displayNightly)}
           </p>
           <p>
             <span className="text-muted-foreground">{t("minStayLabel")}: </span>

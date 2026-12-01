@@ -8,6 +8,7 @@ import {
   isIsoDateString,
   nightsBetween,
 } from "@/lib/site-availability-blocks";
+import { siteStayTotalPrice } from "@/lib/site-effective-price";
 
 /** Max nights for one guest booking. Keep in sync with create_booking RPC. */
 export const BOOKING_MAX_NIGHTS = 90;
@@ -120,10 +121,19 @@ export function parseCreateBookingStay(
   };
 }
 
-/** Estimate total from base nightly price (display only — server owns write). */
+/**
+ * Estimate total for display only — server owns write via
+ * `site_stay_total_price` (base × nights, or weekend/season rules when
+ * `pricingRules` + stay window are passed).
+ */
 export function estimateBookingTotal(
   pricePerNight: number,
   nights: number,
+  options?: {
+    pricingRules?: unknown;
+    checkIn?: string;
+    checkOut?: string;
+  },
 ): number {
   if (
     !Number.isFinite(pricePerNight) ||
@@ -132,6 +142,15 @@ export function estimateBookingTotal(
     nights < 1
   ) {
     return 0;
+  }
+  const { pricingRules, checkIn, checkOut } = options ?? {};
+  if (checkIn != null && checkOut != null) {
+    return siteStayTotalPrice(
+      pricePerNight,
+      pricingRules ?? {},
+      checkIn,
+      checkOut,
+    );
   }
   return Math.round(pricePerNight * nights * 100) / 100;
 }
