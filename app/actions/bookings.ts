@@ -54,6 +54,27 @@ function revalidateBookingPages(campgroundId: string, siteId: string) {
   revalidateLocalizedPath(routes.campgroundDetail(campgroundId));
 }
 
+/** Stamp confirmation_locale once (create-time preferred for Phase F). */
+async function stampConfirmationLocaleIfNull(
+  bookingId: string,
+  locale: string,
+): Promise<void> {
+  const admin = getSupabaseAdmin();
+  const { error } = await admin
+    .from("bookings")
+    .update({
+      confirmation_locale: normalizeBookingConfirmationLocale(locale),
+    })
+    .eq("id", bookingId)
+    .is("confirmation_locale", null);
+  if (error) {
+    console.warn("[bookings] confirmation_locale stamp failed", {
+      bookingId,
+      error,
+    });
+  }
+}
+
 function detailReason(
   error: PostgrestError,
 ): ParseCreateBookingStayReason | undefined {
@@ -178,6 +199,12 @@ export async function createBookingAction(input: {
       return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
     }
 
+    // D7: persist UI locale at create so Phase F webhook confirm can email in-locale.
+    const locale = normalizeBookingConfirmationLocale(
+      await getLocale().catch(() => null),
+    );
+    await stampConfirmationLocaleIfNull(row.id, locale);
+
     revalidateBookingPages(input.campgroundId, input.siteId);
     return resultSuccess(row);
   } catch (err) {
@@ -268,21 +295,14 @@ export async function simulateBookingPaymentAction(input: {
       const locale = normalizeBookingConfirmationLocale(
         await getLocale().catch(() => null),
       );
-      // Persist locale for Phase F webhook (no request locale there).
-      try {
-        await admin
-          .from("bookings")
-          .update({ confirmation_locale: locale })
-          .eq("id", row.id);
-      } catch (err) {
-        console.warn("[bookings] confirmation_locale stamp threw", err);
-      }
-      after(() =>
-        requestBookingConfirmationEmail({
+      after(async () => {
+        // Fill only if create-time stamp missed (do not overwrite).
+        await stampConfirmationLocaleIfNull(row.id, locale);
+        await requestBookingConfirmationEmail({
           bookingId: row.id,
           locale,
-        }),
-      );
+        });
+      });
       return resultSuccess(row);
     }
 

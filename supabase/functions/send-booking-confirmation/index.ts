@@ -120,12 +120,9 @@ function normalizeLocale(value: unknown): EmailLocale {
   return value === "fr-CA" ? "fr-CA" : "en-CA";
 }
 
-function resolveLocale(
-  rowLocale: string | null | undefined,
-  bodyLocale: unknown,
-): EmailLocale {
+function resolveLocale(rowLocale: string | null | undefined): EmailLocale {
   if (rowLocale === "fr-CA" || rowLocale === "en-CA") return rowLocale;
-  return normalizeLocale(bodyLocale);
+  return "en-CA";
 }
 
 function isUuid(value: unknown): value is string {
@@ -394,7 +391,25 @@ Deno.serve(async (req) => {
     });
   }
 
-  const locale = resolveLocale(row.confirmation_locale, record.locale);
+  // Persist invoke locale onto the row if create-time stamp missed — then
+  // build the payload from the row only so Resend Idempotency-Key retries match.
+  if (row.confirmation_locale !== "en-CA" && row.confirmation_locale !== "fr-CA") {
+    const fromBody = normalizeLocale(record.locale);
+    const { error: localeStampError } = await admin
+      .from("bookings")
+      .update({ confirmation_locale: fromBody })
+      .eq("id", row.id)
+      .is("confirmation_locale", null);
+    if (localeStampError) {
+      console.warn("[send-booking-confirmation] locale stamp failed", {
+        bookingId: row.id,
+        localeStampError,
+      });
+    } else {
+      row.confirmation_locale = fromBody;
+    }
+  }
+  const locale = resolveLocale(row.confirmation_locale);
 
   const park = row.sites?.campgrounds;
   const siteName = row.sites?.name?.trim() || "Site";
@@ -460,12 +475,28 @@ Deno.serve(async (req) => {
         sent_at: again.confirmation_email_sent_at,
       });
     }
-    return json(200, {
-      ok: true,
-      skipped: "claim_in_progress",
+    return json(409, {
+      ok: false,
+      error: "claim_in_progress",
+      retryable: true,
       booking_id: row.id,
       claimed_at: again?.confirmation_email_claimed_at ?? null,
     });
+  }
+
+  async function releaseClaim(): Promise<void> {
+    const { error: releaseError } = await admin
+      .from("bookings")
+      .update({ confirmation_email_claimed_at: null })
+      .eq("id", row.id)
+      .eq("confirmation_email_claimed_at", claimIso)
+      .is("confirmation_email_sent_at", null);
+    if (releaseError) {
+      console.error("[send-booking-confirmation] claim release failed", {
+        bookingId: row.id,
+        releaseError,
+      });
+    }
   }
 
   const content = buildEmail({
@@ -502,7 +533,8 @@ Deno.serve(async (req) => {
     });
   } catch (err) {
     console.error("[send-booking-confirmation] Resend fetch failed", err);
-    return json(502, { ok: false, error: "resend_failed" });
+    await releaseClaim();
+    return json(502, { ok: false, error: "resend_failed", retryable: true });
   }
 
   const resendBody = await resendRes.json().catch(() => ({}));
@@ -510,10 +542,21 @@ Deno.serve(async (req) => {
     console.error("[send-booking-confirmation] Resend error", {
       status: resendRes.status,
       body: resendBody,
+      name: (resendBody as { name?: unknown }).name,
     });
+    await releaseClaim();
+    if (resendRes.status === 409) {
+      return json(409, {
+        ok: false,
+        error: "resend_idempotency_conflict",
+        retryable: false,
+        name: (resendBody as { name?: unknown }).name ?? null,
+      });
+    }
     return json(502, {
       ok: false,
       error: "resend_failed",
+      retryable: true,
       status: resendRes.status,
     });
   }
