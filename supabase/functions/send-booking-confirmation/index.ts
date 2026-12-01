@@ -116,10 +116,6 @@ function isAuthorized(req: Request): boolean {
   return jwtRole(token) === "service_role";
 }
 
-function normalizeLocale(value: unknown): EmailLocale {
-  return value === "fr-CA" ? "fr-CA" : "en-CA";
-}
-
 function resolveLocale(rowLocale: string | null | undefined): EmailLocale {
   if (rowLocale === "fr-CA" || rowLocale === "en-CA") return rowLocale;
   return "en-CA";
@@ -391,10 +387,15 @@ Deno.serve(async (req) => {
     });
   }
 
-  // Persist invoke locale onto the row if create-time stamp missed — then
-  // build the payload from the row only so Resend Idempotency-Key retries match.
-  if (row.confirmation_locale !== "en-CA" && row.confirmation_locale !== "fr-CA") {
-    const fromBody = normalizeLocale(record.locale);
+  // Only persist an explicit body locale — never stamp a guessed en-CA default
+  // (that would block a later real UI-locale fill). Payload still uses
+  // resolveLocale which defaults NULL → en-CA for this send only.
+  if (
+    row.confirmation_locale !== "en-CA" &&
+    row.confirmation_locale !== "fr-CA" &&
+    (record.locale === "en-CA" || record.locale === "fr-CA")
+  ) {
+    const fromBody = record.locale;
     const { error: localeStampError } = await admin
       .from("bookings")
       .update({ confirmation_locale: fromBody })
@@ -431,10 +432,15 @@ Deno.serve(async (req) => {
     : String(row.total_price);
 
   if (!RESEND_API_KEY) {
-    console.error(
-      "[send-booking-confirmation] RESEND_API_KEY missing — set Edge Function secret",
+    // Soft-fail only: confirm path never awaits this. D9 parks Resend setup.
+    console.warn(
+      "[send-booking-confirmation] RESEND_API_KEY missing — email skipped (Phase D9)",
     );
-    return json(503, { ok: false, error: "resend_not_configured" });
+    return json(503, {
+      ok: false,
+      error: "resend_not_configured",
+      retryable: true,
+    });
   }
 
   if (/onboarding@resend\.dev/i.test(RESEND_FROM)) {
@@ -546,11 +552,15 @@ Deno.serve(async (req) => {
     });
     await releaseClaim();
     if (resendRes.status === 409) {
+      const resendName = (resendBody as { name?: unknown }).name;
+      // concurrent_idempotent_requests: another in-flight send — retry later.
+      // invalid_idempotent_request: payload mismatch for same key — do not retry.
+      const retryable = resendName === "concurrent_idempotent_requests";
       return json(409, {
         ok: false,
         error: "resend_idempotency_conflict",
-        retryable: false,
-        name: (resendBody as { name?: unknown }).name ?? null,
+        retryable,
+        name: typeof resendName === "string" ? resendName : null,
       });
     }
     return json(502, {

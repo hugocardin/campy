@@ -30,4 +30,16 @@ describe("buildBookingConfirmationInvokeBody", () => {
       },
     );
   });
+
+  it("omits locale when unknown so the function does not stamp a guess", () => {
+    assert.deepEqual(
+      buildBookingConfirmationInvokeBody({
+        bookingId: "11111111-1111-4111-8111-111111111111",
+        locale: null,
+      }),
+      {
+        booking_id: "11111111-1111-4111-8111-111111111111",
+      },
+    );
+  });
 });

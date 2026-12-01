@@ -262,8 +262,9 @@ Review follow-ups: `20261201180518_create_booking_review_fix`, `20261201181025_c
 
 Edge Function `send-booking-confirmation` + Resend. App schedules it via
 `after()` from `simulateBookingPaymentAction` only after
-`outcome === "confirmed"` (never for pending holds). Phase F Stripe webhook
-should reuse the same invoke helper (`lib/bookings/request-confirmation-email.ts`).
+`outcome === "confirmed"` (never for pending holds). **Confirm always
+succeeds** if Resend is unset or send fails (soft-log only). Phase F Stripe
+webhook should reuse `lib/bookings/request-confirmation-email.ts`.
 
 | Piece | Detail |
 | --- | --- |
@@ -273,15 +274,15 @@ should reuse the same invoke helper (`lib/bookings/request-confirmation-email.ts
 | Locale | `bookings.confirmation_locale` stamped at **create** (confirm fills only if still NULL); function builds from the row |
 | Email | Guest `profiles.email`; park, site, location, check-in / last night / check-out, nights, total |
 
-**Edge Function secrets** (Dashboard → Edge Functions → Secrets):
+**Edge Function secrets** — **not required to merge D7** (parked as **D9**):
 
-| Name | Required | Notes |
+| Name | Required for merge? | Notes |
 | --- | --- | --- |
-| `RESEND_API_KEY` | to send | From [resend.com/api-keys](https://resend.com/api-keys) |
+| `RESEND_API_KEY` | no (D9) | Without it: `503 resend_not_configured`; guest confirm still succeeds |
 | `RESEND_FROM` | no | Default `Campy <onboarding@resend.dev>` (sandbox → account owner only). Set a verified domain for real guests. |
 | `BOOKING_CONFIRMATION_INVOKE_SECRET` | no | If set, also accept `x-campy-booking-email-secret` (same value on the app host) |
 
-**Follow-up (not in D7):** cron sweeper for `confirmed AND confirmation_email_sent_at IS NULL` (covers pre-Resend confirms / transient failures).
+**Parked (D9 / [#93](https://github.com/hugocardin/campy/issues/93)):** Resend account + secrets; cron sweeper for `confirmed AND confirmation_email_sent_at IS NULL`.
 
 Probe: `probes/booking-confirmation-email-d7.md`.
 

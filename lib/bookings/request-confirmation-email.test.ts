@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { FunctionsHttpError } from "@supabase/supabase-js";
 import { requestBookingConfirmationEmail } from "./request-confirmation-email";
 
 describe("requestBookingConfirmationEmail", () => {
@@ -45,6 +46,32 @@ describe("requestBookingConfirmationEmail", () => {
       assert.equal(result.error, "FunctionsFetchError");
       assert.equal(result.bookingId, bookingId);
     }
+  });
+
+  it("parses FunctionsHttpError JSON body for error + retryable", async () => {
+    const response = new Response(
+      JSON.stringify({
+        ok: false,
+        error: "claim_in_progress",
+        retryable: true,
+        booking_id: bookingId,
+      }),
+      { status: 409, headers: { "content-type": "application/json" } },
+    );
+    const result = await requestBookingConfirmationEmail({
+      bookingId,
+      invoke: async () => ({
+        data: null,
+        error: new FunctionsHttpError(response),
+      }),
+    });
+    assert.deepEqual(result, {
+      ok: false,
+      error: "claim_in_progress",
+      bookingId,
+      status: 409,
+      retryable: true,
+    });
   });
 
   it("maps function body errors without throwing", async () => {

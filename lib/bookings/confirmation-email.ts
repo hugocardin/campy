@@ -33,8 +33,13 @@ export function buildBookingConfirmationInvokeBody(input: {
   bookingId: string;
   locale?: string | null;
 }): BookingConfirmationInvokeBody {
-  return {
+  const body: BookingConfirmationInvokeBody = {
     booking_id: input.bookingId,
-    locale: normalizeBookingConfirmationLocale(input.locale),
   };
+  // Omit locale when unknown so the Edge Function does not permanently stamp
+  // a guessed en-CA default onto bookings.confirmation_locale.
+  if (input.locale != null && input.locale !== "") {
+    body.locale = normalizeBookingConfirmationLocale(input.locale);
+  }
+  return body;
 }

@@ -17,23 +17,27 @@ App hook: `simulateBookingPaymentAction` stamps `confirmation_locale`, then
 
 Set on the **Supabase project** (Dashboard → **Edge Functions** → **Secrets**):
 
-| Name | Required | Purpose |
+| Name | Required for merge? | Purpose |
 | --- | --- | --- |
-| `RESEND_API_KEY` | yes (to actually send) | [Resend API key](https://resend.com/api-keys) |
+| `RESEND_API_KEY` | **no** (D9) | Needed to actually send; without it function returns `503 resend_not_configured` and confirm still succeeds |
 | `RESEND_FROM` | no | From header; default `Campy <onboarding@resend.dev>` |
 | `BOOKING_CONFIRMATION_INVOKE_SECRET` | no | If set, require header `x-campy-booking-email-secret` (also set on app host) |
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically.
 
-**Resend setup (Hugo):**
+**Guest confirm is never blocked** by missing Resend or send failures: the app
+schedules the invoke in `after()` and treats all email errors as soft-fail.
+
+**Resend account/secrets (parked → D9):** do **not** block D7 merge. When ready:
 
 1. Create a Resend account + API key.
 2. Production: verify a sending domain and set `RESEND_FROM` (e.g.
    `Campy <bookings@yourdomain.com>`). Sandbox `onboarding@resend.dev` only
    delivers to the Resend account owner — the function logs a warning when that
    default is used.
-3. Redeploy after secrets change if needed:
+3. Set secrets on Edge Functions; redeploy if needed:
    `npx supabase functions deploy send-booking-confirmation --project-ref ccitrcywfpsowdzgovkt`
+4. Optional retry sweeper: [#93](https://github.com/hugocardin/campy/issues/93).
 
 App host does **not** need `RESEND_*`. Optional:
 `BOOKING_CONFIRMATION_INVOKE_SECRET` (same value as the Edge secret).

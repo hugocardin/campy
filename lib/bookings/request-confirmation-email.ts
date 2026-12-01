@@ -2,14 +2,21 @@ import {
   BOOKING_CONFIRMATION_FUNCTION,
   buildBookingConfirmationInvokeBody,
 } from "@/lib/bookings/confirmation-email";
+import { FunctionsHttpError } from "@supabase/supabase-js";
 
 export type RequestBookingConfirmationEmailResult =
   | { ok: true; skipped?: string; bookingId: string }
-  | { ok: false; error: string; status?: number; bookingId: string };
+  | {
+      ok: false;
+      error: string;
+      status?: number;
+      retryable?: boolean;
+      bookingId: string;
+    };
 
 type FunctionsInvokeResult = {
   data: unknown;
-  error: { message?: string } | null;
+  error: { message?: string; context?: unknown; name?: string } | null;
 };
 
 export type BookingConfirmationInvoker = (input: {
@@ -35,6 +42,35 @@ async function defaultInvoke(input: {
   });
 }
 
+async function readFunctionsHttpErrorBody(
+  error: unknown,
+): Promise<{
+  errorName: string;
+  retryable?: boolean;
+  status?: number;
+} | null> {
+  if (!(error instanceof FunctionsHttpError)) return null;
+  const response = error.context as Response | undefined;
+  const status =
+    response && typeof response.status === "number"
+      ? response.status
+      : undefined;
+  let body: Record<string, unknown> | null = null;
+  if (response && typeof response.json === "function") {
+    body = (await response.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
+  }
+  const errorName =
+    typeof body?.error === "string"
+      ? body.error
+      : error.message || "functions_http_error";
+  const retryable =
+    typeof body?.retryable === "boolean" ? body.retryable : undefined;
+  return { errorName, retryable, status };
+}
+
 /**
  * Ask the Edge Function to email the guest after a booking is confirmed.
  * Never throws — callers must not fail the booking on email errors.
@@ -52,6 +88,25 @@ export async function requestBookingConfirmationEmail(input: {
     });
 
     if (error) {
+      const fromHttp = await readFunctionsHttpErrorBody(error);
+      if (fromHttp) {
+        console.error("[bookings] confirmation email function HTTP error", {
+          bookingId: input.bookingId,
+          error: fromHttp.errorName,
+          status: fromHttp.status,
+          retryable: fromHttp.retryable,
+        });
+        return {
+          ok: false,
+          error: fromHttp.errorName,
+          bookingId: input.bookingId,
+          ...(fromHttp.status != null ? { status: fromHttp.status } : {}),
+          ...(fromHttp.retryable != null
+            ? { retryable: fromHttp.retryable }
+            : {}),
+        };
+      }
+
       console.error("[bookings] confirmation email invoke error", {
         bookingId: input.bookingId,
         message: error.message,
@@ -89,6 +144,9 @@ export async function requestBookingConfirmationEmail(input: {
       ok: false,
       error: errName,
       bookingId: input.bookingId,
+      ...(typeof payload?.retryable === "boolean"
+        ? { retryable: payload.retryable }
+        : {}),
     };
   } catch (err) {
     console.error("[bookings] confirmation email unexpected failure", {
