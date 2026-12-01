@@ -1,6 +1,5 @@
 import { redirect } from "@/i18n/navigation";
 import { parseAuthReason } from "@/lib/auth-reason";
-import { AUTH_REASON_ACCOUNT_DELETED } from "@/lib/bookings/account-deleted-result";
 import { toSafeInternalHref } from "@/lib/safe-internal-href";
 import { createClient } from "@/lib/supabase/server";
 import { generatePageMetadata } from "@/lib/utils";
@@ -34,12 +33,5 @@ export default async function AuthPage({
     return redirect({ href: redirectTo, locale });
   }
 
-  return (
-    <AuthForm
-      redirectTo={redirectTo}
-      noticeReason={noticeReason}
-      // Keep prop for older call sites / clarity when only account-deleted matters.
-      accountDeletedNotice={noticeReason === AUTH_REASON_ACCOUNT_DELETED}
-    />
-  );
+  return <AuthForm redirectTo={redirectTo} noticeReason={noticeReason} />;
 }

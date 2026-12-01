@@ -6,8 +6,26 @@ import {
 } from "@/lib/auth-reason";
 import { routes } from "@/lib/routes";
 import { toSafeInternalHref } from "@/lib/safe-internal-href";
+import { type EmailOtpType } from "@supabase/supabase-js";
 
 const LOCALE_SET = new Set<string>(routing.locales);
+
+/** OTP types this confirm callback may verify (signup / email only). */
+const EMAIL_CONFIRM_OTP_TYPES = new Set<string>(["signup", "email"]);
+
+/**
+ * Allow-list `type` for `verifyOtp` on `/auth/callback`.
+ * Rejects recovery / invite / magiclink / email_change so those flows cannot
+ * skip their intended UI by landing here with a token_hash.
+ */
+export function parseEmailConfirmOtpType(
+  value: string | null | undefined,
+): EmailOtpType | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().toLowerCase();
+  if (!EMAIL_CONFIRM_OTP_TYPES.has(trimmed)) return null;
+  return trimmed as EmailOtpType;
+}
 
 /** Prefer query locale (from sign-up), then cookie, then Accept-Language, then default. */
 export function resolveAuthCallbackLocale(input: {

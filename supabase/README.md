@@ -11,21 +11,24 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 ## Auth redirect allow-list (D6.1 sign-up `emailRedirectTo`)
 
 When **Confirm email** is enabled, `authAction` sign-up passes
-`options.emailRedirectTo` → `{publicOrigin}/auth/callback?redirect=…&locale=…`
-(sanitized via `toSafeInternalHref`). Public origin prefers the request
-`Origin` / `x-forwarded-*` host, then `NEXT_PUBLIC_SITE_URL`.
+`options.emailRedirectTo` → `{NEXT_PUBLIC_SITE_URL}/auth/callback?redirect=…&locale=…`
+(sanitized via `toSafeInternalHref`). The link origin is **only**
+`NEXT_PUBLIC_SITE_URL` / `SITE_URL` — never request `Origin` / `Host` headers
+(those are client-influenced; a wildcard Redirect URL + forged host could poison
+confirmation emails).
 
 The callback:
 
 - exchanges a PKCE `?code=` (default Confirm signup → ConfirmationURL flow), or
-- `verifyOtp` when `token_hash` + `type` are present (cross-device; needs template),
-- then redirects to the locale-prefixed sanitized target.
+- `verifyOtp` when `token_hash` + `type=email|signup` are present (cross-device),
+- then redirects to the locale-prefixed sanitized target (public origin prefers
+  `NEXT_PUBLIC_SITE_URL`, then forwarded host).
 
 **Dashboard (required before relying on confirmation links):**
 
 1. [Authentication → URL Configuration](https://supabase.com/dashboard/project/_/auth/url-configuration)
 2. Set **Site URL** to the production origin (same value as `NEXT_PUBLIC_SITE_URL`).
-3. Add to **Redirect URLs**:
+3. Add to **Redirect URLs** (prefer exact paths over broad wildcards):
    - `https://your.domain/auth/callback**`
    - Local: `http://localhost:3000/auth/callback**`
 
@@ -34,11 +37,10 @@ Without the allow-list entry, GoTrue ignores `emailRedirectTo` and falls back to
 Confirmation-disabled projects never hit this path (sign-up returns a session
 immediately).
 
-**`NEXT_PUBLIC_SITE_URL` per environment:** set it to the origin guests use
-for that deploy (production vs local). Preview deploys only produce preview
-callback URLs when that env var (or the request Origin) matches the preview
-host — a production Site URL on a preview pod still points confirmation links
-at production (and the PKCE verifier cookie will not match).
+**`NEXT_PUBLIC_SITE_URL` per environment:** set it to the origin guests use for
+that deploy (production vs `http://localhost:3000`). Preview deploys need the
+preview origin in that env var if you want preview confirmation links; leaving
+production Site URL on a preview pod points emails at production.
 
 **PKCE same-browser limitation:** default ConfirmationURL + `exchangeCodeForSession`
 needs the `code_verifier` cookie from the browser that signed up. Opening the
@@ -46,17 +48,22 @@ email on another device confirms the account in GoTrue but the exchange fails;
 the callback then sends the guest to `/auth` with `reason=email-confirm-failed`
 (criteria preserved) so they can sign in.
 
-**Optional cross-device (token hash):** change the Confirm signup template to
-link with `token_hash` onto the same callback, e.g.
+**Optional cross-device (token hash):** keep the default ConfirmationURL (PKCE)
+unless you need phone/other-browser confirm. If you switch the Confirm signup
+template, `{{ .RedirectTo }}` must already be the full callback URL with a query
+string (`…/auth/callback?redirect=…&locale=…`). Then:
 
 ```html
-<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=signup"
+<!-- Requires Redirect URLs allow-list + emailRedirectTo always set -->
+<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email"
   >Confirm email address</a
 >
 ```
 
-(`RedirectTo` is `emailRedirectTo`, which already includes `?redirect=&locale=`.)
-Then `/auth/callback` uses `verifyOtp` and works across devices.
+Do **not** append `&token_hash=…` when RedirectTo may be bare Site URL (allow-list
+miss or omitted `emailRedirectTo`) — that yields `https://host&token_hash=…` and
+breaks every confirmation. Prefer `type=email` over deprecated `signup`. The
+callback rejects other OTP types (`recovery`, `magiclink`, …).
 
 ## Layout
 

@@ -55,6 +55,10 @@ export type BuildSignUpEmailRedirectToInput = {
  * Returns `null` when no usable origin can be resolved (malformed env) so
  * callers can omit `emailRedirectTo` instead of throwing during sign-up.
  *
+ * Origin is `NEXT_PUBLIC_SITE_URL` / `SITE_URL` only (optional
+ * `siteUrlCandidates` for tests). Do not pass request `Origin`/`Host` —
+ * those are not trusted for confirmation emails.
+ *
  * Must be allow-listed under Supabase Dashboard → Authentication → URL
  * Configuration → Redirect URLs (e.g. `https://your.domain/auth/callback**`).
  * Site URL alone is not enough when confirmation is on.

@@ -4,6 +4,7 @@ import {
   authCallbackFailureReason,
   buildAuthCallbackFallbackHref,
   buildLocalizedAuthTarget,
+  parseEmailConfirmOtpType,
   resolveAuthCallbackLocale,
 } from "./auth-callback";
 import {
@@ -54,6 +55,19 @@ describe("buildLocalizedAuthTarget", () => {
       ),
       "/en-CA/campgrounds/a/sites/b/book?checkIn=2026-07-01",
     );
+  });
+});
+
+describe("parseEmailConfirmOtpType", () => {
+  it("allows signup/email and rejects other OTP types", () => {
+    assert.equal(parseEmailConfirmOtpType("signup"), "signup");
+    assert.equal(parseEmailConfirmOtpType("email"), "email");
+    assert.equal(parseEmailConfirmOtpType("EMAIL"), "email");
+    assert.equal(parseEmailConfirmOtpType("recovery"), null);
+    assert.equal(parseEmailConfirmOtpType("magiclink"), null);
+    assert.equal(parseEmailConfirmOtpType("invite"), null);
+    assert.equal(parseEmailConfirmOtpType("email_change"), null);
+    assert.equal(parseEmailConfirmOtpType(null), null);
   });
 });
 

@@ -2,13 +2,18 @@ import {
   authCallbackFailureReason,
   buildAuthCallbackFallbackHref,
   buildLocalizedAuthTarget,
+  parseEmailConfirmOtpType,
   resolveAuthCallbackLocale,
 } from "@/lib/auth-callback";
 import { configuredSiteOrigin, resolvePublicOrigin } from "@/lib/public-origin";
 import { createClient } from "@/lib/supabase/server";
-import { type EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 
+/**
+ * Prefer configured site URL, then proxy headers, then request URL.
+ * Matches sign-up link building (SITE_URL first) so confirm redirects stay on
+ * the public origin even behind an internal proxy host.
+ */
 function publicOriginForRedirect(request: NextRequest): string {
   const forwardedHost = request.headers.get("x-forwarded-host");
   const forwardedProto = request.headers.get("x-forwarded-proto");
@@ -20,7 +25,6 @@ function publicOriginForRedirect(request: NextRequest): string {
     resolvePublicOrigin([
       configuredSiteOrigin(),
       forwarded,
-      request.headers.get("origin"),
       request.nextUrl.origin,
     ]) ?? request.nextUrl.origin
   );
@@ -31,8 +35,7 @@ function publicOriginForRedirect(request: NextRequest): string {
  *
  * Handles:
  * - `?code=` → `exchangeCodeForSession` (default ConfirmationURL + emailRedirectTo)
- * - `?token_hash=&type=` → `verifyOtp` (SSR cross-device; requires Confirm signup
- *   template to use RedirectTo + token_hash — see supabase/README.md)
+ * - `?token_hash=&type=email|signup` → `verifyOtp` (SSR cross-device; see README)
  *
  * On failure, redirects to `/auth` with an allow-listed `reason` and preserves
  * the sanitized `redirect` criteria.
@@ -41,7 +44,7 @@ export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
   const tokenHash = requestUrl.searchParams.get("token_hash");
-  const otpType = requestUrl.searchParams.get("type");
+  const otpType = parseEmailConfirmOtpType(requestUrl.searchParams.get("type"));
   const redirectCandidate = requestUrl.searchParams.get("redirect");
   const goTrueErrorCode = requestUrl.searchParams.get("error_code");
 
@@ -57,7 +60,7 @@ export async function GET(request: NextRequest) {
 
   if (tokenHash && otpType) {
     const { error } = await supabase.auth.verifyOtp({
-      type: otpType as EmailOtpType,
+      type: otpType,
       token_hash: tokenHash,
     });
     if (!error) {
@@ -67,6 +70,10 @@ export async function GET(request: NextRequest) {
       message: error.message,
       status: error.status,
       code: error.code,
+    });
+  } else if (tokenHash && !otpType) {
+    console.error("[auth/callback] rejected token_hash OTP type", {
+      type: requestUrl.searchParams.get("type"),
     });
   } else if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
