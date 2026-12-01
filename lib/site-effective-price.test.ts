@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/limits";
 import {
   isoDowUtc,
   siteEffectiveNightlyPrice,
   sitePriceForNight,
   siteStayTotalPrice,
 } from "./site-effective-price";
+
+describe("BOOKING_MAX_NIGHTS pin", () => {
+  it("matches the shared booking limit used by dated pricing", () => {
+    assert.equal(BOOKING_MAX_NIGHTS, 90);
+  });
+});
 
 describe("isoDowUtc", () => {
   it("maps Fri/Sat to ISO 5/6", () => {

@@ -8,10 +8,10 @@ import {
   isIsoDateString,
   nightsBetween,
 } from "@/lib/site-availability-blocks";
+import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/limits";
 import { siteStayTotalPrice } from "@/lib/site-effective-price";
 
-/** Max nights for one guest booking. Keep in sync with create_booking RPC. */
-export const BOOKING_MAX_NIGHTS = 90;
+export { BOOKING_MAX_NIGHTS } from "@/lib/bookings/limits";
 
 export type CreateBookingStayInput = {
   /** First night (inclusive), YYYY-MM-DD. */

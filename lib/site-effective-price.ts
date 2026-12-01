@@ -24,21 +24,19 @@
  * Without a stay window, callers use base price only (search filter/sort/cards).
  * With half-open [checkIn, checkOut), effective nightly = stay total / nights
  * (UTC calendar dates, same as bookings). Stay windows longer than
- * {@link EFFECTIVE_PRICE_MAX_NIGHTS} return null / 0 (SQL helpers match).
+ * {@link BOOKING_MAX_NIGHTS} return null / 0 (SQL helpers match).
  *
  * Keep SQL helpers in sync:
  * `site_price_for_night` / `site_stay_total_price` / `site_effective_nightly_price`.
  */
 
+import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/limits";
 import { GUEST_MAX_PRICE_CAP } from "@/lib/campground-price";
 import {
   addUtcDays,
   isIsoDateString,
   nightsBetween,
 } from "@/lib/site-availability-blocks";
-
-/** Keep in sync with `BOOKING_MAX_NIGHTS` / SQL `booking_max_nights()`. */
-const EFFECTIVE_PRICE_MAX_NIGHTS = 90;
 
 /** Fri + Sat nights (ISO weekday 5–6). */
 const WEEKEND_ISO_DOWS = new Set([5, 6]);
@@ -255,7 +253,7 @@ export function siteStayTotalPrice(
 ): number {
   if (!isIsoDateString(checkIn) || !isIsoDateString(checkOut)) return 0;
   const nights = nightsBetween(checkIn, checkOut);
-  if (nights < 1 || nights > EFFECTIVE_PRICE_MAX_NIGHTS) return 0;
+  if (nights < 1 || nights > BOOKING_MAX_NIGHTS) return 0;
 
   let totalCents = 0;
   let cursor = checkIn;
@@ -290,7 +288,7 @@ export function siteEffectiveNightlyPrice(
     return null;
   }
   const nights = nightsBetween(checkIn, checkOut);
-  if (nights < 1 || nights > EFFECTIVE_PRICE_MAX_NIGHTS) return null;
+  if (nights < 1 || nights > BOOKING_MAX_NIGHTS) return null;
 
   const total = siteStayTotalPrice(base, pricingRules, checkIn, checkOut);
   return roundToCents((total / nights) * 100) / 100;
