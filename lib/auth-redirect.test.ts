@@ -126,7 +126,7 @@ describe("buildSignUpEmailRedirectTo", () => {
     assert.equal(parsed.searchParams.get("redirect"), routes.profile());
   });
 
-  it("never throws on bad candidates (falls back to SITE_URL or null)", () => {
+  it("never throws on unusable candidates", () => {
     assert.doesNotThrow(() => {
       buildSignUpEmailRedirectTo({
         safeRedirect: "/profile",

@@ -1,5 +1,4 @@
-import { SITE_URL } from "@/lib/constants";
-import { resolvePublicOrigin } from "@/lib/public-origin";
+import { configuredSiteOrigin, resolvePublicOrigin } from "@/lib/public-origin";
 import { routes } from "@/lib/routes";
 import { toSafeInternalHref } from "@/lib/safe-internal-href";
 
@@ -55,8 +54,8 @@ export type BuildSignUpEmailRedirectToInput = {
  * Returns `null` when no usable origin can be resolved (malformed env) so
  * callers can omit `emailRedirectTo` instead of throwing during sign-up.
  *
- * Origin is `NEXT_PUBLIC_SITE_URL` / `SITE_URL` only (optional
- * `siteUrlCandidates` for tests). Do not pass request `Origin`/`Host` —
+ * Origin is `NEXT_PUBLIC_SITE_URL` only (optional `siteUrlCandidates` for
+ * tests). No localhost constant fallback and no request `Origin`/`Host` —
  * those are not trusted for confirmation emails.
  *
  * Must be allow-listed under Supabase Dashboard → Authentication → URL
@@ -68,8 +67,7 @@ export function buildSignUpEmailRedirectTo(
 ): string | null {
   const origin = resolvePublicOrigin([
     ...(input.siteUrlCandidates ?? []),
-    SITE_URL,
-    process.env.NEXT_PUBLIC_SITE_URL,
+    configuredSiteOrigin(),
   ]);
   if (!origin) return null;
 

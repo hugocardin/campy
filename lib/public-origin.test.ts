@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { resolvePublicOrigin } from "./public-origin";
+import { configuredSiteOrigin, resolvePublicOrigin } from "./public-origin";
 
 describe("resolvePublicOrigin", () => {
   it("returns the first usable http(s) origin", () => {
@@ -21,5 +21,16 @@ describe("resolvePublicOrigin", () => {
 
   it("returns null when nothing parses", () => {
     assert.equal(resolvePublicOrigin([null, undefined, "", "://"]), null);
+  });
+});
+
+describe("configuredSiteOrigin", () => {
+  it("reads only the env candidate (no localhost constant)", () => {
+    assert.equal(configuredSiteOrigin(undefined), null);
+    assert.equal(configuredSiteOrigin(""), null);
+    assert.equal(
+      configuredSiteOrigin("https://campy.example/"),
+      "https://campy.example",
+    );
   });
 });

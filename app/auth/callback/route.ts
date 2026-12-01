@@ -1,3 +1,4 @@
+import { resolveAuthCallbackRedirectOrigin } from "@/lib/auth-callback-origin";
 import {
   authCallbackFailureReason,
   buildAuthCallbackFallbackHref,
@@ -5,30 +6,8 @@ import {
   parseEmailConfirmOtpType,
   resolveAuthCallbackLocale,
 } from "@/lib/auth-callback";
-import { configuredSiteOrigin, resolvePublicOrigin } from "@/lib/public-origin";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse, type NextRequest } from "next/server";
-
-/**
- * Prefer configured site URL, then proxy headers, then request URL.
- * Matches sign-up link building (SITE_URL first) so confirm redirects stay on
- * the public origin even behind an internal proxy host.
- */
-function publicOriginForRedirect(request: NextRequest): string {
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const forwardedProto = request.headers.get("x-forwarded-proto");
-  const forwarded =
-    forwardedHost && forwardedProto
-      ? `${forwardedProto.split(",")[0]!.trim()}://${forwardedHost.split(",")[0]!.trim()}`
-      : null;
-  return (
-    resolvePublicOrigin([
-      configuredSiteOrigin(),
-      forwarded,
-      request.nextUrl.origin,
-    ]) ?? request.nextUrl.origin
-  );
-}
 
 /**
  * Email-confirm / PKCE landing (D6.1).
@@ -53,7 +32,11 @@ export async function GET(request: NextRequest) {
     cookieLocale: request.cookies.get("NEXT_LOCALE")?.value,
     acceptLanguage: request.headers.get("accept-language"),
   });
-  const origin = publicOriginForRedirect(request);
+  const origin = resolveAuthCallbackRedirectOrigin({
+    forwardedProto: request.headers.get("x-forwarded-proto"),
+    forwardedHost: request.headers.get("x-forwarded-host"),
+    requestOrigin: requestUrl.origin,
+  });
   const successPath = buildLocalizedAuthTarget(locale, redirectCandidate);
 
   const supabase = await createClient();

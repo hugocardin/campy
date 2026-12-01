@@ -21,8 +21,9 @@ The callback:
 
 - exchanges a PKCE `?code=` (default Confirm signup → ConfirmationURL flow), or
 - `verifyOtp` when `token_hash` + `type=email|signup` are present (cross-device),
-- then redirects to the locale-prefixed sanitized target (public origin prefers
-  `NEXT_PUBLIC_SITE_URL`, then forwarded host).
+- then redirects to the locale-prefixed sanitized target on the **same host**
+  that served the callback (forwarded host / request origin — so session cookies
+  stay valid; not forced to `NEXT_PUBLIC_SITE_URL`).
 
 **Dashboard (required before relying on confirmation links):**
 

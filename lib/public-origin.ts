@@ -1,5 +1,3 @@
-import { SITE_URL } from "@/lib/constants";
-
 /**
  * First usable http(s) origin from candidates (trimmed, optional bare host → https).
  * Returns null when none parse — callers must not throw into sign-up.
@@ -26,7 +24,13 @@ export function resolvePublicOrigin(
   return null;
 }
 
-/** Site origin for auth emails / callback redirects (`NEXT_PUBLIC_SITE_URL`). */
-export function configuredSiteOrigin(): string | null {
-  return resolvePublicOrigin([SITE_URL, process.env.NEXT_PUBLIC_SITE_URL]);
+/**
+ * Configured public origin from `NEXT_PUBLIC_SITE_URL` only.
+ * Does **not** fall back to the `localhost:3000` constant — missing env → null
+ * so production never silently redirects confirmations to localhost.
+ */
+export function configuredSiteOrigin(
+  envValue: string | undefined = process.env.NEXT_PUBLIC_SITE_URL,
+): string | null {
+  return resolvePublicOrigin([envValue]);
 }
