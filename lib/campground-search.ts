@@ -2,6 +2,15 @@ import {
   type SiteHookupAmenityCode,
 } from "@/lib/amenities/hookup-codes";
 import {
+  BOOK_QUERY_CHECK_IN,
+  BOOK_QUERY_LAST_NIGHT,
+  parseBookStayQuery,
+} from "@/lib/bookings/book-query";
+import {
+  BOOKING_MAX_NIGHTS,
+  bookingEarliestCheckInUtcDate,
+} from "@/lib/bookings/create";
+import {
   parseGuestMaxPrice,
   parseGuestPriceCurrency,
   type GuestPriceCurrency,
@@ -27,9 +36,107 @@ import {
 } from "@/lib/guest-site-types";
 import { parseGuestRigLength } from "@/lib/site-rig-length";
 import {
+  addUtcDays,
+  nightsBetween,
+} from "@/lib/site-availability-blocks";
+import {
   type StayKind,
   parseStayKind,
 } from "@/lib/stay-kind";
+
+/** Guest search stay URL keys — same as book page (D6/D8). */
+export const SEARCH_QUERY_CHECK_IN = BOOK_QUERY_CHECK_IN;
+export const SEARCH_QUERY_LAST_NIGHT = BOOK_QUERY_LAST_NIGHT;
+
+/**
+ * Valid guest search stay: inclusive check-in + last night → half-open check_out.
+ * Incomplete / inverted / too-long / in-past → undefined so the app omits the
+ * filter from the URL (no restriction). SQL normalizer still fail-closes for
+ * direct RPC callers. Past rule matches create_booking (UTC today − 1).
+ */
+export type SearchStayDates = {
+  checkIn: string;
+  lastNight: string;
+  /** Exclusive end night for RPCs. */
+  checkOut: string;
+  nights: number;
+};
+
+export type SearchStayDatesInvalidReason =
+  | "incomplete"
+  | "range"
+  | "too_long"
+  | "in_past";
+
+/** Why a draft pair is not RPC-valid (both fields present but unusable). */
+export function searchStayDatesInvalidReason(params: {
+  checkIn?: string;
+  lastNight?: string;
+  earliestCheckInUtc?: string;
+}): SearchStayDatesInvalidReason | undefined {
+  const stay = parseBookStayQuery({
+    [SEARCH_QUERY_CHECK_IN]: params.checkIn,
+    [SEARCH_QUERY_LAST_NIGHT]: params.lastNight,
+  });
+  if (!stay.checkIn && !stay.lastNight) return undefined;
+  if (!stay.checkIn || !stay.lastNight) return "incomplete";
+  const earliest =
+    params.earliestCheckInUtc ?? bookingEarliestCheckInUtcDate();
+  if (stay.checkIn < earliest) return "in_past";
+  if (stay.lastNight < stay.checkIn) return "range";
+  const checkOut = addUtcDays(stay.lastNight, 1);
+  const nights = nightsBetween(stay.checkIn, checkOut);
+  if (nights < 1) return "range";
+  if (nights > BOOKING_MAX_NIGHTS) return "too_long";
+  return undefined;
+}
+
+export function parseSearchStayDates(params: {
+  checkIn?: string;
+  lastNight?: string;
+  earliestCheckInUtc?: string;
+}): SearchStayDates | undefined {
+  if (searchStayDatesInvalidReason(params) != null) return undefined;
+  const stay = parseBookStayQuery({
+    [SEARCH_QUERY_CHECK_IN]: params.checkIn,
+    [SEARCH_QUERY_LAST_NIGHT]: params.lastNight,
+  });
+  if (!stay.checkIn || !stay.lastNight) return undefined;
+  const checkOut = addUtcDays(stay.lastNight, 1);
+  return {
+    checkIn: stay.checkIn,
+    lastNight: stay.lastNight,
+    checkOut,
+    nights: nightsBetween(stay.checkIn, checkOut),
+  };
+}
+
+/** next-intl key under `search.controls` for the stay-dates hint line. */
+export type StayDatesHintKey =
+  | "stayDatesHint"
+  | "stayDatesActiveHint"
+  | "stayDatesErrorRange"
+  | "stayDatesErrorTooLong"
+  | "stayDatesErrorInPast";
+
+/**
+ * Map draft stay dates → hint message key (empty/incomplete → default hint;
+ * valid pair → active; invalid → matching error).
+ */
+export function stayDatesHintKey(params: {
+  checkIn?: string;
+  lastNight?: string;
+  earliestCheckInUtc?: string;
+}): StayDatesHintKey {
+  const reason = searchStayDatesInvalidReason(params);
+  if (reason === "range") return "stayDatesErrorRange";
+  if (reason === "too_long") return "stayDatesErrorTooLong";
+  if (reason === "in_past") return "stayDatesErrorInPast";
+  if (reason == null && parseSearchStayDates(params) != null) {
+    return "stayDatesActiveHint";
+  }
+  return "stayDatesHint";
+}
 
 /**
  * Guest sort keys. Must stay in sync with `search_campgrounds` /
@@ -105,6 +212,13 @@ export type CampgroundSiteFilters = CampgroundHookupFilters & {
    * `campground_amenities` — every selected code must be present.
    */
   amenityCodes: string[];
+  /**
+   * Inclusive first night (YYYY-MM-DD). Only applied with {@link lastNight}
+   * via {@link parseSearchStayDates} (D8).
+   */
+  checkIn?: string;
+  /** Inclusive last night (YYYY-MM-DD). */
+  lastNight?: string;
 };
 
 export type CampgroundListFilters = {
@@ -126,6 +240,8 @@ export type CampgroundListFilters = {
   maxPrice?: number;
   priceCurrency?: GuestPriceCurrency;
   amenityCodes?: string[];
+  checkIn?: string;
+  lastNight?: string;
 };
 
 export type CampgroundGeo = {
@@ -359,6 +475,8 @@ export function parseCampgroundSiteFilters(
     maxPrice?: string;
     currency?: string;
     amenities?: string;
+    checkIn?: string;
+    lastNight?: string;
   },
   lodgingCodes?: ReadonlySet<string> | null,
 ): CampgroundSiteFilters {
@@ -373,6 +491,11 @@ export function parseCampgroundSiteFilters(
     siteTypes,
     lodgingCodes,
   );
+  // Keep individual ISO nights for form draft; RPC uses parseSearchStayDates.
+  const draftStay = parseBookStayQuery({
+    [SEARCH_QUERY_CHECK_IN]: params.checkIn,
+    [SEARCH_QUERY_LAST_NIGHT]: params.lastNight,
+  });
   return {
     ...parseCampgroundHookups(params),
     dumpStation: parseHookupFlag(params.dump),
@@ -387,6 +510,8 @@ export function parseCampgroundSiteFilters(
     maxPrice: parseGuestMaxPrice(params.maxPrice),
     priceCurrency: parseGuestPriceCurrency(params.currency),
     amenityCodes: parseGuestAmenityCodes(params.amenities),
+    checkIn: draftStay.checkIn,
+    lastNight: draftStay.lastNight,
   };
 }
 
@@ -454,7 +579,10 @@ export function appendResolvedHookupSearchParams(
   if (resolved.sewer) params.set("sewer", "1");
 }
 
-export function anySiteFilterActive(filters: CampgroundSiteFilters): boolean {
+export function anySiteFilterActive(
+  filters: CampgroundSiteFilters,
+  options?: { earliestCheckInUtc?: string },
+): boolean {
   return (
     anyHookupFilterActive(filters) ||
     filters.dumpStation ||
@@ -463,7 +591,12 @@ export function anySiteFilterActive(filters: CampgroundSiteFilters): boolean {
     filters.stayKind != null ||
     filters.siteTypes.length > 0 ||
     filters.maxPrice != null ||
-    filters.amenityCodes.length > 0
+    filters.amenityCodes.length > 0 ||
+    parseSearchStayDates({
+      checkIn: filters.checkIn,
+      lastNight: filters.lastNight,
+      earliestCheckInUtc: options?.earliestCheckInUtc,
+    }) != null
   );
 }
 

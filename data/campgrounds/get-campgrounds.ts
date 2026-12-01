@@ -9,10 +9,13 @@ import {
   CampgroundSiteFilters,
   CampgroundSort,
   SEARCH_CAMPGROUNDS_LIMIT,
+  SEARCH_QUERY_CHECK_IN,
+  SEARCH_QUERY_LAST_NIGHT,
   appendResolvedHookupSearchParams,
   campgroundRadiusMeters,
   parseCampgroundSiteFilters,
   parseCampgroundSort,
+  parseSearchStayDates,
   resolveHookupRpcFilters,
   sanitizeCampgroundSearchTerm,
   validateCampgroundGeo,
@@ -140,6 +143,10 @@ function siteFilterRpcArgs(
     sort,
   });
   const hookups = resolveHookupRpcFilters(filters);
+  const stay = parseSearchStayDates({
+    checkIn: filters.checkIn,
+    lastNight: filters.lastNight,
+  });
   return {
     require_amps: electricityAmpsToRpcArg(hookups.amps),
     require_water: hookups.water,
@@ -154,6 +161,11 @@ function siteFilterRpcArgs(
     require_amenity_codes:
       filters.amenityCodes.length > 0 ? filters.amenityCodes : null,
     filter_currency: priceCurrency ?? null,
+    // Half-open [check_in, check_out). App omits invalid/partial pairs
+    // (fail-open = no restriction); SQL normalizer still fail-closes for
+    // direct RPC callers (#94 review).
+    check_in: stay?.checkIn ?? null,
+    check_out: stay?.checkOut ?? null,
   };
 }
 
@@ -182,6 +194,14 @@ export function buildCampgroundSiteFiltersCacheKey(
   if (currency) params.set("currency", currency);
   const amenities = formatGuestAmenityCodesParam(filters.amenityCodes);
   if (amenities) params.set("amenities", amenities);
+  const searchStay = parseSearchStayDates({
+    checkIn: filters.checkIn,
+    lastNight: filters.lastNight,
+  });
+  if (searchStay) {
+    params.set(SEARCH_QUERY_CHECK_IN, searchStay.checkIn);
+    params.set(SEARCH_QUERY_LAST_NIGHT, searchStay.lastNight);
+  }
   return params.toString();
 }
 
@@ -200,6 +220,8 @@ function parseSiteFiltersCacheKey(key: string): CampgroundSiteFilters {
     maxPrice: params.get("maxPrice") ?? undefined,
     currency: params.get("currency") ?? undefined,
     amenities: params.get("amenities") ?? undefined,
+    checkIn: params.get(SEARCH_QUERY_CHECK_IN) ?? undefined,
+    lastNight: params.get(SEARCH_QUERY_LAST_NIGHT) ?? undefined,
   });
 }
 

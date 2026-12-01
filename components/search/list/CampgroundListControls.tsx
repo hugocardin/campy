@@ -28,8 +28,14 @@ import {
   parseCampgroundPlaceLabel,
   parseCampgroundSiteFilters,
   parseCampgroundSort,
+  stayDatesHintKey,
   roundCampgroundCoord,
 } from "@/lib/campground-search";
+import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/create";
+import {
+  addUtcDays,
+  isIsoDateString,
+} from "@/lib/site-availability-blocks";
 import {
   GUEST_MAX_PRICE_CAP,
   GUEST_PRICE_CURRENCIES,
@@ -136,6 +142,11 @@ type Props = {
    * as the home page search RPC — do not re-derive on mount.
    */
   initialRigLength?: number;
+  /**
+   * Server-computed earliest bookable check-in (UTC YYYY-MM-DD). Used for
+   * date `min`, validation hints, and URL emit so SSR/hydration agree.
+   */
+  earliestCheckInUtc: string;
 };
 
 const ALL_PROVINCES = "__all__";
@@ -202,6 +213,8 @@ function queryStateFromFilters(
     | "maxPrice"
     | "priceCurrency"
     | "amenityCodes"
+    | "checkIn"
+    | "lastNight"
   >,
   filters: ReturnType<typeof parseCampgroundSiteFilters>,
   rigUnit: RigLengthUnit | undefined,
@@ -223,6 +236,8 @@ function queryStateFromFilters(
     maxPrice: filters.maxPrice,
     priceCurrency: filters.priceCurrency,
     amenityCodes: filters.amenityCodes,
+    checkIn: filters.checkIn,
+    lastNight: filters.lastNight,
   };
 }
 
@@ -262,6 +277,7 @@ export default function CampgroundListControls({
   preferredRigUnit = null,
   defaultRigLength = null,
   initialRigLength,
+  earliestCheckInUtc,
 }: Props) {
   const t = useTranslations("search.controls");
   const tAmenities = useTranslations("amenities");
@@ -271,6 +287,11 @@ export default function CampgroundListControls({
     () => lodgingCodesFromOptions(siteTypeOptions),
     [siteTypeOptions],
   );
+  function buildListSearchParams(next: CampgroundQueryState) {
+    return buildCampgroundSearchParams(next, lodgingCodes, {
+      earliestCheckInUtc,
+    });
+  }
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -311,6 +332,8 @@ export default function CampgroundListControls({
       maxPrice: searchParams.get("maxPrice") ?? undefined,
       currency: searchParams.get("currency") ?? undefined,
       amenities: searchParams.get("amenities") ?? undefined,
+      checkIn: searchParams.get("checkIn") ?? undefined,
+      lastNight: searchParams.get("lastNight") ?? undefined,
     },
     lodgingCodes,
   );
@@ -338,7 +361,7 @@ export default function CampgroundListControls({
     ...urlFiltersParsed,
     rigLength: urlRigLength,
   };
-  const urlFiltersKey = siteFiltersKey(urlFilters);
+  const urlFiltersKey = siteFiltersKey(urlFilters, { earliestCheckInUtc });
   // Include unit + explicit-clear presence so back/forward restores toggle/length.
   const urlRigSyncKey = `${urlFiltersKey}|${urlRigUnit}|${
     rigLengthParamPresent ? "1" : "0"
@@ -380,10 +403,16 @@ export default function CampgroundListControls({
   const [maxPriceDraft, setMaxPriceDraft] = useState(
     formatGuestMaxPriceParam(urlFilters.maxPrice) ?? "",
   );
+  const [checkInDraft, setCheckInDraft] = useState(urlFilters.checkIn ?? "");
+  const [lastNightDraft, setLastNightDraft] = useState(
+    urlFilters.lastNight ?? "",
+  );
   // Ref so search debounce flush never reads a stale rigDraft closure.
   const rigDraftRef = useRef(rigDraft);
   const rigUnitRef = useRef(rigUnit);
   const maxPriceDraftRef = useRef(maxPriceDraft);
+  const checkInDraftRef = useRef(checkInDraft);
+  const lastNightDraftRef = useRef(lastNightDraft);
 
   const debounceTimeoutRef = useRef<number | null>(null);
   const rigDebounceRef = useRef<number | null>(null);
@@ -467,7 +496,7 @@ export default function CampgroundListControls({
       q: pending.place ? "" : searchRef.current,
     };
     latestParamsRef.current = next;
-    const params = buildCampgroundSearchParams(next, lodgingCodes);
+    const params = buildListSearchParams(next);
     if (!campgroundSearchParamsEqual(params, lastReplacedParamsRef.current)) {
       const query = params.toString();
       const path = window.location.pathname;
@@ -525,7 +554,7 @@ export default function CampgroundListControls({
       latestParamsRef.current = next;
       // Match lastPushedQ to what we actually push (not the pre-merge scheduled q).
       setLastPushedQ(next.q.trim());
-      const params = buildCampgroundSearchParams(next, lodgingCodes);
+      const params = buildListSearchParams(next);
       // Skip when equal to the last push (or external URL we adopted) — not the
       // possibly-stale in-flight `searchParams` during isListPending.
       if (campgroundSearchParamsEqual(params, lastReplacedParamsRef.current)) {
@@ -601,6 +630,8 @@ export default function CampgroundListControls({
       setRigLengthUrlState(urlRigLengthState);
       setRigDraft(formatRigLengthForDisplay(urlRigLength, urlRigUnit));
       setMaxPriceDraft(formatGuestMaxPriceParam(urlFilters.maxPrice) ?? "");
+      setCheckInDraft(urlFilters.checkIn ?? "");
+      setLastNightDraft(urlFilters.lastNight ?? "");
     }
     setLocalFilters(urlFilters);
   }
@@ -685,6 +716,14 @@ export default function CampgroundListControls({
   useEffect(() => {
     maxPriceDraftRef.current = maxPriceDraft;
   }, [maxPriceDraft]);
+
+  useEffect(() => {
+    checkInDraftRef.current = checkInDraft;
+  }, [checkInDraft]);
+
+  useEffect(() => {
+    lastNightDraftRef.current = lastNightDraft;
+  }, [lastNightDraft]);
 
   useEffect(() => {
     cancelledRef.current = false;
@@ -804,6 +843,36 @@ export default function CampgroundListControls({
     return latestParamsRef.current.maxPrice;
   }
 
+  function updateStayDrafts(next: { checkIn?: string; lastNight?: string }) {
+    if ("checkIn" in next) {
+      const value = next.checkIn ?? "";
+      checkInDraftRef.current = value;
+      setCheckInDraft(value);
+    }
+    if ("lastNight" in next) {
+      const value = next.lastNight ?? "";
+      lastNightDraftRef.current = value;
+      setLastNightDraft(value);
+    }
+  }
+
+  /**
+   * Flush current stay drafts into the next navigation (same role as
+   * takePendingRigLength / takePendingMaxPrice). Date inputs are not
+   * debounced, so this always reads the live refs.
+   */
+  function takePendingStayDates(): {
+    checkIn?: string;
+    lastNight?: string;
+  } {
+    const checkIn = checkInDraftRef.current.trim();
+    const lastNight = lastNightDraftRef.current.trim();
+    return {
+      checkIn: isIsoDateString(checkIn) ? checkIn : undefined,
+      lastNight: isIsoDateString(lastNight) ? lastNight : undefined,
+    };
+  }
+
   function cancelGeolocation() {
     geoRequestIdRef.current += 1;
     setGeoBusy(false);
@@ -846,7 +915,7 @@ export default function CampgroundListControls({
       ...siteFiltersFromQueryState(normalized, lodgingCodes),
       rigLength: resolvedFeet,
     };
-    const nextKey = siteFiltersKey(filtersForKey);
+    const nextKey = siteFiltersKey(filtersForKey, { earliestCheckInUtc });
     setLastPushedFiltersKey(nextKey);
     setLastPushedRigUnit(nextUnit);
     setLocalFilters(filtersForKey);
@@ -975,6 +1044,7 @@ export default function CampgroundListControls({
     if (leavePlacePending) setLeavePlacePending(false);
     const rigLength = takePendingRigLength();
     const maxPrice = takePendingMaxPrice();
+    const stayDates = takePendingStayDates();
     const placeAfter =
       leavePatch && "place" in leavePatch
         ? leavePatch.place
@@ -991,6 +1061,7 @@ export default function CampgroundListControls({
         // Flush only when camping stays allowed; lodging clears via withLatest.
         ...("rigLength" in patch ? {} : { rigLength }),
         ...("maxPrice" in patch ? {} : { maxPrice }),
+        ...("checkIn" in patch || "lastNight" in patch ? {} : stayDates),
       }, lodgingCodes),
       options?.debounce ? { debounce: true } : undefined,
     );
@@ -1017,6 +1088,7 @@ export default function CampgroundListControls({
       const latest = currentQueryBase();
       const rigLength = takePendingRigLength();
       const maxPrice = takePendingMaxPrice();
+      const stayDates = takePendingStayDates();
       // Sync effect may have restored URL geo + distance sort into the ref;
       // when leaving place, clear those here in the same navigation as typed q.
       const leavePatch = leavingPlace ? leavePlaceUrlPatch(latest) : {};
@@ -1029,6 +1101,7 @@ export default function CampgroundListControls({
           ? rigLength
           : undefined,
         maxPrice,
+        ...stayDates,
       });
     }, SEARCH_INPUT_DEBOUNCE_MS);
 
@@ -1099,13 +1172,18 @@ export default function CampgroundListControls({
       placeLabel ||
       provinceParam ||
       geo ||
-      anySiteFilterActive(localFilters),
+      anySiteFilterActive(localFilters, { earliestCheckInUtc }),
   );
   // Disable discrete controls during isListPending so a late URL echo cannot race a
   // mid-click localFilters update (render-time sync adopts URL when keys diverge).
   // Keep them enabled while only filterNavPending so multi-select can continue.
   // Search input stays enabled during isListPending so typing is not blurred/lost.
   const discreteControlsDisabled = geoBusy || isListPending;
+  const stayDatesHint = stayDatesHintKey({
+    checkIn: checkInDraft,
+    lastNight: lastNightDraft,
+    earliestCheckInUtc,
+  });
   // Status through quiet period + any list reload (search typing included).
   const showFilterUpdateStatus = filterNavPending || isListPending;
   // Apply now only for filter-debounce quiet/flush — not search-text reloads.
@@ -1327,6 +1405,7 @@ export default function CampgroundListControls({
               // Explicit clear when a profile default would otherwise reapply.
               updateRigDraft("");
               updateMaxPriceDraft("");
+              updateStayDrafts({ checkIn: "", lastNight: "" });
               setGeoError(null);
               replaceQuery({
                 ...clearedCampgroundQueryState(),
@@ -1358,6 +1437,98 @@ export default function CampgroundListControls({
         >
           {t("siteFiltersLabel")}
         </p>
+        <div
+          className="flex flex-wrap items-end gap-x-5 gap-y-3"
+          role="group"
+          aria-labelledby="stay-dates-label"
+          aria-describedby="stay-dates-hint"
+        >
+          <p
+            id="stay-dates-label"
+            className="sr-only"
+          >
+            {t("stayDatesLabel")}
+          </p>
+          <div>
+            <Label
+              htmlFor="search-check-in"
+              className="text-sm font-medium text-muted-foreground"
+            >
+              {t("checkInLabel")}
+            </Label>
+            <Input
+              id="search-check-in"
+              type="date"
+              className="mt-1.5 w-44"
+              value={checkInDraft}
+              min={earliestCheckInUtc}
+              // Same race guard as other discrete site filters (isListPending).
+              disabled={discreteControlsDisabled}
+              autoComplete="off"
+              {...PASSWORD_MANAGER_IGNORE_PROPS}
+              onChange={(e) => {
+                const checkIn = e.target.value;
+                let lastNight = lastNightDraftRef.current;
+                // Clear last night when a new check-in moves past it.
+                if (
+                  isIsoDateString(checkIn) &&
+                  isIsoDateString(lastNight) &&
+                  lastNight < checkIn
+                ) {
+                  lastNight = "";
+                }
+                updateStayDrafts({ checkIn, lastNight });
+                replaceWithFilters({
+                  q: search,
+                  sort: currentQueryBase().sort,
+                  checkIn: isIsoDateString(checkIn) ? checkIn : undefined,
+                  lastNight: isIsoDateString(lastNight) ? lastNight : undefined,
+                });
+              }}
+            />
+          </div>
+          <div>
+            <Label
+              htmlFor="search-last-night"
+              className="text-sm font-medium text-muted-foreground"
+            >
+              {t("lastNightLabel")}
+            </Label>
+            <Input
+              id="search-last-night"
+              type="date"
+              className="mt-1.5 w-44"
+              value={lastNightDraft}
+              min={checkInDraft || earliestCheckInUtc}
+              max={
+                isIsoDateString(checkInDraft)
+                  ? addUtcDays(checkInDraft, BOOKING_MAX_NIGHTS - 1)
+                  : undefined
+              }
+              disabled={discreteControlsDisabled}
+              autoComplete="off"
+              {...PASSWORD_MANAGER_IGNORE_PROPS}
+              onChange={(e) => {
+                const lastNight = e.target.value;
+                updateStayDrafts({ lastNight });
+                const checkIn = checkInDraftRef.current;
+                replaceWithFilters({
+                  q: search,
+                  sort: currentQueryBase().sort,
+                  checkIn: isIsoDateString(checkIn) ? checkIn : undefined,
+                  lastNight: isIsoDateString(lastNight)
+                    ? lastNight
+                    : undefined,
+                });
+              }}
+            />
+          </div>
+          <p id="stay-dates-hint" className="text-xs text-muted-foreground basis-full">
+            {stayDatesHint === "stayDatesErrorTooLong"
+              ? t(stayDatesHint, { max: BOOKING_MAX_NIGHTS })
+              : t(stayDatesHint)}
+          </p>
+        </div>
         <fieldset
           className="flex flex-wrap items-center gap-x-5 gap-y-2 border-0 p-0 m-0"
           disabled={discreteControlsDisabled}
