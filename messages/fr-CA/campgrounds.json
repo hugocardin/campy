@@ -189,6 +189,7 @@
     "campgroundLabel": "Camping",
     "siteLabel": "Emplacement",
     "pricePerNightLabel": "Prix par nuit",
+    "averagePerNightLabel": "Moyenne par nuit pour vos dates",
     "minStayLabel": "Séjour minimal",
     "minStayValue": "{count, plural, one {# nuit} many {# nuits} other {# nuits}}",
     "datesTitle": "Choisir les dates",

@@ -16,12 +16,14 @@ export interface Campground {
   /** Metres from search center when geo search is active; otherwise omitted. */
   distanceMeters?: number | null;
   /**
-   * Min `sites.price_per_night_base` among sites matching current guest
-   * filters (or all sites when no site filters). From search RPCs (#24).
+   * Min nightly among sites matching current guest filters (or all sites when
+   * no site filters). Base price when stay dates are unset; average effective
+   * nightly (weekend/season `pricing_rules`) when checkIn/lastNight are set.
+   * From search RPCs (#24).
    */
   minPricePerNight?: number | null;
   /**
-   * Listing currency for `minPricePerNight` / site base prices
+   * Listing currency for `minPricePerNight` / site prices
    * (`campgrounds.currency`: CAD / USD / MXN). Normalized at the data boundary.
    */
   priceCurrency: GuestPriceCurrency;
