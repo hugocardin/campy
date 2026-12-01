@@ -1,17 +1,20 @@
 /**
  * D7: Send booking confirmation email via Resend after a booking is confirmed.
  *
- * Invoked with the service_role JWT only (app after simulate pay; Phase F
- * Stripe webhook later). Does not email pending holds.
+ * Invoked with the service_role JWT (app after simulate pay; Phase F Stripe
+ * webhook later). Does not email pending holds.
+ *
+ * Pin: supabase/config.toml → [functions.send-booking-confirmation] verify_jwt = true
  *
  * Secrets (Dashboard → Edge Functions → Secrets):
  *   RESEND_API_KEY  — required to send
  *   RESEND_FROM     — optional; default "Campy <onboarding@resend.dev>"
+ *   BOOKING_CONFIRMATION_INVOKE_SECRET — optional extra header check
  *
  * Auto-injected: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.49.1";
+import { createClient } from "@supabase/supabase-js";
 
 type EmailLocale = "en-CA" | "fr-CA";
 
@@ -22,6 +25,8 @@ type BookingRow = {
   nights: number;
   total_price: number | string;
   confirmation_email_sent_at: string | null;
+  confirmation_email_claimed_at: string | null;
+  confirmation_locale: string | null;
   booking_statuses: { name: string } | null;
   profiles: { email: string | null; full_name: string | null } | null;
   sites: {
@@ -38,9 +43,14 @@ type BookingRow = {
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY")?.trim() ?? "";
 const RESEND_FROM =
   Deno.env.get("RESEND_FROM")?.trim() || "Campy <onboarding@resend.dev>";
+const INVOKE_SECRET =
+  Deno.env.get("BOOKING_CONFIRMATION_INVOKE_SECRET")?.trim() ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY =
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+
+const CLAIM_STALE_MS = 5 * 60 * 1000;
+const RESEND_TIMEOUT_MS = 10_000;
 
 function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -49,30 +59,73 @@ function json(status: number, body: Record<string, unknown>): Response {
   });
 }
 
-/**
- * Gateway already verified the JWT (`verify_jwt`). Allow only service_role —
- * do not compare raw secrets (gateway may present a verified token that is not
- * byte-identical to Deno.env SUPABASE_SERVICE_ROLE_KEY).
- */
-function isServiceRoleAuth(authHeader: string | null): boolean {
-  if (!authHeader) return false;
+function timingSafeEqualString(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const aa = enc.encode(a);
+  const bb = enc.encode(b);
+  if (aa.length !== bb.length) return false;
+  let out = 0;
+  for (let i = 0; i < aa.length; i++) out |= aa[i]! ^ bb[i]!;
+  return out === 0;
+}
+
+function bearerToken(authHeader: string | null): string | null {
+  if (!authHeader) return null;
   const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-  const token = match?.[1]?.trim();
-  if (!token) return false;
+  return match?.[1]?.trim() || null;
+}
+
+function jwtRole(token: string): string | null {
   const parts = token.split(".");
-  if (parts.length < 2) return false;
+  if (parts.length < 2) return null;
   try {
-    const payloadB64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payloadB64 = parts[1]!.replace(/-/g, "+").replace(/_/g, "/");
     const pad = "=".repeat((4 - (payloadB64.length % 4)) % 4);
     const payload = JSON.parse(atob(payloadB64 + pad)) as { role?: unknown };
-    return payload.role === "service_role";
+    return typeof payload.role === "string" ? payload.role : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/**
+ * Authorize invoke:
+ * 1) Optional shared secret header (works with future non-JWT API keys)
+ * 2) Bearer equals injected service_role key (constant-time)
+ * 3) Bearer JWT role === service_role — safe only with gateway verify_jwt
+ *    (pinned in supabase/config.toml)
+ */
+function isAuthorized(req: Request): boolean {
+  if (INVOKE_SECRET) {
+    const header = req.headers.get("x-campy-booking-email-secret")?.trim() ?? "";
+    if (header && timingSafeEqualString(header, INVOKE_SECRET)) return true;
+  }
+
+  const token = bearerToken(req.headers.get("Authorization"));
+  if (!token) return false;
+
+  if (
+    SUPABASE_SERVICE_ROLE_KEY &&
+    timingSafeEqualString(token, SUPABASE_SERVICE_ROLE_KEY)
+  ) {
+    return true;
+  }
+
+  // Relies on gateway verify_jwt (pinned). Reject clearly non-JWT secrets.
+  if (!token.includes(".")) return false;
+  return jwtRole(token) === "service_role";
 }
 
 function normalizeLocale(value: unknown): EmailLocale {
   return value === "fr-CA" ? "fr-CA" : "en-CA";
+}
+
+function resolveLocale(
+  rowLocale: string | null | undefined,
+  bodyLocale: unknown,
+): EmailLocale {
+  if (rowLocale === "fr-CA" || rowLocale === "en-CA") return rowLocale;
+  return normalizeLocale(bodyLocale);
 }
 
 function isUuid(value: unknown): value is string {
@@ -85,13 +138,14 @@ function isUuid(value: unknown): value is string {
 }
 
 /** Skip tombstones / placeholders from soft-delete anonymize. */
-function isSendableGuestEmail(email: string | null | undefined): email is string {
+function isSendableGuestEmail(
+  email: string | null | undefined,
+): email is string {
   if (email == null) return false;
   const trimmed = email.trim();
   if (!trimmed.includes("@")) return false;
   const lower = trimmed.toLowerCase();
   if (lower.endsWith(".invalid")) return false;
-  if (lower.endsWith("@no-email.invalid")) return false;
   return true;
 }
 
@@ -150,6 +204,7 @@ function buildEmail(input: {
   locationLine: string | null;
   checkIn: string;
   lastNight: string;
+  checkOut: string;
   nights: number;
   totalLabel: string;
   bookingId: string;
@@ -176,8 +231,9 @@ function buildEmail(input: {
         park: "Camping",
         site: "Emplacement",
         location: "Lieu",
-        checkIn: "Première nuit",
+        checkIn: "Arrivée (première nuit)",
         lastNight: "Dernière nuit",
+        checkOut: "Départ (matin)",
         nights: "Nuits",
         total: "Total",
         ref: "Réf. réservation",
@@ -187,8 +243,9 @@ function buildEmail(input: {
         park: "Park",
         site: "Site",
         location: "Location",
-        checkIn: "First night",
+        checkIn: "Check-in (first night)",
         lastNight: "Last night",
+        checkOut: "Check-out (morning)",
         nights: "Nights",
         total: "Total",
         ref: "Booking ref",
@@ -205,6 +262,7 @@ function buildEmail(input: {
   rows.push(
     [labels.checkIn, formatDay(input.checkIn, input.locale)],
     [labels.lastNight, formatDay(input.lastNight, input.locale)],
+    [labels.checkOut, formatDay(input.checkOut, input.locale)],
     [labels.nights, String(input.nights)],
     [labels.total, input.totalLabel],
     [labels.ref, input.bookingId],
@@ -240,12 +298,29 @@ function buildEmail(input: {
   return { subject, html, text };
 }
 
+const BOOKING_SELECT = `
+  id,
+  check_in,
+  check_out,
+  nights,
+  total_price,
+  confirmation_email_sent_at,
+  confirmation_email_claimed_at,
+  confirmation_locale,
+  booking_statuses ( name ),
+  profiles ( email, full_name ),
+  sites (
+    name,
+    campgrounds ( name, city, province, currency )
+  )
+`;
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") {
     return json(405, { ok: false, error: "method_not_allowed" });
   }
 
-  if (!isServiceRoleAuth(req.headers.get("Authorization"))) {
+  if (!isAuthorized(req)) {
     return json(403, { ok: false, error: "service_role_required" });
   }
 
@@ -265,7 +340,6 @@ Deno.serve(async (req) => {
   if (!isUuid(record.booking_id)) {
     return json(400, { ok: false, error: "invalid_booking_id" });
   }
-  const locale = normalizeLocale(record.locale);
   const bookingId = record.booking_id;
 
   const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
@@ -277,22 +351,7 @@ Deno.serve(async (req) => {
 
   const { data, error } = await admin
     .from("bookings")
-    .select(
-      `
-      id,
-      check_in,
-      check_out,
-      nights,
-      total_price,
-      confirmation_email_sent_at,
-      booking_statuses ( name ),
-      profiles ( email, full_name ),
-      sites (
-        name,
-        campgrounds ( name, city, province, currency )
-      )
-    `,
-    )
+    .select(BOOKING_SELECT)
     .eq("id", bookingId)
     .maybeSingle();
 
@@ -335,6 +394,8 @@ Deno.serve(async (req) => {
     });
   }
 
+  const locale = resolveLocale(row.confirmation_locale, record.locale);
+
   const park = row.sites?.campgrounds;
   const siteName = row.sites?.name?.trim() || "Site";
   const parkName = park?.name?.trim() || "Campground";
@@ -361,6 +422,52 @@ Deno.serve(async (req) => {
     return json(503, { ok: false, error: "resend_not_configured" });
   }
 
+  if (/onboarding@resend\.dev/i.test(RESEND_FROM)) {
+    console.warn(
+      "[send-booking-confirmation] RESEND_FROM is Resend sandbox (onboarding@resend.dev) — only delivers to the Resend account owner until a domain is verified",
+    );
+  }
+
+  // Claim before send so concurrent invokes do not both hit Resend.
+  const claimIso = new Date().toISOString();
+  const staleIso = new Date(Date.now() - CLAIM_STALE_MS).toISOString();
+  const { data: claimed, error: claimError } = await admin
+    .from("bookings")
+    .update({ confirmation_email_claimed_at: claimIso })
+    .eq("id", row.id)
+    .is("confirmation_email_sent_at", null)
+    .or(
+      `confirmation_email_claimed_at.is.null,confirmation_email_claimed_at.lt.${staleIso}`,
+    )
+    .select("id")
+    .maybeSingle();
+
+  if (claimError) {
+    console.error("[send-booking-confirmation] claim failed", claimError);
+    return json(502, { ok: false, error: "claim_failed" });
+  }
+  if (!claimed) {
+    const { data: again } = await admin
+      .from("bookings")
+      .select("confirmation_email_sent_at, confirmation_email_claimed_at")
+      .eq("id", row.id)
+      .maybeSingle();
+    if (again?.confirmation_email_sent_at) {
+      return json(200, {
+        ok: true,
+        skipped: "already_sent",
+        booking_id: row.id,
+        sent_at: again.confirmation_email_sent_at,
+      });
+    }
+    return json(200, {
+      ok: true,
+      skipped: "claim_in_progress",
+      booking_id: row.id,
+      claimed_at: again?.confirmation_email_claimed_at ?? null,
+    });
+  }
+
   const content = buildEmail({
     locale,
     guestName: row.profiles?.full_name?.trim() || null,
@@ -369,25 +476,34 @@ Deno.serve(async (req) => {
     locationLine,
     checkIn,
     lastNight,
+    checkOut,
     nights: Number.isFinite(nights) ? nights : 0,
     totalLabel,
     bookingId: row.id,
   });
 
-  const resendRes = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: RESEND_FROM,
-      to: [email.trim()],
-      subject: content.subject,
-      html: content.html,
-      text: content.text,
-    }),
-  });
+  let resendRes: Response;
+  try {
+    resendRes = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": `booking-confirmation/${row.id}`,
+      },
+      body: JSON.stringify({
+        from: RESEND_FROM,
+        to: [email.trim()],
+        subject: content.subject,
+        html: content.html,
+        text: content.text,
+      }),
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
+    });
+  } catch (err) {
+    console.error("[send-booking-confirmation] Resend fetch failed", err);
+    return json(502, { ok: false, error: "resend_failed" });
+  }
 
   const resendBody = await resendRes.json().catch(() => ({}));
   if (!resendRes.ok) {
@@ -410,7 +526,6 @@ Deno.serve(async (req) => {
     .is("confirmation_email_sent_at", null);
 
   if (markError) {
-    // Email already sent — log but still succeed so caller does not retry forever.
     console.error(
       "[send-booking-confirmation] sent but failed to stamp confirmation_email_sent_at",
       markError,

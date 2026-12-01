@@ -1,39 +1,42 @@
 # Probe: booking confirmation emails (D7)
 
-Migration: `20261201191229_bookings_confirmation_email_sent_at.sql` (applied live).
+Migrations (applied live):
 
-Edge Function: `send-booking-confirmation` (`supabase/functions/send-booking-confirmation`).
+- `20261201191229_bookings_confirmation_email_sent_at.sql`
+- `20261201191747_bookings_confirmation_email_claim_locale.sql`
 
-App hook: `simulateBookingPaymentAction` → `requestBookingConfirmationEmail` after
-`outcome === "confirmed"` only (not pending holds / payment_failed / hold_expired).
-Phase F Stripe confirm should call the same helper / function.
+Edge Function: `send-booking-confirmation`
+(`supabase/functions/send-booking-confirmation`). JWT verification pinned in
+`supabase/config.toml` (`verify_jwt = true` — never deploy with `--no-verify-jwt`).
+
+App hook: `simulateBookingPaymentAction` stamps `confirmation_locale`, then
+`after(() => requestBookingConfirmationEmail(...))` only when
+`outcome === "confirmed"`. Phase F Stripe confirm should call the same helper.
 
 ## Secrets (do not invent values)
 
-Set on the **Supabase project** (Dashboard → **Edge Functions** → **Secrets**), not
-in the Next.js host env:
+Set on the **Supabase project** (Dashboard → **Edge Functions** → **Secrets**):
 
 | Name | Required | Purpose |
 | --- | --- | --- |
 | `RESEND_API_KEY` | yes (to actually send) | [Resend API key](https://resend.com/api-keys) |
 | `RESEND_FROM` | no | From header; default `Campy <onboarding@resend.dev>` |
+| `BOOKING_CONFIRMATION_INVOKE_SECRET` | no | If set, require header `x-campy-booking-email-secret` (also set on app host) |
 
-`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically for Edge
-Functions.
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically.
 
 **Resend setup (Hugo):**
 
 1. Create a Resend account + API key.
-2. For production: verify a sending domain and set `RESEND_FROM` to e.g.
-   `Campy <bookings@yourdomain.com>`.
-3. Sandbox: leave `RESEND_FROM` unset (uses `onboarding@resend.dev`) — Resend only
-   delivers to the account owner’s email until a domain is verified.
-4. Deploy / redeploy the function after secrets change if needed:
+2. Production: verify a sending domain and set `RESEND_FROM` (e.g.
+   `Campy <bookings@yourdomain.com>`). Sandbox `onboarding@resend.dev` only
+   delivers to the Resend account owner — the function logs a warning when that
+   default is used.
+3. Redeploy after secrets change if needed:
    `npx supabase functions deploy send-booking-confirmation --project-ref ccitrcywfpsowdzgovkt`
-   (or Dashboard / MCP deploy).
 
-App host does **not** need `RESEND_*` — it invokes the function with the existing
-service-role client (`SUPABASE_SERVICE_ROLE_KEY`).
+App host does **not** need `RESEND_*`. Optional:
+`BOOKING_CONFIRMATION_INVOKE_SECRET` (same value as the Edge secret).
 
 ## 0. Column inventory
 
@@ -42,66 +45,47 @@ SELECT column_name, data_type, is_nullable
 FROM information_schema.columns
 WHERE table_schema = 'public'
   AND table_name = 'bookings'
-  AND column_name = 'confirmation_email_sent_at';
--- timestamptz, YES
+  AND column_name LIKE 'confirmation_%'
+ORDER BY 1;
 
--- Authenticated must NOT have SELECT on this column (server-owned).
 SELECT has_column_privilege(
   'authenticated',
   'public.bookings',
   'confirmation_email_sent_at',
   'SELECT'
 );
--- false
+-- false (same for claimed_at / locale)
 ```
 
-## 1. Function auth (expect 403 for guest JWT)
+## 1. Function auth
 
-With a guest session JWT:
+Guest / anon JWT → `403 service_role_required`.
 
-```bash
-curl -sS -X POST \
-  "$SUPABASE_URL/functions/v1/send-booking-confirmation" \
-  -H "Authorization: Bearer $GUEST_ACCESS_TOKEN" \
-  -H "apikey: $ANON_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"booking_id":"<uuid>","locale":"en-CA"}'
-# {"ok":false,"error":"service_role_required"}
-```
+Service role Bearer → proceeds (role check + pinned `verify_jwt`).
 
-## 2. Happy path (service_role + confirmed booking)
+## 2. Happy path
 
-1. Create a pending hold (`create_booking`) then confirm
-   (`simulate_booking_payment(..., true)` with `CAMPY_SIMULATED_PAYMENTS=1`), **or**
-   use an existing `confirmed` booking for a live guest with a real `profiles.email`.
-2. Invoke:
-
-```bash
-curl -sS -X POST \
-  "$SUPABASE_URL/functions/v1/send-booking-confirmation" \
-  -H "Authorization: Bearer $SERVICE_ROLE_KEY" \
-  -H "apikey: $SERVICE_ROLE_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"booking_id":"<confirmed-uuid>","locale":"en-CA"}'
-```
+1. Confirm a booking (`simulate_booking_payment(..., true)` with
+   `CAMPY_SIMULATED_PAYMENTS=1`) or use an existing confirmed row with a real
+   `profiles.email`.
+2. Invoke with service_role.
 
 Expect:
 
-- Without `RESEND_API_KEY`: `503` `{ "ok": false, "error": "resend_not_configured" }`
-- With key + sendable email: `200` `{ "ok": true, "booking_id": "...", "resend_id": "..." }`
-  and `bookings.confirmation_email_sent_at` set.
-- Second invoke: `200` `{ "ok": true, "skipped": "already_sent", ... }` (idempotent).
+- Without `RESEND_API_KEY`: `503 resend_not_configured` (claim not taken)
+- With key: `200 ok` + `confirmation_email_sent_at` set; Resend
+  `Idempotency-Key: booking-confirmation/<uuid>`
+- Second invoke: `200 skipped: already_sent`
+- Concurrent claim: second may get `skipped: claim_in_progress`
 
-## 3. Skip / refuse cases
+## 3. Locale
 
-| Case | Result |
-| --- | --- |
-| Status not `confirmed` (e.g. pending) | `409` `not_confirmed` |
-| Soft-deleted / `.invalid` email | `200` `skipped: no_email` |
-| Unknown id | `404` `not_found` |
+After D5 Pay success, `bookings.confirmation_locale` is `en-CA` or `fr-CA`.
+Function prefers the column over the invoke body (Phase F webhook can omit body
+locale).
 
-## 4. App path smoke
+## 4. Follow-ups (not in D7)
 
-With `CAMPY_SIMULATED_PAYMENTS=1` and secrets configured: book → **Pay (success)** →
-guest inbox gets confirmation (park, site, first/last night, total). Check
-server logs if Resend is unset (`resend_not_configured`); booking UI still succeeds.
+- Cron sweeper for `confirmed AND confirmation_email_sent_at IS NULL` (pre-key
+  confirms / transient Resend failures), same `CRON_SECRET` pattern as hold
+  sweep.

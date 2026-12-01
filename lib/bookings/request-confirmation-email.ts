@@ -25,7 +25,14 @@ async function defaultInvoke(input: {
   const { getSupabaseAdmin } = await import("@/lib/supabase/admin_server");
   const admin = getSupabaseAdmin();
   const body = buildBookingConfirmationInvokeBody(input);
-  return admin.functions.invoke(BOOKING_CONFIRMATION_FUNCTION, { body });
+  const invokeSecret =
+    process.env.BOOKING_CONFIRMATION_INVOKE_SECRET?.trim() || "";
+  return admin.functions.invoke(BOOKING_CONFIRMATION_FUNCTION, {
+    body,
+    headers: invokeSecret
+      ? { "x-campy-booking-email-secret": invokeSecret }
+      : undefined,
+  });
 }
 
 /**

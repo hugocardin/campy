@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildBookingConfirmationInvokeBody,
-  isSendableGuestEmail,
   normalizeBookingConfirmationLocale,
 } from "./confirmation-email";
 
@@ -30,21 +29,5 @@ describe("buildBookingConfirmationInvokeBody", () => {
         locale: "fr-CA",
       },
     );
-  });
-});
-
-describe("isSendableGuestEmail", () => {
-  it("accepts normal emails", () => {
-    assert.equal(isSendableGuestEmail("guest@example.com"), true);
-  });
-
-  it("rejects tombstones and junk", () => {
-    assert.equal(isSendableGuestEmail(null), false);
-    assert.equal(isSendableGuestEmail(""), false);
-    assert.equal(
-      isSendableGuestEmail("deleted-x@anonymized.invalid"),
-      false,
-    );
-    assert.equal(isSendableGuestEmail("id@no-email.invalid"), false);
   });
 });

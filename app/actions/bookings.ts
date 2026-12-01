@@ -5,6 +5,7 @@ import {
   parseCreateBookingStay,
   type ParseCreateBookingStayReason,
 } from "@/lib/bookings/create";
+import { normalizeBookingConfirmationLocale } from "@/lib/bookings/confirmation-email";
 import { requestBookingConfirmationEmail } from "@/lib/bookings/request-confirmation-email";
 import { parseBookingRpcRow, type BookingRpcRow } from "@/lib/bookings/rpc-row";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
@@ -26,6 +27,7 @@ import {
 } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 import type { PostgrestError } from "@supabase/supabase-js";
+import { after } from "next/server";
 import { getLocale } from "next-intl/server";
 
 const CREATE_DETAIL_REASONS = new Set<ParseCreateBookingStayReason>([
@@ -262,12 +264,25 @@ export async function simulateBookingPaymentAction(input: {
       });
     }
     if (row.outcome === "confirmed") {
-      // D7: fire-and-forget email — never fail the confirmed booking.
-      const locale = await getLocale();
-      await requestBookingConfirmationEmail({
-        bookingId: row.id,
-        locale,
-      });
+      // D7: never fail the confirmed booking on email / locale errors.
+      const locale = normalizeBookingConfirmationLocale(
+        await getLocale().catch(() => null),
+      );
+      // Persist locale for Phase F webhook (no request locale there).
+      try {
+        await admin
+          .from("bookings")
+          .update({ confirmation_locale: locale })
+          .eq("id", row.id);
+      } catch (err) {
+        console.warn("[bookings] confirmation_locale stamp threw", err);
+      }
+      after(() =>
+        requestBookingConfirmationEmail({
+          bookingId: row.id,
+          locale,
+        }),
+      );
       return resultSuccess(row);
     }
 

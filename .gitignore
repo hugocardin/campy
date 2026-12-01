@@ -42,3 +42,6 @@ next-env.d.ts
 
 # supabase CLI local cache
 supabase/.temp/
+# Deno Edge Function local installs (`nodeModulesDir: auto`)
+supabase/functions/**/node_modules/
+

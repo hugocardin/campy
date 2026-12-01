@@ -1,0 +1,7 @@
+# Minimal Supabase CLI config — pins Edge Function JWT verification for D7.
+# Full local stack (`supabase start`) is optional; see supabase/README.md.
+
+[functions.send-booking-confirmation]
+# Required for Authorization JWT role checks inside the function.
+# Never deploy with --no-verify-jwt for this function.
+verify_jwt = true

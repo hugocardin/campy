@@ -12,7 +12,8 @@ export type BookingConfirmationLocale = "en-CA" | "fr-CA";
 
 export type BookingConfirmationInvokeBody = {
   booking_id: string;
-  locale: BookingConfirmationLocale;
+  /** Optional override; Edge Function prefers bookings.confirmation_locale. */
+  locale?: BookingConfirmationLocale;
 };
 
 /** Map next-intl locale → email template locale (default en-CA). */
@@ -36,19 +37,4 @@ export function buildBookingConfirmationInvokeBody(input: {
     booking_id: input.bookingId,
     locale: normalizeBookingConfirmationLocale(input.locale),
   };
-}
-
-/**
- * Guest emails we refuse to send to (soft-delete tombstones / placeholders).
- * Keep in sync with Edge Function `isSendableGuestEmail`.
- */
-export function isSendableGuestEmail(
-  email: string | null | undefined,
-): email is string {
-  if (email == null) return false;
-  const trimmed = email.trim();
-  if (!trimmed.includes("@")) return false;
-  const lower = trimmed.toLowerCase();
-  if (lower.endsWith(".invalid")) return false;
-  return true;
 }

@@ -260,23 +260,28 @@ Review follow-ups: `20261201180518_create_booking_review_fix`, `20261201181025_c
 
 ## Booking confirmation emails (D7)
 
-Edge Function `send-booking-confirmation` + Resend. App calls it from
-`simulateBookingPaymentAction` only after `outcome === "confirmed"` (never for
-pending holds). Phase F Stripe webhook should reuse the same invoke helper
-(`lib/bookings/request-confirmation-email.ts`).
+Edge Function `send-booking-confirmation` + Resend. App schedules it via
+`after()` from `simulateBookingPaymentAction` only after
+`outcome === "confirmed"` (never for pending holds). Phase F Stripe webhook
+should reuse the same invoke helper (`lib/bookings/request-confirmation-email.ts`).
 
 | Piece | Detail |
 | --- | --- |
-| Migration | `20261201191229_bookings_confirmation_email_sent_at` — server-owned stamp; **not** in `BOOKING_GUEST_COLUMNS` |
-| Function | `supabase/functions/send-booking-confirmation` — `service_role` Bearer only |
-| Email | Guest `profiles.email`; body: park, site, location, first/last night, nights, total (`en-CA` / `fr-CA`) |
+| Migrations | `20261201191229_bookings_confirmation_email_sent_at` + `20261201191747_bookings_confirmation_email_claim_locale` — server-owned; **not** in `BOOKING_GUEST_COLUMNS` |
+| Function | `supabase/functions/send-booking-confirmation` — `verify_jwt` pinned in `config.toml`; service_role Bearer (optional invoke secret) |
+| Idempotency | Claim row before Resend + Resend `Idempotency-Key: booking-confirmation/<id>` |
+| Locale | `bookings.confirmation_locale` stamped at confirm; function prefers it over invoke body |
+| Email | Guest `profiles.email`; park, site, location, check-in / last night / check-out, nights, total |
 
 **Edge Function secrets** (Dashboard → Edge Functions → Secrets):
 
 | Name | Required | Notes |
 | --- | --- | --- |
 | `RESEND_API_KEY` | to send | From [resend.com/api-keys](https://resend.com/api-keys) |
-| `RESEND_FROM` | no | Default `Campy <onboarding@resend.dev>` (sandbox → account owner only until domain verified) |
+| `RESEND_FROM` | no | Default `Campy <onboarding@resend.dev>` (sandbox → account owner only). Set a verified domain for real guests. |
+| `BOOKING_CONFIRMATION_INVOKE_SECRET` | no | If set, also accept `x-campy-booking-email-secret` (same value on the app host) |
+
+**Follow-up (not in D7):** cron sweeper for `confirmed AND confirmation_email_sent_at IS NULL` (covers pre-Resend confirms / transient failures).
 
 Probe: `probes/booking-confirmation-email-d7.md`.
 
