@@ -95,35 +95,45 @@ describe("auth redirect round-trip", () => {
 });
 
 describe("buildSignUpEmailRedirectTo", () => {
-  it("points at /auth/callback with a sanitized redirect (D6.1)", () => {
+  it("points at /auth/callback with sanitized redirect + locale (D6.1)", () => {
     const book = routes.campgroundSiteBook(
       "11111111-1111-4111-8111-111111111111",
       "22222222-2222-4222-8222-222222222222",
       { checkIn: "2026-07-01", lastNight: "2026-07-03" },
     );
-    const emailRedirect = buildSignUpEmailRedirectTo(
-      `/en-CA${book}`,
-      "https://campy.example/",
-    );
-    const parsed = new URL(emailRedirect);
+    const emailRedirect = buildSignUpEmailRedirectTo({
+      safeRedirect: toSafeInternalHref(`/en-CA${book}`),
+      locale: "fr-CA",
+      siteUrlCandidates: ["https://campy.example/"],
+    });
+    assert.ok(emailRedirect);
+    const parsed = new URL(emailRedirect!);
     assert.equal(parsed.origin, "https://campy.example");
     assert.equal(parsed.pathname, routes.authCallback());
     assert.equal(parsed.searchParams.get("redirect"), book);
-
-    // Callback re-sanitizes the same way AuthPage / finishAuthenticatedRedirect do.
-    assert.equal(
-      toSafeInternalHref(parsed.searchParams.get("redirect")),
-      book,
-    );
+    assert.equal(parsed.searchParams.get("locale"), "fr-CA");
   });
 
   it("falls back to profile for hostile redirect values", () => {
-    const emailRedirect = buildSignUpEmailRedirectTo(
-      "//evil.example",
-      "https://campy.example",
-    );
-    const parsed = new URL(emailRedirect);
+    const emailRedirect = buildSignUpEmailRedirectTo({
+      safeRedirect: toSafeInternalHref("//evil.example"),
+      locale: "en-CA",
+      siteUrlCandidates: ["https://campy.example"],
+    });
+    assert.ok(emailRedirect);
+    const parsed = new URL(emailRedirect!);
     assert.equal(parsed.pathname, routes.authCallback());
     assert.equal(parsed.searchParams.get("redirect"), routes.profile());
   });
+
+  it("never throws on bad candidates (falls back to SITE_URL or null)", () => {
+    assert.doesNotThrow(() => {
+      buildSignUpEmailRedirectTo({
+        safeRedirect: "/profile",
+        locale: "en-CA",
+        siteUrlCandidates: ["ftp://nope", "notaurl", "", null],
+      });
+    });
+  });
 });
+

@@ -16,22 +16,35 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Image from "next/image";
+import {
+  AUTH_REASON_ACCOUNT_DELETED,
+  AUTH_REASON_EMAIL_CONFIRM_FAILED,
+  AUTH_REASON_EMAIL_LINK_EXPIRED,
+  type AuthNoticeReason,
+} from "@/lib/auth-reason";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { AUTH_MODES, AuthMode } from "@/lib/types/auth";
 
 type AuthFormProps = {
   redirectTo: string;
+  /** Allow-listed `/auth?reason=` notice (account deleted / email confirm). */
+  noticeReason?: AuthNoticeReason;
   /** Soft-deleted account landing — show localized errors.DB_ACCOUNT_DELETED. */
   accountDeletedNotice?: boolean;
 };
 
 export default function AuthForm({
   redirectTo,
+  noticeReason,
   accountDeletedNotice = false,
 }: AuthFormProps) {
   const t_auth = useTranslations("auth");
   const tc = useTranslations("common");
   const t_errors = useTranslations("errors");
+
+  const resolvedNotice: AuthNoticeReason | undefined =
+    noticeReason ??
+    (accountDeletedNotice ? AUTH_REASON_ACCOUNT_DELETED : undefined);
 
   const [mode, setMode] = useState<AuthMode>(AUTH_MODES.SIGNIN);
   const [email, setEmail] = useState("");
@@ -146,9 +159,19 @@ export default function AuthForm({
               </div>
             </div>
 
-            {accountDeletedNotice && !error && (
+            {resolvedNotice === AUTH_REASON_ACCOUNT_DELETED && !error && (
               <p className="text-sm text-destructive whitespace-pre-line">
                 {t_errors("DB_ACCOUNT_DELETED")}
+              </p>
+            )}
+            {resolvedNotice === AUTH_REASON_EMAIL_LINK_EXPIRED && !error && (
+              <p className="text-sm text-destructive whitespace-pre-line">
+                {t_auth("notices.emailLinkExpired")}
+              </p>
+            )}
+            {resolvedNotice === AUTH_REASON_EMAIL_CONFIRM_FAILED && !error && (
+              <p className="text-sm text-amber-700 dark:text-amber-400 whitespace-pre-line">
+                {t_auth("notices.emailConfirmFailed")}
               </p>
             )}
             {error && (

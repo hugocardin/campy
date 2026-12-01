@@ -11,23 +11,52 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 ## Auth redirect allow-list (D6.1 sign-up `emailRedirectTo`)
 
 When **Confirm email** is enabled, `authAction` sign-up passes
-`options.emailRedirectTo` → `{NEXT_PUBLIC_SITE_URL}/auth/callback?redirect=…`
-(sanitized via `toSafeInternalHref`). The callback exchanges the PKCE `code`
-and sends the guest back to their book/search criteria.
+`options.emailRedirectTo` → `{publicOrigin}/auth/callback?redirect=…&locale=…`
+(sanitized via `toSafeInternalHref`). Public origin prefers the request
+`Origin` / `x-forwarded-*` host, then `NEXT_PUBLIC_SITE_URL`.
 
-**Dashboard (required for confirmation links to honor that URL):**
+The callback:
+
+- exchanges a PKCE `?code=` (default Confirm signup → ConfirmationURL flow), or
+- `verifyOtp` when `token_hash` + `type` are present (cross-device; needs template),
+- then redirects to the locale-prefixed sanitized target.
+
+**Dashboard (required before relying on confirmation links):**
 
 1. [Authentication → URL Configuration](https://supabase.com/dashboard/project/_/auth/url-configuration)
-2. Set **Site URL** to the production origin (`NEXT_PUBLIC_SITE_URL`, no trailing slash mismatch).
-3. Add to **Redirect URLs** (pick one style):
-   - Exact / wildcard for the callback: `https://your.domain/auth/callback**`
-   - Plus local: `http://localhost:3000/auth/callback**`
-   - Preview deploys (if used): a host wildcard such as `https://*-your-team.vercel.app/auth/callback**`
+2. Set **Site URL** to the production origin (same value as `NEXT_PUBLIC_SITE_URL`).
+3. Add to **Redirect URLs**:
+   - `https://your.domain/auth/callback**`
+   - Local: `http://localhost:3000/auth/callback**`
 
 Without the allow-list entry, GoTrue ignores `emailRedirectTo` and falls back to
 **Site URL**, which drops the `redirect` query (book dates / search filters).
 Confirmation-disabled projects never hit this path (sign-up returns a session
 immediately).
+
+**`NEXT_PUBLIC_SITE_URL` per environment:** set it to the origin guests use
+for that deploy (production vs local). Preview deploys only produce preview
+callback URLs when that env var (or the request Origin) matches the preview
+host — a production Site URL on a preview pod still points confirmation links
+at production (and the PKCE verifier cookie will not match).
+
+**PKCE same-browser limitation:** default ConfirmationURL + `exchangeCodeForSession`
+needs the `code_verifier` cookie from the browser that signed up. Opening the
+email on another device confirms the account in GoTrue but the exchange fails;
+the callback then sends the guest to `/auth` with `reason=email-confirm-failed`
+(criteria preserved) so they can sign in.
+
+**Optional cross-device (token hash):** change the Confirm signup template to
+link with `token_hash` onto the same callback, e.g.
+
+```html
+<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=signup"
+  >Confirm email address</a
+>
+```
+
+(`RedirectTo` is `emailRedirectTo`, which already includes `?redirect=&locale=`.)
+Then `/auth/callback` uses `verifyOtp` and works across devices.
 
 ## Layout
 

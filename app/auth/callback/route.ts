@@ -1,62 +1,100 @@
-import { routing } from "@/i18n/routing";
-import { routes } from "@/lib/routes";
-import { toSafeInternalHref } from "@/lib/safe-internal-href";
-import { createServerClient } from "@supabase/ssr";
+import {
+  authCallbackFailureReason,
+  buildAuthCallbackFallbackHref,
+  buildLocalizedAuthTarget,
+  resolveAuthCallbackLocale,
+} from "@/lib/auth-callback";
+import { configuredSiteOrigin, resolvePublicOrigin } from "@/lib/public-origin";
+import { createClient } from "@/lib/supabase/server";
+import { type EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 
-function resolveLocale(request: NextRequest): string {
-  const cookie = request.cookies.get("NEXT_LOCALE")?.value;
-  if (cookie && (routing.locales as readonly string[]).includes(cookie)) {
-    return cookie;
-  }
-  return routing.defaultLocale;
+function publicOriginForRedirect(request: NextRequest): string {
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const forwardedProto = request.headers.get("x-forwarded-proto");
+  const forwarded =
+    forwardedHost && forwardedProto
+      ? `${forwardedProto.split(",")[0]!.trim()}://${forwardedHost.split(",")[0]!.trim()}`
+      : null;
+  return (
+    resolvePublicOrigin([
+      configuredSiteOrigin(),
+      forwarded,
+      request.headers.get("origin"),
+      request.nextUrl.origin,
+    ]) ?? request.nextUrl.origin
+  );
 }
 
 /**
- * PKCE / email-confirm landing (D6.1).
- * Exchanges `?code=` for a session cookie, then redirects to the sanitized
- * `redirect` target under the active locale.
+ * Email-confirm / PKCE landing (D6.1).
+ *
+ * Handles:
+ * - `?code=` → `exchangeCodeForSession` (default ConfirmationURL + emailRedirectTo)
+ * - `?token_hash=&type=` → `verifyOtp` (SSR cross-device; requires Confirm signup
+ *   template to use RedirectTo + token_hash — see supabase/README.md)
+ *
+ * On failure, redirects to `/auth` with an allow-listed `reason` and preserves
+ * the sanitized `redirect` criteria.
  */
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
-  const safeRedirect = toSafeInternalHref(
-    requestUrl.searchParams.get("redirect"),
-  );
-  const locale = resolveLocale(request);
-  const localizedTarget = `/${locale}${safeRedirect}`;
+  const tokenHash = requestUrl.searchParams.get("token_hash");
+  const otpType = requestUrl.searchParams.get("type");
+  const redirectCandidate = requestUrl.searchParams.get("redirect");
+  const goTrueErrorCode = requestUrl.searchParams.get("error_code");
 
-  if (code) {
-    // Build the success redirect first so session cookies attach to it.
-    const successRedirect = NextResponse.redirect(
-      new URL(localizedTarget, requestUrl.origin),
-    );
+  const locale = resolveAuthCallbackLocale({
+    queryLocale: requestUrl.searchParams.get("locale"),
+    cookieLocale: request.cookies.get("NEXT_LOCALE")?.value,
+    acceptLanguage: request.headers.get("accept-language"),
+  });
+  const origin = publicOriginForRedirect(request);
+  const successPath = buildLocalizedAuthTarget(locale, redirectCandidate);
 
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return request.cookies.getAll();
-          },
-          setAll(cookiesToSet) {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              successRedirect.cookies.set(name, value, options);
-            });
-          },
-        },
-      },
-    );
+  const supabase = await createClient();
 
+  if (tokenHash && otpType) {
+    const { error } = await supabase.auth.verifyOtp({
+      type: otpType as EmailOtpType,
+      token_hash: tokenHash,
+    });
+    if (!error) {
+      return NextResponse.redirect(new URL(successPath, origin));
+    }
+    console.error("[auth/callback] verifyOtp failed", {
+      message: error.message,
+      status: error.status,
+      code: error.code,
+    });
+  } else if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      return successRedirect;
+      return NextResponse.redirect(new URL(successPath, origin));
     }
+    console.error("[auth/callback] exchangeCodeForSession failed", {
+      message: error.message,
+      status: error.status,
+      code: error.code,
+    });
+  } else if (goTrueErrorCode || requestUrl.searchParams.get("error")) {
+    console.error("[auth/callback] GoTrue redirect error", {
+      error: requestUrl.searchParams.get("error"),
+      error_code: goTrueErrorCode,
+      error_description: requestUrl.searchParams.get("error_description"),
+    });
+  } else {
+    console.error("[auth/callback] missing code/token_hash");
   }
 
-  // Exchange failed or missing code — preserve criteria on the auth form.
-  const authUrl = new URL(`/${locale}${routes.auth()}`, requestUrl.origin);
-  authUrl.searchParams.set("redirect", safeRedirect);
-  return NextResponse.redirect(authUrl);
+  const reason = authCallbackFailureReason({ errorCode: goTrueErrorCode });
+  return NextResponse.redirect(
+    buildAuthCallbackFallbackHref({
+      origin,
+      locale,
+      redirectCandidate,
+      reason,
+    }),
+  );
 }

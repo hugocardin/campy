@@ -47,4 +47,14 @@ describe("toSafeInternalHref", () => {
     assert.equal(toSafeInternalHref("/en-CA/auth"), routes.profile());
     assert.equal(toSafeInternalHref("/auth?x=1"), routes.profile());
   });
+
+  it("is idempotent for already-safe locale-free hrefs", () => {
+    const book =
+      "/campgrounds/a/sites/b/book?checkIn=2026-07-01&lastNight=2026-07-03";
+    assert.equal(toSafeInternalHref(toSafeInternalHref(book)), book);
+    assert.equal(
+      toSafeInternalHref(toSafeInternalHref(`/fr-CA${book}`)),
+      book,
+    );
+  });
 });

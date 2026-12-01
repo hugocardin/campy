@@ -20,15 +20,14 @@ export default async function AuthPage({
   const redirectTo = toSafeInternalHref(
     typeof search.redirect === "string" ? search.redirect : undefined,
   );
-  const reason = parseAuthReason(search.reason);
-  const accountDeletedNotice = reason === AUTH_REASON_ACCOUNT_DELETED;
+  const noticeReason = parseAuthReason(search.reason);
 
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Live sessions always leave auth (ignore crafted/stale ?reason=account-deleted).
+  // Live sessions always leave auth (ignore crafted/stale ?reason=).
   // Soft-deleted guests land here only after signOutDeletedAccount cleared the session.
   if (user) {
     const locale = await getLocale();
@@ -38,7 +37,9 @@ export default async function AuthPage({
   return (
     <AuthForm
       redirectTo={redirectTo}
-      accountDeletedNotice={accountDeletedNotice}
+      noticeReason={noticeReason}
+      // Keep prop for older call sites / clarity when only account-deleted matters.
+      accountDeletedNotice={noticeReason === AUTH_REASON_ACCOUNT_DELETED}
     />
   );
 }

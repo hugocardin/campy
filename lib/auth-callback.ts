@@ -1,0 +1,72 @@
+import { routing } from "@/i18n/routing";
+import {
+  AUTH_REASON_EMAIL_CONFIRM_FAILED,
+  AUTH_REASON_EMAIL_LINK_EXPIRED,
+  type AuthNoticeReason,
+} from "@/lib/auth-reason";
+import { routes } from "@/lib/routes";
+import { toSafeInternalHref } from "@/lib/safe-internal-href";
+
+const LOCALE_SET = new Set<string>(routing.locales);
+
+/** Prefer query locale (from sign-up), then cookie, then Accept-Language, then default. */
+export function resolveAuthCallbackLocale(input: {
+  queryLocale?: string | null;
+  cookieLocale?: string | null;
+  acceptLanguage?: string | null;
+}): string {
+  for (const candidate of [input.queryLocale, input.cookieLocale]) {
+    if (candidate && LOCALE_SET.has(candidate)) return candidate;
+  }
+
+  const accept = input.acceptLanguage?.split(",")[0]?.trim().toLowerCase();
+  if (accept) {
+    if (accept === "fr" || accept.startsWith("fr-")) {
+      if (LOCALE_SET.has("fr-CA")) return "fr-CA";
+    }
+    if (accept === "en" || accept.startsWith("en-")) {
+      if (LOCALE_SET.has("en-CA")) return "en-CA";
+    }
+  }
+
+  return routing.defaultLocale;
+}
+
+/** Locale-prefixed path for a successful confirm (pathname starts with `/`). */
+export function buildLocalizedAuthTarget(
+  locale: string,
+  redirectCandidate: string | null | undefined,
+): string {
+  const safe = toSafeInternalHref(redirectCandidate);
+  const loc = LOCALE_SET.has(locale) ? locale : routing.defaultLocale;
+  return `/${loc}${safe}`;
+}
+
+/**
+ * Map GoTrue redirect error params / exchange failure to an allow-listed auth reason.
+ * Unknown values → generic email-confirm-failed (never echo raw query text).
+ */
+export function authCallbackFailureReason(input: {
+  errorCode?: string | null;
+}): AuthNoticeReason {
+  const code = (input.errorCode ?? "").trim().toLowerCase();
+  if (code === "otp_expired") {
+    return AUTH_REASON_EMAIL_LINK_EXPIRED;
+  }
+  return AUTH_REASON_EMAIL_CONFIRM_FAILED;
+}
+
+/** Auth form fallback URL (locale-prefixed) preserving sanitized redirect + reason. */
+export function buildAuthCallbackFallbackHref(input: {
+  origin: string;
+  locale: string;
+  redirectCandidate: string | null | undefined;
+  reason: AuthNoticeReason;
+}): string {
+  const safe = toSafeInternalHref(input.redirectCandidate);
+  const loc = LOCALE_SET.has(input.locale) ? input.locale : routing.defaultLocale;
+  const url = new URL(`/${loc}${routes.auth()}`, input.origin);
+  url.searchParams.set("redirect", safe);
+  url.searchParams.set("reason", input.reason);
+  return url.toString();
+}

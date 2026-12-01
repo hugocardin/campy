@@ -1,4 +1,5 @@
 import { SITE_URL } from "@/lib/constants";
+import { resolvePublicOrigin } from "@/lib/public-origin";
 import { routes } from "@/lib/routes";
 import { toSafeInternalHref } from "@/lib/safe-internal-href";
 
@@ -36,26 +37,45 @@ export function buildSignInHref(pathname: string, search: string): string {
   });
 }
 
+export type BuildSignUpEmailRedirectToInput = {
+  /** Already sanitized via `toSafeInternalHref` at the authAction trust boundary. */
+  safeRedirect: string;
+  /** Active next-intl locale (`en-CA` / `fr-CA`) so the callback can restore it. */
+  locale: string;
+  /** Public origin candidates (request origin first, then SITE_URL). */
+  siteUrlCandidates?: Array<string | null | undefined>;
+};
+
 /**
  * Absolute URL for `signUp` `options.emailRedirectTo` (D6.1).
  *
- * Points at the non-localized auth callback with a sanitized `redirect` so
- * email confirmation returns guests to their book/search criteria.
+ * Points at the non-localized auth callback with sanitized `redirect` + `locale`
+ * so email confirmation can return guests to their book/search criteria.
+ *
+ * Returns `null` when no usable origin can be resolved (malformed env) so
+ * callers can omit `emailRedirectTo` instead of throwing during sign-up.
  *
  * Must be allow-listed under Supabase Dashboard → Authentication → URL
- * Configuration → Redirect URLs (e.g. `https://your.domain/auth/callback**`
- * or a `**` site wildcard). Site URL alone is not enough when confirmation
- * is on — without this, the link falls back to Site URL and drops criteria.
+ * Configuration → Redirect URLs (e.g. `https://your.domain/auth/callback**`).
+ * Site URL alone is not enough when confirmation is on.
  */
 export function buildSignUpEmailRedirectTo(
-  redirectTo: string,
-  siteUrl: string = SITE_URL,
-): string {
-  const safe = toSafeInternalHref(redirectTo);
-  let base = siteUrl.trim();
-  if (!base) base = SITE_URL;
-  base = base.replace(/\/+$/, "");
-  const url = new URL(`${base}${routes.authCallback()}`);
-  url.searchParams.set("redirect", safe);
-  return url.toString();
+  input: BuildSignUpEmailRedirectToInput,
+): string | null {
+  const origin = resolvePublicOrigin([
+    ...(input.siteUrlCandidates ?? []),
+    SITE_URL,
+    process.env.NEXT_PUBLIC_SITE_URL,
+  ]);
+  if (!origin) return null;
+
+  const safe = toSafeInternalHref(input.safeRedirect);
+  try {
+    const url = new URL(`${origin}${routes.authCallback()}`);
+    url.searchParams.set("redirect", safe);
+    url.searchParams.set("locale", input.locale);
+    return url.toString();
+  } catch {
+    return null;
+  }
 }
