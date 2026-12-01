@@ -26,6 +26,9 @@ export const routes = {
       ? `/campgrounds/${id}?rigUnit=${unit}`
       : `/campgrounds/${id}`;
   },
+  /** Guest book shell for one site (D5 create-booking + simulated pay). */
+  campgroundSiteBook: (campgroundId: string, siteId: string) =>
+    `/campgrounds/${campgroundId}/sites/${siteId}/book`,
 
   auth: () => "/auth",
   /** Soft-deleted account sign-out landing (`?reason=` allow-list on AuthPage). */

@@ -29,6 +29,9 @@
   "DB_UNHANDLED_DATABASE_ERROR": "Une erreur de base de données s'est produite. Veuillez réessayer.",
   "DB_CONNECTION_ERROR": "Impossible de se connecter au serveur. Vérifiez votre connexion Internet.",
 
+  "BOOKING_PAYMENT_FAILED": "Le paiement a échoué (simulation). Votre option a été annulée — choisissez de nouvelles dates pour réessayer. Les vrais paiements par carte arriveront dans une phase ultérieure.",
+  "BOOKING_HOLD_EXPIRED": "Votre option de réservation a expiré avant la fin du paiement. Choisissez de nouvelles dates pour recommencer.",
+
   "AUTH_INVALID_CREDENTIALS": "Le courriel ou le mot de passe saisi est incorrect.",
   "AUTH_EMAIL_ALREADY_EXISTS": "Un compte avec cette adresse courriel existe déjà.",
   "AUTH_WEAK_PASSWORD": "Votre mot de passe est trop faible. Renforcez-le (au moins 8 caractères avec des chiffres et des symboles).",

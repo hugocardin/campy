@@ -58,16 +58,16 @@
     },
     "meta": {
       "title": "My bookings | Campy",
-      "description": "View your Campy reservations. Online booking is coming soon."
+      "description": "View your Campy reservations."
     },
     "browseCta": "Browse campgrounds",
     "empty": {
       "title": "No reservations yet",
-      "description": "You do not have any bookings. Online booking is coming soon — browse campgrounds while we finish it."
+      "description": "You do not have any bookings yet. Browse campgrounds to reserve a site."
     },
     "comingSoon": {
       "title": "Booking list coming soon",
-      "description": "Your reservations will show up here once online booking ships. Browse campgrounds in the meantime."
+      "description": "You already have reservations — a full list view lands next. Browse campgrounds in the meantime."
     },
     "unavailable": {
       "title": "Couldn't load your bookings",

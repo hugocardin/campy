@@ -1,0 +1,130 @@
+import BookSiteClient from "@/components/booking/BookSiteClient";
+import { BackHeader } from "@/components/layout/back-header";
+import { getMyLivePendingHoldForSite } from "@/data/bookings/get-my-live-pending-hold";
+import { getCampgroundById } from "@/data/campgrounds/get-campground";
+import { getSiteOfCampground } from "@/data/campgrounds/get-campground-sites";
+import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
+import { resolveCampgroundPriceCurrency } from "@/lib/campground-price";
+import { isUuid } from "@/lib/is-uuid";
+import { routes } from "@/lib/routes";
+import { createClient } from "@/lib/supabase/server";
+import { getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
+import { notFound } from "next/navigation";
+
+const PAGE_NAMESPACE = "campgrounds.BookSitePage" as const;
+
+type PageProps = {
+  params: Promise<{ locale: string; id: string; siteId: string }>;
+};
+
+export async function generateMetadata({ params }: PageProps) {
+  const { id, siteId } = await params;
+  const t = await getTranslations(PAGE_NAMESPACE);
+
+  if (!isUuid(id) || !isUuid(siteId)) {
+    return {
+      title: t("meta.titleFallback"),
+      description: t("meta.descriptionFallback"),
+    };
+  }
+
+  const [campground, site] = await Promise.all([
+    getCampgroundById(id),
+    getSiteOfCampground(siteId),
+  ]);
+
+  if (!campground.success || !site.success) {
+    return {
+      title: t("meta.titleFallback"),
+      description: t("meta.descriptionFallback"),
+    };
+  }
+
+  return {
+    title: t("meta.title", {
+      site: site.data.name,
+      campground: campground.data.name,
+    }),
+    description: t("meta.description", {
+      site: site.data.name,
+      campground: campground.data.name,
+    }),
+  };
+}
+
+export default async function BookSitePage({ params }: PageProps) {
+  const { locale, id: campgroundId, siteId } = await params;
+  const t = await getTranslations(PAGE_NAMESPACE);
+
+  if (!isUuid(campgroundId) || !isUuid(siteId)) {
+    notFound();
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return redirect({
+      href: routes.auth(),
+      locale,
+    });
+  }
+
+  const [campgroundResult, siteResult] = await Promise.all([
+    getCampgroundById(campgroundId),
+    getSiteOfCampground(siteId),
+  ]);
+
+  if (!campgroundResult.success || !siteResult.success) {
+    notFound();
+  }
+
+  const campground = campgroundResult.data;
+  const site = siteResult.data;
+
+  // getSiteOfCampground does not filter by campground — verify membership.
+  const membership = await supabase
+    .from("sites")
+    .select("id")
+    .eq("id", siteId)
+    .eq("campground_id", campgroundId)
+    .maybeSingle();
+
+  if (membership.error || !membership.data) {
+    notFound();
+  }
+
+  const currency = resolveCampgroundPriceCurrency(campground.priceCurrency);
+
+  const simulatedPaymentsEnabled = isSimulatedPaymentsEnabled();
+  const pendingHold = await getMyLivePendingHoldForSite(user.id, siteId);
+  const initialHold =
+    pendingHold.success && pendingHold.data ? pendingHold.data : null;
+
+  return (
+    <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
+      <BackHeader
+        title={t("pageHeader.title", { site: site.name })}
+        description={t("pageHeader.description", {
+          campground: campground.name,
+        })}
+        backTo={routes.campgroundDetail(campgroundId)}
+      />
+
+      <BookSiteClient
+        campgroundId={campgroundId}
+        campgroundName={campground.name}
+        siteId={siteId}
+        siteName={site.name}
+        pricePerNight={Number(site.price_per_night)}
+        minStayNights={site.min_stay_nights}
+        currency={currency}
+        initialHold={initialHold}
+        simulatedPaymentsEnabled={simulatedPaymentsEnabled}
+      />
+    </div>
+  );
+}

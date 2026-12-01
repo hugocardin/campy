@@ -157,6 +157,8 @@
   "CampgroundDetailsPage": {
     "sitesHeading": "Emplacements",
     "sitePhotoAlt": "Photo de {name}",
+    "bookSite": "Réserver",
+    "bookSiteUnavailable": "Réservation indisponible",
     "noDescription": "Aucune description fournie.",
     "loadErrorTitle": "Impossible de charger ce camping",
     "loadErrorDescription": "Une erreur s'est produite lors du chargement de cette page. Veuillez réessayer.",
@@ -169,6 +171,53 @@
       "description": "Consultez les détails et les emplacements de {name}.",
       "titleFallback": "Camping | Campy",
       "descriptionFallback": "Consultez les détails d'un camping sur Campy."
+    }
+  },
+
+  "BookSitePage": {
+    "pageHeader": {
+      "title": "Réserver {site}",
+      "description": "Réservez un séjour à {campground}"
+    },
+    "meta": {
+      "title": "Réserver {site} | {campground}",
+      "description": "Réservez {site} à {campground} sur Campy.",
+      "titleFallback": "Réserver un emplacement | Campy",
+      "descriptionFallback": "Réservez un emplacement sur Campy."
+    },
+    "summaryTitle": "Résumé du séjour",
+    "campgroundLabel": "Camping",
+    "siteLabel": "Emplacement",
+    "pricePerNightLabel": "Prix par nuit",
+    "minStayLabel": "Séjour minimal",
+    "minStayValue": "{count, plural, one {# nuit} many {# nuits} other {# nuits}}",
+    "datesTitle": "Choisir les dates",
+    "datesDescription": "Choisissez la première et la dernière nuit. Le départ est le matin suivant la dernière nuit.",
+    "checkInLabel": "Arrivée (première nuit)",
+    "lastNightLabel": "Dernière nuit",
+    "estimate": "{nights, plural, one {# nuit} many {# nuits} other {# nuits}} · environ {total}",
+    "holdCta": "Réserver les dates",
+    "holding": "Réservation…",
+    "paymentsUnavailable": "La réservation en ligne n'est pas encore disponible. Revenez bientôt.",
+    "payTitle": "Paiement simulé",
+    "payStubNotice": "Le paiement est simulé pour l'instant. Le paiement par carte arrive bientôt. Utilisez les boutons ci-dessous pour réussir ou faire échouer le paiement fictif.",
+    "payAmount": "Montant dû : {total}",
+    "holdExpires": "Option expire : {when}",
+    "paySuccessCta": "Payer (succès)",
+    "payFailureCta": "Payer (échec)",
+    "changeDatesCta": "Changer les dates",
+    "holdNoLongerActive": "Cette option n'est plus active. Si vous avez déjà payé, consultez <link>Mes réservations</link>.",
+    "confirmedTitle": "Réservation confirmée",
+    "confirmedDescription": "Votre paiement simulé a réussi et le séjour est confirmé.",
+    "confirmedTotal": "Total : {total}",
+    "myBookingsCta": "Mes réservations",
+    "errors": {
+      "invalidCheckIn": "Entrez une date d'arrivée valide.",
+      "invalidLastNight": "Entrez une dernière nuit valide.",
+      "range": "La dernière nuit doit être le jour de l'arrivée ou après.",
+      "tooLong": "Les séjours peuvent durer au plus {max} nuits.",
+      "inPast": "L'arrivée doit être aujourd'hui ou plus tard.",
+      "belowMinStay": "Cet emplacement exige au moins {min, plural, one {# nuit} many {# nuits} other {# nuits}}."
     }
   }
 }

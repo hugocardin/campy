@@ -1,6 +1,7 @@
 import { BackHeader } from "@/components/layout/back-header";
 import FormattedRigLength from "@/components/rig-length/FormattedRigLength";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -14,6 +15,7 @@ import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-ame
 import { getCampgroundById } from "@/data/campgrounds/get-campground";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { Amenity } from "@/entities/amenity";
+import { Link } from "@/i18n/navigation";
 import { DbErrorCode } from "@/lib/errors";
 import {
   ELECTRICITY_AMP_MESSAGE_KEYS,
@@ -22,6 +24,7 @@ import {
   type ElectricityAmp,
   unionElectricityAmps,
 } from "@/lib/electricity-amps";
+import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import { formatCampgroundLocation } from "@/lib/format-campground-location";
 import { isUuid } from "@/lib/is-uuid";
@@ -139,6 +142,7 @@ export default async function CampgroundDetailsPage({
   const tCampgrounds = await getTranslations("campgrounds");
   const tAmenities = await getTranslations("amenities");
   const tSites = await getTranslations("sites");
+  const bookingEnabled = isSimulatedPaymentsEnabled();
 
   if (!sitesResult.success) {
     console.error("sites load failed", sitesResult.errorCode, sitesResult.details);
@@ -365,6 +369,9 @@ export default async function CampgroundDetailsPage({
                         <TableHead>
                           {tSites("form.minStayNightLabel")}
                         </TableHead>
+                        <TableHead className="w-[1%] whitespace-nowrap">
+                          <span className="sr-only">{t("bookSite")}</span>
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -431,6 +438,27 @@ export default async function CampgroundDetailsPage({
                             )}
                           </TableCell>
                           <TableCell>{site.min_stay_nights}</TableCell>
+                          <TableCell>
+                            {bookingEnabled ? (
+                              <Button asChild size="sm" variant="outline">
+                                <Link
+                                  href={routes.campgroundSiteBook(
+                                    campground.id,
+                                    site.id,
+                                  )}
+                                >
+                                  {t("bookSite")}
+                                </Link>
+                              </Button>
+                            ) : (
+                              <span
+                                className="text-xs text-muted-foreground"
+                                title={t("bookSiteUnavailable")}
+                              >
+                                {t("bookSiteUnavailable")}
+                              </span>
+                            )}
+                          </TableCell>
                         </TableRow>
                         );
                       })}
