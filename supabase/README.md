@@ -268,7 +268,7 @@ should reuse the same invoke helper (`lib/bookings/request-confirmation-email.ts
 | Piece | Detail |
 | --- | --- |
 | Migrations | `20261201191229_bookings_confirmation_email_sent_at` + `20261201191747_bookings_confirmation_email_claim_locale` — server-owned; **not** in `BOOKING_GUEST_COLUMNS` |
-| Function | `supabase/functions/send-booking-confirmation` — `verify_jwt` pinned in `config.toml`; service_role Bearer (optional invoke secret) |
+| Function | `supabase/functions/send-booking-confirmation` — `verify_jwt` pinned in `config.toml`; service_role Bearer (optional invoke secret). CI `deno check` uses Deno **2.1.4** (Edge Runtime compatible); **no** committed `deno.lock` (avoids lockfile v5 boot failures on older edge-runtime). |
 | Idempotency | Claim row before Resend + Resend `Idempotency-Key: booking-confirmation/<id>` |
 | Locale | `bookings.confirmation_locale` stamped at **create** (confirm fills only if still NULL); function builds from the row |
 | Email | Guest `profiles.email`; park, site, location, check-in / last night / check-out, nights, total |

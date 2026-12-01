@@ -45,3 +45,6 @@ supabase/.temp/
 # Deno Edge Function local installs (`nodeModulesDir: auto`)
 supabase/functions/**/node_modules/
 
+
+# Edge Function lockfiles — avoid v5 vs Edge Runtime mismatch
+supabase/functions/**/deno.lock
