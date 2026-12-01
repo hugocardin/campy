@@ -29,9 +29,17 @@ import {
   parseCampgroundSiteFilters,
   parseCampgroundSort,
   parseSearchStayDates,
+  searchStayDatesInvalidReason,
   roundCampgroundCoord,
 } from "@/lib/campground-search";
-import { isIsoDateString } from "@/lib/site-availability-blocks";
+import {
+  BOOKING_MAX_NIGHTS,
+  bookingEarliestCheckInUtcDate,
+} from "@/lib/bookings/create";
+import {
+  addUtcDays,
+  isIsoDateString,
+} from "@/lib/site-availability-blocks";
 import {
   GUEST_MAX_PRICE_CAP,
   GUEST_PRICE_CURRENCIES,
@@ -841,8 +849,12 @@ export default function CampgroundListControls({
     }
   }
 
-  /** ISO nights from drafts (invalid tokens → undefined). */
-  function resolveStayDrafts(): {
+  /**
+   * Flush current stay drafts into the next navigation (same role as
+   * takePendingRigLength / takePendingMaxPrice). Date inputs are not
+   * debounced, so this always reads the live refs.
+   */
+  function takePendingStayDates(): {
     checkIn?: string;
     lastNight?: string;
   } {
@@ -852,15 +864,6 @@ export default function CampgroundListControls({
       checkIn: isIsoDateString(checkIn) ? checkIn : undefined,
       lastNight: isIsoDateString(lastNight) ? lastNight : undefined,
     };
-  }
-
-  function takePendingStayDates(): {
-    checkIn?: string;
-    lastNight?: string;
-  } {
-    // Date inputs are not debounced; always flush current drafts so other
-    // filter clicks do not drop an in-progress stay before the URL pair lands.
-    return resolveStayDrafts();
   }
 
   function cancelGeolocation() {
@@ -1446,13 +1449,23 @@ export default function CampgroundListControls({
               type="date"
               className="mt-1.5 w-44"
               value={checkInDraft}
-              disabled={geoBusy}
+              min={bookingEarliestCheckInUtcDate()}
+              // Same race guard as other discrete site filters (isListPending).
+              disabled={discreteControlsDisabled}
               autoComplete="off"
               {...PASSWORD_MANAGER_IGNORE_PROPS}
               onChange={(e) => {
                 const checkIn = e.target.value;
-                updateStayDrafts({ checkIn });
-                const lastNight = lastNightDraftRef.current;
+                let lastNight = lastNightDraftRef.current;
+                // Clear last night when a new check-in moves past it.
+                if (
+                  isIsoDateString(checkIn) &&
+                  isIsoDateString(lastNight) &&
+                  lastNight < checkIn
+                ) {
+                  lastNight = "";
+                }
+                updateStayDrafts({ checkIn, lastNight });
                 replaceWithFilters({
                   q: search,
                   sort: currentQueryBase().sort,
@@ -1474,8 +1487,13 @@ export default function CampgroundListControls({
               type="date"
               className="mt-1.5 w-44"
               value={lastNightDraft}
-              min={checkInDraft || undefined}
-              disabled={geoBusy}
+              min={checkInDraft || bookingEarliestCheckInUtcDate()}
+              max={
+                isIsoDateString(checkInDraft)
+                  ? addUtcDays(checkInDraft, BOOKING_MAX_NIGHTS - 1)
+                  : undefined
+              }
+              disabled={discreteControlsDisabled}
               autoComplete="off"
               {...PASSWORD_MANAGER_IGNORE_PROPS}
               onChange={(e) => {
@@ -1494,12 +1512,27 @@ export default function CampgroundListControls({
             />
           </div>
           <p id="stay-dates-hint" className="text-xs text-muted-foreground basis-full">
-            {parseSearchStayDates({
-              checkIn: checkInDraft,
-              lastNight: lastNightDraft,
-            })
-              ? t("stayDatesActiveHint")
-              : t("stayDatesHint")}
+            {(() => {
+              const invalid = searchStayDatesInvalidReason({
+                checkIn: checkInDraft,
+                lastNight: lastNightDraft,
+              });
+              if (invalid === "range") return t("stayDatesErrorRange");
+              if (invalid === "too_long") {
+                return t("stayDatesErrorTooLong", { max: BOOKING_MAX_NIGHTS });
+              }
+              if (invalid === "in_past") return t("stayDatesErrorInPast");
+              if (invalid === "incomplete") return t("stayDatesHint");
+              if (
+                parseSearchStayDates({
+                  checkIn: checkInDraft,
+                  lastNight: lastNightDraft,
+                })
+              ) {
+                return t("stayDatesActiveHint");
+              }
+              return t("stayDatesHint");
+            })()}
           </p>
         </div>
         <fieldset

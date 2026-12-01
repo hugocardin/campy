@@ -569,7 +569,7 @@ describe("parseSearchStayDates", () => {
     });
   });
 
-  it("rejects incomplete, inverted, or too-long stays", () => {
+  it("rejects incomplete, inverted, too-long, or past stays", () => {
     assert.equal(
       parseSearchStayDates({ checkIn: "2099-07-01" }),
       undefined,
@@ -585,6 +585,38 @@ describe("parseSearchStayDates", () => {
       parseSearchStayDates({
         checkIn: "2099-01-01",
         lastNight: "2099-05-01",
+      }),
+      undefined,
+    );
+    assert.equal(
+      parseSearchStayDates({
+        checkIn: "2020-01-01",
+        lastNight: "2020-01-02",
+      }),
+      undefined,
+    );
+  });
+
+  it("accepts same-day and exactly BOOKING_MAX_NIGHTS; rejects 91", () => {
+    const one = parseSearchStayDates({
+      checkIn: "2099-07-01",
+      lastNight: "2099-07-01",
+    });
+    assert.equal(one?.nights, 1);
+    assert.equal(one?.checkOut, "2099-07-02");
+
+    // 90 nights: checkIn 2099-01-01 → lastNight 2099-03-31
+    const maxOk = parseSearchStayDates({
+      checkIn: "2099-01-01",
+      lastNight: "2099-03-31",
+    });
+    assert.equal(maxOk?.nights, 90);
+
+    // 91 nights: lastNight 2099-04-01
+    assert.equal(
+      parseSearchStayDates({
+        checkIn: "2099-01-01",
+        lastNight: "2099-04-01",
       }),
       undefined,
     );

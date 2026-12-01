@@ -1,8 +1,9 @@
 # Probe: search by available dates (D8)
 
-Migration (applied live; in-repo file matches stamp):
+Migrations (applied live; in-repo files match stamps):
 
-- `20261201194342_search_available_dates_d8.sql` — optional `check_in`/`check_out` on guest search RPCs; matching helper SECURITY DEFINER + set-based `NOT EXISTS` on live bookings + `site_availability_blocks`
+- `20261201194342_search_available_dates_d8.sql` — optional `check_in`/`check_out` on guest search RPCs
+- `20261201195534_search_available_dates_d8_review.sql` — INVOKER matching + `site_stay_is_free` DEFINER; `booking_max_nights()`; min_stay + past-date normalize
 
 ## 0. Signatures / grants
 
@@ -29,9 +30,19 @@ SELECT
   ) AS anon_search, -- true
   has_function_privilege(
     'anon',
+    'public.site_stay_is_free(uuid,date,date)',
+    'execute'
+  ) AS anon_stay_free, -- true (boolean only; requires active park)
+  has_function_privilege(
+    'anon',
     'public.site_dates_blocked(uuid,date,date)',
     'execute'
   ) AS anon_blocked_helper; -- false (unchanged)
+
+SELECT prosecdef
+FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public' AND p.proname = 'campground_matching_site_min_price';
+-- false (INVOKER)
 ```
 
 ## 1. Normalize

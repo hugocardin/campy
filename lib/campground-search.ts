@@ -6,7 +6,10 @@ import {
   BOOK_QUERY_LAST_NIGHT,
   parseBookStayQuery,
 } from "@/lib/bookings/book-query";
-import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/create";
+import {
+  BOOKING_MAX_NIGHTS,
+  bookingEarliestCheckInUtcDate,
+} from "@/lib/bookings/create";
 import {
   parseGuestMaxPrice,
   parseGuestPriceCurrency,
@@ -47,8 +50,9 @@ export const SEARCH_QUERY_LAST_NIGHT = BOOK_QUERY_LAST_NIGHT;
 
 /**
  * Valid guest search stay: inclusive check-in + last night → half-open check_out.
- * Incomplete / inverted / too-long (> {@link BOOKING_MAX_NIGHTS}) → undefined
- * (no availability restriction). Does not enforce “not in the past”.
+ * Incomplete / inverted / too-long / in-past → undefined so the app omits the
+ * filter from the URL (no restriction). SQL normalizer still fail-closes for
+ * direct RPC callers. Past rule matches create_booking (UTC today − 1).
  */
 export type SearchStayDates = {
   checkIn: string;
@@ -58,24 +62,52 @@ export type SearchStayDates = {
   nights: number;
 };
 
+export type SearchStayDatesInvalidReason =
+  | "incomplete"
+  | "range"
+  | "too_long"
+  | "in_past";
+
+/** Why a draft pair is not RPC-valid (both fields present but unusable). */
+export function searchStayDatesInvalidReason(params: {
+  checkIn?: string;
+  lastNight?: string;
+  earliestCheckInUtc?: string;
+}): SearchStayDatesInvalidReason | undefined {
+  const stay = parseBookStayQuery({
+    [SEARCH_QUERY_CHECK_IN]: params.checkIn,
+    [SEARCH_QUERY_LAST_NIGHT]: params.lastNight,
+  });
+  if (!stay.checkIn && !stay.lastNight) return undefined;
+  if (!stay.checkIn || !stay.lastNight) return "incomplete";
+  const earliest =
+    params.earliestCheckInUtc ?? bookingEarliestCheckInUtcDate();
+  if (stay.checkIn < earliest) return "in_past";
+  if (stay.lastNight < stay.checkIn) return "range";
+  const checkOut = addUtcDays(stay.lastNight, 1);
+  const nights = nightsBetween(stay.checkIn, checkOut);
+  if (nights < 1) return "range";
+  if (nights > BOOKING_MAX_NIGHTS) return "too_long";
+  return undefined;
+}
+
 export function parseSearchStayDates(params: {
   checkIn?: string;
   lastNight?: string;
+  earliestCheckInUtc?: string;
 }): SearchStayDates | undefined {
+  if (searchStayDatesInvalidReason(params) != null) return undefined;
   const stay = parseBookStayQuery({
     [SEARCH_QUERY_CHECK_IN]: params.checkIn,
     [SEARCH_QUERY_LAST_NIGHT]: params.lastNight,
   });
   if (!stay.checkIn || !stay.lastNight) return undefined;
-  if (stay.lastNight < stay.checkIn) return undefined;
   const checkOut = addUtcDays(stay.lastNight, 1);
-  const nights = nightsBetween(stay.checkIn, checkOut);
-  if (nights < 1 || nights > BOOKING_MAX_NIGHTS) return undefined;
   return {
     checkIn: stay.checkIn,
     lastNight: stay.lastNight,
     checkOut,
-    nights,
+    nights: nightsBetween(stay.checkIn, checkOut),
   };
 }
 

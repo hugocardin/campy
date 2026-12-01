@@ -161,7 +161,9 @@ function siteFilterRpcArgs(
     require_amenity_codes:
       filters.amenityCodes.length > 0 ? filters.amenityCodes : null,
     filter_currency: priceCurrency ?? null,
-    // Half-open [check_in, check_out); omit → no availability restriction.
+    // Half-open [check_in, check_out). App omits invalid/partial pairs
+    // (fail-open = no restriction); SQL normalizer still fail-closes for
+    // direct RPC callers (#94 review).
     check_in: stay?.checkIn ?? null,
     check_out: stay?.checkOut ?? null,
   };
