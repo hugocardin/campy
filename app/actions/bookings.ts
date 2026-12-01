@@ -208,7 +208,8 @@ export async function createBookingAction(input: {
     }
 
     // D7: persist UI locale at create (best-effort, never fail the hold).
-    // Only stamp when getLocale actually returned a value — never guess en-CA.
+    // getLocale() normally returns the [locale] route value (next-intl falls
+    // back to defaultLocale); null only if getLocale throws.
     const rawLocale = await getLocale().catch(() => null);
     if (rawLocale) {
       const locale = normalizeBookingConfirmationLocale(rawLocale);

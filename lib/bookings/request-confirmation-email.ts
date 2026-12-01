@@ -2,7 +2,11 @@ import {
   BOOKING_CONFIRMATION_FUNCTION,
   buildBookingConfirmationInvokeBody,
 } from "@/lib/bookings/confirmation-email";
-import { FunctionsHttpError } from "@supabase/supabase-js";
+import {
+  FunctionsFetchError,
+  FunctionsHttpError,
+  FunctionsRelayError,
+} from "@supabase/supabase-js";
 
 export type RequestBookingConfirmationEmailResult =
   | { ok: true; skipped?: string; bookingId: string }
@@ -10,6 +14,10 @@ export type RequestBookingConfirmationEmailResult =
       ok: false;
       error: string;
       status?: number;
+      /**
+       * Whether a later retry may succeed. `undefined` is treated as
+       * unknown → callers (Phase F / #93 sweeper) should retry.
+       */
       retryable?: boolean;
       bookingId: string;
     };
@@ -42,11 +50,18 @@ async function defaultInvoke(input: {
   });
 }
 
+function defaultRetryableForStatus(status: number | undefined): boolean {
+  if (status == null) return true;
+  if (status >= 500 || status === 429) return true;
+  // Other 4xx: usually not retryable unless the function body said otherwise.
+  return false;
+}
+
 async function readFunctionsHttpErrorBody(
   error: unknown,
 ): Promise<{
   errorName: string;
-  retryable?: boolean;
+  retryable: boolean;
   status?: number;
 } | null> {
   if (!(error instanceof FunctionsHttpError)) return null;
@@ -67,7 +82,9 @@ async function readFunctionsHttpErrorBody(
       ? body.error
       : error.message || "functions_http_error";
   const retryable =
-    typeof body?.retryable === "boolean" ? body.retryable : undefined;
+    typeof body?.retryable === "boolean"
+      ? body.retryable
+      : defaultRetryableForStatus(status);
   return { errorName, retryable, status };
 }
 
@@ -100,21 +117,27 @@ export async function requestBookingConfirmationEmail(input: {
           ok: false,
           error: fromHttp.errorName,
           bookingId: input.bookingId,
+          retryable: fromHttp.retryable,
           ...(fromHttp.status != null ? { status: fromHttp.status } : {}),
-          ...(fromHttp.retryable != null
-            ? { retryable: fromHttp.retryable }
-            : {}),
         };
       }
 
+      const retryable =
+        error instanceof FunctionsFetchError ||
+        error instanceof FunctionsRelayError ||
+        error.name === "FunctionsFetchError" ||
+        error.name === "FunctionsRelayError";
       console.error("[bookings] confirmation email invoke error", {
         bookingId: input.bookingId,
         message: error.message,
+        name: error.name,
+        retryable,
       });
       return {
         ok: false,
         error: error.message ?? "invoke_failed",
         bookingId: input.bookingId,
+        retryable,
       };
     }
 
@@ -146,7 +169,7 @@ export async function requestBookingConfirmationEmail(input: {
       bookingId: input.bookingId,
       ...(typeof payload?.retryable === "boolean"
         ? { retryable: payload.retryable }
-        : {}),
+        : { retryable: true }),
     };
   } catch (err) {
     console.error("[bookings] confirmation email unexpected failure", {
@@ -157,6 +180,7 @@ export async function requestBookingConfirmationEmail(input: {
       ok: false,
       error: err instanceof Error ? err.message : "unexpected",
       bookingId: input.bookingId,
+      retryable: true,
     };
   }
 }

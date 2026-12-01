@@ -387,28 +387,15 @@ Deno.serve(async (req) => {
     });
   }
 
-  // Only persist an explicit body locale — never stamp a guessed en-CA default
-  // (that would block a later real UI-locale fill). Payload still uses
-  // resolveLocale which defaults NULL → en-CA for this send only.
+  // Prefer an explicit body locale when the row is still NULL (create-time
+  // stamp missed). Do not stamp a guessed default yet — that happens at claim
+  // time with the locale we're actually about to send (locks Idempotency-Key).
   if (
     row.confirmation_locale !== "en-CA" &&
     row.confirmation_locale !== "fr-CA" &&
     (record.locale === "en-CA" || record.locale === "fr-CA")
   ) {
-    const fromBody = record.locale;
-    const { error: localeStampError } = await admin
-      .from("bookings")
-      .update({ confirmation_locale: fromBody })
-      .eq("id", row.id)
-      .is("confirmation_locale", null);
-    if (localeStampError) {
-      console.warn("[send-booking-confirmation] locale stamp failed", {
-        bookingId: row.id,
-        localeStampError,
-      });
-    } else {
-      row.confirmation_locale = fromBody;
-    }
+    row.confirmation_locale = record.locale;
   }
   const locale = resolveLocale(row.confirmation_locale);
 
@@ -450,11 +437,16 @@ Deno.serve(async (req) => {
   }
 
   // Claim before send so concurrent invokes do not both hit Resend.
+  // Also lock confirmation_locale to the language of this send so retries
+  // keep a stable Resend Idempotency-Key payload.
   const claimIso = new Date().toISOString();
   const staleIso = new Date(Date.now() - CLAIM_STALE_MS).toISOString();
   const { data: claimed, error: claimError } = await admin
     .from("bookings")
-    .update({ confirmation_email_claimed_at: claimIso })
+    .update({
+      confirmation_email_claimed_at: claimIso,
+      confirmation_locale: locale,
+    })
     .eq("id", row.id)
     .is("confirmation_email_sent_at", null)
     .or(
@@ -465,7 +457,11 @@ Deno.serve(async (req) => {
 
   if (claimError) {
     console.error("[send-booking-confirmation] claim failed", claimError);
-    return json(502, { ok: false, error: "claim_failed" });
+    return json(502, {
+      ok: false,
+      error: "claim_failed",
+      retryable: true,
+    });
   }
   if (!claimed) {
     const { data: again } = await admin

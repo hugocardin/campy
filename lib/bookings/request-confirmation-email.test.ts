@@ -38,13 +38,14 @@ describe("requestBookingConfirmationEmail", () => {
       bookingId,
       invoke: async () => ({
         data: null,
-        error: { message: "FunctionsFetchError" },
+        error: { message: "FunctionsFetchError", name: "FunctionsFetchError" },
       }),
     });
     assert.equal(result.ok, false);
     if (!result.ok) {
       assert.equal(result.error, "FunctionsFetchError");
       assert.equal(result.bookingId, bookingId);
+      assert.equal(result.retryable, true);
     }
   });
 
@@ -74,6 +75,22 @@ describe("requestBookingConfirmationEmail", () => {
     });
   });
 
+  it("defaults non-JSON 5xx FunctionsHttpError to retryable", async () => {
+    const response = new Response("gateway timeout", { status: 504 });
+    const result = await requestBookingConfirmationEmail({
+      bookingId,
+      invoke: async () => ({
+        data: null,
+        error: new FunctionsHttpError(response),
+      }),
+    });
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.status, 504);
+      assert.equal(result.retryable, true);
+    }
+  });
+
   it("maps function body errors without throwing", async () => {
     const result = await requestBookingConfirmationEmail({
       bookingId,
@@ -86,6 +103,7 @@ describe("requestBookingConfirmationEmail", () => {
       ok: false,
       error: "resend_not_configured",
       bookingId,
+      retryable: true,
     });
   });
 
@@ -100,6 +118,7 @@ describe("requestBookingConfirmationEmail", () => {
       ok: false,
       error: "boom",
       bookingId,
+      retryable: true,
     });
   });
 });
