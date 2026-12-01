@@ -95,16 +95,20 @@ export default function BookSiteClient({
     kind: "error" | "notice";
     content: ReactNode;
   } | null>(null);
-  // Live pending hold wins over URL stay so pay resume is consistent; URL is
-  // then aligned to the hold (intentional — guest already held those nights).
+  // Live pending hold wins over URL stay so pay resume is consistent; the
+  // effect below rewrites the URL to the hold nights when they differ.
   const seededCheckIn = initialHold?.check_in ?? initialStay.checkIn ?? "";
   const seededLastNight = initialHold
     ? inclusiveLastNight(initialHold.check_out)
     : (initialStay.lastNight ?? "");
-  const seededStay: BookStayQuery = {
-    ...(isIsoDateString(seededCheckIn) ? { checkIn: seededCheckIn } : {}),
-    ...(isIsoDateString(seededLastNight)
-      ? { lastNight: seededLastNight }
+  // Seed the ref from the *URL* stay (not hold) so a mismatched deep link is
+  // rewritten to the held nights on mount; location.search makes a no-op when equal.
+  const urlStay: BookStayQuery = {
+    ...(isIsoDateString(initialStay.checkIn ?? "")
+      ? { checkIn: initialStay.checkIn }
+      : {}),
+    ...(isIsoDateString(initialStay.lastNight ?? "")
+      ? { lastNight: initialStay.lastNight }
       : {}),
   };
 
@@ -117,11 +121,12 @@ export default function BookSiteClient({
     simulatedPaymentsEnabled ? initialHold : null,
   );
   const lastBookHrefRef = useRef(
-    routes.campgroundSiteBook(campgroundId, siteId, seededStay),
+    routes.campgroundSiteBook(campgroundId, siteId, urlStay),
   );
 
   // Keep stay nights on the book URL so auth / refresh restores them (D6).
-  // history.replaceState avoids an RSC refetch on every date keystroke.
+  // history.replaceState(null, …) avoids an RSC refetch; pass null so Next's
+  // patched replaceState syncs canonicalUrl (state with __NA early-returns).
   useEffect(() => {
     const nextStay: BookStayQuery = {
       ...(isIsoDateString(checkIn) ? { checkIn } : {}),
@@ -143,11 +148,7 @@ export default function BookSiteClient({
     }
     lastBookHrefRef.current = href;
     const localizedPath = getPathname({ href, locale });
-    window.history.replaceState(
-      window.history.state,
-      "",
-      localizedPath,
-    );
+    window.history.replaceState(null, "", localizedPath);
   }, [campgroundId, siteId, checkIn, lastNight, locale]);
 
   const clearBanner = () => setBanner(null);
