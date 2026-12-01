@@ -9,7 +9,6 @@ import "@fontsource/geist-sans";
 
 import Header from "@/components/layout/header";
 import { getMessages } from "next-intl/server";
-import { Suspense } from "react";
 import { Toaster } from "sonner";
 import "./globals.css";
 
@@ -46,9 +45,7 @@ export default async function LocaleLayout({
           disableTransitionOnChange
         >
           <NextIntlClientProvider locale={locale} messages={messages}>
-            <Suspense fallback={null}>
-              <Header />
-            </Suspense>
+            <Header />
 
             <main className="flex-1 flex flex-col overflow-hidden">
               {children}

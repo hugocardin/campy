@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  authRedirectTarget,
   bookStayQueryEquals,
   buildBookStaySearchParams,
   parseBookStayQuery,
@@ -61,26 +60,6 @@ describe("bookStayQueryEquals", () => {
         { checkIn: "2026-07-01", lastNight: "2026-07-02" },
       ),
       false,
-    );
-  });
-});
-
-describe("authRedirectTarget", () => {
-  it("appends search so filters/dates survive auth", () => {
-    assert.equal(
-      authRedirectTarget("/en-CA/campgrounds/a/sites/b/book", ""),
-      "/en-CA/campgrounds/a/sites/b/book",
-    );
-    assert.equal(
-      authRedirectTarget(
-        "/en-CA/campgrounds/a/sites/b/book",
-        "?checkIn=2026-07-01&lastNight=2026-07-03",
-      ),
-      "/en-CA/campgrounds/a/sites/b/book?checkIn=2026-07-01&lastNight=2026-07-03",
-    );
-    assert.equal(
-      authRedirectTarget("/en-CA/profile", "tab=bookings"),
-      "/en-CA/profile?tab=bookings",
     );
   });
 });

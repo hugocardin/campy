@@ -10,7 +10,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { BookingRpcRow } from "@/lib/bookings/rpc-row";
-import type { BookStayQuery } from "@/lib/bookings/book-query";
+import {
+  bookStayQueryEquals,
+  parseBookStayQuery,
+  type BookStayQuery,
+} from "@/lib/bookings/book-query";
 import {
   BOOKING_MAX_NIGHTS,
   CREATE_BOOKING_PARSE_REASON_MESSAGE_KEY,
@@ -26,7 +30,7 @@ import {
   inclusiveLastNight,
   isIsoDateString,
 } from "@/lib/site-availability-blocks";
-import { Link, useRouter } from "@/i18n/navigation";
+import { Link, getPathname, useRouter } from "@/i18n/navigation";
 import { Loader2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -91,23 +95,33 @@ export default function BookSiteClient({
     kind: "error" | "notice";
     content: ReactNode;
   } | null>(null);
-  const [checkIn, setCheckIn] = useState(
-    initialHold?.check_in ?? initialStay.checkIn ?? "",
-  );
-  const [lastNight, setLastNight] = useState(
-    initialHold
-      ? inclusiveLastNight(initialHold.check_out)
-      : (initialStay.lastNight ?? ""),
-  );
+  // Live pending hold wins over URL stay so pay resume is consistent; URL is
+  // then aligned to the hold (intentional — guest already held those nights).
+  const seededCheckIn = initialHold?.check_in ?? initialStay.checkIn ?? "";
+  const seededLastNight = initialHold
+    ? inclusiveLastNight(initialHold.check_out)
+    : (initialStay.lastNight ?? "");
+  const seededStay: BookStayQuery = {
+    ...(isIsoDateString(seededCheckIn) ? { checkIn: seededCheckIn } : {}),
+    ...(isIsoDateString(seededLastNight)
+      ? { lastNight: seededLastNight }
+      : {}),
+  };
+
+  const [checkIn, setCheckIn] = useState(seededCheckIn);
+  const [lastNight, setLastNight] = useState(seededLastNight);
   const [step, setStep] = useState<Step>(
     initialHold && simulatedPaymentsEnabled ? "pay" : "dates",
   );
   const [hold, setHold] = useState<BookingRpcRow | null>(
     simulatedPaymentsEnabled ? initialHold : null,
   );
-  const lastBookHrefRef = useRef<string | null>(null);
+  const lastBookHrefRef = useRef(
+    routes.campgroundSiteBook(campgroundId, siteId, seededStay),
+  );
 
   // Keep stay nights on the book URL so auth / refresh restores them (D6).
+  // history.replaceState avoids an RSC refetch on every date keystroke.
   useEffect(() => {
     const nextStay: BookStayQuery = {
       ...(isIsoDateString(checkIn) ? { checkIn } : {}),
@@ -117,9 +131,24 @@ export default function BookSiteClient({
     if (lastBookHrefRef.current === href) {
       return;
     }
+    if (
+      typeof window !== "undefined" &&
+      bookStayQueryEquals(
+        parseBookStayQuery(new URLSearchParams(window.location.search)),
+        nextStay,
+      )
+    ) {
+      lastBookHrefRef.current = href;
+      return;
+    }
     lastBookHrefRef.current = href;
-    router.replace(href);
-  }, [campgroundId, siteId, checkIn, lastNight, router]);
+    const localizedPath = getPathname({ href, locale });
+    window.history.replaceState(
+      window.history.state,
+      "",
+      localizedPath,
+    );
+  }, [campgroundId, siteId, checkIn, lastNight, locale]);
 
   const clearBanner = () => setBanner(null);
   const showError = (content: ReactNode) =>

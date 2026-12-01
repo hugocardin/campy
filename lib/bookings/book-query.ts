@@ -77,14 +77,3 @@ export function bookStayQueryEquals(a: BookStayQuery, b: BookStayQuery): boolean
     (a.lastNight ?? "") === (b.lastNight ?? "")
   );
 }
-
-/**
- * Post-auth return target for middleware: pathname + search (not pathname only).
- * `search` should be `URL.search` (`""` or `"?…"`).
- */
-export function authRedirectTarget(pathname: string, search: string): string {
-  if (!search) return pathname;
-  return search.startsWith("?")
-    ? `${pathname}${search}`
-    : `${pathname}?${search}`;
-}

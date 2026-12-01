@@ -4,7 +4,7 @@ import { routing } from "./i18n/routing";
 import { createServerClient } from "@supabase/ssr";
 import { getUserRoleName } from "@/data/users/get-user-role";
 import { USER_ROLE_PLATEFORMADMIN } from "./lib/constants";
-import { authRedirectTarget } from "./lib/bookings/book-query";
+import { authRedirectTarget } from "./lib/auth-redirect";
 import { isUuid } from "./lib/is-uuid";
 import { stripLocalePrefix } from "./lib/locale-path";
 import { routes } from "./lib/routes";
