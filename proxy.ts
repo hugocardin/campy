@@ -4,6 +4,7 @@ import { routing } from "./i18n/routing";
 import { createServerClient } from "@supabase/ssr";
 import { getUserRoleName } from "@/data/users/get-user-role";
 import { USER_ROLE_PLATEFORMADMIN } from "./lib/constants";
+import { authRedirectTarget } from "./lib/auth-redirect";
 import { isUuid } from "./lib/is-uuid";
 import { stripLocalePrefix } from "./lib/locale-path";
 import { routes } from "./lib/routes";
@@ -82,7 +83,11 @@ export default async function middleware(request: NextRequest) {
 
     const prefix = `/${locale}`;
     const loginUrl = new URL(`${prefix}${routes.auth()}`, request.url);
-    loginUrl.searchParams.set("redirect", pathname);
+    // Pathname + search so book dates / search filters survive sign-in (D6).
+    loginUrl.searchParams.set(
+      "redirect",
+      authRedirectTarget(pathname, request.nextUrl.search),
+    );
 
     return NextResponse.redirect(loginUrl);
   }

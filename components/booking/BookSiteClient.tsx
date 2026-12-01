@@ -11,6 +11,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { BookingRpcRow } from "@/lib/bookings/rpc-row";
 import {
+  bookStayQueryEquals,
+  parseBookStayQuery,
+  type BookStayQuery,
+} from "@/lib/bookings/book-query";
+import {
   BOOKING_MAX_NIGHTS,
   CREATE_BOOKING_PARSE_REASON_MESSAGE_KEY,
   estimateBookingTotal,
@@ -21,12 +26,17 @@ import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import type { GuestPriceCurrency } from "@/lib/campground-price";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { routes } from "@/lib/routes";
-import { inclusiveLastNight } from "@/lib/site-availability-blocks";
-import { Link, useRouter } from "@/i18n/navigation";
+import {
+  inclusiveLastNight,
+  isIsoDateString,
+} from "@/lib/site-availability-blocks";
+import { Link, getPathname, useRouter } from "@/i18n/navigation";
 import { Loader2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
+  useEffect,
   useMemo,
+  useRef,
   useState,
   useTransition,
   type ReactNode,
@@ -42,6 +52,8 @@ type Props = {
   currency: GuestPriceCurrency;
   /** Resume pay step after refresh when a live pending hold exists. */
   initialHold?: BookingRpcRow | null;
+  /** Stay nights restored from the book URL after auth (D6). */
+  initialStay?: BookStayQuery;
   /** App host must set CAMPY_SIMULATED_PAYMENTS=1 for D5 stub pay. */
   simulatedPaymentsEnabled: boolean;
 };
@@ -69,6 +81,7 @@ export default function BookSiteClient({
   minStayNights,
   currency,
   initialHold = null,
+  initialStay = {},
   simulatedPaymentsEnabled,
 }: Props) {
   const t = useTranslations("campgrounds.BookSitePage");
@@ -82,16 +95,61 @@ export default function BookSiteClient({
     kind: "error" | "notice";
     content: ReactNode;
   } | null>(null);
-  const [checkIn, setCheckIn] = useState(initialHold?.check_in ?? "");
-  const [lastNight, setLastNight] = useState(
-    initialHold ? inclusiveLastNight(initialHold.check_out) : "",
-  );
+  // Live pending hold wins over URL stay so pay resume is consistent; the
+  // effect below rewrites the URL to the hold nights when they differ.
+  const seededCheckIn = initialHold?.check_in ?? initialStay.checkIn ?? "";
+  const seededLastNight = initialHold
+    ? inclusiveLastNight(initialHold.check_out)
+    : (initialStay.lastNight ?? "");
+  // Seed the ref from the *URL* stay (not hold) so a mismatched deep link is
+  // rewritten to the held nights on mount; location.search makes a no-op when equal.
+  const urlStay: BookStayQuery = {
+    ...(isIsoDateString(initialStay.checkIn ?? "")
+      ? { checkIn: initialStay.checkIn }
+      : {}),
+    ...(isIsoDateString(initialStay.lastNight ?? "")
+      ? { lastNight: initialStay.lastNight }
+      : {}),
+  };
+
+  const [checkIn, setCheckIn] = useState(seededCheckIn);
+  const [lastNight, setLastNight] = useState(seededLastNight);
   const [step, setStep] = useState<Step>(
     initialHold && simulatedPaymentsEnabled ? "pay" : "dates",
   );
   const [hold, setHold] = useState<BookingRpcRow | null>(
     simulatedPaymentsEnabled ? initialHold : null,
   );
+  const lastBookHrefRef = useRef(
+    routes.campgroundSiteBook(campgroundId, siteId, urlStay),
+  );
+
+  // Keep stay nights on the book URL so auth / refresh restores them (D6).
+  // history.replaceState(null, …) avoids an RSC refetch; pass null so Next's
+  // patched replaceState syncs canonicalUrl (state with __NA early-returns).
+  useEffect(() => {
+    const nextStay: BookStayQuery = {
+      ...(isIsoDateString(checkIn) ? { checkIn } : {}),
+      ...(isIsoDateString(lastNight) ? { lastNight } : {}),
+    };
+    const href = routes.campgroundSiteBook(campgroundId, siteId, nextStay);
+    if (lastBookHrefRef.current === href) {
+      return;
+    }
+    if (
+      typeof window !== "undefined" &&
+      bookStayQueryEquals(
+        parseBookStayQuery(new URLSearchParams(window.location.search)),
+        nextStay,
+      )
+    ) {
+      lastBookHrefRef.current = href;
+      return;
+    }
+    lastBookHrefRef.current = href;
+    const localizedPath = getPathname({ href, locale });
+    window.history.replaceState(null, "", localizedPath);
+  }, [campgroundId, siteId, checkIn, lastNight, locale]);
 
   const clearBanner = () => setBanner(null);
   const showError = (content: ReactNode) =>

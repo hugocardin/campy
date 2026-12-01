@@ -19,11 +19,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import SignInLink, { SignInLinkFallback } from "@/components/layout/SignInLink";
 import { USER_ROLE_PLATEFORMADMIN } from "@/lib/constants";
 import { useUserRole } from "@/lib/hooks/use-user-role";
 import { routes } from "@/lib/routes";
 import { unstable_rethrow } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { Suspense } from "react";
 import { toast } from "sonner";
 import LocaleSwitcher from "../LocaleSwitcher";
 import ThemeToggle from "../ThemeToggle";
@@ -224,11 +226,9 @@ export default function Header() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <Button variant="default" size="sm" asChild>
-              <Link href={routes.auth()}>
-                {t_auth("signIn")} / {t_auth("signUp")}
-              </Link>
-            </Button>
+            <Suspense fallback={<SignInLinkFallback />}>
+              <SignInLink />
+            </Suspense>
           )}
         </div>
       </div>
