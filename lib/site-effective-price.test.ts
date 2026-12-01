@@ -29,10 +29,23 @@ describe("sitePriceForNight", () => {
     assert.equal(sitePriceForNight(40, rules, "2030-06-05"), 40); // Wed
   });
 
-  it("rounds multipliers like Postgres numeric (30.06 × 1.25 → 37.58)", () => {
+  it("rounds multipliers like Postgres numeric half-up", () => {
     assert.equal(
       sitePriceForNight(30.06, { weekend: { multiplier: 1.25 } }, "2030-06-07"),
       37.58,
+    );
+    // Cases where bare Math.round drifts without toFixed snap:
+    assert.equal(
+      sitePriceForNight(25.7, { weekend: { multiplier: 1.15 } }, "2030-06-07"),
+      29.56,
+    );
+    assert.equal(
+      sitePriceForNight(25.65, { weekend: { multiplier: 0.7 } }, "2030-06-07"),
+      17.96,
+    );
+    assert.equal(
+      sitePriceForNight(40, { weekend: { amount: 1.005 } }, "2030-06-07"),
+      1.01,
     );
   });
 

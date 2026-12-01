@@ -167,6 +167,14 @@ function parseSeasonRules(rules: Record<string, unknown>): SiteSeasonPriceRule[]
 }
 
 /**
+ * Snap float noise then half-up to integer cents — matches Postgres
+ * `round(numeric, 2)` better than bare `Math.round(x + EPSILON)`.
+ */
+function roundToCents(value: number): number {
+  return Math.round(Number(value.toFixed(6)));
+}
+
+/**
  * Round like Postgres `round(numeric, 2)` half-up via integer cents.
  * `amount` is absolute; `multiplier` scales current cents.
  */
@@ -176,11 +184,11 @@ function applyAmountOrMultiplier(
 ): number | null {
   let nextCents: number;
   if (rule.amount != null) {
-    nextCents = Math.round(rule.amount * 100 + Number.EPSILON);
+    nextCents = roundToCents(rule.amount * 100);
   } else if (rule.multiplier != null) {
-    const currentCents = Math.round(current * 100 + Number.EPSILON);
+    const currentCents = roundToCents(current * 100);
     // Match numeric: round(current * multiplier, 2)
-    nextCents = Math.round(currentCents * rule.multiplier + Number.EPSILON);
+    nextCents = roundToCents(currentCents * rule.multiplier);
   } else {
     return null;
   }
@@ -200,10 +208,10 @@ export function sitePriceForNight(
 ): number {
   if (!Number.isFinite(base) || base < 0) return 0;
   if (!isIsoDateString(nightIso)) {
-    return Math.round(base * 100 + Number.EPSILON) / 100;
+    return roundToCents(base * 100) / 100;
   }
 
-  let price = Math.round(base * 100 + Number.EPSILON) / 100;
+  let price = roundToCents(base * 100) / 100;
   if (!isPlainObject(pricingRules)) return price;
 
   // Fast path: empty object
@@ -252,9 +260,7 @@ export function siteStayTotalPrice(
   let totalCents = 0;
   let cursor = checkIn;
   for (let i = 0; i < nights; i += 1) {
-    totalCents += Math.round(
-      sitePriceForNight(base, pricingRules, cursor) * 100 + Number.EPSILON,
-    );
+    totalCents += roundToCents(sitePriceForNight(base, pricingRules, cursor) * 100);
     cursor = addUtcDays(cursor, 1);
   }
   return totalCents / 100;
@@ -273,7 +279,7 @@ export function siteEffectiveNightlyPrice(
   if (!Number.isFinite(base) || base < 0) return null;
 
   if (checkIn == null && checkOut == null) {
-    return Math.round(base * 100 + Number.EPSILON) / 100;
+    return roundToCents(base * 100) / 100;
   }
   if (
     checkIn == null ||
@@ -287,5 +293,5 @@ export function siteEffectiveNightlyPrice(
   if (nights < 1 || nights > EFFECTIVE_PRICE_MAX_NIGHTS) return null;
 
   const total = siteStayTotalPrice(base, pricingRules, checkIn, checkOut);
-  return Math.round((total / nights) * 100 + Number.EPSILON) / 100;
+  return roundToCents((total / nights) * 100) / 100;
 }
