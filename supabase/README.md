@@ -13,9 +13,9 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 When **Confirm email** is enabled, `authAction` sign-up passes
 `options.emailRedirectTo` → `{NEXT_PUBLIC_SITE_URL}/auth/callback?redirect=…&locale=…`
 (sanitized via `toSafeInternalHref`). The link origin is **only**
-`NEXT_PUBLIC_SITE_URL` / `SITE_URL` — never request `Origin` / `Host` headers
-(those are client-influenced; a wildcard Redirect URL + forged host could poison
-confirmation emails).
+`NEXT_PUBLIC_SITE_URL` (no `localhost:3000` constant fallback) — never request
+`Origin` / `Host` headers (those are client-influenced; a wildcard Redirect URL +
+forged host could poison confirmation emails).
 
 The callback:
 
@@ -23,7 +23,9 @@ The callback:
 - `verifyOtp` when `token_hash` + `type=email|signup` are present (cross-device),
 - then redirects to the locale-prefixed sanitized target on the **same host**
   that served the callback (forwarded host / request origin — so session cookies
-  stay valid; not forced to `NEXT_PUBLIC_SITE_URL`).
+  stay valid; not forced to `NEXT_PUBLIC_SITE_URL`). Forwarded headers are only
+  trusted when a reverse proxy **overwrites** them (Vercel does); self-hosted
+  deploys must sit behind such a proxy.
 
 **Dashboard (required before relying on confirmation links):**
 
@@ -39,9 +41,12 @@ Confirmation-disabled projects never hit this path (sign-up returns a session
 immediately).
 
 **`NEXT_PUBLIC_SITE_URL` per environment:** set it to the origin guests use for
-that deploy (production vs `http://localhost:3000`). Preview deploys need the
-preview origin in that env var if you want preview confirmation links; leaving
-production Site URL on a preview pod points emails at production.
+that deploy. Locally, put `NEXT_PUBLIC_SITE_URL=http://localhost:3000` in
+`.env.local` — without it, `emailRedirectTo` is omitted and confirmation links
+drop book/search criteria (you'll see a `console.error` in the server log).
+Preview deploys need the preview origin in that env var if you want preview
+confirmation links; leaving production Site URL on a preview pod points emails
+at production.
 
 **PKCE same-browser limitation:** default ConfirmationURL + `exchangeCodeForSession`
 needs the `code_verifier` cookie from the browser that signed up. Opening the

@@ -49,8 +49,9 @@ export async function authAction(
   // When email confirmation is on, confirmation links must carry the sanitized
   // redirect via emailRedirectTo (D6.1). Allow-list `/auth/callback**` in
   // Supabase Auth → URL Configuration → Redirect URLs (see supabase/README.md).
-  // Origin comes only from NEXT_PUBLIC_SITE_URL / SITE_URL — never from request
-  // headers (forged Host + wildcard Redirect URLs could poison confirmation links).
+  // Origin comes only from NEXT_PUBLIC_SITE_URL (no localhost fallback) — never
+  // from request headers (forged Host + wildcard Redirect URLs could poison
+  // confirmation links). Set NEXT_PUBLIC_SITE_URL in .env.local for local confirm.
   const locale = await getLocale();
   const emailRedirectTo = buildSignUpEmailRedirectTo({
     safeRedirect,
