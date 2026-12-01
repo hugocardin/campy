@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { authRedirectTarget, buildSignInHref } from "./auth-redirect";
+import {
+  authRedirectTarget,
+  buildSignInHref,
+  buildSignUpEmailRedirectTo,
+} from "./auth-redirect";
 import { routes } from "./routes";
 import { toSafeInternalHref } from "./safe-internal-href";
 
@@ -87,5 +91,39 @@ describe("auth redirect round-trip", () => {
         routes.profile(),
       );
     }
+  });
+});
+
+describe("buildSignUpEmailRedirectTo", () => {
+  it("points at /auth/callback with a sanitized redirect (D6.1)", () => {
+    const book = routes.campgroundSiteBook(
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+      { checkIn: "2026-07-01", lastNight: "2026-07-03" },
+    );
+    const emailRedirect = buildSignUpEmailRedirectTo(
+      `/en-CA${book}`,
+      "https://campy.example/",
+    );
+    const parsed = new URL(emailRedirect);
+    assert.equal(parsed.origin, "https://campy.example");
+    assert.equal(parsed.pathname, routes.authCallback());
+    assert.equal(parsed.searchParams.get("redirect"), book);
+
+    // Callback re-sanitizes the same way AuthPage / finishAuthenticatedRedirect do.
+    assert.equal(
+      toSafeInternalHref(parsed.searchParams.get("redirect")),
+      book,
+    );
+  });
+
+  it("falls back to profile for hostile redirect values", () => {
+    const emailRedirect = buildSignUpEmailRedirectTo(
+      "//evil.example",
+      "https://campy.example",
+    );
+    const parsed = new URL(emailRedirect);
+    assert.equal(parsed.pathname, routes.authCallback());
+    assert.equal(parsed.searchParams.get("redirect"), routes.profile());
   });
 });

@@ -8,6 +8,27 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 
 **Pending booking holds (#82):** `bookings.hold_expires_at` + `cancel_expired_booking_holds` sweeper on `/api/cron/booking-hold-sweep` (same `CRON_SECRET` as park-media). See `probes/bookings-hold-82.md`.
 
+## Auth redirect allow-list (D6.1 sign-up `emailRedirectTo`)
+
+When **Confirm email** is enabled, `authAction` sign-up passes
+`options.emailRedirectTo` → `{NEXT_PUBLIC_SITE_URL}/auth/callback?redirect=…`
+(sanitized via `toSafeInternalHref`). The callback exchanges the PKCE `code`
+and sends the guest back to their book/search criteria.
+
+**Dashboard (required for confirmation links to honor that URL):**
+
+1. [Authentication → URL Configuration](https://supabase.com/dashboard/project/_/auth/url-configuration)
+2. Set **Site URL** to the production origin (`NEXT_PUBLIC_SITE_URL`, no trailing slash mismatch).
+3. Add to **Redirect URLs** (pick one style):
+   - Exact / wildcard for the callback: `https://your.domain/auth/callback**`
+   - Plus local: `http://localhost:3000/auth/callback**`
+   - Preview deploys (if used): a host wildcard such as `https://*-your-team.vercel.app/auth/callback**`
+
+Without the allow-list entry, GoTrue ignores `emailRedirectTo` and falls back to
+**Site URL**, which drops the `redirect` query (book dates / search filters).
+Confirmation-disabled projects never hit this path (sign-up returns a session
+immediately).
+
 ## Layout
 
 | Path | Purpose |

@@ -35,3 +35,9 @@ describe("routes.auth", () => {
     );
   });
 });
+
+describe("routes.authCallback", () => {
+  it("is a stable non-localized path for Supabase emailRedirectTo", () => {
+    assert.equal(routes.authCallback(), "/auth/callback");
+  });
+});

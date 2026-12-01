@@ -57,6 +57,11 @@ export const routes = {
     params.set("redirect", query.redirect);
     return `/auth?${params.toString()}`;
   },
+  /**
+   * Non-localized PKCE / email-confirm callback (D6.1).
+   * Excluded from next-intl middleware; allow-list in Supabase Redirect URLs.
+   */
+  authCallback: () => "/auth/callback",
   /** Soft-deleted account sign-out landing (`?reason=` allow-list on AuthPage). */
   authAccountDeleted: () => `/auth?reason=${AUTH_REASON_ACCOUNT_DELETED}`,
   profile: () => "/profile",
