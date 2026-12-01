@@ -1,6 +1,7 @@
 import { BackHeader } from "@/components/layout/back-header";
 import FormattedRigLength from "@/components/rig-length/FormattedRigLength";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -14,6 +15,7 @@ import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-ame
 import { getCampgroundById } from "@/data/campgrounds/get-campground";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { Amenity } from "@/entities/amenity";
+import { Link } from "@/i18n/navigation";
 import { DbErrorCode } from "@/lib/errors";
 import {
   ELECTRICITY_AMP_MESSAGE_KEYS,
@@ -365,6 +367,9 @@ export default async function CampgroundDetailsPage({
                         <TableHead>
                           {tSites("form.minStayNightLabel")}
                         </TableHead>
+                        <TableHead className="w-[1%] whitespace-nowrap">
+                          <span className="sr-only">{t("bookSite")}</span>
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -431,6 +436,18 @@ export default async function CampgroundDetailsPage({
                             )}
                           </TableCell>
                           <TableCell>{site.min_stay_nights}</TableCell>
+                          <TableCell>
+                            <Button asChild size="sm" variant="outline">
+                              <Link
+                                href={routes.campgroundSiteBook(
+                                  campground.id,
+                                  site.id,
+                                )}
+                              >
+                                {t("bookSite")}
+                              </Link>
+                            </Button>
+                          </TableCell>
                         </TableRow>
                         );
                       })}

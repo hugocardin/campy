@@ -58,16 +58,16 @@
     },
     "meta": {
       "title": "Mes réservations | Campy",
-      "description": "Consultez vos réservations Campy. La réservation en ligne arrive bientôt."
+      "description": "Consultez vos réservations Campy."
     },
     "browseCta": "Parcourir les terrains de camping",
     "empty": {
       "title": "Aucune réservation pour le moment",
-      "description": "Vous n'avez aucune réservation. La réservation en ligne arrive bientôt — parcourez les terrains de camping en attendant."
+      "description": "Vous n'avez encore aucune réservation. Parcourez les terrains de camping pour réserver un emplacement."
     },
     "comingSoon": {
       "title": "Liste des réservations bientôt disponible",
-      "description": "Vos réservations apparaîtront ici lorsque la réservation en ligne sera offerte. Parcourez les terrains de camping en attendant."
+      "description": "Vous avez déjà des réservations — la liste complète arrive ensuite. Parcourez les terrains de camping en attendant."
     },
     "unavailable": {
       "title": "Impossible de charger vos réservations",

@@ -1,0 +1,324 @@
+"use client";
+
+import {
+  createBookingAction,
+  simulateBookingPaymentAction,
+} from "@/app/actions/bookings";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import type { BookingRpcRow } from "@/lib/bookings/rpc-row";
+import {
+  BOOKING_MAX_NIGHTS,
+  CREATE_BOOKING_PARSE_REASON_MESSAGE_KEY,
+  estimateBookingTotal,
+  parseCreateBookingStay,
+  type ParseCreateBookingStayReason,
+} from "@/lib/bookings/create";
+import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import type { GuestPriceCurrency } from "@/lib/campground-price";
+import { translateErrorCode, withErrorReference } from "@/lib/errors";
+import { routes } from "@/lib/routes";
+import { Link, useRouter } from "@/i18n/navigation";
+import { Loader2 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { useMemo, useState, useTransition } from "react";
+
+type Props = {
+  campgroundId: string;
+  campgroundName: string;
+  siteId: string;
+  siteName: string;
+  pricePerNight: number;
+  minStayNights: number;
+  currency: GuestPriceCurrency;
+};
+
+type Step = "dates" | "pay" | "confirmed";
+
+function isParseReason(
+  value: unknown,
+): value is ParseCreateBookingStayReason {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(
+      CREATE_BOOKING_PARSE_REASON_MESSAGE_KEY,
+      value,
+    )
+  );
+}
+
+export default function BookSiteClient({
+  campgroundId,
+  campgroundName,
+  siteId,
+  siteName,
+  pricePerNight,
+  minStayNights,
+  currency,
+}: Props) {
+  const t = useTranslations("campgrounds.BookSitePage");
+  const tErrors = useTranslations("errors");
+  const tc = useTranslations("common");
+  const locale = useLocale();
+  const router = useRouter();
+
+  const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [checkIn, setCheckIn] = useState("");
+  const [lastNight, setLastNight] = useState("");
+  const [step, setStep] = useState<Step>("dates");
+  const [hold, setHold] = useState<BookingRpcRow | null>(null);
+
+  const preview = useMemo(
+    () =>
+      parseCreateBookingStay(
+        { checkIn, lastNight },
+        { minStayNights },
+      ),
+    [checkIn, lastNight, minStayNights],
+  );
+
+  const estimate =
+    preview.ok
+      ? estimateBookingTotal(pricePerNight, preview.nights)
+      : null;
+
+  const messageForReason = (reason: ParseCreateBookingStayReason) => {
+    const key = CREATE_BOOKING_PARSE_REASON_MESSAGE_KEY[reason];
+    if (reason === "too_long") {
+      return t(key, { max: BOOKING_MAX_NIGHTS });
+    }
+    if (reason === "below_min_stay") {
+      return t(key, { min: minStayNights });
+    }
+    return t(key);
+  };
+
+  const showActionError = (
+    errorCode: Parameters<typeof translateErrorCode>[0],
+    details?: Record<string, unknown>,
+  ) => {
+    if (details && isParseReason(details.reason)) {
+      setError(messageForReason(details.reason));
+      return;
+    }
+    setError(
+      withErrorReference(
+        translateErrorCode(errorCode, tErrors, tc("error"), details),
+        details,
+        (errorId) => tc("errorReference", { errorId }),
+      ),
+    );
+  };
+
+  const onHold = () => {
+    setError(null);
+    if (!preview.ok) {
+      setError(messageForReason(preview.reason));
+      return;
+    }
+    startTransition(async () => {
+      const result = await createBookingAction({
+        campgroundId,
+        siteId,
+        checkIn,
+        lastNight,
+        minStayNights,
+      });
+      if (!result.success) {
+        showActionError(result.errorCode, result.details);
+        return;
+      }
+      setHold(result.data);
+      setStep("pay");
+    });
+  };
+
+  const onPay = (success: boolean) => {
+    if (!hold) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await simulateBookingPaymentAction({
+        campgroundId,
+        siteId,
+        bookingId: hold.id,
+        success,
+      });
+      if (!result.success) {
+        showActionError(result.errorCode, result.details);
+        if (result.errorCode === "BOOKING_PAYMENT_FAILED") {
+          setHold(null);
+          setStep("dates");
+        }
+        if (result.errorCode === "BOOKING_HOLD_EXPIRED") {
+          setHold(null);
+          setStep("dates");
+        }
+        return;
+      }
+      setHold(result.data);
+      setStep("confirmed");
+      router.refresh();
+    });
+  };
+
+  const formatMoney = (amount: number) =>
+    formatCampgroundPricePerNight(amount, locale, currency, {
+      fractionDigits: 2,
+    }) ?? "";
+
+  return (
+    <div className="space-y-6 max-w-xl">
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("summaryTitle")}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          <p>
+            <span className="text-muted-foreground">{t("campgroundLabel")}: </span>
+            {campgroundName}
+          </p>
+          <p>
+            <span className="text-muted-foreground">{t("siteLabel")}: </span>
+            {siteName}
+          </p>
+          <p>
+            <span className="text-muted-foreground">
+              {t("pricePerNightLabel")}:{" "}
+            </span>
+            {formatMoney(pricePerNight)}
+          </p>
+          <p>
+            <span className="text-muted-foreground">{t("minStayLabel")}: </span>
+            {t("minStayValue", { count: minStayNights })}
+          </p>
+        </CardContent>
+      </Card>
+
+      {step === "dates" ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("datesTitle")}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              {t("datesDescription")}
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="check_in">{t("checkInLabel")}</Label>
+                <Input
+                  id="check_in"
+                  type="date"
+                  value={checkIn}
+                  onChange={(e) => setCheckIn(e.target.value)}
+                  disabled={isPending}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="last_night">{t("lastNightLabel")}</Label>
+                <Input
+                  id="last_night"
+                  type="date"
+                  value={lastNight}
+                  min={checkIn || undefined}
+                  onChange={(e) => setLastNight(e.target.value)}
+                  disabled={isPending}
+                />
+              </div>
+            </div>
+            {preview.ok && estimate != null ? (
+              <p className="text-sm">
+                {t("estimate", {
+                  nights: preview.nights,
+                  total: formatMoney(estimate),
+                })}
+              </p>
+            ) : null}
+            {error ? (
+              <p className="text-sm text-destructive" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <Button onClick={onHold} disabled={isPending || !preview.ok}>
+              {isPending ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+                  {t("holding")}
+                </>
+              ) : (
+                t("holdCta")
+              )}
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {step === "pay" && hold ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("payTitle")}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm rounded-md border border-dashed border-muted-foreground/40 bg-muted/40 px-3 py-2">
+              {t("payStubNotice")}
+            </p>
+            <p className="text-sm">
+              {t("payAmount", { total: formatMoney(Number(hold.total_price)) })}
+            </p>
+            {hold.hold_expires_at ? (
+              <p className="text-xs text-muted-foreground">
+                {t("holdExpires", {
+                  when: new Date(hold.hold_expires_at).toLocaleString(locale),
+                })}
+              </p>
+            ) : null}
+            {error ? (
+              <p className="text-sm text-destructive" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button onClick={() => onPay(true)} disabled={isPending}>
+                {isPending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+                ) : null}
+                {t("paySuccessCta")}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => onPay(false)}
+                disabled={isPending}
+              >
+                {t("payFailureCta")}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {step === "confirmed" && hold ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("confirmedTitle")}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              {t("confirmedDescription")}
+            </p>
+            <p className="text-sm">
+              {t("confirmedTotal", {
+                total: formatMoney(Number(hold.total_price)),
+              })}
+            </p>
+            <Button asChild>
+              <Link href={routes.profileBookings()}>{t("myBookingsCta")}</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+    </div>
+  );
+}

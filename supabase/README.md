@@ -178,7 +178,18 @@ Schema: `site_id` → `sites` **ON DELETE CASCADE**; half-open `[starts_on, ends
 - block overlapping pending/confirmed booking → **`U0003`** → `DB_AVAILABILITY_BLOCK_HAS_BOOKINGS`
 - pending/confirmed booking overlapping a block → **`U0004`** → `DB_DATES_UNAVAILABLE` (invalid `check_out <= check_in` skips this trigger so `bookings_dates_chk` can raise)
 
-**Helper:** `public.site_dates_blocked(site_id, check_in, check_out)` — `SECURITY DEFINER`, `search_path = ''`, **`EXECUTE` service_role only** (not authenticated — avoids RLS bypass). Returns **true** when a block overlaps **or** args are invalid (fail closed for D5/D7 callers). **D5:** call `_campy_lock_site_availability` then `site_dates_blocked` (or rely on `trg_bookings_refuse_blocked_dates`) before INSERT; still map `bookings_no_overlap` `23P01` → `DB_DATES_UNAVAILABLE`. **D7:** prefer set-based `NOT EXISTS (... daterange && ...)` inside the search RPC (GiST-friendly), not per-row helper calls.
+**Helper:** `public.site_dates_blocked(site_id, check_in, check_out)` — `SECURITY DEFINER`, `search_path = ''`, **`EXECUTE` service_role only** (not authenticated — avoids RLS bypass). Returns **true** when a block overlaps **or** args are invalid (fail closed for D5/D7 callers). **D5:** `create_booking` locks the site, releases overlapping expired holds (#84), calls `site_dates_blocked`, then INSERT; still map `bookings_no_overlap` `23P01` → `DB_DATES_UNAVAILABLE`. **D7:** prefer set-based `NOT EXISTS (... daterange && ...)` inside the search RPC (GiST-friendly), not per-row helper calls.
+
+## Create booking (D5 / `20261201175114_create_booking_rpc`)
+
+Guest writes are **SECURITY DEFINER RPCs** only (no PostgREST INSERT/UPDATE grants on `bookings`):
+
+| RPC | Role | Behavior |
+| --- | --- | --- |
+| `create_booking(site, check_in, check_out, user?)` | `authenticated` + `service_role` | Pending hold; server-owned `total_price` / `status_id` / `commission_amount`. Gates via `_campy_write_caller_allowed` + `_campy_profile_is_live`. JWT forces `auth.uid()`; service_role may pass `p_user_id`. |
+| `simulate_booking_payment(booking_id, success)` | `authenticated` + `service_role` | **Phase F Stripe stub.** Success → `confirmed`; failure → `cancelled` + app `BOOKING_PAYMENT_FAILED`. Expired hold → cancel + `BOOKING_HOLD_EXPIRED`. |
+
+Probe: `probes/create-booking-d5.md`.
 
 Platform admin UI: `/platformAdmin/campgrounds/[id]/sites/[siteId]/availability` (inclusive first/last night; stores exclusive `ends_on`).
 

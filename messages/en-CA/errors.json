@@ -29,6 +29,9 @@
   "DB_UNHANDLED_DATABASE_ERROR": "A database error occurred. Please try again.",
   "DB_CONNECTION_ERROR": "Unable to connect to the server. Please check your internet connection.",
 
+  "BOOKING_PAYMENT_FAILED": "Payment failed (simulated). Your hold was cancelled — choose dates again to retry. Real card payments arrive in a later phase.",
+  "BOOKING_HOLD_EXPIRED": "Your booking hold expired before payment finished. Choose dates again to start a new hold.",
+
   "AUTH_INVALID_CREDENTIALS": "The email or password you entered is incorrect.",
   "AUTH_EMAIL_ALREADY_EXISTS": "An account with this email address already exists.",
   "AUTH_WEAK_PASSWORD": "Your password is too weak. Please make it stronger (at least 8 characters with numbers and symbols).",

@@ -1,0 +1,108 @@
+import { parseBookingStatusName, type BookingStatusName } from "@/lib/booking-status";
+import { isUuid } from "@/lib/is-uuid";
+
+/** Row shape returned by create_booking / simulate_booking_payment. */
+export type BookingRpcRow = {
+  id: string;
+  user_id: string;
+  site_id: string;
+  check_in: string;
+  check_out: string;
+  nights: number;
+  total_price: number;
+  status_id: number;
+  status_name: BookingStatusName;
+  hold_expires_at: string | null;
+  pending_since: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+function asNumber(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const n = Number(value);
+    if (Number.isFinite(n)) return n;
+  }
+  return undefined;
+}
+
+function asIsoDate(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  // PostgREST may return date-only or timestamptz — take YYYY-MM-DD prefix.
+  const day = value.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  return day;
+}
+
+function asIsoTimestamp(value: unknown): string | null | undefined {
+  if (value == null) return null;
+  if (typeof value !== "string" || value.trim() === "") return undefined;
+  return value;
+}
+
+/**
+ * Normalize a PostgREST RPC row (single object or 1-element array).
+ * Returns undefined when the payload is missing required fields.
+ */
+export function parseBookingRpcRow(raw: unknown): BookingRpcRow | undefined {
+  const row = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof row !== "object" || row === null) return undefined;
+
+  const r = row as Record<string, unknown>;
+  const id = typeof r.id === "string" ? r.id : null;
+  const userId = typeof r.user_id === "string" ? r.user_id : null;
+  const siteId = typeof r.site_id === "string" ? r.site_id : null;
+  if (
+    id == null ||
+    userId == null ||
+    siteId == null ||
+    !isUuid(id) ||
+    !isUuid(userId) ||
+    !isUuid(siteId)
+  ) {
+    return undefined;
+  }
+
+  const checkIn = asIsoDate(r.check_in);
+  const checkOut = asIsoDate(r.check_out);
+  const nights = asNumber(r.nights);
+  const totalPrice = asNumber(r.total_price);
+  const statusId = asNumber(r.status_id);
+  const statusName = parseBookingStatusName(r.status_name);
+  const holdExpiresAt = asIsoTimestamp(r.hold_expires_at);
+  const pendingSince = asIsoTimestamp(r.pending_since);
+  const createdAt = asIsoTimestamp(r.created_at);
+  const updatedAt = asIsoTimestamp(r.updated_at);
+
+  if (
+    checkIn == null ||
+    checkOut == null ||
+    nights == null ||
+    totalPrice == null ||
+    statusId == null ||
+    statusName == null ||
+    holdExpiresAt === undefined ||
+    pendingSince === undefined ||
+    createdAt === undefined ||
+    updatedAt === undefined
+  ) {
+    return undefined;
+  }
+
+  return {
+    id,
+    user_id: userId,
+    site_id: siteId,
+    check_in: checkIn,
+    check_out: checkOut,
+    nights,
+    total_price: totalPrice,
+    status_id: statusId,
+    status_name: statusName,
+    hold_expires_at: holdExpiresAt,
+    pending_since: pendingSince,
+    created_at: createdAt,
+    updated_at: updatedAt,
+  };
+}
