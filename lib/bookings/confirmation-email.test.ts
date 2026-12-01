@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  buildBookingConfirmationInvokeBody,
+  normalizeBookingConfirmationLocale,
+} from "./confirmation-email";
+
+describe("normalizeBookingConfirmationLocale", () => {
+  it("keeps en-CA / fr-CA", () => {
+    assert.equal(normalizeBookingConfirmationLocale("en-CA"), "en-CA");
+    assert.equal(normalizeBookingConfirmationLocale("fr-CA"), "fr-CA");
+  });
+
+  it("defaults unknown to en-CA", () => {
+    assert.equal(normalizeBookingConfirmationLocale(undefined), "en-CA");
+    assert.equal(normalizeBookingConfirmationLocale("es"), "en-CA");
+  });
+});
+
+describe("buildBookingConfirmationInvokeBody", () => {
+  it("shapes booking_id + locale for the Edge Function", () => {
+    assert.deepEqual(
+      buildBookingConfirmationInvokeBody({
+        bookingId: "11111111-1111-4111-8111-111111111111",
+        locale: "fr-CA",
+      }),
+      {
+        booking_id: "11111111-1111-4111-8111-111111111111",
+        locale: "fr-CA",
+      },
+    );
+  });
+
+  it("omits locale when unknown so the function does not stamp a guess", () => {
+    assert.deepEqual(
+      buildBookingConfirmationInvokeBody({
+        bookingId: "11111111-1111-4111-8111-111111111111",
+        locale: null,
+      }),
+      {
+        booking_id: "11111111-1111-4111-8111-111111111111",
+      },
+    );
+  });
+});

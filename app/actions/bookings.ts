@@ -5,6 +5,8 @@ import {
   parseCreateBookingStay,
   type ParseCreateBookingStayReason,
 } from "@/lib/bookings/create";
+import { normalizeBookingConfirmationLocale } from "@/lib/bookings/confirmation-email";
+import { requestBookingConfirmationEmail } from "@/lib/bookings/request-confirmation-email";
 import { parseBookingRpcRow, type BookingRpcRow } from "@/lib/bookings/rpc-row";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import {
@@ -25,6 +27,8 @@ import {
 } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 import type { PostgrestError } from "@supabase/supabase-js";
+import { after } from "next/server";
+import { getLocale } from "next-intl/server";
 
 const CREATE_DETAIL_REASONS = new Set<ParseCreateBookingStayReason>([
   "invalid_check_in",
@@ -48,6 +52,35 @@ function revalidateBookingPages(campgroundId: string, siteId: string) {
   revalidateLocalizedPath(routes.campgroundSiteBook(campgroundId, siteId));
   revalidateLocalizedPath(routes.profileBookings());
   revalidateLocalizedPath(routes.campgroundDetail(campgroundId));
+}
+
+/** Stamp confirmation_locale once (create-time preferred for Phase F). */
+async function stampConfirmationLocaleIfNull(
+  bookingId: string,
+  locale: string,
+): Promise<void> {
+  try {
+    const admin = getSupabaseAdmin();
+    const { error } = await admin
+      .from("bookings")
+      .update({
+        confirmation_locale: normalizeBookingConfirmationLocale(locale),
+      })
+      .eq("id", bookingId)
+      .is("confirmation_locale", null);
+    if (error) {
+      console.warn("[bookings] confirmation_locale stamp failed", {
+        bookingId,
+        error,
+      });
+    }
+  } catch (err) {
+    // Best-effort only — never fail create/confirm because of a stamp.
+    console.warn("[bookings] confirmation_locale stamp threw", {
+      bookingId,
+      err,
+    });
+  }
 }
 
 function detailReason(
@@ -174,6 +207,15 @@ export async function createBookingAction(input: {
       return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
     }
 
+    // D7: persist UI locale at create (best-effort, never fail the hold).
+    // getLocale() normally returns the [locale] route value (next-intl falls
+    // back to defaultLocale); null only if getLocale throws.
+    const rawLocale = await getLocale().catch(() => null);
+    if (rawLocale) {
+      const locale = normalizeBookingConfirmationLocale(rawLocale);
+      after(() => stampConfirmationLocaleIfNull(row.id, locale));
+    }
+
     revalidateBookingPages(input.campgroundId, input.siteId);
     return resultSuccess(row);
   } catch (err) {
@@ -260,6 +302,21 @@ export async function simulateBookingPaymentAction(input: {
       });
     }
     if (row.outcome === "confirmed") {
+      // D7: never fail the confirmed booking on email / locale errors.
+      const rawLocale = await getLocale().catch(() => null);
+      const locale = rawLocale
+        ? normalizeBookingConfirmationLocale(rawLocale)
+        : null;
+      after(async () => {
+        // Fill only if create-time stamp missed (do not overwrite / guess).
+        if (locale) {
+          await stampConfirmationLocaleIfNull(row.id, locale);
+        }
+        await requestBookingConfirmationEmail({
+          bookingId: row.id,
+          locale,
+        });
+      });
       return resultSuccess(row);
     }
 

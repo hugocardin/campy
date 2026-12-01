@@ -77,6 +77,7 @@ callback rejects other OTP types (`recovery`, `magiclink`, …).
 | --- | --- |
 | `migrations/` | Ordered SQL migrations (apply in filename order) |
 | `probes/` | Manual verification notes / SQL checklists |
+| `functions/` | Edge Functions (D7 `send-booking-confirmation` + Resend) |
 
 There is no full CLI project yet (`config.toml` optional). Prefer **one** apply path per migration to avoid history drift.
 
@@ -256,6 +257,34 @@ Guest writes are **SECURITY DEFINER RPCs** only (no PostgREST INSERT/UPDATE gran
 **App host env:** set `CAMPY_SIMULATED_PAYMENTS=1` to enable D5 hold + stub pay UI/actions. When unset, create/simulate actions refuse and the book page shows unavailable copy (no orphan pending holds).
 
 Review follow-ups: `20261201180518_create_booking_review_fix`, `20261201181025_create_booking_review_followup`. Probe: `probes/create-booking-d5.md`.
+
+## Booking confirmation emails (D7)
+
+Edge Function `send-booking-confirmation` + Resend. App schedules it via
+`after()` from `simulateBookingPaymentAction` only after
+`outcome === "confirmed"` (never for pending holds). **Confirm always
+succeeds** if Resend is unset or send fails (soft-log only). Phase F Stripe
+webhook should reuse `lib/bookings/request-confirmation-email.ts`.
+
+| Piece | Detail |
+| --- | --- |
+| Migrations | `20261201191229_bookings_confirmation_email_sent_at` + `20261201191747_bookings_confirmation_email_claim_locale` — server-owned; **not** in `BOOKING_GUEST_COLUMNS` |
+| Function | `supabase/functions/send-booking-confirmation` — `verify_jwt` pinned in `config.toml`; service_role Bearer (optional invoke secret). CI `deno check` uses Deno **2.1.4** (Edge Runtime compatible); **no** committed `deno.lock` (avoids lockfile v5 boot failures on older edge-runtime). |
+| Idempotency | Claim row before Resend + Resend `Idempotency-Key: booking-confirmation/<id>` |
+| Locale | `bookings.confirmation_locale` stamped at **create** (confirm fills only if still NULL); function builds from the row |
+| Email | Guest `profiles.email`; park, site, location, check-in / last night / check-out, nights, total |
+
+**Edge Function secrets** — **not required to merge D7** (parked as **D9**):
+
+| Name | Required for merge? | Notes |
+| --- | --- | --- |
+| `RESEND_API_KEY` | no (D9) | Without it: `503 resend_not_configured`; guest confirm still succeeds |
+| `RESEND_FROM` | no | Default `Campy <onboarding@resend.dev>` (sandbox → account owner only). Set a verified domain for real guests. |
+| `BOOKING_CONFIRMATION_INVOKE_SECRET` | no | If set, also accept `x-campy-booking-email-secret` (same value on the app host) |
+
+**Parked (D9 / [#93](https://github.com/hugocardin/campy/issues/93)):** Resend account + secrets; cron sweeper for `confirmed AND confirmation_email_sent_at IS NULL`.
+
+Probe: `probes/booking-confirmation-email-d7.md`.
 
 Platform admin UI: `/platformAdmin/campgrounds/[id]/sites/[siteId]/availability` (inclusive first/last night; stores exclusive `ends_on`).
 
