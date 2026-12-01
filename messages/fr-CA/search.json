@@ -51,7 +51,7 @@
     "siteTypeLODGING": "Chalet / hébergement",
     "maxPriceLabel": "Prix max par nuit",
     "maxPricePlaceholder": "ex. 75",
-    "maxPriceHint": "Campings ayant au moins un emplacement à ce tarif de nuitée dans la devise choisie. Avec des dates, moyenne sur le séjour (règles week-end/saison); sans dates, tarif de base affiché. Pas de conversion — les autres devises sont exclues lorsqu’un prix max est défini.",
+    "maxPriceHint": "Campings ayant au moins un emplacement correspondant à ce tarif de nuitée ou moins dans la devise choisie. Avec des dates, moyenne sur le séjour (règles week-end/saison); sans dates, tarif de base affiché. Pas de conversion — les autres devises sont exclues lorsqu’un prix max est défini.",
     "priceCurrencyLabel": "Devise du prix",
     "priceCurrencyScopeNote": "Tarifs en {currency} · les campings dans d’autres devises sont masqués (pas de conversion).",
     "noResultsCurrencyScope": "Aucun camping ne correspond à ce prix max en {currency}. Effacez le filtre de prix ou essayez une autre devise.",

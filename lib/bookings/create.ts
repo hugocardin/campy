@@ -121,19 +121,10 @@ export function parseCreateBookingStay(
   };
 }
 
-/**
- * Estimate total for display only — server owns write via
- * `site_stay_total_price` (base × nights, or weekend/season rules when
- * `pricingRules` + stay window are passed).
- */
+/** Estimate total from base × nights (display only when no rules/dates). */
 export function estimateBookingTotal(
   pricePerNight: number,
   nights: number,
-  options?: {
-    pricingRules?: unknown;
-    checkIn?: string;
-    checkOut?: string;
-  },
 ): number {
   if (
     !Number.isFinite(pricePerNight) ||
@@ -143,14 +134,19 @@ export function estimateBookingTotal(
   ) {
     return 0;
   }
-  const { pricingRules, checkIn, checkOut } = options ?? {};
-  if (checkIn != null && checkOut != null) {
-    return siteStayTotalPrice(
-      pricePerNight,
-      pricingRules ?? {},
-      checkIn,
-      checkOut,
-    );
-  }
   return Math.round(pricePerNight * nights * 100) / 100;
+}
+
+/**
+ * Estimate stay total from dates + pricing_rules (display only — server owns
+ * write via SQL `site_stay_total_price`).
+ */
+export function estimateStayTotal(
+  pricePerNight: number,
+  pricingRules: unknown,
+  checkIn: string,
+  checkOut: string,
+): number {
+  if (!Number.isFinite(pricePerNight) || pricePerNight < 0) return 0;
+  return siteStayTotalPrice(pricePerNight, pricingRules ?? {}, checkIn, checkOut);
 }

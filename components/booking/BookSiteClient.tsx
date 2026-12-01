@@ -18,7 +18,7 @@ import {
 import {
   BOOKING_MAX_NIGHTS,
   CREATE_BOOKING_PARSE_REASON_MESSAGE_KEY,
-  estimateBookingTotal,
+  estimateStayTotal,
   parseCreateBookingStay,
   type ParseCreateBookingStayReason,
 } from "@/lib/bookings/create";
@@ -203,22 +203,26 @@ export default function BookSiteClient({
 
   const estimate =
     preview.ok
-      ? estimateBookingTotal(pricePerNight, preview.nights, {
-          pricingRules,
-          checkIn: preview.checkIn,
-          checkOut: preview.checkOut,
-        })
-      : null;
-
-  const displayNightly =
-    preview.ok
-      ? (siteEffectiveNightlyPrice(
+      ? estimateStayTotal(
           pricePerNight,
           pricingRules ?? {},
           preview.checkIn,
           preview.checkOut,
-        ) ?? pricePerNight)
-      : pricePerNight;
+        )
+      : null;
+
+  const averageNightly =
+    preview.ok
+      ? siteEffectiveNightlyPrice(
+          pricePerNight,
+          pricingRules ?? {},
+          preview.checkIn,
+          preview.checkOut,
+        )
+      : null;
+  const showAverage =
+    averageNightly != null &&
+    Math.round(averageNightly * 100) !== Math.round(pricePerNight * 100);
 
   const messageForReason = (reason: ParseCreateBookingStayReason) => {
     const key = CREATE_BOOKING_PARSE_REASON_MESSAGE_KEY[reason];
@@ -390,8 +394,16 @@ export default function BookSiteClient({
             <span className="text-muted-foreground">
               {t("pricePerNightLabel")}:{" "}
             </span>
-            {formatMoney(displayNightly)}
+            {formatMoney(pricePerNight)}
           </p>
+          {showAverage && averageNightly != null ? (
+            <p>
+              <span className="text-muted-foreground">
+                {t("averagePerNightLabel")}:{" "}
+              </span>
+              {formatMoney(averageNightly)}
+            </p>
+          ) : null}
           <p>
             <span className="text-muted-foreground">{t("minStayLabel")}: </span>
             {t("minStayValue", { count: minStayNights })}

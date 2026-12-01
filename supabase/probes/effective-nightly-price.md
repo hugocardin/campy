@@ -1,6 +1,9 @@
 # Probe: effective nightly price (#24 / A22)
 
-Migration: `20261201203955_effective_nightly_price`
+Migrations:
+
+- `20261201203955_effective_nightly_price`
+- `20261201205043_effective_nightly_price_review_fix` (#95 review)
 
 ## Design
 
@@ -10,30 +13,35 @@ Migration: `20261201203955_effective_nightly_price`
 | `create_booking` total | n/a (always has dates) | `site_stay_total_price` |
 | per-person rules | ignored | ignored until **A23** guest-count |
 
-TS mirror: `lib/site-effective-price.ts`.
+TS mirror: `lib/site-effective-price.ts` (cents rounding, numeric strings, leap day, seasons null fallthrough, rule bounds).
 
-## SQL smoke (service role or SQL editor)
+Guards: stay windows > `booking_max_nights()` → NULL; nightly after rules must be in `(0, 100000]`.
+
+## SQL smoke
 
 ```sql
 SELECT public.site_price_for_night(
+  30.06, '{"weekend":{"multiplier":1.25}}'::jsonb, DATE '2030-06-07'
+); -- 37.58 (numeric half-up)
+
+SELECT public.site_price_for_night(
   40,
-  '{"weekend":{"multiplier":1.5}}'::jsonb,
-  DATE '2030-06-07'  -- Friday
-); -- 60
+  '{"seasons":[{"start":"06-01","end":"08-31","multiplier":0},{"start":"07-01","end":"07-31","amount":80}]}'::jsonb,
+  DATE '2030-07-15'
+); -- 80 (skip unusable season)
+
+SELECT public.site_stay_total_price(
+  40, '{}'::jsonb, DATE '0001-01-01', DATE '9999-12-31'
+); -- NULL (DoS cap)
 
 SELECT public.site_effective_nightly_price(
-  40,
-  '{"weekend":{"multiplier":1.5}}'::jsonb,
-  DATE '2030-06-07',
-  DATE '2030-06-10'
-); -- 53.33  (60+60+40)/3
-
--- Undated search path still returns base mins:
-SELECT name, min_price_per_night
-FROM search_campgrounds(sort_key := 'price', result_limit := 5);
+  40, '{"weekend":{"multiplier":1.5}}'::jsonb,
+  DATE '2030-06-07', DATE '2030-06-10'
+); -- 53.33
 ```
 
 ## App
 
 - Search max-price hint documents dated vs base behavior.
-- Book page estimate uses the same rules object the RPC charges.
+- Book page keeps listed base + shows “average for your dates” when rules change the avg.
+- `weekend.amount` replaces season for Fri/Sat (documented in admin hints).

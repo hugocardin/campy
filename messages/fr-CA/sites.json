@@ -38,11 +38,11 @@
     "drivewayHint": "Facultatif. Utilisé dans la recherche lorsque les visiteurs filtrent par allée.",
     "pricingRulesLabel": "Règles de prix (JSON)",
     "pricingRulesPlaceholder": "Objet vide, ou clés comme weekend / season (per-person plus tard)",
-    "pricingRulesHint": "Objet JSON facultatif (max. {max, number} caractères une fois minifié). La mise en forme n’est pas conservée. Doit être un objet, pas un tableau. Avec des dates de séjour, la recherche et la réservation appliquent weekend/saison; sans dates, la recherche garde le tarif de base. Les règles par personne attendent le filtre nombre de voyageurs.",
+    "pricingRulesHint": "Objet JSON facultatif (max. {max, number} caractères une fois minifié). La mise en forme n’est pas conservée. Doit être un objet, pas un tableau. Avec des dates de séjour, la recherche et la réservation appliquent weekend/saison; sans dates, la recherche garde le tarif de base. weekend.amount remplace le prix saison pour ven/sam (préférez multiplier pour composer). Les règles par personne attendent le filtre nombre de voyageurs.",
     "pricingRulesEmpty": "Aucune (objet vide)",
     "pricingRulesUnexpected": "La valeur enregistrée n’était pas un objet JSON et a été remplacée par un objet vide pour l’édition. L’enregistrement l’écrasera.",
     "pricingRulesStoredOutOfBounds": "La valeur enregistrée dépasse les limites autorisées; elle sera conservée telle quelle sauf si vous modifiez ce champ. {detail}",
-    "pricingRulesViewHint": "Règles JSON. Reconnues : weekend (ven/sam montant ou multiplicateur), season/seasons (plages MM-JJ). Appliquées quand le visiteur fixe des dates; par personne reporté."
+    "pricingRulesViewHint": "Règles JSON. Reconnues : weekend (ven/sam montant ou multiplicateur), season/seasons (plages MM-JJ). weekend.amount remplace la saison ven/sam; préférez multiplier pour composer. Appliquées avec des dates; par personne reporté."
   },
 
   "electricityAmps": {

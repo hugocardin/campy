@@ -9,7 +9,6 @@ import {
 
 describe("isoDowUtc", () => {
   it("maps Fri/Sat to ISO 5/6", () => {
-    // 2030-06-07 = Friday, 2030-06-08 = Saturday, 2030-06-09 = Sunday
     assert.equal(isoDowUtc("2030-06-07"), 5);
     assert.equal(isoDowUtc("2030-06-08"), 6);
     assert.equal(isoDowUtc("2030-06-09"), 7);
@@ -30,9 +29,23 @@ describe("sitePriceForNight", () => {
     assert.equal(sitePriceForNight(40, rules, "2030-06-05"), 40); // Wed
   });
 
+  it("rounds multipliers like Postgres numeric (30.06 × 1.25 → 37.58)", () => {
+    assert.equal(
+      sitePriceForNight(30.06, { weekend: { multiplier: 1.25 } }, "2030-06-07"),
+      37.58,
+    );
+  });
+
   it("applies weekend amount as absolute override", () => {
     assert.equal(
       sitePriceForNight(40, { weekend: { amount: 55 } }, "2030-06-07"),
+      55,
+    );
+  });
+
+  it("accepts numeric strings for amount/multiplier", () => {
+    assert.equal(
+      sitePriceForNight(40, { weekend: { amount: "55" } }, "2030-06-07"),
       55,
     );
   });
@@ -42,21 +55,42 @@ describe("sitePriceForNight", () => {
       season: { start: "06-01", end: "08-31", amount: 60 },
       weekend: { multiplier: 1.5 },
     };
-    // Fri in season: 60 * 1.5
     assert.equal(sitePriceForNight(40, rules, "2030-06-07"), 90);
-    // Wed in season: 60
     assert.equal(sitePriceForNight(40, rules, "2030-06-05"), 60);
-    // Fri outside season: 40 * 1.5
     assert.equal(sitePriceForNight(40, rules, "2030-05-03"), 60);
   });
 
-  it("supports year-wrapping seasons", () => {
+  it("skips unusable matching seasons and tries the next", () => {
+    const rules = {
+      seasons: [
+        { start: "06-01", end: "08-31", multiplier: 0 },
+        { start: "07-01", end: "07-31", amount: 80 },
+      ],
+    };
+    assert.equal(sitePriceForNight(40, rules, "2030-07-15"), 80);
+  });
+
+  it("falls through seasons:null to season", () => {
+    const rules = {
+      seasons: null,
+      season: { start: "06-01", end: "08-31", amount: 70 },
+    };
+    assert.equal(sitePriceForNight(40, rules, "2030-06-15"), 70);
+  });
+
+  it("supports year-wrapping seasons and leap Feb 29", () => {
     const rules = {
       seasons: [{ start: "11-01", end: "02-28", multiplier: 2 }],
     };
     assert.equal(sitePriceForNight(30, rules, "2030-11-15"), 60);
     assert.equal(sitePriceForNight(30, rules, "2031-01-10"), 60);
+    assert.equal(sitePriceForNight(30, rules, "2028-02-29"), 60);
     assert.equal(sitePriceForNight(30, rules, "2030-07-01"), 30);
+
+    const leapEnd = {
+      season: { start: "12-01", end: "02-29", amount: 50 },
+    };
+    assert.equal(sitePriceForNight(30, leapEnd, "2028-02-29"), 50);
   });
 
   it("ignores per-person rules until guest count exists", () => {
@@ -67,7 +101,7 @@ describe("sitePriceForNight", () => {
     assert.equal(sitePriceForNight(40, rules, "2030-06-05"), 40);
   });
 
-  it("ignores malformed rules", () => {
+  it("ignores malformed / out-of-bounds rules", () => {
     assert.equal(
       sitePriceForNight(40, { weekend: { multiplier: -1 } }, "2030-06-07"),
       40,
@@ -80,15 +114,17 @@ describe("sitePriceForNight", () => {
       ),
       40,
     );
+    // Tiny multiplier would round to 0 — ignored
+    assert.equal(
+      sitePriceForNight(4, { weekend: { multiplier: 0.001 } }, "2030-06-07"),
+      4,
+    );
   });
 });
 
 describe("siteStayTotalPrice / effective nightly", () => {
   it("averages weekend stay nights", () => {
     const rules = { weekend: { multiplier: 1.5 } };
-    // Fri–Sun inclusive last night Sun → nights Fri,Sat,Sun = 3
-    // checkOut exclusive = Mon 2030-06-10
-    // Fri 60 + Sat 60 + Sun 40 = 160; avg ≈ 53.33
     assert.equal(
       siteStayTotalPrice(40, rules, "2030-06-07", "2030-06-10"),
       160,
@@ -103,7 +139,7 @@ describe("siteStayTotalPrice / effective nightly", () => {
     assert.equal(siteEffectiveNightlyPrice(42.5, { weekend: { amount: 99 } }), 42.5);
   });
 
-  it("returns null for invalid/partial dates", () => {
+  it("returns null/0 for invalid/partial/too-long dates", () => {
     assert.equal(
       siteEffectiveNightlyPrice(40, {}, "2030-06-01", null),
       null,
@@ -111,6 +147,10 @@ describe("siteStayTotalPrice / effective nightly", () => {
     assert.equal(
       siteEffectiveNightlyPrice(40, {}, "nope", "2030-06-02"),
       null,
+    );
+    assert.equal(
+      siteStayTotalPrice(40, {}, "2030-01-01", "2030-06-01"),
+      0,
     );
   });
 });

@@ -5,6 +5,7 @@ import {
   bookingEarliestCheckInUtcDate,
   bookingTodayUtcDate,
   estimateBookingTotal,
+  estimateStayTotal,
   parseCreateBookingStay,
 } from "./create";
 
@@ -73,20 +74,20 @@ describe("bookingTodayUtcDate / earliest", () => {
   });
 });
 
-describe("estimateBookingTotal", () => {
+describe("estimateBookingTotal / estimateStayTotal", () => {
   it("rounds to cents from base × nights", () => {
     assert.equal(estimateBookingTotal(12.5, 3), 37.5);
     assert.equal(estimateBookingTotal(10.333, 2), 20.67);
   });
 
-  it("applies weekend rules when stay window is passed", () => {
-    // Fri–Sun: 60+60+40 = 160
+  it("applies weekend rules for a stay window", () => {
     assert.equal(
-      estimateBookingTotal(40, 3, {
-        pricingRules: { weekend: { multiplier: 1.5 } },
-        checkIn: "2030-06-07",
-        checkOut: "2030-06-10",
-      }),
+      estimateStayTotal(
+        40,
+        { weekend: { multiplier: 1.5 } },
+        "2030-06-07",
+        "2030-06-10",
+      ),
       160,
     );
   });
