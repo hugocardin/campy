@@ -51,9 +51,12 @@ import {
   PRICING_RULES_AMOUNT_MAX,
   PRICING_RULES_MAX_CHARS,
   PRICING_RULES_MAX_DEPTH,
-  type ParsePricingRulesFailure,
+  PRICING_RULES_MULTIPLIER_MAX,
+  PRICING_RULES_MULTIPLIER_MIN,
   type ParsePricingRulesReason,
+  formatPricingRulesWarningKeys,
   isParsePricingRulesReason,
+  pricingRulesDefaultPath,
   pricingRulesErrorMessageKey,
 } from "@/lib/site-pricing-rules";
 
@@ -158,6 +161,7 @@ export default function SiteFormClient({
     payload: pricingRulesForPayload,
     parsed: pricingRulesParsed,
     unknownKeys: pricingRulesUnknownKeys,
+    warnings: pricingRulesWarnings,
   } = pricingRulesState;
 
   const pricingRulesErrorText = (
@@ -165,6 +169,7 @@ export default function SiteFormClient({
     path?: string,
   ): string => {
     const key = pricingRulesErrorMessageKey(reason);
+    const displayPath = path ?? pricingRulesDefaultPath(reason);
     if (key === "pricingRulesTooLong") {
       return t_sites(`errors.${key}`, { max: PRICING_RULES_MAX_CHARS });
     }
@@ -176,16 +181,30 @@ export default function SiteFormClient({
       key === "pricingRulesInvalidSeason" ||
       key === "pricingRulesInvalidPerPerson"
     ) {
-      return t_sites(`errors.${key}`, { path: path ?? reason });
+      return t_sites(`errors.${key}`, { path: displayPath });
     }
     if (key === "pricingRulesAmountOutOfBounds") {
       return t_sites(`errors.${key}`, {
-        path: path ?? reason,
+        path: displayPath,
         max: PRICING_RULES_AMOUNT_MAX,
+      });
+    }
+    if (key === "pricingRulesMultiplierOutOfBounds") {
+      return t_sites(`errors.${key}`, {
+        path: displayPath,
+        min: PRICING_RULES_MULTIPLIER_MIN,
+        max: PRICING_RULES_MULTIPLIER_MAX,
       });
     }
     return t_sites(`errors.${key}`);
   };
+
+  const pricingRulesUnknownPreview = formatPricingRulesWarningKeys(
+    pricingRulesUnknownKeys,
+  );
+  const pricingRulesWarningsPreview = formatPricingRulesWarningKeys(
+    pricingRulesWarnings,
+  );
 
   const showPricingRulesInlineError =
     (pricingRulesTouched || pricingRulesSubmitAttempted) &&
@@ -238,9 +257,11 @@ export default function SiteFormClient({
 
     // blocking ⇒ !parsed.ok (resolvePricingRulesFormState invariant)
     if (!pricingRulesParsed.ok && pricingRulesBlocking) {
-      const failure = pricingRulesParsed as ParsePricingRulesFailure;
       return setError(
-        pricingRulesErrorText(failure.reason, failure.path),
+        pricingRulesErrorText(
+          pricingRulesParsed.reason,
+          pricingRulesParsed.path,
+        ),
       );
     }
 
@@ -503,7 +524,7 @@ export default function SiteFormClient({
                   id="pricing-rules-stored-warning"
                   className="mt-1 text-xs text-amber-700 dark:text-amber-400"
                 >
-                  {t_sites("form.pricingRulesStoredOutOfBounds", {
+                  {t_sites("form.pricingRulesStoredInvalid", {
                     detail: pricingRulesErrorText(
                       pricingRulesParsed.reason,
                       pricingRulesParsed.path,
@@ -529,6 +550,9 @@ export default function SiteFormClient({
                   pricingRulesUnknownKeys.length > 0
                     ? "pricing-rules-unknown-keys"
                     : null,
+                  pricingRulesWarnings.length > 0
+                    ? "pricing-rules-shadow-warnings"
+                    : null,
                   showPricingRulesInlineError ? "pricing-rules-error" : null,
                 ]
                   .filter(Boolean)
@@ -541,6 +565,8 @@ export default function SiteFormClient({
               >
                 {t_sites("form.pricingRulesHint", {
                   max: PRICING_RULES_MAX_CHARS,
+                  multiplierMin: PRICING_RULES_MULTIPLIER_MIN,
+                  multiplierMax: PRICING_RULES_MULTIPLIER_MAX,
                 })}
               </p>
               {pricingRulesUnknownKeys.length > 0 ? (
@@ -548,9 +574,29 @@ export default function SiteFormClient({
                   id="pricing-rules-unknown-keys"
                   className="mt-1 text-xs text-amber-700 dark:text-amber-400"
                 >
-                  {t_sites("form.pricingRulesUnknownKeys", {
-                    keys: pricingRulesUnknownKeys.join(", "),
-                  })}
+                  {pricingRulesUnknownPreview.more > 0
+                    ? t_sites("form.pricingRulesUnknownKeysMore", {
+                        keys: pricingRulesUnknownPreview.keys,
+                        more: pricingRulesUnknownPreview.more,
+                      })
+                    : t_sites("form.pricingRulesUnknownKeys", {
+                        keys: pricingRulesUnknownPreview.keys,
+                      })}
+                </p>
+              ) : null}
+              {pricingRulesWarnings.length > 0 ? (
+                <p
+                  id="pricing-rules-shadow-warnings"
+                  className="mt-1 text-xs text-amber-700 dark:text-amber-400"
+                >
+                  {pricingRulesWarningsPreview.more > 0
+                    ? t_sites("form.pricingRulesShadowWarningsMore", {
+                        keys: pricingRulesWarningsPreview.keys,
+                        more: pricingRulesWarningsPreview.more,
+                      })
+                    : t_sites("form.pricingRulesShadowWarnings", {
+                        keys: pricingRulesWarningsPreview.keys,
+                      })}
                 </p>
               ) : null}
               {showPricingRulesInlineError && !pricingRulesParsed.ok ? (

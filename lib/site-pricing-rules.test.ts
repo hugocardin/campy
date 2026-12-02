@@ -107,7 +107,7 @@ describe("parsePricingRulesInput", () => {
       {
         raw: '{"season":{"start":"6-1","end":"08-31","amount":60}}',
         reason: "invalid_season",
-        path: "season",
+        path: "season.start",
       },
       {
         raw: '{"seasons":[{"start":"06-01","end":"08-31","price":60}]}',
@@ -122,7 +122,7 @@ describe("parsePricingRulesInput", () => {
       {
         raw: '{"perPerson":{"price":10}}',
         reason: "invalid_per_person",
-        path: "perPerson",
+        path: "perPerson.amount",
       },
     ];
     for (const { raw, reason, path } of cases) {
@@ -135,6 +135,41 @@ describe("parsePricingRulesInput", () => {
     }
   });
 
+  it("rejects a usable sibling when another present field is invalid", () => {
+    const badAmount = parsePricingRulesInput(
+      '{"weekend":{"multiplier":1.2,"amount":-5}}',
+    );
+    assert.equal(badAmount.ok, false);
+    if (!badAmount.ok) {
+      assert.equal(badAmount.reason, "invalid_weekend");
+      assert.equal(badAmount.path, "weekend.amount");
+    }
+
+    const typoSibling = parsePricingRulesInput(
+      '{"weekend":{"amount":50,"multipler":1.5}}',
+    );
+    assert.equal(typoSibling.ok, true);
+    if (typoSibling.ok) {
+      assert.deepEqual(typoSibling.unknownKeys, ["weekend.multipler"]);
+    }
+  });
+
+  it("rejects invalid per-person included (does not silently default to 0)", () => {
+    const result = parsePricingRulesInput(
+      '{"perPerson":{"amount":10,"included":"deux"}}',
+    );
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.reason, "invalid_per_person");
+      assert.equal(result.path, "perPerson.included");
+    }
+
+    const okZero = parsePricingRulesInput(
+      '{"perPerson":{"amount":10,"included":0}}',
+    );
+    assert.equal(okZero.ok, true);
+  });
+
   it("rejects absolute amounts outside (0, GUEST_MAX_PRICE_CAP]", () => {
     const tiny = parsePricingRulesInput(
       '{"weekend":{"amount":0.001}}',
@@ -142,7 +177,7 @@ describe("parsePricingRulesInput", () => {
     assert.equal(tiny.ok, false);
     if (!tiny.ok) {
       assert.equal(tiny.reason, "amount_out_of_bounds");
-      assert.equal(tiny.path, "weekend");
+      assert.equal(tiny.path, "weekend.amount");
     }
 
     const huge = parsePricingRulesInput(
@@ -151,7 +186,25 @@ describe("parsePricingRulesInput", () => {
     assert.equal(huge.ok, false);
     if (!huge.ok) {
       assert.equal(huge.reason, "amount_out_of_bounds");
-      assert.equal(huge.path, "season");
+      assert.equal(huge.path, "season.amount");
+    }
+  });
+
+  it("rejects extreme multipliers", () => {
+    const tiny = parsePricingRulesInput('{"weekend":{"multiplier":1e-9}}');
+    assert.equal(tiny.ok, false);
+    if (!tiny.ok) {
+      assert.equal(tiny.reason, "multiplier_out_of_bounds");
+      assert.equal(tiny.path, "weekend.multiplier");
+    }
+
+    const huge = parsePricingRulesInput(
+      '{"season":{"start":"06-01","end":"08-31","multiplier":5000}}',
+    );
+    assert.equal(huge.ok, false);
+    if (!huge.ok) {
+      assert.equal(huge.reason, "multiplier_out_of_bounds");
+      assert.equal(huge.path, "season.multiplier");
     }
   });
 
@@ -163,6 +216,19 @@ describe("parsePricingRulesInput", () => {
     if (result.ok) {
       assert.deepEqual(result.unknownKeys, ["weekends"]);
       assert.deepEqual(result.data.weekend, { multiplier: 1.25 });
+    }
+  });
+
+  it("warns when season is shadowed by seasons (including empty array)", () => {
+    const result = parsePricingRulesInput(
+      '{"seasons":[],"season":{"start":"06-01","end":"08-31","amount":60}}',
+    );
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.ok(
+        result.warnings?.includes("season shadowed by seasons"),
+        String(result.warnings),
+      );
     }
   });
 
@@ -391,10 +457,15 @@ describe("isParsePricingRulesReason / pricingRulesErrorMessageKey", () => {
       pricingRulesErrorMessageKey("amount_out_of_bounds"),
       "pricingRulesAmountOutOfBounds",
     );
+    assert.equal(
+      pricingRulesErrorMessageKey("multiplier_out_of_bounds"),
+      "pricingRulesMultiplierOutOfBounds",
+    );
   });
 
   it("type-guards new shape reasons", () => {
     assert.equal(isParsePricingRulesReason("invalid_weekend"), true);
     assert.equal(isParsePricingRulesReason("amount_out_of_bounds"), true);
+    assert.equal(isParsePricingRulesReason("multiplier_out_of_bounds"), true);
   });
 });

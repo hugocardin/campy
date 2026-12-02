@@ -7,19 +7,26 @@
  */
 
 import { GUEST_MAX_PRICE_CAP } from "@/lib/campground-price";
+import { GUEST_COUNT_MAX } from "@/lib/guest-count";
 import {
   isRecognizedPricingRuleKey,
-  parsePerPersonRuleObject,
-  parseSeasonRule,
-  parseWeekendRule,
+  parsePricingRuleMmDd,
   pricingRuleAmountInBounds,
-  type SitePerPersonPriceRule,
-  type SiteSeasonPriceRule,
-  type SiteWeekendPriceRule,
+  pricingRulePositiveFinite,
 } from "@/lib/site-effective-price";
 
 /** Max length of the *compact* serialized payload (UTF-16 code units). */
 export const PRICING_RULES_MAX_CHARS = 8_192;
+
+/**
+ * Admin-save multiplier bounds (evaluation still drops out-of-range outputs
+ * against the live base; this keeps obvious typos from saving silently).
+ */
+export const PRICING_RULES_MULTIPLIER_MIN = 0.01;
+export const PRICING_RULES_MULTIPLIER_MAX = 100;
+
+/** Max unknown / warning keys shown in the admin amber banner. */
+export const PRICING_RULES_WARNING_KEYS_PREVIEW = 5;
 
 /**
  * Soft cap on raw editor text (anti-DoS). Pretty-printed JSON can be several
@@ -50,6 +57,7 @@ export const PARSE_PRICING_RULES_REASONS = [
   "invalid_season",
   "invalid_per_person",
   "amount_out_of_bounds",
+  "multiplier_out_of_bounds",
 ] as const;
 
 export type ParsePricingRulesReason = (typeof PARSE_PRICING_RULES_REASONS)[number];
@@ -74,8 +82,12 @@ export type ParsePricingRulesFailure = {
 export type ParsePricingRulesSuccess = {
   ok: true;
   data: PricingRulesObject;
-  /** Top-level keys the engine ignores (non-blocking admin warning). */
+  /**
+   * Non-blocking admin warnings: unknown top-level/inner keys (dotted paths)
+   * and shadowed rules (e.g. `season` under `seasons`).
+   */
   unknownKeys?: string[];
+  warnings?: string[];
 };
 
 export type ParsePricingRulesResult =
@@ -189,41 +201,258 @@ export function walkPricingRulesValue(
   return null;
 }
 
-function failAmount(
-  path: string,
-): ParsePricingRulesFailure {
+const WEEKEND_KEYS = new Set(["amount", "multiplier"]);
+const SEASON_KEYS = new Set(["start", "end", "amount", "multiplier"]);
+const PER_PERSON_KEYS = new Set(["amount", "included"]);
+
+function failAmount(path: string): ParsePricingRulesFailure {
   return { ok: false, reason: "amount_out_of_bounds", path };
 }
 
-function checkWeekendOrSeasonAmounts(
+function failMultiplier(path: string): ParsePricingRulesFailure {
+  return { ok: false, reason: "multiplier_out_of_bounds", path };
+}
+
+/** Multiplier must land in [PRICING_RULES_MULTIPLIER_MIN, PRICING_RULES_MULTIPLIER_MAX]. */
+export function pricingRuleMultiplierInBounds(multiplier: number): boolean {
+  return (
+    Number.isFinite(multiplier) &&
+    multiplier >= PRICING_RULES_MULTIPLIER_MIN &&
+    multiplier <= PRICING_RULES_MULTIPLIER_MAX
+  );
+}
+
+/**
+ * Strict `included` for admin save: integer in [0, GUEST_COUNT_MAX].
+ * Evaluator stays lenient (invalid → 0); save must not silently overcharge.
+ */
+export function parsePricingRulesIncludedStrict(
+  value: unknown,
+): number | null {
+  let n: number;
+  if (typeof value === "number") {
+    n = value;
+  } else if (typeof value === "string" && value.trim() !== "") {
+    n = Number(value.trim());
+  } else {
+    return null;
+  }
+  if (!Number.isFinite(n) || !Number.isInteger(n)) return null;
+  if (n < 0 || n > GUEST_COUNT_MAX) return null;
+  return n;
+}
+
+function collectUnknownInnerKeys(
+  raw: Record<string, unknown>,
   path: string,
-  rule: SiteWeekendPriceRule | SiteSeasonPriceRule,
+  allowed: Set<string>,
+  unknownKeys: string[],
+): void {
+  for (const key of Object.keys(raw)) {
+    if (!allowed.has(key)) {
+      unknownKeys.push(`${path}.${key}`);
+    }
+  }
+}
+
+function fieldPresent(raw: Record<string, unknown>, key: string): boolean {
+  return key in raw && raw[key] !== null;
+}
+
+function validateAmountField(
+  raw: Record<string, unknown>,
+  path: string,
+  reason: "invalid_weekend" | "invalid_season" | "invalid_per_person",
 ): ParsePricingRulesFailure | null {
-  if (rule.amount != null && !pricingRuleAmountInBounds(rule.amount)) {
-    return failAmount(path);
+  if (!fieldPresent(raw, "amount")) return null;
+  const amount = pricingRulePositiveFinite(raw.amount);
+  if (amount == null) {
+    return { ok: false, reason, path: `${path}.amount` };
+  }
+  if (!pricingRuleAmountInBounds(amount)) {
+    return failAmount(`${path}.amount`);
   }
   return null;
 }
 
-function checkPerPersonAmount(
+function validateMultiplierField(
+  raw: Record<string, unknown>,
   path: string,
-  rule: SitePerPersonPriceRule,
+  reason: "invalid_weekend" | "invalid_season",
 ): ParsePricingRulesFailure | null {
-  if (!pricingRuleAmountInBounds(rule.amount)) {
-    return failAmount(path);
+  if (!fieldPresent(raw, "multiplier")) return null;
+  const multiplier = pricingRulePositiveFinite(raw.multiplier);
+  if (multiplier == null) {
+    return { ok: false, reason, path: `${path}.multiplier` };
+  }
+  if (!pricingRuleMultiplierInBounds(multiplier)) {
+    return failMultiplier(`${path}.multiplier`);
+  }
+  return null;
+}
+
+function validateWeekendObject(
+  raw: unknown,
+  path: string,
+  unknownKeys: string[],
+  warnings: string[],
+): ParsePricingRulesFailure | null {
+  if (
+    typeof raw !== "object" ||
+    raw === null ||
+    Array.isArray(raw) ||
+    Object.getPrototypeOf(raw) !== Object.prototype
+  ) {
+    return { ok: false, reason: "invalid_weekend", path };
+  }
+  const obj = raw as Record<string, unknown>;
+  collectUnknownInnerKeys(obj, path, WEEKEND_KEYS, unknownKeys);
+
+  const hasAmount = fieldPresent(obj, "amount");
+  const hasMultiplier = fieldPresent(obj, "multiplier");
+  if (!hasAmount && !hasMultiplier) {
+    return { ok: false, reason: "invalid_weekend", path };
+  }
+
+  const amountFail = validateAmountField(obj, path, "invalid_weekend");
+  if (amountFail) return amountFail;
+  const multiplierFail = validateMultiplierField(obj, path, "invalid_weekend");
+  if (multiplierFail) return multiplierFail;
+
+  if (hasAmount && hasMultiplier) {
+    warnings.push(`${path}: amount wins over multiplier`);
+  }
+  return null;
+}
+
+function validateSeasonObject(
+  raw: unknown,
+  path: string,
+  unknownKeys: string[],
+  warnings: string[],
+): ParsePricingRulesFailure | null {
+  if (
+    typeof raw !== "object" ||
+    raw === null ||
+    Array.isArray(raw) ||
+    Object.getPrototypeOf(raw) !== Object.prototype
+  ) {
+    return { ok: false, reason: "invalid_season", path };
+  }
+  const obj = raw as Record<string, unknown>;
+  collectUnknownInnerKeys(obj, path, SEASON_KEYS, unknownKeys);
+
+  if (!fieldPresent(obj, "start")) {
+    return { ok: false, reason: "invalid_season", path: `${path}.start` };
+  }
+  if (!fieldPresent(obj, "end")) {
+    return { ok: false, reason: "invalid_season", path: `${path}.end` };
+  }
+  if (parsePricingRuleMmDd(obj.start) == null) {
+    return { ok: false, reason: "invalid_season", path: `${path}.start` };
+  }
+  if (parsePricingRuleMmDd(obj.end) == null) {
+    return { ok: false, reason: "invalid_season", path: `${path}.end` };
+  }
+
+  const hasAmount = fieldPresent(obj, "amount");
+  const hasMultiplier = fieldPresent(obj, "multiplier");
+  if (!hasAmount && !hasMultiplier) {
+    return { ok: false, reason: "invalid_season", path };
+  }
+
+  const amountFail = validateAmountField(obj, path, "invalid_season");
+  if (amountFail) return amountFail;
+  const multiplierFail = validateMultiplierField(obj, path, "invalid_season");
+  if (multiplierFail) return multiplierFail;
+
+  if (hasAmount && hasMultiplier) {
+    warnings.push(`${path}: amount wins over multiplier`);
+  }
+  return null;
+}
+
+function validatePerPersonObject(
+  raw: unknown,
+  path: string,
+  unknownKeys: string[],
+): ParsePricingRulesFailure | null {
+  if (
+    typeof raw !== "object" ||
+    raw === null ||
+    Array.isArray(raw) ||
+    Object.getPrototypeOf(raw) !== Object.prototype
+  ) {
+    return { ok: false, reason: "invalid_per_person", path };
+  }
+  const obj = raw as Record<string, unknown>;
+  collectUnknownInnerKeys(obj, path, PER_PERSON_KEYS, unknownKeys);
+
+  if (!fieldPresent(obj, "amount")) {
+    return { ok: false, reason: "invalid_per_person", path: `${path}.amount` };
+  }
+  const amountFail = validateAmountField(obj, path, "invalid_per_person");
+  if (amountFail) return amountFail;
+
+  if (fieldPresent(obj, "included")) {
+    if (parsePricingRulesIncludedStrict(obj.included) == null) {
+      return {
+        ok: false,
+        reason: "invalid_per_person",
+        path: `${path}.included`,
+      };
+    }
   }
   return null;
 }
 
 /**
- * Validate recognized keys with the same parsers as evaluation.
- * Unknown top-level keys are returned as a non-blocking warning list.
+ * Inclusive MM-DD overlap probe (non-leap year days + Feb 29).
+ * Used only for admin warnings; evaluation still first-match-wins.
+ */
+function mmDdRangesOverlap(
+  aStart: number,
+  aEnd: number,
+  bStart: number,
+  bEnd: number,
+): boolean {
+  const inRange = (md: number, start: number, end: number): boolean => {
+    if (md === 229 && end === 228) {
+      if (start <= end) return start <= 229;
+      return true;
+    }
+    if (start <= end) return md >= start && md <= end;
+    return md >= start || md <= end;
+  };
+  // Probe every calendar day of a leap year (Feb 29 included).
+  for (let month = 1; month <= 12; month += 1) {
+    const dim = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]!;
+    for (let day = 1; day <= dim; day += 1) {
+      const md = month * 100 + day;
+      if (inRange(md, aStart, aEnd) && inRange(md, bStart, bEnd)) return true;
+    }
+  }
+  return false;
+}
+
+export type PricingRulesShapeWarnings = {
+  unknownKeys: string[];
+  warnings: string[];
+};
+
+/**
+ * Validate recognized keys field-by-field (stricter than evaluation parsers).
+ * Unknown top-level/inner keys and shadowed rules → non-blocking warnings.
  * `null` for a recognized key clears that rule (allowed).
+ *
+ * App-layer only (platform-admin trust boundary). Direct PostgREST / SQL
+ * writes are not checked; a SQL CHECK follow-up is parked if needed.
  */
 export function validateRecognizedPricingRulesShape(
   rules: PricingRulesObject,
-): ParsePricingRulesFailure | { unknownKeys: string[] } {
+): ParsePricingRulesFailure | PricingRulesShapeWarnings {
   const unknownKeys: string[] = [];
+  const warnings: string[] = [];
 
   for (const key of Object.keys(rules)) {
     if (!isRecognizedPricingRuleKey(key)) {
@@ -232,51 +461,96 @@ export function validateRecognizedPricingRulesShape(
   }
 
   if ("weekend" in rules && rules.weekend !== null) {
-    const parsed = parseWeekendRule(rules.weekend);
-    if (!parsed) {
-      return { ok: false, reason: "invalid_weekend", path: "weekend" };
-    }
-    const amountFail = checkWeekendOrSeasonAmounts("weekend", parsed);
-    if (amountFail) return amountFail;
+    const fail = validateWeekendObject(
+      rules.weekend,
+      "weekend",
+      unknownKeys,
+      warnings,
+    );
+    if (fail) return fail;
   }
+
+  const seasonEntries: Array<{ path: string; start: number; end: number }> =
+    [];
 
   if ("seasons" in rules && rules.seasons !== null) {
     const raw = rules.seasons;
-    // Empty array is allowed (no seasons). Non-array non-object → one failed parse.
     const list = Array.isArray(raw) ? raw : [raw];
     for (let i = 0; i < list.length; i += 1) {
       const path = Array.isArray(raw) ? `seasons[${i}]` : "seasons";
-      const parsed = parseSeasonRule(list[i]);
-      if (!parsed) {
-        return { ok: false, reason: "invalid_season", path };
+      const fail = validateSeasonObject(
+        list[i],
+        path,
+        unknownKeys,
+        warnings,
+      );
+      if (fail) return fail;
+      if (
+        typeof list[i] === "object" &&
+        list[i] !== null &&
+        !Array.isArray(list[i])
+      ) {
+        const obj = list[i] as Record<string, unknown>;
+        const start = parsePricingRuleMmDd(obj.start);
+        const end = parsePricingRuleMmDd(obj.end);
+        if (start != null && end != null) {
+          seasonEntries.push({ path, start, end });
+        }
       }
-      const amountFail = checkWeekendOrSeasonAmounts(path, parsed);
-      if (amountFail) return amountFail;
     }
   }
 
   if ("season" in rules && rules.season !== null) {
-    // When `seasons` is a non-null value, evaluation prefers it; still validate
-    // `season` so a typo there isn't silently saved for later.
-    const parsed = parseSeasonRule(rules.season);
-    if (!parsed) {
-      return { ok: false, reason: "invalid_season", path: "season" };
+    const fail = validateSeasonObject(
+      rules.season,
+      "season",
+      unknownKeys,
+      warnings,
+    );
+    if (fail) return fail;
+    // Evaluation prefers non-null `seasons` (including []) and ignores `season`.
+    if ("seasons" in rules && rules.seasons !== null) {
+      warnings.push("season shadowed by seasons");
     }
-    const amountFail = checkWeekendOrSeasonAmounts("season", parsed);
-    if (amountFail) return amountFail;
+    if (
+      typeof rules.season === "object" &&
+      rules.season !== null &&
+      !Array.isArray(rules.season) &&
+      !("seasons" in rules && rules.seasons !== null)
+    ) {
+      const obj = rules.season as Record<string, unknown>;
+      const start = parsePricingRuleMmDd(obj.start);
+      const end = parsePricingRuleMmDd(obj.end);
+      if (start != null && end != null) {
+        seasonEntries.push({ path: "season", start, end });
+      }
+    }
   }
 
-  for (const key of ["perPerson", "per_person", "per-person"] as const) {
+  for (let i = 0; i < seasonEntries.length; i += 1) {
+    for (let j = i + 1; j < seasonEntries.length; j += 1) {
+      const a = seasonEntries[i]!;
+      const b = seasonEntries[j]!;
+      if (mmDdRangesOverlap(a.start, a.end, b.start, b.end)) {
+        warnings.push(`${b.path} overlaps ${a.path}`);
+      }
+    }
+  }
+
+  const perPersonKeys = ["perPerson", "per_person", "per-person"] as const;
+  let firstPerPerson: string | null = null;
+  for (const key of perPersonKeys) {
     if (!(key in rules) || rules[key] === null) continue;
-    const parsed = parsePerPersonRuleObject(rules[key]);
-    if (!parsed) {
-      return { ok: false, reason: "invalid_per_person", path: key };
+    const fail = validatePerPersonObject(rules[key], key, unknownKeys);
+    if (fail) return fail;
+    if (firstPerPerson == null) {
+      firstPerPerson = key;
+    } else {
+      warnings.push(`${key} shadowed by ${firstPerPerson}`);
     }
-    const amountFail = checkPerPersonAmount(key, parsed);
-    if (amountFail) return amountFail;
   }
 
-  return { unknownKeys };
+  return { unknownKeys, warnings };
 }
 
 /**
@@ -320,6 +594,8 @@ export function validatePricingRulesValue(
   const rewalked = walkPricingRulesValue(reparsed);
   if (rewalked) return rewalked;
 
+  // App-layer shape check only (platform-admin trust boundary). Direct
+  // PostgREST/SQL writes are not enforced here — park a SQL CHECK if needed.
   const shape = validateRecognizedPricingRulesShape(reparsed);
   if ("ok" in shape && shape.ok === false) return shape;
 
@@ -327,8 +603,17 @@ export function validatePricingRulesValue(
     "unknownKeys" in shape && shape.unknownKeys.length > 0
       ? shape.unknownKeys
       : undefined;
+  const warnings =
+    "warnings" in shape && shape.warnings.length > 0
+      ? shape.warnings
+      : undefined;
 
-  return { ok: true, data: reparsed, ...(unknownKeys ? { unknownKeys } : {}) };
+  return {
+    ok: true,
+    data: reparsed,
+    ...(unknownKeys ? { unknownKeys } : {}),
+    ...(warnings ? { warnings } : {}),
+  };
 }
 
 /**
@@ -367,7 +652,12 @@ export function parsePricingRulesInput(
 export function resolvePricingRulesForWrite(
   raw: unknown,
 ):
-  | { ok: true; data: PricingRulesObject; unknownKeys?: string[] }
+  | {
+      ok: true;
+      data: PricingRulesObject;
+      unknownKeys?: string[];
+      warnings?: string[];
+    }
   | { ok: true; omit: true }
   | ParsePricingRulesFailure {
   if (raw === undefined) {
@@ -400,7 +690,8 @@ export function pricingRulesErrorMessageKey(
   | "pricingRulesInvalidWeekend"
   | "pricingRulesInvalidSeason"
   | "pricingRulesInvalidPerPerson"
-  | "pricingRulesAmountOutOfBounds" {
+  | "pricingRulesAmountOutOfBounds"
+  | "pricingRulesMultiplierOutOfBounds" {
   switch (reason) {
     case "too_large":
       return "pricingRulesTooLong";
@@ -422,10 +713,44 @@ export function pricingRulesErrorMessageKey(
       return "pricingRulesInvalidPerPerson";
     case "amount_out_of_bounds":
       return "pricingRulesAmountOutOfBounds";
+    case "multiplier_out_of_bounds":
+      return "pricingRulesMultiplierOutOfBounds";
     case "invalid_json":
     default:
       return "pricingRulesInvalidJson";
   }
+}
+
+/** Default `{path}` when a failure omits it (never show the reason code). */
+export function pricingRulesDefaultPath(
+  reason: ParsePricingRulesReason,
+): string {
+  switch (reason) {
+    case "invalid_weekend":
+    case "amount_out_of_bounds":
+    case "multiplier_out_of_bounds":
+      return "weekend";
+    case "invalid_season":
+      return "season";
+    case "invalid_per_person":
+      return "perPerson";
+    default:
+      return "pricing_rules";
+  }
+}
+
+/** Format unknown/warning keys for the admin banner (first N + remainder). */
+export function formatPricingRulesWarningKeys(
+  keys: string[],
+  preview = PRICING_RULES_WARNING_KEYS_PREVIEW,
+): { keys: string; more: number } {
+  if (keys.length <= preview) {
+    return { keys: keys.join(", "), more: 0 };
+  }
+  return {
+    keys: keys.slice(0, preview).join(", "),
+    more: keys.length - preview,
+  };
 }
 
 /** Re-export cap so admin messages stay in sync with evaluation. */
