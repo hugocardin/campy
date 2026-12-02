@@ -130,13 +130,20 @@ function normalizeSiteWriteFields(
 }
 
 function pricingRulesFailureToError(
-  reason: ParsePricingRulesReason,
+  failure: {
+    reason: ParsePricingRulesReason;
+    path?: string;
+  },
 ): ActionResult {
   return resultError(
-    reason === "too_large"
+    failure.reason === "too_large"
       ? CommonErrorCode.COMMON_FIELD_TOO_LONG
       : CommonErrorCode.COMMON_INVALID_FIELD,
-    { field: "pricing_rules", reason },
+    {
+      field: "pricing_rules",
+      reason: failure.reason,
+      ...(failure.path ? { path: failure.path } : {}),
+    },
   );
 }
 
@@ -152,7 +159,10 @@ function pricingRulesForSiteWrite(
   | { ok: false; error: ActionResult } {
   const resolved = resolvePricingRulesForWrite(input.pricing_rules);
   if (!resolved.ok) {
-    return { ok: false, error: pricingRulesFailureToError(resolved.reason) };
+    return {
+      ok: false,
+      error: pricingRulesFailureToError(resolved),
+    };
   }
   if ("omit" in resolved) {
     if (mode === "update") {

@@ -7,6 +7,7 @@ import {
   parsePricingRulesInput,
   type ParsePricingRulesResult,
   type PricingRulesObject,
+  type PricingRulesWarning,
 } from "@/lib/site-pricing-rules";
 
 export type SiteFormData = {
@@ -44,6 +45,10 @@ export type ResolvePricingRulesFormStateResult = {
   /** Omit (`undefined`) when edit && !dirty; otherwise the parsed object. */
   payload: PricingRulesObject | undefined;
   parsed: ParsePricingRulesResult;
+  /** Unknown keys (top-level or dotted) when parse succeeded. */
+  unknownKeys: string[];
+  /** Shadowed-rule / amount-vs-multiplier notes when parse succeeded. */
+  warnings: PricingRulesWarning[];
 };
 
 /**
@@ -58,6 +63,14 @@ export function resolvePricingRulesFormState(
     input.text !== input.initialText || Boolean(input.unexpected);
   const blocking = (!input.isEdit || dirty) && !parsed.ok;
   const storedOutOfBounds = input.isEdit && !dirty && !parsed.ok;
+  const unknownKeys =
+    parsed.ok && parsed.unknownKeys && parsed.unknownKeys.length > 0
+      ? parsed.unknownKeys
+      : [];
+  const warnings =
+    parsed.ok && parsed.warnings && parsed.warnings.length > 0
+      ? parsed.warnings
+      : [];
 
   if (blocking) {
     return {
@@ -66,6 +79,8 @@ export function resolvePricingRulesFormState(
       storedOutOfBounds: false,
       payload: undefined,
       parsed,
+      unknownKeys: [],
+      warnings: [],
     };
   }
 
@@ -77,6 +92,9 @@ export function resolvePricingRulesFormState(
       storedOutOfBounds,
       payload: undefined,
       parsed,
+      // Still surface warnings for loaded documents.
+      unknownKeys: parsed.ok ? unknownKeys : [],
+      warnings: parsed.ok ? warnings : [],
     };
   }
 
@@ -93,6 +111,8 @@ export function resolvePricingRulesFormState(
     storedOutOfBounds: false,
     payload: parsed.data,
     parsed,
+    unknownKeys,
+    warnings,
   };
 }
 
