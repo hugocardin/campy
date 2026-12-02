@@ -25,13 +25,23 @@ import {
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import type { GuestPriceCurrency } from "@/lib/campground-price";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
+import {
+  GUEST_COUNT_MAX,
+  GUEST_COUNT_MIN,
+  formatGuestCountParam,
+  parseGuestCount,
+} from "@/lib/guest-count";
 import { routes } from "@/lib/routes";
 import {
   inclusiveLastNight,
   isIsoDateString,
 } from "@/lib/site-availability-blocks";
-import { siteEffectiveNightlyPrice } from "@/lib/site-effective-price";
+import {
+  pricingRulesHavePerPerson,
+  siteEffectiveNightlyPrice,
+} from "@/lib/site-effective-price";
 import type { PricingRulesObject } from "@/lib/site-pricing-rules";
+import { PASSWORD_MANAGER_IGNORE_PROPS } from "@/lib/password-manager-ignore";
 import { Link, getPathname, useRouter } from "@/i18n/navigation";
 import { Loader2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -107,6 +117,10 @@ export default function BookSiteClient({
   const seededLastNight = initialHold
     ? inclusiveLastNight(initialHold.check_out)
     : (initialStay.lastNight ?? "");
+  const seededGuests =
+    initialHold?.guest_count != null
+      ? initialHold.guest_count
+      : initialStay.guests;
   // Seed the ref from the *URL* stay (not hold) so a mismatched deep link is
   // rewritten to the held nights on mount; location.search makes a no-op when equal.
   const urlStay: BookStayQuery = {
@@ -116,10 +130,15 @@ export default function BookSiteClient({
     ...(isIsoDateString(initialStay.lastNight ?? "")
       ? { lastNight: initialStay.lastNight }
       : {}),
+    ...(initialStay.guests != null ? { guests: initialStay.guests } : {}),
   };
 
   const [checkIn, setCheckIn] = useState(seededCheckIn);
   const [lastNight, setLastNight] = useState(seededLastNight);
+  const [guestsDraft, setGuestsDraft] = useState(
+    formatGuestCountParam(seededGuests) ?? "",
+  );
+  const guestsRequired = pricingRulesHavePerPerson(pricingRules ?? {});
   const [step, setStep] = useState<Step>(
     initialHold && simulatedPaymentsEnabled ? "pay" : "dates",
   );
@@ -130,13 +149,17 @@ export default function BookSiteClient({
     routes.campgroundSiteBook(campgroundId, siteId, urlStay),
   );
 
-  // Keep stay nights on the book URL so auth / refresh restores them (D6).
-  // history.replaceState(null, …) avoids an RSC refetch; pass null so Next's
-  // patched replaceState syncs canonicalUrl (state with __NA early-returns).
+  const guests = parseGuestCount(guestsDraft);
+
+  // Keep stay nights + guests on the book URL so auth / refresh restores them
+  // (D6 / A23). history.replaceState(null, …) avoids an RSC refetch; pass null
+  // so Next's patched replaceState syncs canonicalUrl (state with __NA
+  // early-returns).
   useEffect(() => {
     const nextStay: BookStayQuery = {
       ...(isIsoDateString(checkIn) ? { checkIn } : {}),
       ...(isIsoDateString(lastNight) ? { lastNight } : {}),
+      ...(guests != null ? { guests } : {}),
     };
     const href = routes.campgroundSiteBook(campgroundId, siteId, nextStay);
     if (lastBookHrefRef.current === href) {
@@ -155,7 +178,7 @@ export default function BookSiteClient({
     lastBookHrefRef.current = href;
     const localizedPath = getPathname({ href, locale });
     window.history.replaceState(null, "", localizedPath);
-  }, [campgroundId, siteId, checkIn, lastNight, locale]);
+  }, [campgroundId, siteId, checkIn, lastNight, guests, locale]);
 
   const clearBanner = () => setBanner(null);
   const showError = (content: ReactNode) =>
@@ -208,6 +231,7 @@ export default function BookSiteClient({
           pricingRules ?? {},
           preview.checkIn,
           preview.checkOut,
+          guests,
         )
       : null;
 
@@ -218,6 +242,7 @@ export default function BookSiteClient({
           pricingRules ?? {},
           preview.checkIn,
           preview.checkOut,
+          guests,
         )
       : null;
   const showAverage =
@@ -239,6 +264,10 @@ export default function BookSiteClient({
     errorCode: Parameters<typeof translateErrorCode>[0],
     details?: Record<string, unknown>,
   ) => {
+    if (details?.reason === "guests_required") {
+      showError(t("errors.guestsRequired"));
+      return;
+    }
     if (details && isParseReason(details.reason)) {
       showError(messageForReason(details.reason));
       return;
@@ -277,12 +306,17 @@ export default function BookSiteClient({
       showError(messageForReason(preview.reason));
       return;
     }
+    if (guestsRequired && guests == null) {
+      showError(t("errors.guestsRequired"));
+      return;
+    }
     startTransition(async () => {
       const result = await createBookingAction({
         campgroundId,
         siteId,
         checkIn,
         lastNight,
+        guests,
       });
       if (!result.success) {
         showActionError(result.errorCode, result.details);
@@ -449,6 +483,34 @@ export default function BookSiteClient({
                   disabled={isPending || !simulatedPaymentsEnabled}
                 />
               </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor="guests">
+                  {guestsRequired ? t("guestsLabelRequired") : t("guestsLabel")}
+                </Label>
+                <Input
+                  id="guests"
+                  type="number"
+                  inputMode="numeric"
+                  min={GUEST_COUNT_MIN}
+                  max={GUEST_COUNT_MAX}
+                  step={1}
+                  className="w-28"
+                  placeholder={t("guestsPlaceholder")}
+                  value={guestsDraft}
+                  onChange={(e) => setGuestsDraft(e.target.value)}
+                  disabled={isPending || !simulatedPaymentsEnabled}
+                  required={guestsRequired}
+                  aria-required={guestsRequired}
+                  autoComplete="off"
+                  {...PASSWORD_MANAGER_IGNORE_PROPS}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t(guestsRequired ? "guestsHintRequired" : "guestsHint", {
+                    min: GUEST_COUNT_MIN,
+                    max: GUEST_COUNT_MAX,
+                  })}
+                </p>
+              </div>
             </div>
             {preview.ok && estimate != null ? (
               <p className="text-sm">
@@ -460,7 +522,12 @@ export default function BookSiteClient({
             ) : null}
             <Button
               onClick={onHold}
-              disabled={isPending || !preview.ok || !simulatedPaymentsEnabled}
+              disabled={
+                isPending ||
+                !preview.ok ||
+                !simulatedPaymentsEnabled ||
+                (guestsRequired && guests == null)
+              }
             >
               {isPending ? (
                 <>

@@ -17,6 +17,7 @@ import {
   resultError,
   resultSuccess,
 } from "@/lib/errors";
+import { normalizeGuestCount } from "@/lib/guest-count";
 import { isUuid } from "@/lib/is-uuid";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
@@ -30,13 +31,19 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { after } from "next/server";
 import { getLocale } from "next-intl/server";
 
-const CREATE_DETAIL_REASONS = new Set<ParseCreateBookingStayReason>([
+/** RPC 22023 DETAIL values we map to guest-facing field errors. */
+type CreateDetailReason =
+  | ParseCreateBookingStayReason
+  | "guests_required";
+
+const CREATE_DETAIL_REASONS = new Set<CreateDetailReason>([
   "invalid_check_in",
   "invalid_last_night",
   "range",
   "too_long",
   "in_past",
   "below_min_stay",
+  "guests_required",
 ]);
 
 function mapParseReason(
@@ -83,12 +90,10 @@ async function stampConfirmationLocaleIfNull(
   }
 }
 
-function detailReason(
-  error: PostgrestError,
-): ParseCreateBookingStayReason | undefined {
+function detailReason(error: PostgrestError): CreateDetailReason | undefined {
   const detail = typeof error.details === "string" ? error.details.trim() : "";
-  if (CREATE_DETAIL_REASONS.has(detail as ParseCreateBookingStayReason)) {
-    return detail as ParseCreateBookingStayReason;
+  if (CREATE_DETAIL_REASONS.has(detail as CreateDetailReason)) {
+    return detail as CreateDetailReason;
   }
   // DB alias for bad date pair — guest-facing stay error.
   if (detail === "invalid_dates") {
@@ -106,6 +111,12 @@ function mapCreateBookingRpcError(error: PostgrestError): ActionResult<never> {
   }
   if (error.code === "22023") {
     const reason = detailReason(error);
+    if (reason === "guests_required") {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "guests",
+        reason,
+      });
+    }
     if (reason) {
       return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
         field: "stay",
@@ -141,6 +152,8 @@ export async function createBookingAction(input: {
   siteId: string;
   checkIn: string;
   lastNight: string;
+  /** Optional party size for per-person pricing_rules (A23). */
+  guests?: number | null;
 }): Promise<ActionResult<BookingRpcRow>> {
   try {
     if (!isSimulatedPaymentsEnabled()) {
@@ -191,10 +204,13 @@ export async function createBookingAction(input: {
       return mapParseReason(parsed.reason);
     }
 
+    const guests = normalizeGuestCount(input.guests);
+
     const { data, error } = await supabase.rpc("create_booking", {
       p_site_id: input.siteId,
       p_check_in: parsed.checkIn,
       p_check_out: parsed.checkOut,
+      p_guests: guests ?? null,
     });
 
     if (error) {

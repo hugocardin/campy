@@ -196,6 +196,11 @@
     "datesDescription": "Pick your first and last nights. Checkout morning is the day after the last night.",
     "checkInLabel": "Check-in (first night)",
     "lastNightLabel": "Last night",
+    "guestsLabel": "Guests",
+    "guestsLabelRequired": "Guests (required)",
+    "guestsPlaceholder": "e.g. 2",
+    "guestsHint": "Optional ({min}–{max}). Some parks charge per extra person; enter your party size to see the right price.",
+    "guestsHintRequired": "Required ({min}–{max}). This site charges per person — enter your party size before holding dates.",
     "estimate": "{nights, plural, one {# night} other {# nights}} · about {total}",
     "holdCta": "Hold dates",
     "holding": "Holding…",
@@ -218,7 +223,8 @@
       "range": "Last night must be on or after check-in.",
       "tooLong": "Stays can be at most {max} nights.",
       "inPast": "Check-in must be today or later.",
-      "belowMinStay": "This site requires at least {min, plural, one {# night} other {# nights}}."
+      "belowMinStay": "This site requires at least {min, plural, one {# night} other {# nights}}.",
+      "guestsRequired": "Enter how many guests are staying. This site charges per person."
     }
   }
 }

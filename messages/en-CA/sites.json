@@ -37,12 +37,12 @@
     "drivewayBackIn": "Back-in",
     "drivewayHint": "Optional. Used by guest search when guests filter by driveway.",
     "pricingRulesLabel": "Pricing rules (JSON)",
-    "pricingRulesPlaceholder": "Empty object, or keys such as weekend / season (per-person later)",
-    "pricingRulesHint": "Optional JSON object (max {max, number} characters when minified). Formatting is not preserved. Must be an object, not an array. With stay dates, guest search and booking use weekend/season rules; without dates, search keeps the base nightly price. weekend.amount replaces the season-adjusted Fri/Sat price (use weekend.multiplier to compose). Per-person rules wait on guest-count search.",
+    "pricingRulesPlaceholder": "Empty object, or keys such as weekend / season / perPerson",
+    "pricingRulesHint": "Optional JSON object (max {max, number} characters when minified). Formatting is not preserved. Must be an object, not an array. With stay dates, guest search and booking use weekend/season rules; without dates, search uses the base price (plus per-person when a guest count is set). weekend.amount replaces the season-adjusted Fri/Sat price (use weekend.multiplier to compose). perPerson / per_person / per-person keys with amount and optional included — when guest count is set, add max(0, guests − included) × amount (included defaults to 0).",
     "pricingRulesEmpty": "None (empty object)",
     "pricingRulesUnexpected": "Stored value was not a JSON object and was replaced with an empty object for editing. Saving will overwrite it.",
     "pricingRulesStoredOutOfBounds": "Stored value is outside the allowed limits; it will be kept unchanged unless you edit it. {detail}",
-    "pricingRulesViewHint": "JSON pricing rules. Recognized: weekend (Fri/Sat amount or multiplier), season/seasons (MM-DD ranges). weekend.amount replaces season for Fri/Sat; prefer multiplier to compose. Applied when guests set stay dates; per-person deferred."
+    "pricingRulesViewHint": "JSON pricing rules. Recognized: weekend (Fri/Sat amount or multiplier), season/seasons (MM-DD ranges), perPerson with amount and optional included. weekend.amount replaces season for Fri/Sat; prefer multiplier to compose. Per-person applies when guests set a guest count."
   },
 
   "electricityAmps": {

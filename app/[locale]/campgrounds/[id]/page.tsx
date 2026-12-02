@@ -24,13 +24,17 @@ import {
   type ElectricityAmp,
   unionElectricityAmps,
 } from "@/lib/electricity-amps";
+import { parseBookStayQuery } from "@/lib/bookings/book-query";
+import { bookingEarliestCheckInUtcDate } from "@/lib/bookings/create";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import { parseSearchStayDates } from "@/lib/campground-search";
 import { formatCampgroundLocation } from "@/lib/format-campground-location";
 import { isUuid } from "@/lib/is-uuid";
 import { normalizeSitePhotoUrls } from "@/lib/park-media";
 import { routes } from "@/lib/routes";
 import { toSafeHttpUrl } from "@/lib/safe-http-url";
+import { siteEffectiveNightlyPrice } from "@/lib/site-effective-price";
 import { parseRigLengthUnit } from "@/lib/site-rig-length";
 import { translateCode } from "@/lib/translate-code";
 import { MapPin } from "lucide-react";
@@ -115,6 +119,16 @@ export default async function CampgroundDetailsPage({
   const primaryRigUnit = parseRigLengthUnit(
     Array.isArray(rawRigUnit) ? rawRigUnit[0] : rawRigUnit,
   );
+  // Stay nights / guests from search → detail → book (#97).
+  const stayQuery = parseBookStayQuery(query);
+  // Same earliest check-in as search cards so past/stale dates fall back to
+  // undated (+ guests) pricing instead of a dated average (#97 round-3).
+  const earliestCheckInUtc = bookingEarliestCheckInUtcDate();
+  const stay = parseSearchStayDates({
+    checkIn: stayQuery.checkIn,
+    lastNight: stayQuery.lastNight,
+    earliestCheckInUtc,
+  });
 
   if (!isUuid(id)) {
     notFound();
@@ -431,7 +445,13 @@ export default async function CampgroundDetailsPage({
                           </TableCell>
                           <TableCell>
                             {formatCampgroundPricePerNight(
-                              Number(site.price_per_night),
+                              siteEffectiveNightlyPrice(
+                                Number(site.price_per_night),
+                                site.pricing_rules ?? {},
+                                stay?.checkIn ?? null,
+                                stay?.checkOut ?? null,
+                                stayQuery.guests,
+                              ) ?? Number(site.price_per_night),
                               locale,
                               campground.priceCurrency,
                               { fractionDigits: 2 },
@@ -445,6 +465,7 @@ export default async function CampgroundDetailsPage({
                                   href={routes.campgroundSiteBook(
                                     campground.id,
                                     site.id,
+                                    stayQuery,
                                   )}
                                 >
                                   {t("bookSite")}

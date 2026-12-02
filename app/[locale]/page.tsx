@@ -106,6 +106,7 @@ export default async function Home({ searchParams }: PageProps) {
       amenities: firstParam(params.amenities),
       checkIn: firstParam(params.checkIn),
       lastNight: firstParam(params.lastNight),
+      guests: firstParam(params.guests),
     },
     lodgingCodes,
   );
@@ -157,6 +158,9 @@ export default async function Home({ searchParams }: PageProps) {
   );
   const detailQuery: CampgroundDetailQuery = {
     rigUnit: resolvedRigUnit,
+    checkIn: siteFilters.checkIn,
+    lastNight: siteFilters.lastNight,
+    guests: siteFilters.guests,
   };
 
   if (!campgroundsResult.success) {

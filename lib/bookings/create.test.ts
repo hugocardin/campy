@@ -91,4 +91,17 @@ describe("estimateBookingTotal / estimateStayTotal", () => {
       160,
     );
   });
+
+  it("applies per-person when guests set", () => {
+    assert.equal(
+      estimateStayTotal(
+        40,
+        { perPerson: { amount: 10, included: 2 } },
+        "2030-06-05",
+        "2030-06-07",
+        4,
+      ),
+      120,
+    );
+  });
 });

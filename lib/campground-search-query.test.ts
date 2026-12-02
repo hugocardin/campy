@@ -117,6 +117,38 @@ describe("buildCampgroundSearchParams / clear", () => {
     assert.equal(incomplete.get("lastNight"), null);
   });
 
+  it("emits guests when in range (A23)", () => {
+    const params = buildCampgroundSearchParams({
+      ...clearedCampgroundQueryState(),
+      guests: 4,
+    });
+    assert.equal(params.get("guests"), "4");
+
+    const omitted = buildCampgroundSearchParams(clearedCampgroundQueryState());
+    assert.equal(omitted.get("guests"), null);
+
+    const keyWith = siteFiltersKey({
+      amps: [],
+      water: false,
+      sewer: false,
+      fullHookup: false,
+      dumpStation: false,
+      siteTypes: [],
+      amenityCodes: [],
+      guests: 4,
+    });
+    const keyWithout = siteFiltersKey({
+      amps: [],
+      water: false,
+      sewer: false,
+      fullHookup: false,
+      dumpStation: false,
+      siteTypes: [],
+      amenityCodes: [],
+    });
+    assert.notEqual(keyWith, keyWithout);
+  });
+
   it("emits currency with maxPrice or price-sort preference (sort does not scope)", () => {
     const usd = buildCampgroundSearchParams({
       ...base,
@@ -328,7 +360,7 @@ describe("buildCampgroundSearchParams / clear", () => {
         maxPrice: 60,
         amenityCodes: ["WIFI", "POOL"],
       }),
-      "none,30|0|1|0|1|BACK_IN|28|camping|tent|60||pool,wifi||",
+      "none,30|0|1|0|1|BACK_IN|28|camping|tent|60||pool,wifi|||",
     );
     assert.equal(
       siteFiltersKey({
@@ -342,7 +374,7 @@ describe("buildCampgroundSearchParams / clear", () => {
         checkIn: "2099-07-01",
         lastNight: "2099-07-03",
       }),
-      "|0|0|0|0||||||||2099-07-01|2099-07-03",
+      "|0|0|0|0||||||||2099-07-01|2099-07-03|",
     );
     assert.equal(
       hookupsKey({ amps: [], water: false, sewer: false, fullHookup: false }),

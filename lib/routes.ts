@@ -1,8 +1,15 @@
 import { AUTH_REASON_ACCOUNT_DELETED } from "@/lib/bookings/account-deleted-result";
 import {
+  BOOK_QUERY_CHECK_IN,
+  BOOK_QUERY_LAST_NIGHT,
   buildBookStaySearchParams,
   type BookStayQuery,
 } from "@/lib/bookings/book-query";
+import {
+  BOOK_QUERY_GUESTS,
+  formatGuestCountParam,
+} from "@/lib/guest-count";
+import { isIsoDateString } from "@/lib/site-availability-blocks";
 import {
   formatRigLengthUnitParam,
   type RigLengthUnit,
@@ -15,6 +22,11 @@ export type CampgroundDetailQuery = {
    * detail does not filter/highlight by length yet).
    */
   rigUnit?: RigLengthUnit;
+  /** Carry search stay nights through to book links (D8 / A23). */
+  checkIn?: string;
+  lastNight?: string;
+  /** Carry party size for per-person pricing (A23 / #97). */
+  guests?: number;
 };
 
 export type CampgroundSiteBookQuery = BookStayQuery;
@@ -29,13 +41,23 @@ export const routes = {
   campgrounds: () => "/campgrounds",
   /**
    * Guest campground detail. Optional `rigUnit` so the sites table can lead
-   * with metres when the guest filtered in m (#34).
+   * with metres when the guest filtered in m (#34). Optional stay/guests so
+   * book links can restore search criteria (#97).
    */
   campgroundDetail: (id: string, query?: CampgroundDetailQuery) => {
+    const params = new URLSearchParams();
     const unit = formatRigLengthUnitParam(query?.rigUnit);
-    return unit
-      ? `/campgrounds/${id}?rigUnit=${unit}`
-      : `/campgrounds/${id}`;
+    if (unit) params.set("rigUnit", unit);
+    if (query?.checkIn && isIsoDateString(query.checkIn)) {
+      params.set(BOOK_QUERY_CHECK_IN, query.checkIn);
+    }
+    if (query?.lastNight && isIsoDateString(query.lastNight)) {
+      params.set(BOOK_QUERY_LAST_NIGHT, query.lastNight);
+    }
+    const guests = formatGuestCountParam(query?.guests);
+    if (guests) params.set(BOOK_QUERY_GUESTS, guests);
+    const qs = params.toString();
+    return qs ? `/campgrounds/${id}?${qs}` : `/campgrounds/${id}`;
   },
   /**
    * Guest book shell for one site (D5 create-booking + simulated pay).

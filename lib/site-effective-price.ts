@@ -18,13 +18,17 @@
  * Nightly results after rules must round to (0, {@link GUEST_MAX_PRICE_CAP}];
  * a rule that would violate that bound is ignored for that layer.
  *
- * `perPerson` / `per_person` / `per-person` are recognized but **ignored**
- * until guest-count search lands (#24 §2 / A23).
+ * `perPerson` / `per_person` / `per-person`:
+ * `{ amount: number, included?: number }` — after weekend/season (or on base
+ * when stay dates are unset), add `max(0, guests − included) × amount`.
+ * Key preference: `perPerson` → `per_person` → `per-person`. Missing/invalid
+ * `included` defaults to **0** (every guest is an “extra”). Applied only when
+ * `guests` is set; omitted guests → ignore per-person (A22 behavior).
  *
- * Without a stay window, callers use base price only (search filter/sort/cards).
- * With half-open [checkIn, checkOut), effective nightly = stay total / nights
- * (UTC calendar dates, same as bookings). Stay windows longer than
- * {@link BOOKING_MAX_NIGHTS} return null / 0 (SQL helpers match).
+ * Without a stay window, callers use base (+ optional per-person) for search
+ * filter/sort/cards. With half-open [checkIn, checkOut), effective nightly =
+ * stay total / nights (UTC calendar dates, same as bookings). Stay windows
+ * longer than {@link BOOKING_MAX_NIGHTS} return null / 0 (SQL helpers match).
  *
  * Keep SQL helpers in sync:
  * `site_price_for_night` / `site_stay_total_price` / `site_effective_nightly_price`.
@@ -32,6 +36,10 @@
 
 import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/limits";
 import { GUEST_MAX_PRICE_CAP } from "@/lib/campground-price";
+import {
+  GUEST_COUNT_MAX,
+  normalizeGuestCount,
+} from "@/lib/guest-count";
 import {
   addUtcDays,
   isIsoDateString,
@@ -53,6 +61,16 @@ export type SiteSeasonPriceRule = {
 export type SiteWeekendPriceRule = {
   amount?: number;
   multiplier?: number;
+};
+
+export type SitePerPersonPriceRule = {
+  /** Nightly surcharge per guest above {@link included}. */
+  amount: number;
+  /**
+   * Guests covered by the base/season/weekend price before surcharge.
+   * Defaults to 0 when missing/invalid (every guest is an extra).
+   */
+  included: number;
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -130,6 +148,63 @@ function parseWeekendRule(raw: unknown): SiteWeekendPriceRule | null {
   };
 }
 
+/** Prefer camelCase, then snake, then kebab — first *usable* object wins. */
+function parsePerPersonRule(rules: Record<string, unknown>): SitePerPersonPriceRule | null {
+  for (const key of ["perPerson", "per_person", "per-person"] as const) {
+    if (!(key in rules)) continue;
+    const raw = rules[key];
+    if (!isPlainObject(raw)) continue;
+    const amount = positiveFinite(raw.amount);
+    if (amount == null) continue;
+    // Missing/invalid included → 0. Clamp to [0, GUEST_COUNT_MAX] (SQL parity;
+    // avoids huge included overflowing to 0 in Postgres integer cast).
+    let included = 0;
+    if (raw.included != null && raw.included !== "") {
+      const includedRaw = positiveFinite(raw.included);
+      if (includedRaw != null) {
+        included = Math.min(GUEST_COUNT_MAX, Math.floor(includedRaw));
+      }
+    }
+    return { amount, included };
+  }
+  return null;
+}
+
+/** True when rules have a usable per-person amount (book may require guests). */
+export function pricingRulesHavePerPerson(pricingRules: unknown): boolean {
+  if (!isPlainObject(pricingRules)) return false;
+  return parsePerPersonRule(pricingRules) != null;
+}
+
+/**
+ * Add per-person surcharge on a nightly price already adjusted for
+ * weekend/season (or base when undated). Over-cap results **clamp** to
+ * {@link GUEST_MAX_PRICE_CAP} (do not undercharge by dropping the surcharge).
+ */
+export function applyPerPersonNightlySurcharge(
+  price: number,
+  pricingRules: unknown,
+  guests?: number | null,
+): number {
+  const guestCount = normalizeGuestCount(guests ?? undefined);
+  if (guestCount == null) return price;
+  if (!Number.isFinite(price) || price < 0) return price;
+  if (!isPlainObject(pricingRules)) return price;
+
+  const rule = parsePerPersonRule(pricingRules);
+  if (!rule) return price;
+
+  const extra = Math.max(0, guestCount - rule.included);
+  if (extra === 0) return price;
+
+  const nextCents =
+    roundToCents(price * 100) + roundToCents(extra * rule.amount * 100);
+  let next = nextCents / 100;
+  if (!(next > 0)) return price;
+  if (next > GUEST_MAX_PRICE_CAP) next = GUEST_MAX_PRICE_CAP;
+  return next;
+}
+
 function parseSeasonRule(raw: unknown): SiteSeasonPriceRule | null {
   if (!isPlainObject(raw)) return null;
   const start = parseMmDd(raw.start);
@@ -198,11 +273,13 @@ function applyAmountOrMultiplier(
 /**
  * Nightly price for one UTC calendar night.
  * Malformed / unrecognized / out-of-bounds rules fall back toward base.
+ * Optional `guests` applies per-person after weekend/season.
  */
 export function sitePriceForNight(
   base: number,
   pricingRules: unknown,
   nightIso: string,
+  guests?: number | null,
 ): number {
   if (!Number.isFinite(base) || base < 0) return 0;
   if (!isIsoDateString(nightIso)) {
@@ -210,10 +287,14 @@ export function sitePriceForNight(
   }
 
   let price = roundToCents(base * 100) / 100;
-  if (!isPlainObject(pricingRules)) return price;
+  if (!isPlainObject(pricingRules)) {
+    return applyPerPersonNightlySurcharge(price, pricingRules, guests);
+  }
 
-  // Fast path: empty object
-  if (Object.keys(pricingRules).length === 0) return price;
+  // Fast path: empty object (still allow per-person no-op)
+  if (Object.keys(pricingRules).length === 0) {
+    return applyPerPersonNightlySurcharge(price, pricingRules, guests);
+  }
 
   const seasons = parseSeasonRules(pricingRules);
   if (seasons.length > 0) {
@@ -237,8 +318,7 @@ export function sitePriceForNight(
     if (applied != null) price = applied;
   }
 
-  // per-person intentionally ignored until guest-count filter (#24 §2 / A23).
-  return price;
+  return applyPerPersonNightlySurcharge(price, pricingRules, guests);
 }
 
 /**
@@ -250,6 +330,7 @@ export function siteStayTotalPrice(
   pricingRules: unknown,
   checkIn: string,
   checkOut: string,
+  guests?: number | null,
 ): number {
   if (!isIsoDateString(checkIn) || !isIsoDateString(checkOut)) return 0;
   const nights = nightsBetween(checkIn, checkOut);
@@ -258,14 +339,17 @@ export function siteStayTotalPrice(
   let totalCents = 0;
   let cursor = checkIn;
   for (let i = 0; i < nights; i += 1) {
-    totalCents += roundToCents(sitePriceForNight(base, pricingRules, cursor) * 100);
+    totalCents += roundToCents(
+      sitePriceForNight(base, pricingRules, cursor, guests) * 100,
+    );
     cursor = addUtcDays(cursor, 1);
   }
   return totalCents / 100;
 }
 
 /**
- * Average nightly for the stay when dates are set; otherwise base.
+ * Average nightly for the stay when dates are set; otherwise base
+ * (+ optional per-person when `guests` is set).
  * Returns null when dates are partial/invalid/too long.
  */
 export function siteEffectiveNightlyPrice(
@@ -273,11 +357,14 @@ export function siteEffectiveNightlyPrice(
   pricingRules: unknown,
   checkIn?: string | null,
   checkOut?: string | null,
+  guests?: number | null,
 ): number | null {
   if (!Number.isFinite(base) || base < 0) return null;
 
   if (checkIn == null && checkOut == null) {
-    return roundToCents(base * 100) / 100;
+    const baseRounded = roundToCents(base * 100) / 100;
+    // Undated: per-person on base only (no weekend/season without a night).
+    return applyPerPersonNightlySurcharge(baseRounded, pricingRules, guests);
   }
   if (
     checkIn == null ||
@@ -290,6 +377,12 @@ export function siteEffectiveNightlyPrice(
   const nights = nightsBetween(checkIn, checkOut);
   if (nights < 1 || nights > BOOKING_MAX_NIGHTS) return null;
 
-  const total = siteStayTotalPrice(base, pricingRules, checkIn, checkOut);
+  const total = siteStayTotalPrice(
+    base,
+    pricingRules,
+    checkIn,
+    checkOut,
+    guests,
+  );
   return roundToCents((total / nights) * 100) / 100;
 }

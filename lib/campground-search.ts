@@ -28,6 +28,7 @@ import {
 import {
   parseGuestAmenityCodes,
 } from "@/lib/guest-amenity-codes";
+import { parseGuestCount } from "@/lib/guest-count";
 import {
   type GuestSiteTypeCode,
   campingSiteAttrsAllowed,
@@ -47,6 +48,8 @@ import {
 /** Guest search stay URL keys — same as book page (D6/D8). */
 export const SEARCH_QUERY_CHECK_IN = BOOK_QUERY_CHECK_IN;
 export const SEARCH_QUERY_LAST_NIGHT = BOOK_QUERY_LAST_NIGHT;
+/** Party size URL key — shared with book page (`BOOK_QUERY_GUESTS`). */
+export { SEARCH_QUERY_GUESTS } from "@/lib/guest-count";
 
 /**
  * Valid guest search stay: inclusive check-in + last night → half-open check_out.
@@ -219,6 +222,11 @@ export type CampgroundSiteFilters = CampgroundHookupFilters & {
   checkIn?: string;
   /** Inclusive last night (YYYY-MM-DD). */
   lastNight?: string;
+  /**
+   * Party size (URL `guests`). When set, maxPrice / price sort / cards use
+   * per-person `pricing_rules`. Omitted → ignore per-person (A23).
+   */
+  guests?: number;
 };
 
 export type CampgroundListFilters = {
@@ -242,6 +250,7 @@ export type CampgroundListFilters = {
   amenityCodes?: string[];
   checkIn?: string;
   lastNight?: string;
+  guests?: number;
 };
 
 export type CampgroundGeo = {
@@ -477,6 +486,7 @@ export function parseCampgroundSiteFilters(
     amenities?: string;
     checkIn?: string;
     lastNight?: string;
+    guests?: string;
   },
   lodgingCodes?: ReadonlySet<string> | null,
 ): CampgroundSiteFilters {
@@ -512,6 +522,7 @@ export function parseCampgroundSiteFilters(
     amenityCodes: parseGuestAmenityCodes(params.amenities),
     checkIn: draftStay.checkIn,
     lastNight: draftStay.lastNight,
+    guests: parseGuestCount(params.guests),
   };
 }
 
@@ -592,6 +603,7 @@ export function anySiteFilterActive(
     filters.siteTypes.length > 0 ||
     filters.maxPrice != null ||
     filters.amenityCodes.length > 0 ||
+    // guests is pricing-only (like price sort) — not a matching filter (#97).
     parseSearchStayDates({
       checkIn: filters.checkIn,
       lastNight: filters.lastNight,

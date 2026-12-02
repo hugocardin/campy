@@ -1,8 +1,9 @@
 /**
  * `sites.pricing_rules` is jsonb default `'{}'::jsonb`.
- * Evaluation (weekend / season) lives in `lib/site-effective-price.ts` and
- * SQL `site_price_for_night`. Per-person keys are reserved until guest-count
- * search (#24 §2). Admin UI: safe JSON **object** editor only.
+ * Evaluation (weekend / season / per-person) lives in
+ * `lib/site-effective-price.ts` and SQL `site_price_for_night`.
+ * Per-person applies when search/book passes `guests` (#24 §2 / A23).
+ * Admin UI: safe JSON **object** editor only (structured key validation → #96).
  */
 
 /** Max length of the *compact* serialized payload (UTF-16 code units). */

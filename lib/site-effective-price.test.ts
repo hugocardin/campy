@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/limits";
+import { GUEST_MAX_PRICE_CAP } from "@/lib/campground-price";
 import {
+  applyPerPersonNightlySurcharge,
   isoDowUtc,
+  pricingRulesHavePerPerson,
   siteEffectiveNightlyPrice,
   sitePriceForNight,
   siteStayTotalPrice,
@@ -113,12 +116,119 @@ describe("sitePriceForNight", () => {
     assert.equal(sitePriceForNight(30, leapEnd, "2028-02-29"), 50);
   });
 
-  it("ignores per-person rules until guest count exists", () => {
+  it("ignores per-person when guests omitted", () => {
     const rules = {
       perPerson: { amount: 10, included: 2 },
       "per-person": { amount: 99 },
     };
     assert.equal(sitePriceForNight(40, rules, "2030-06-05"), 40);
+  });
+
+  it("applies per-person after weekend/season when guests set", () => {
+    const rules = {
+      perPerson: { amount: 10, included: 2 },
+      "per-person": { amount: 99 },
+    };
+    // Prefer perPerson over per-person; 4 guests → 2 extras × 10.
+    assert.equal(sitePriceForNight(40, rules, "2030-06-05", 4), 60);
+    assert.equal(sitePriceForNight(40, rules, "2030-06-05", 2), 40);
+    assert.equal(sitePriceForNight(40, rules, "2030-06-05", 1), 40);
+
+    const withWeekend = {
+      weekend: { multiplier: 1.5 },
+      perPerson: { amount: 10, included: 2 },
+    };
+    // Fri base 40 → weekend 60 → +20 for 4 guests.
+    assert.equal(sitePriceForNight(40, withWeekend, "2030-06-07", 4), 80);
+  });
+
+  it("defaults included to 0 and prefers key aliases", () => {
+    assert.equal(
+      sitePriceForNight(40, { per_person: { amount: 5 } }, "2030-06-05", 2),
+      50,
+    );
+    assert.equal(
+      sitePriceForNight(40, { "per-person": { amount: 7 } }, "2030-06-05", 1),
+      47,
+    );
+  });
+
+  it("falls through unusable alias to next key (SQL parity)", () => {
+    // perPerson amount 0 is unusable → use per_person amount 5.
+    assert.equal(
+      sitePriceForNight(
+        40,
+        { perPerson: { amount: 0 }, per_person: { amount: 5 } },
+        "2030-06-05",
+        2,
+      ),
+      50,
+    );
+  });
+
+  it("clamps huge included to GUEST_COUNT_MAX (SQL parity)", () => {
+    // included 1e10 would overflow in SQL integer cast; clamp → all guests free.
+    assert.equal(
+      sitePriceForNight(
+        40,
+        { perPerson: { amount: 5, included: 1e10 } },
+        "2030-06-05",
+        2,
+      ),
+      40,
+    );
+  });
+
+  it("clamps over-cap per-person surcharge (does not undercharge)", () => {
+    const rules = { perPerson: { amount: 50_000, included: 0 } };
+    assert.equal(
+      applyPerPersonNightlySurcharge(40, rules, 3),
+      GUEST_MAX_PRICE_CAP,
+    );
+    assert.equal(
+      sitePriceForNight(40, rules, "2030-06-05", 3),
+      GUEST_MAX_PRICE_CAP,
+    );
+  });
+
+  it("detects usable per-person rules for book-required guests", () => {
+    assert.equal(pricingRulesHavePerPerson({ perPerson: { amount: 5 } }), true);
+    assert.equal(
+      pricingRulesHavePerPerson({ perPerson: { amount: 0 }, per_person: { amount: 3 } }),
+      true,
+    );
+    assert.equal(pricingRulesHavePerPerson({ perPerson: { amount: 0 } }), false);
+    assert.equal(pricingRulesHavePerPerson({}), false);
+  });
+
+  it("rejects NaN / Infinity amounts (SQL parity)", () => {
+    assert.equal(
+      sitePriceForNight(40, { perPerson: { amount: "NaN" } }, "2030-06-05", 2),
+      40,
+    );
+    assert.equal(
+      sitePriceForNight(
+        40,
+        { perPerson: { amount: "Infinity" } },
+        "2030-06-05",
+        2,
+      ),
+      40,
+    );
+    assert.equal(
+      pricingRulesHavePerPerson({ perPerson: { amount: "NaN" } }),
+      false,
+    );
+    // Unusable NaN falls through to next alias.
+    assert.equal(
+      sitePriceForNight(
+        40,
+        { perPerson: { amount: "NaN" }, per_person: { amount: 5 } },
+        "2030-06-05",
+        2,
+      ),
+      50,
+    );
   });
 
   it("ignores malformed / out-of-bounds rules", () => {
@@ -157,6 +267,19 @@ describe("siteStayTotalPrice / effective nightly", () => {
 
   it("returns base when dates omitted", () => {
     assert.equal(siteEffectiveNightlyPrice(42.5, { weekend: { amount: 99 } }), 42.5);
+  });
+
+  it("applies per-person on undated base when guests set", () => {
+    assert.equal(
+      siteEffectiveNightlyPrice(
+        40,
+        { perPerson: { amount: 10, included: 2 }, weekend: { amount: 99 } },
+        null,
+        null,
+        4,
+      ),
+      60,
+    );
   });
 
   it("returns null/0 for invalid/partial/too-long dates", () => {

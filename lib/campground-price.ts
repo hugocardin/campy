@@ -4,11 +4,12 @@
  * MXN). No FX conversion — maxPrice is scoped to one currency; price sort alone
  * does **not** hide other currencies (#51).
  *
- * Without stay dates, filter/sort/cards use `sites.price_per_night_base`.
- * With `checkIn`/`lastNight` (RPC check_in/check_out), they use the average
- * effective nightly from `pricing_rules` (weekend/season) — see
+ * Without stay dates, filter/sort/cards use `sites.price_per_night_base`
+ * (+ optional per-person when `guests` is set). With `checkIn`/`lastNight`
+ * (RPC check_in/check_out), they use the average effective nightly from
+ * `pricing_rules` (weekend/season + optional per-person) — see
  * `lib/site-effective-price.ts` / SQL `site_effective_nightly_price`.
- * Per-person rules wait on the guest-count filter (#24 §2).
+ * Omitted `guests` → ignore per-person keys (A23).
  * RPC rejects ≤0 and > {@link GUEST_MAX_PRICE_CAP}.
  *
  * Keep {@link GUEST_PRICE_CURRENCIES} in sync with SQL

@@ -10,6 +10,7 @@ import {
   CampgroundSort,
   SEARCH_CAMPGROUNDS_LIMIT,
   SEARCH_QUERY_CHECK_IN,
+  SEARCH_QUERY_GUESTS,
   SEARCH_QUERY_LAST_NIGHT,
   appendResolvedHookupSearchParams,
   campgroundRadiusMeters,
@@ -29,6 +30,7 @@ import { formatDrivewayUrlParam } from "@/lib/driveway-type";
 import { electricityAmpsToRpcArg } from "@/lib/electricity-amps";
 import { ActionResult, resultSuccess } from "@/lib/errors";
 import { formatGuestAmenityCodesParam } from "@/lib/guest-amenity-codes";
+import { formatGuestCountParam } from "@/lib/guest-count";
 import { formatGuestSiteTypesParam } from "@/lib/guest-site-types";
 import { formatGuestRigLengthParam } from "@/lib/site-rig-length";
 import { formatStayKindParam } from "@/lib/stay-kind";
@@ -166,6 +168,8 @@ function siteFilterRpcArgs(
     // direct RPC callers (#94 review).
     check_in: stay?.checkIn ?? null,
     check_out: stay?.checkOut ?? null,
+    // A23: optional party size for per-person pricing_rules.
+    guest_count: filters.guests ?? null,
   };
 }
 
@@ -202,6 +206,8 @@ export function buildCampgroundSiteFiltersCacheKey(
     params.set(SEARCH_QUERY_CHECK_IN, searchStay.checkIn);
     params.set(SEARCH_QUERY_LAST_NIGHT, searchStay.lastNight);
   }
+  const guests = formatGuestCountParam(filters.guests);
+  if (guests) params.set(SEARCH_QUERY_GUESTS, guests);
   return params.toString();
 }
 
@@ -222,6 +228,7 @@ function parseSiteFiltersCacheKey(key: string): CampgroundSiteFilters {
     amenities: params.get("amenities") ?? undefined,
     checkIn: params.get(SEARCH_QUERY_CHECK_IN) ?? undefined,
     lastNight: params.get(SEARCH_QUERY_LAST_NIGHT) ?? undefined,
+    guests: params.get(SEARCH_QUERY_GUESTS) ?? undefined,
   });
 }
 

@@ -387,6 +387,7 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
         amenityCodes: [],
         checkIn: undefined,
         lastNight: undefined,
+        guests: undefined,
       },
     );
   });
@@ -469,6 +470,13 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
     assert.equal(partial.checkIn, "2099-07-01");
     assert.equal(partial.lastNight, undefined);
     assert.equal(anySiteFilterActive(partial), false);
+
+    const guestsOnly = parseCampgroundSiteFilters({ guests: "4" });
+    assert.equal(guestsOnly.guests, 4);
+    // Guests is pricing-only (#97) — not a matching site filter.
+    assert.equal(anySiteFilterActive(guestsOnly), false);
+    assert.equal(parseCampgroundSiteFilters({ guests: "0" }).guests, undefined);
+    assert.equal(parseCampgroundSiteFilters({ guests: "99" }).guests, undefined);
   });
 
   it("detects any site filter active", () => {
