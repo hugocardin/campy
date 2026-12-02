@@ -603,7 +603,7 @@ export function anySiteFilterActive(
     filters.siteTypes.length > 0 ||
     filters.maxPrice != null ||
     filters.amenityCodes.length > 0 ||
-    filters.guests != null ||
+    // guests is pricing-only (like price sort) — not a matching filter (#97).
     parseSearchStayDates({
       checkIn: filters.checkIn,
       lastNight: filters.lastNight,

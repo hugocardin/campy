@@ -1,18 +1,43 @@
 /**
  * Guest / party size for search + booking pricing (#24 §2 / A23).
  *
- * URL key: `guests`. Optional — when omitted, per-person `pricing_rules` are
- * ignored (same as A22). When set, nightly price adds
+ * URL key: `guests`. Optional on **search** — when omitted, per-person
+ * `pricing_rules` are ignored. On **book**, usable per-person rules require an
+ * explicit count (`guests_required`). When set, nightly price adds
  * `max(0, guests − included) × amount` after weekend/season (or on base when
- * stay dates are unset). No site-capacity filter (no max_occupancy column yet).
+ * undated). No site-capacity filter yet.
+ *
+ * Bounds mirror SQL `public.guest_count_min()` / `guest_count_max()`.
  */
 
 export const SEARCH_QUERY_GUESTS = "guests";
 export const BOOK_QUERY_GUESTS = "guests";
 
-/** Inclusive bounds for URL / RPC guest count. */
+/** Inclusive bounds for URL / RPC guest count — SQL `guest_count_min/max()`. */
 export const GUEST_COUNT_MIN = 1;
 export const GUEST_COUNT_MAX = 20;
+
+export function isGuestCount(value: number): boolean {
+  return (
+    Number.isInteger(value) &&
+    value >= GUEST_COUNT_MIN &&
+    value <= GUEST_COUNT_MAX
+  );
+}
+
+/**
+ * Normalize untrusted input (number, digit string, unknown) to a guest count
+ * or `undefined`. Single place for range rules.
+ */
+export function normalizeGuestCount(value: unknown): number | undefined {
+  if (typeof value === "number") {
+    return isGuestCount(value) ? value : undefined;
+  }
+  if (typeof value === "string") {
+    return parseGuestCount(value);
+  }
+  return undefined;
+}
 
 /**
  * Parse URL / form `guests` — integer in {@link GUEST_COUNT_MIN}…
@@ -26,14 +51,7 @@ export function parseGuestCount(
   if (trimmed === "") return undefined;
   if (!/^\d+$/.test(trimmed)) return undefined;
   const n = Number(trimmed);
-  if (
-    !Number.isInteger(n) ||
-    n < GUEST_COUNT_MIN ||
-    n > GUEST_COUNT_MAX
-  ) {
-    return undefined;
-  }
-  return n;
+  return isGuestCount(n) ? n : undefined;
 }
 
 /** Serialize guest count for URL; omit when unset / out of range. */
@@ -41,12 +59,6 @@ export function formatGuestCountParam(
   value: number | undefined | null,
 ): string | undefined {
   if (value == null) return undefined;
-  if (
-    !Number.isInteger(value) ||
-    value < GUEST_COUNT_MIN ||
-    value > GUEST_COUNT_MAX
-  ) {
-    return undefined;
-  }
+  if (!isGuestCount(value)) return undefined;
   return String(value);
 }

@@ -876,11 +876,6 @@ export default function CampgroundListControls({
     }
   }
 
-  /**
-   * Flush current stay drafts into the next navigation (same role as
-   * takePendingRigLength / takePendingMaxPrice). Date inputs are not
-   * debounced, so this always reads the live refs.
-   */
   function updateGuestsDraft(value: string) {
     guestsDraftRef.current = value;
     setGuestsDraft(value);
@@ -892,15 +887,17 @@ export default function CampgroundListControls({
     return parseGuestCount(draft);
   }
 
+  /** Cancel pending guests debounce and return the live draft. */
   function takePendingGuests(): number | undefined {
-    if (guestsDebounceRef.current != null) {
-      clearTimeoutRef(guestsDebounceRef);
-      return resolveGuestsDraft();
-    }
-    // Always prefer live draft so Clear / discrete filters see an empty field.
+    clearTimeoutRef(guestsDebounceRef);
     return resolveGuestsDraft();
   }
 
+  /**
+   * Flush current stay drafts into the next navigation (same role as
+   * takePendingRigLength / takePendingMaxPrice). Date inputs are not
+   * debounced, so this always reads the live refs.
+   */
   function takePendingStayDates(): {
     checkIn?: string;
     lastNight?: string;
@@ -1019,9 +1016,13 @@ export default function CampgroundListControls({
     flushPendingFiltersForLeave();
     setLeavePlacePending(false);
     startDetailTransition(() => {
+      const latest = currentQueryBase();
       router.push(
         routes.campgroundDetail(campground.id, {
           rigUnit: rigUnitRef.current,
+          checkIn: latest.checkIn,
+          lastNight: latest.lastNight,
+          guests: latest.guests,
         }),
       );
     });
@@ -1216,7 +1217,9 @@ export default function CampgroundListControls({
       placeLabel ||
       provinceParam ||
       geo ||
-      anySiteFilterActive(localFilters, { earliestCheckInUtc }),
+      anySiteFilterActive(localFilters, { earliestCheckInUtc }) ||
+      // Guests is pricing-only (not in anySiteFilterActive) but still Clearable.
+      localFilters.guests != null,
   );
   // Disable discrete controls during isListPending so a late URL echo cannot race a
   // mid-click localFilters update (render-time sync adopts URL when keys diverge).

@@ -38,7 +38,7 @@ import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/limits";
 import { GUEST_MAX_PRICE_CAP } from "@/lib/campground-price";
 import {
   GUEST_COUNT_MAX,
-  GUEST_COUNT_MIN,
+  normalizeGuestCount,
 } from "@/lib/guest-count";
 import {
   addUtcDays,
@@ -156,37 +156,37 @@ function parsePerPersonRule(rules: Record<string, unknown>): SitePerPersonPriceR
     if (!isPlainObject(raw)) continue;
     const amount = positiveFinite(raw.amount);
     if (amount == null) continue;
-    const includedRaw = positiveFinite(raw.included);
-    // Missing/invalid included → 0 (all guests are extras). Truncate to int.
-    const included =
-      includedRaw == null ? 0 : Math.floor(includedRaw);
+    // Missing/invalid included → 0. Clamp to [0, GUEST_COUNT_MAX] (SQL parity;
+    // avoids huge included overflowing to 0 in Postgres integer cast).
+    let included = 0;
+    if (raw.included != null && raw.included !== "") {
+      const includedRaw = positiveFinite(raw.included);
+      if (includedRaw != null) {
+        included = Math.min(GUEST_COUNT_MAX, Math.floor(includedRaw));
+      }
+    }
     return { amount, included };
   }
   return null;
 }
 
-function normalizeGuests(guests: number | null | undefined): number | undefined {
-  if (guests == null) return undefined;
-  if (
-    !Number.isInteger(guests) ||
-    guests < GUEST_COUNT_MIN ||
-    guests > GUEST_COUNT_MAX
-  ) {
-    return undefined;
-  }
-  return guests;
+/** True when rules have a usable per-person amount (book may require guests). */
+export function pricingRulesHavePerPerson(pricingRules: unknown): boolean {
+  if (!isPlainObject(pricingRules)) return false;
+  return parsePerPersonRule(pricingRules) != null;
 }
 
 /**
  * Add per-person surcharge on a nightly price already adjusted for
- * weekend/season (or base when undated). Soft-fails out-of-bounds results.
+ * weekend/season (or base when undated). Over-cap results **clamp** to
+ * {@link GUEST_MAX_PRICE_CAP} (do not undercharge by dropping the surcharge).
  */
 export function applyPerPersonNightlySurcharge(
   price: number,
   pricingRules: unknown,
   guests?: number | null,
 ): number {
-  const guestCount = normalizeGuests(guests ?? undefined);
+  const guestCount = normalizeGuestCount(guests ?? undefined);
   if (guestCount == null) return price;
   if (!Number.isFinite(price) || price < 0) return price;
   if (!isPlainObject(pricingRules)) return price;
@@ -199,8 +199,9 @@ export function applyPerPersonNightlySurcharge(
 
   const nextCents =
     roundToCents(price * 100) + roundToCents(extra * rule.amount * 100);
-  const next = nextCents / 100;
-  if (!(next > 0) || next > GUEST_MAX_PRICE_CAP) return price;
+  let next = nextCents / 100;
+  if (!(next > 0)) return price;
+  if (next > GUEST_MAX_PRICE_CAP) next = GUEST_MAX_PRICE_CAP;
   return next;
 }
 

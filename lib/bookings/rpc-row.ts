@@ -21,6 +21,8 @@ export type BookingRpcRow = {
   status_name: BookingStatusName;
   hold_expires_at: string | null;
   pending_since: string | null;
+  /** Party size persisted at create when set (A23/#97). */
+  guest_count?: number | null;
   created_at: string | null;
   updated_at: string | null;
   /** Present on simulate / cancel RPCs; absent on create_booking. */
@@ -99,6 +101,17 @@ export function parseBookingRpcRow(raw: unknown): BookingRpcRow | undefined {
   const createdAt = asIsoTimestamp(r.created_at);
   const updatedAt = asIsoTimestamp(r.updated_at);
   const outcome = parseOutcome(r.outcome);
+  // Optional: absent on older RPC payloads; null when not charged per-person.
+  const guestCountRaw = r.guest_count;
+  let guestCount: number | null | undefined;
+  if (guestCountRaw === undefined) {
+    guestCount = undefined;
+  } else if (guestCountRaw == null) {
+    guestCount = null;
+  } else {
+    guestCount = asNumber(guestCountRaw);
+    if (guestCount == null) return undefined;
+  }
 
   if (
     checkIn == null ||
@@ -134,6 +147,7 @@ export function parseBookingRpcRow(raw: unknown): BookingRpcRow | undefined {
     pending_since: pendingSince,
     created_at: createdAt,
     updated_at: updatedAt,
+    ...(guestCount !== undefined ? { guest_count: guestCount } : {}),
     ...(outcome != null ? { outcome } : {}),
   };
 }

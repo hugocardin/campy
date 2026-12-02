@@ -24,6 +24,7 @@ import {
   type ElectricityAmp,
   unionElectricityAmps,
 } from "@/lib/electricity-amps";
+import { parseBookStayQuery } from "@/lib/bookings/book-query";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import { formatCampgroundLocation } from "@/lib/format-campground-location";
@@ -115,6 +116,8 @@ export default async function CampgroundDetailsPage({
   const primaryRigUnit = parseRigLengthUnit(
     Array.isArray(rawRigUnit) ? rawRigUnit[0] : rawRigUnit,
   );
+  // Stay nights / guests from search → detail → book (#97).
+  const stayQuery = parseBookStayQuery(query);
 
   if (!isUuid(id)) {
     notFound();
@@ -445,6 +448,7 @@ export default async function CampgroundDetailsPage({
                                   href={routes.campgroundSiteBook(
                                     campground.id,
                                     site.id,
+                                    stayQuery,
                                   )}
                                 >
                                   {t("bookSite")}

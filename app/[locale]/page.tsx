@@ -158,6 +158,9 @@ export default async function Home({ searchParams }: PageProps) {
   );
   const detailQuery: CampgroundDetailQuery = {
     rigUnit: resolvedRigUnit,
+    checkIn: siteFilters.checkIn,
+    lastNight: siteFilters.lastNight,
+    guests: siteFilters.guests,
   };
 
   if (!campgroundsResult.success) {

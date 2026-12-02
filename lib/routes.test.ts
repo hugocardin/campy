@@ -22,6 +22,32 @@ describe("routes.campgroundSiteBook", () => {
       `/campgrounds/${campgroundId}/sites/${siteId}/book?checkIn=2026-07-01&lastNight=2026-07-03`,
     );
   });
+
+  it("puts guests on the book URL", () => {
+    assert.equal(
+      routes.campgroundSiteBook(campgroundId, siteId, {
+        checkIn: "2026-07-01",
+        lastNight: "2026-07-03",
+        guests: 4,
+      }),
+      `/campgrounds/${campgroundId}/sites/${siteId}/book?checkIn=2026-07-01&lastNight=2026-07-03&guests=4`,
+    );
+  });
+});
+
+describe("routes.campgroundDetail", () => {
+  const campgroundId = "11111111-1111-4111-8111-111111111111";
+
+  it("carries stay nights and guests for book links", () => {
+    assert.equal(
+      routes.campgroundDetail(campgroundId, {
+        checkIn: "2026-07-01",
+        lastNight: "2026-07-03",
+        guests: 4,
+      }),
+      `/campgrounds/${campgroundId}?checkIn=2026-07-01&lastNight=2026-07-03&guests=4`,
+    );
+  });
 });
 
 describe("routes.auth", () => {

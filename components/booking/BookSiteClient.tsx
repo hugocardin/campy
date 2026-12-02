@@ -36,7 +36,10 @@ import {
   inclusiveLastNight,
   isIsoDateString,
 } from "@/lib/site-availability-blocks";
-import { siteEffectiveNightlyPrice } from "@/lib/site-effective-price";
+import {
+  pricingRulesHavePerPerson,
+  siteEffectiveNightlyPrice,
+} from "@/lib/site-effective-price";
 import type { PricingRulesObject } from "@/lib/site-pricing-rules";
 import { PASSWORD_MANAGER_IGNORE_PROPS } from "@/lib/password-manager-ignore";
 import { Link, getPathname, useRouter } from "@/i18n/navigation";
@@ -114,6 +117,10 @@ export default function BookSiteClient({
   const seededLastNight = initialHold
     ? inclusiveLastNight(initialHold.check_out)
     : (initialStay.lastNight ?? "");
+  const seededGuests =
+    initialHold?.guest_count != null
+      ? initialHold.guest_count
+      : initialStay.guests;
   // Seed the ref from the *URL* stay (not hold) so a mismatched deep link is
   // rewritten to the held nights on mount; location.search makes a no-op when equal.
   const urlStay: BookStayQuery = {
@@ -129,8 +136,9 @@ export default function BookSiteClient({
   const [checkIn, setCheckIn] = useState(seededCheckIn);
   const [lastNight, setLastNight] = useState(seededLastNight);
   const [guestsDraft, setGuestsDraft] = useState(
-    formatGuestCountParam(initialStay.guests) ?? "",
+    formatGuestCountParam(seededGuests) ?? "",
   );
+  const guestsRequired = pricingRulesHavePerPerson(pricingRules ?? {});
   const [step, setStep] = useState<Step>(
     initialHold && simulatedPaymentsEnabled ? "pay" : "dates",
   );
@@ -256,6 +264,10 @@ export default function BookSiteClient({
     errorCode: Parameters<typeof translateErrorCode>[0],
     details?: Record<string, unknown>,
   ) => {
+    if (details?.reason === "guests_required") {
+      showError(t("errors.guestsRequired"));
+      return;
+    }
     if (details && isParseReason(details.reason)) {
       showError(messageForReason(details.reason));
       return;
@@ -292,6 +304,10 @@ export default function BookSiteClient({
     }
     if (!preview.ok) {
       showError(messageForReason(preview.reason));
+      return;
+    }
+    if (guestsRequired && guests == null) {
+      showError(t("errors.guestsRequired"));
       return;
     }
     startTransition(async () => {
@@ -468,7 +484,9 @@ export default function BookSiteClient({
                 />
               </div>
               <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="guests">{t("guestsLabel")}</Label>
+                <Label htmlFor="guests">
+                  {guestsRequired ? t("guestsLabelRequired") : t("guestsLabel")}
+                </Label>
                 <Input
                   id="guests"
                   type="number"
@@ -481,11 +499,13 @@ export default function BookSiteClient({
                   value={guestsDraft}
                   onChange={(e) => setGuestsDraft(e.target.value)}
                   disabled={isPending || !simulatedPaymentsEnabled}
+                  required={guestsRequired}
+                  aria-required={guestsRequired}
                   autoComplete="off"
                   {...PASSWORD_MANAGER_IGNORE_PROPS}
                 />
                 <p className="text-xs text-muted-foreground">
-                  {t("guestsHint", {
+                  {t(guestsRequired ? "guestsHintRequired" : "guestsHint", {
                     min: GUEST_COUNT_MIN,
                     max: GUEST_COUNT_MAX,
                   })}
@@ -502,7 +522,12 @@ export default function BookSiteClient({
             ) : null}
             <Button
               onClick={onHold}
-              disabled={isPending || !preview.ok || !simulatedPaymentsEnabled}
+              disabled={
+                isPending ||
+                !preview.ok ||
+                !simulatedPaymentsEnabled ||
+                (guestsRequired && guests == null)
+              }
             >
               {isPending ? (
                 <>

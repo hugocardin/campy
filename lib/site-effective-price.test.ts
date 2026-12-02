@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/limits";
+import { GUEST_MAX_PRICE_CAP } from "@/lib/campground-price";
 import {
+  applyPerPersonNightlySurcharge,
   isoDowUtc,
+  pricingRulesHavePerPerson,
   siteEffectiveNightlyPrice,
   sitePriceForNight,
   siteStayTotalPrice,
@@ -148,6 +151,54 @@ describe("sitePriceForNight", () => {
       sitePriceForNight(40, { "per-person": { amount: 7 } }, "2030-06-05", 1),
       47,
     );
+  });
+
+  it("falls through unusable alias to next key (SQL parity)", () => {
+    // perPerson amount 0 is unusable → use per_person amount 5.
+    assert.equal(
+      sitePriceForNight(
+        40,
+        { perPerson: { amount: 0 }, per_person: { amount: 5 } },
+        "2030-06-05",
+        2,
+      ),
+      50,
+    );
+  });
+
+  it("clamps huge included to GUEST_COUNT_MAX (SQL parity)", () => {
+    // included 1e10 would overflow in SQL integer cast; clamp → all guests free.
+    assert.equal(
+      sitePriceForNight(
+        40,
+        { perPerson: { amount: 5, included: 1e10 } },
+        "2030-06-05",
+        2,
+      ),
+      40,
+    );
+  });
+
+  it("clamps over-cap per-person surcharge (does not undercharge)", () => {
+    const rules = { perPerson: { amount: 50_000, included: 0 } };
+    assert.equal(
+      applyPerPersonNightlySurcharge(40, rules, 3),
+      GUEST_MAX_PRICE_CAP,
+    );
+    assert.equal(
+      sitePriceForNight(40, rules, "2030-06-05", 3),
+      GUEST_MAX_PRICE_CAP,
+    );
+  });
+
+  it("detects usable per-person rules for book-required guests", () => {
+    assert.equal(pricingRulesHavePerPerson({ perPerson: { amount: 5 } }), true);
+    assert.equal(
+      pricingRulesHavePerPerson({ perPerson: { amount: 0 }, per_person: { amount: 3 } }),
+      true,
+    );
+    assert.equal(pricingRulesHavePerPerson({ perPerson: { amount: 0 } }), false);
+    assert.equal(pricingRulesHavePerPerson({}), false);
   });
 
   it("ignores malformed / out-of-bounds rules", () => {

@@ -27,6 +27,7 @@ import {
 } from "@/lib/guest-amenity-codes";
 import {
   formatGuestCountParam,
+  normalizeGuestCount,
   SEARCH_QUERY_GUESTS,
 } from "@/lib/guest-count";
 import {
@@ -135,7 +136,6 @@ export function withLatestCampgroundFilters(
     sewer: patch.sewer ?? latest.sewer,
     fullHookup: patch.fullHookup ?? latest.fullHookup,
   });
-  const guestsParam = formatGuestCountParam(guestsRaw);
   return {
     q: patch.q,
     sort: patch.sort,
@@ -163,7 +163,7 @@ export function withLatestCampgroundFilters(
     checkIn: checkInRaw && isIsoDateString(checkInRaw) ? checkInRaw : undefined,
     lastNight:
       lastNightRaw && isIsoDateString(lastNightRaw) ? lastNightRaw : undefined,
-    guests: guestsParam != null ? Number(guestsParam) : undefined,
+    guests: normalizeGuestCount(guestsRaw),
   };
 }
 

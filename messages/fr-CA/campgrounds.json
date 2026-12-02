@@ -197,8 +197,10 @@
     "checkInLabel": "Arrivée (première nuit)",
     "lastNightLabel": "Dernière nuit",
     "guestsLabel": "Voyageurs",
+    "guestsLabelRequired": "Voyageurs (obligatoire)",
     "guestsPlaceholder": "ex. 2",
-    "guestsHint": "Facultatif ({min}–{max}). Lorsqu’indiqué, les campings avec tarif par personne incluent les frais pour voyageurs supplémentaires dans l’estimation. Laissez vide pour ignorer les règles par personne.",
+    "guestsHint": "Facultatif ({min}–{max}). Certains campings facturent par personne supplémentaire; indiquez la taille du groupe pour voir le bon prix.",
+    "guestsHintRequired": "Obligatoire ({min}–{max}). Cet emplacement facture par personne — indiquez la taille du groupe avant de réserver les dates.",
     "estimate": "{nights, plural, one {# nuit} many {# nuits} other {# nuits}} · environ {total}",
     "holdCta": "Réserver les dates",
     "holding": "Réservation…",
@@ -221,7 +223,8 @@
       "range": "La dernière nuit doit être le jour de l'arrivée ou après.",
       "tooLong": "Les séjours peuvent durer au plus {max} nuits.",
       "inPast": "L'arrivée doit être aujourd'hui ou plus tard.",
-      "belowMinStay": "Cet emplacement exige au moins {min, plural, one {# nuit} many {# nuits} other {# nuits}}."
+      "belowMinStay": "Cet emplacement exige au moins {min, plural, one {# nuit} many {# nuits} other {# nuits}}.",
+      "guestsRequired": "Indiquez le nombre de voyageurs. Cet emplacement facture par personne."
     }
   }
 }

@@ -118,7 +118,7 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
         description={t("pageHeader.description", {
           campground: campground.name,
         })}
-        backTo={routes.campgroundDetail(campgroundId)}
+        backTo={routes.campgroundDetail(campgroundId, stayQuery)}
       />
 
       <BookSiteClient

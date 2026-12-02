@@ -17,7 +17,7 @@ import {
   resultError,
   resultSuccess,
 } from "@/lib/errors";
-import { formatGuestCountParam, parseGuestCount } from "@/lib/guest-count";
+import { normalizeGuestCount } from "@/lib/guest-count";
 import { isUuid } from "@/lib/is-uuid";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
@@ -31,13 +31,14 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { after } from "next/server";
 import { getLocale } from "next-intl/server";
 
-const CREATE_DETAIL_REASONS = new Set<ParseCreateBookingStayReason>([
+const CREATE_DETAIL_REASONS = new Set<string>([
   "invalid_check_in",
   "invalid_last_night",
   "range",
   "too_long",
   "in_past",
   "below_min_stay",
+  "guests_required",
 ]);
 
 function mapParseReason(
@@ -84,12 +85,10 @@ async function stampConfirmationLocaleIfNull(
   }
 }
 
-function detailReason(
-  error: PostgrestError,
-): ParseCreateBookingStayReason | undefined {
+function detailReason(error: PostgrestError): string | undefined {
   const detail = typeof error.details === "string" ? error.details.trim() : "";
-  if (CREATE_DETAIL_REASONS.has(detail as ParseCreateBookingStayReason)) {
-    return detail as ParseCreateBookingStayReason;
+  if (CREATE_DETAIL_REASONS.has(detail)) {
+    return detail;
   }
   // DB alias for bad date pair — guest-facing stay error.
   if (detail === "invalid_dates") {
@@ -107,6 +106,12 @@ function mapCreateBookingRpcError(error: PostgrestError): ActionResult<never> {
   }
   if (error.code === "22023") {
     const reason = detailReason(error);
+    if (reason === "guests_required") {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "guests",
+        reason,
+      });
+    }
     if (reason) {
       return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
         field: "stay",
@@ -194,15 +199,7 @@ export async function createBookingAction(input: {
       return mapParseReason(parsed.reason);
     }
 
-    // Optional guests: accept number or digit string; invalid → omit (no per-person).
-    const guests =
-      typeof input.guests === "number"
-        ? formatGuestCountParam(input.guests) != null
-          ? input.guests
-          : undefined
-        : parseGuestCount(
-            input.guests == null ? undefined : String(input.guests),
-          );
+    const guests = normalizeGuestCount(input.guests);
 
     const { data, error } = await supabase.rpc("create_booking", {
       p_site_id: input.siteId,

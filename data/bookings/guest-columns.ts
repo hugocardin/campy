@@ -20,6 +20,7 @@ export const BOOKING_GUEST_COLUMNS = [
   "status_id",
   "hold_expires_at",
   "pending_since",
+  "guest_count",
   "created_at",
   "updated_at",
 ] as const;
