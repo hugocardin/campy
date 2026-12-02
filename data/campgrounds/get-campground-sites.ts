@@ -46,7 +46,6 @@ function toDomainList(row: SiteListRow): Site {
     site_type_allows_driveway: Boolean(row.site_types.allows_driveway),
     max_rig_length: row.max_rig_length,
     price_per_night: row.price_per_night_base,
-    // pricing_rules intentionally omitted — not selected on list / guest.
     min_stay_nights: row.min_stay_nights,
     electricity_amps: normalizeElectricityAmps(row.electricity_amps ?? []),
     driveway_type: driveway === undefined ? null : driveway,
@@ -80,6 +79,7 @@ export const getSitesOfCampground = cache(
             site_type_id,
             max_rig_length,
             price_per_night_base,
+            pricing_rules,
             min_stay_nights,
             electricity_amps,
             driveway_type,
@@ -96,8 +96,9 @@ export const getSitesOfCampground = cache(
         return result;
       }
 
+      // Include pricing_rules so guest detail can show stay/guests-aware nightly (#97).
       // @ts-expect-error — types are loose because of the join
-      const sites = result.data.map(toDomainList);
+      const sites = result.data.map(toDomainDetail);
 
       return resultSuccess(sites);
     } catch (err) {

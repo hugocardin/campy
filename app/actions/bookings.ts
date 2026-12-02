@@ -31,7 +31,12 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { after } from "next/server";
 import { getLocale } from "next-intl/server";
 
-const CREATE_DETAIL_REASONS = new Set<string>([
+/** RPC 22023 DETAIL values we map to guest-facing field errors. */
+type CreateDetailReason =
+  | ParseCreateBookingStayReason
+  | "guests_required";
+
+const CREATE_DETAIL_REASONS = new Set<CreateDetailReason>([
   "invalid_check_in",
   "invalid_last_night",
   "range",
@@ -85,10 +90,10 @@ async function stampConfirmationLocaleIfNull(
   }
 }
 
-function detailReason(error: PostgrestError): string | undefined {
+function detailReason(error: PostgrestError): CreateDetailReason | undefined {
   const detail = typeof error.details === "string" ? error.details.trim() : "";
-  if (CREATE_DETAIL_REASONS.has(detail)) {
-    return detail;
+  if (CREATE_DETAIL_REASONS.has(detail as CreateDetailReason)) {
+    return detail as CreateDetailReason;
   }
   // DB alias for bad date pair — guest-facing stay error.
   if (detail === "invalid_dates") {

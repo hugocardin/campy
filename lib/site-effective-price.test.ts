@@ -201,6 +201,36 @@ describe("sitePriceForNight", () => {
     assert.equal(pricingRulesHavePerPerson({}), false);
   });
 
+  it("rejects NaN / Infinity amounts (SQL parity)", () => {
+    assert.equal(
+      sitePriceForNight(40, { perPerson: { amount: "NaN" } }, "2030-06-05", 2),
+      40,
+    );
+    assert.equal(
+      sitePriceForNight(
+        40,
+        { perPerson: { amount: "Infinity" } },
+        "2030-06-05",
+        2,
+      ),
+      40,
+    );
+    assert.equal(
+      pricingRulesHavePerPerson({ perPerson: { amount: "NaN" } }),
+      false,
+    );
+    // Unusable NaN falls through to next alias.
+    assert.equal(
+      sitePriceForNight(
+        40,
+        { perPerson: { amount: "NaN" }, per_person: { amount: 5 } },
+        "2030-06-05",
+        2,
+      ),
+      50,
+    );
+  });
+
   it("ignores malformed / out-of-bounds rules", () => {
     assert.equal(
       sitePriceForNight(40, { weekend: { multiplier: -1 } }, "2030-06-07"),
