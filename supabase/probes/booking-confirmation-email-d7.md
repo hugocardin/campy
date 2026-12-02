@@ -37,7 +37,8 @@ schedules the invoke in `after()` and treats all email errors as soft-fail.
    default is used.
 3. Set secrets on Edge Functions; redeploy if needed:
    `npx supabase functions deploy send-booking-confirmation --project-ref ccitrcywfpsowdzgovkt`
-4. Optional retry sweeper: [#93](https://github.com/hugocardin/campy/issues/93).
+4. Optional retry sweeper: [#93](https://github.com/hugocardin/campy/issues/93)
+   (`probes/booking-confirmation-email-retry-93.md`).
 
 App host does **not** need `RESEND_*`. Optional:
 `BOOKING_CONFIRMATION_INVOKE_SECRET` (same value as the Edge secret).
@@ -88,8 +89,10 @@ After D5 Pay success, `bookings.confirmation_locale` is `en-CA` or `fr-CA`.
 Function prefers the column over the invoke body (Phase F webhook can omit body
 locale).
 
-## 4. Follow-ups (not in D7)
+## 4. Follow-ups
 
-- Cron sweeper for `confirmed AND confirmation_email_sent_at IS NULL` (pre-key
-  confirms / transient Resend failures), same `CRON_SECRET` pattern as hold
-  sweep.
+- ✅ Cron sweeper for `confirmed AND confirmation_email_sent_at IS NULL` —
+  [#93](https://github.com/hugocardin/campy/issues/93) /
+  `probes/booking-confirmation-email-retry-93.md` (same `CRON_SECRET` pattern
+  as hold sweep; soft without Resend).
+- D9: create Resend account + set Edge secrets.

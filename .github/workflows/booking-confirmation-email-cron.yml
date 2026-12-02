@@ -1,0 +1,63 @@
+# Manual / backup invoke of booking confirmation-email retry sweeper (#93).
+#
+# Primary schedule is Vercel Cron (`vercel.json` → GET the route with CRON_SECRET).
+# Overlapping runs are safe: Edge Function claim + Resend Idempotency-Key +
+# atomic record_confirmation_email_outcome. Soft-skip when GitHub secrets are
+# unset (D9 / local). Soft-fail when Resend is unset: HTTP 200 + softFailed.
+name: Booking confirmation email cron
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: booking-confirmation-email-cron
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: Retry unsent confirmation emails
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require secrets
+        env:
+          CAMPY_APP_URL: ${{ secrets.CAMPY_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "${CAMPY_APP_URL}" ] || [ -z "${CRON_SECRET}" ]; then
+            echo "Skipping: set GitHub Actions secrets CAMPY_APP_URL and CRON_SECRET to enable."
+            echo "See supabase/probes/booking-confirmation-email-retry-93.md"
+            exit 0
+          fi
+          echo "SECRETS_OK=1" >> "$GITHUB_ENV"
+
+      - name: Invoke cron route
+        if: env.SECRETS_OK == '1'
+        env:
+          CAMPY_APP_URL: ${{ secrets.CAMPY_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          base="${CAMPY_APP_URL%/}"
+          url="${base}/api/cron/booking-confirmation-email-sweep"
+          echo "POST ${url}"
+          body="$(curl -sS -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -w "\n%{http_code}" \
+            --max-time 90 \
+            "${url}")"
+          status="$(printf '%s' "${body}" | tail -n 1)"
+          payload="$(printf '%s' "${body}" | sed '$d')"
+          echo "HTTP ${status}"
+          echo "${payload}"
+          case "${status}" in
+            200) ;;
+            *)
+              echo "Cron sweep failed with HTTP ${status}"
+              exit 1
+              ;;
+          esac

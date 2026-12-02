@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { requestBookingConfirmationEmail } from "./request-confirmation-email";
+import type { ConfirmationEmailOutcomeInput } from "./confirmation-email-retry";
 
 describe("requestBookingConfirmationEmail", () => {
   const bookingId = "22222222-2222-4222-8222-222222222222";
@@ -10,6 +11,7 @@ describe("requestBookingConfirmationEmail", () => {
     const result = await requestBookingConfirmationEmail({
       bookingId,
       locale: "en-CA",
+      persistOutcome: false,
       invoke: async () => ({
         data: { ok: true, booking_id: bookingId },
         error: null,
@@ -21,6 +23,7 @@ describe("requestBookingConfirmationEmail", () => {
   it("passes through skipped", async () => {
     const result = await requestBookingConfirmationEmail({
       bookingId,
+      persistOutcome: false,
       invoke: async () => ({
         data: { ok: true, skipped: "already_sent" },
         error: null,
@@ -36,6 +39,7 @@ describe("requestBookingConfirmationEmail", () => {
   it("maps invoke transport errors without throwing", async () => {
     const result = await requestBookingConfirmationEmail({
       bookingId,
+      persistOutcome: false,
       invoke: async () => ({
         data: null,
         error: { message: "FunctionsFetchError", name: "FunctionsFetchError" },
@@ -61,6 +65,7 @@ describe("requestBookingConfirmationEmail", () => {
     );
     const result = await requestBookingConfirmationEmail({
       bookingId,
+      persistOutcome: false,
       invoke: async () => ({
         data: null,
         error: new FunctionsHttpError(response),
@@ -79,6 +84,7 @@ describe("requestBookingConfirmationEmail", () => {
     const response = new Response("gateway timeout", { status: 504 });
     const result = await requestBookingConfirmationEmail({
       bookingId,
+      persistOutcome: false,
       invoke: async () => ({
         data: null,
         error: new FunctionsHttpError(response),
@@ -94,6 +100,7 @@ describe("requestBookingConfirmationEmail", () => {
   it("maps function body errors without throwing", async () => {
     const result = await requestBookingConfirmationEmail({
       bookingId,
+      persistOutcome: false,
       invoke: async () => ({
         data: { ok: false, error: "resend_not_configured" },
         error: null,
@@ -110,6 +117,7 @@ describe("requestBookingConfirmationEmail", () => {
   it("swallows unexpected throws", async () => {
     const result = await requestBookingConfirmationEmail({
       bookingId,
+      persistOutcome: false,
       invoke: async () => {
         throw new Error("boom");
       },
@@ -120,5 +128,44 @@ describe("requestBookingConfirmationEmail", () => {
       bookingId,
       retryable: true,
     });
+  });
+
+  it("persists outcomes by default and keeps result if persist throws", async () => {
+    const seen: ConfirmationEmailOutcomeInput[] = [];
+    const result = await requestBookingConfirmationEmail({
+      bookingId,
+      invoke: async () => ({
+        data: { ok: false, error: "resend_failed", retryable: true },
+        error: null,
+      }),
+      persist: async (input) => {
+        seen.push(input.outcome);
+        throw new Error("persist boom");
+      },
+    });
+    assert.deepEqual(result, {
+      ok: false,
+      error: "resend_failed",
+      bookingId,
+      retryable: true,
+    });
+    assert.deepEqual(seen, [
+      { ok: false, error: "resend_failed", retryable: true },
+    ]);
+  });
+
+  it("persists success/already_sent clear-error outcomes", async () => {
+    const seen: ConfirmationEmailOutcomeInput[] = [];
+    await requestBookingConfirmationEmail({
+      bookingId,
+      invoke: async () => ({
+        data: { ok: true, skipped: "already_sent" },
+        error: null,
+      }),
+      persist: async (input) => {
+        seen.push(input.outcome);
+      },
+    });
+    assert.deepEqual(seen, [{ ok: true, skipped: "already_sent" }]);
   });
 });
