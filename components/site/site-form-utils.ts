@@ -44,6 +44,8 @@ export type ResolvePricingRulesFormStateResult = {
   /** Omit (`undefined`) when edit && !dirty; otherwise the parsed object. */
   payload: PricingRulesObject | undefined;
   parsed: ParsePricingRulesResult;
+  /** Unknown top-level keys when parse succeeded (non-blocking warning). */
+  unknownKeys: string[];
 };
 
 /**
@@ -58,6 +60,10 @@ export function resolvePricingRulesFormState(
     input.text !== input.initialText || Boolean(input.unexpected);
   const blocking = (!input.isEdit || dirty) && !parsed.ok;
   const storedOutOfBounds = input.isEdit && !dirty && !parsed.ok;
+  const unknownKeys =
+    parsed.ok && parsed.unknownKeys && parsed.unknownKeys.length > 0
+      ? parsed.unknownKeys
+      : [];
 
   if (blocking) {
     return {
@@ -66,6 +72,7 @@ export function resolvePricingRulesFormState(
       storedOutOfBounds: false,
       payload: undefined,
       parsed,
+      unknownKeys: [],
     };
   }
 
@@ -77,6 +84,8 @@ export function resolvePricingRulesFormState(
       storedOutOfBounds,
       payload: undefined,
       parsed,
+      // Still surface unknown-key warning for loaded documents.
+      unknownKeys: parsed.ok ? unknownKeys : [],
     };
   }
 
@@ -93,6 +102,7 @@ export function resolvePricingRulesFormState(
     storedOutOfBounds: false,
     payload: parsed.data,
     parsed,
+    unknownKeys,
   };
 }
 

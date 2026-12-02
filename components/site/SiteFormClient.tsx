@@ -48,8 +48,10 @@ import {
 import type { GuestPriceCurrency } from "@/lib/campground-price";
 import { GUEST_PRICE_CURRENCY } from "@/lib/campground-price";
 import {
+  PRICING_RULES_AMOUNT_MAX,
   PRICING_RULES_MAX_CHARS,
   PRICING_RULES_MAX_DEPTH,
+  type ParsePricingRulesFailure,
   type ParsePricingRulesReason,
   isParsePricingRulesReason,
   pricingRulesErrorMessageKey,
@@ -155,10 +157,12 @@ export default function SiteFormClient({
     storedOutOfBounds: pricingRulesStoredOutOfBounds,
     payload: pricingRulesForPayload,
     parsed: pricingRulesParsed,
+    unknownKeys: pricingRulesUnknownKeys,
   } = pricingRulesState;
 
   const pricingRulesErrorText = (
     reason: ParsePricingRulesReason,
+    path?: string,
   ): string => {
     const key = pricingRulesErrorMessageKey(reason);
     if (key === "pricingRulesTooLong") {
@@ -166,6 +170,19 @@ export default function SiteFormClient({
     }
     if (key === "pricingRulesTooDeep") {
       return t_sites(`errors.${key}`, { max: PRICING_RULES_MAX_DEPTH });
+    }
+    if (
+      key === "pricingRulesInvalidWeekend" ||
+      key === "pricingRulesInvalidSeason" ||
+      key === "pricingRulesInvalidPerPerson"
+    ) {
+      return t_sites(`errors.${key}`, { path: path ?? reason });
+    }
+    if (key === "pricingRulesAmountOutOfBounds") {
+      return t_sites(`errors.${key}`, {
+        path: path ?? reason,
+        max: PRICING_RULES_AMOUNT_MAX,
+      });
     }
     return t_sites(`errors.${key}`);
   };
@@ -221,7 +238,10 @@ export default function SiteFormClient({
 
     // blocking ⇒ !parsed.ok (resolvePricingRulesFormState invariant)
     if (!pricingRulesParsed.ok && pricingRulesBlocking) {
-      return setError(pricingRulesErrorText(pricingRulesParsed.reason));
+      const failure = pricingRulesParsed as ParsePricingRulesFailure;
+      return setError(
+        pricingRulesErrorText(failure.reason, failure.path),
+      );
     }
 
     const driveway: DrivewayType | null = isLodging
@@ -252,8 +272,12 @@ export default function SiteFormClient({
 
       if (!result.success) {
         const serverReason = result.details?.reason;
+        const serverPath =
+          typeof result.details?.path === "string"
+            ? result.details.path
+            : undefined;
         const pricingFieldMessage = isParsePricingRulesReason(serverReason)
-          ? pricingRulesErrorText(serverReason)
+          ? pricingRulesErrorText(serverReason, serverPath)
           : t_sites("errors.pricingRulesInvalidJson");
 
         setError(
@@ -480,7 +504,10 @@ export default function SiteFormClient({
                   className="mt-1 text-xs text-amber-700 dark:text-amber-400"
                 >
                   {t_sites("form.pricingRulesStoredOutOfBounds", {
-                    detail: pricingRulesErrorText(pricingRulesParsed.reason),
+                    detail: pricingRulesErrorText(
+                      pricingRulesParsed.reason,
+                      pricingRulesParsed.path,
+                    ),
                   })}
                 </p>
               ) : null}
@@ -499,6 +526,9 @@ export default function SiteFormClient({
                   pricingRulesStoredOutOfBounds
                     ? "pricing-rules-stored-warning"
                     : null,
+                  pricingRulesUnknownKeys.length > 0
+                    ? "pricing-rules-unknown-keys"
+                    : null,
                   showPricingRulesInlineError ? "pricing-rules-error" : null,
                 ]
                   .filter(Boolean)
@@ -513,12 +543,25 @@ export default function SiteFormClient({
                   max: PRICING_RULES_MAX_CHARS,
                 })}
               </p>
+              {pricingRulesUnknownKeys.length > 0 ? (
+                <p
+                  id="pricing-rules-unknown-keys"
+                  className="mt-1 text-xs text-amber-700 dark:text-amber-400"
+                >
+                  {t_sites("form.pricingRulesUnknownKeys", {
+                    keys: pricingRulesUnknownKeys.join(", "),
+                  })}
+                </p>
+              ) : null}
               {showPricingRulesInlineError && !pricingRulesParsed.ok ? (
                 <p
                   id="pricing-rules-error"
                   className="mt-1 text-xs text-destructive"
                 >
-                  {pricingRulesErrorText(pricingRulesParsed.reason)}
+                  {pricingRulesErrorText(
+                    pricingRulesParsed.reason,
+                    pricingRulesParsed.path,
+                  )}
                 </p>
               ) : null}
             </div>

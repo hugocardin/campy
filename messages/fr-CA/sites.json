@@ -38,10 +38,11 @@
     "drivewayHint": "Facultatif. Utilisé dans la recherche lorsque les visiteurs filtrent par allée.",
     "pricingRulesLabel": "Règles de prix (JSON)",
     "pricingRulesPlaceholder": "Objet vide, ou clés comme weekend / season / perPerson",
-    "pricingRulesHint": "Objet JSON facultatif (max. {max, number} caractères une fois minifié). La mise en forme n’est pas conservée. Doit être un objet, pas un tableau. Avec des dates de séjour, la recherche et la réservation appliquent weekend/saison; sans dates, la recherche utilise le tarif de base (plus par personne si un nombre de voyageurs est indiqué). weekend.amount remplace le prix saison pour ven/sam (préférez multiplier pour composer). Clés perPerson / per_person / per-person avec amount et included facultatif — si le nombre de voyageurs est indiqué, ajoute max(0, voyageurs − included) × amount (included vaut 0 par défaut).",
+    "pricingRulesHint": "Objet JSON facultatif (max. {max, number} caractères une fois minifié). La mise en forme n’est pas conservée. Doit être un objet, pas un tableau. Les clés reconnues sont validées à l’enregistrement (fautes de frappe et montants hors limites refusés). Avec des dates de séjour, la recherche et la réservation appliquent weekend/saison; sans dates, la recherche utilise le tarif de base (plus par personne si un nombre de voyageurs est indiqué). weekend.amount remplace le prix saison pour ven/sam (préférez multiplier pour composer). Clés perPerson / per_person / per-person avec amount et included facultatif — si le nombre de voyageurs est indiqué, ajoute max(0, voyageurs − included) × amount (included vaut 0 par défaut).",
     "pricingRulesEmpty": "Aucune (objet vide)",
     "pricingRulesUnexpected": "La valeur enregistrée n’était pas un objet JSON et a été remplacée par un objet vide pour l’édition. L’enregistrement l’écrasera.",
     "pricingRulesStoredOutOfBounds": "La valeur enregistrée dépasse les limites autorisées; elle sera conservée telle quelle sauf si vous modifiez ce champ. {detail}",
+    "pricingRulesUnknownKeys": "Clé(s) de premier niveau non reconnue(s) ignorée(s) pour la tarification : {keys}",
     "pricingRulesViewHint": "Règles JSON. Reconnues : weekend (ven/sam montant ou multiplicateur), season/seasons (plages MM-JJ), perPerson avec amount et included facultatif. weekend.amount remplace la saison ven/sam; préférez multiplier pour composer. Par personne s’applique lorsque les voyageurs indiquent un nombre de personnes."
   },
 
@@ -69,7 +70,11 @@
     "pricingRulesForbiddenKey": "Les règles de prix ne peuvent pas utiliser les clés __proto__, constructor ou prototype",
     "pricingRulesNonFiniteNumber": "Les règles de prix ne peuvent pas contenir Infinity ni NaN",
     "pricingRulesTooDeep": "Les règles de prix peuvent être imbriquées sur au plus {max, number} niveaux",
-    "pricingRulesSharedRef": "Les règles de prix ne peuvent pas réutiliser le même objet à plusieurs endroits"
+    "pricingRulesSharedRef": "Les règles de prix ne peuvent pas réutiliser le même objet à plusieurs endroits",
+    "pricingRulesInvalidWeekend": "Règle weekend invalide à «\u00A0{path}\u00A0» : utilisez un objet avec amount et/ou multiplier supérieur à 0 (par ex. multiplier 1.5)",
+    "pricingRulesInvalidSeason": "Règle de saison invalide à «\u00A0{path}\u00A0» : start/end au format MM-JJ et amount et/ou multiplier supérieur à 0",
+    "pricingRulesInvalidPerPerson": "Règle par personne invalide à «\u00A0{path}\u00A0» : utilisez un objet avec amount supérieur à 0 (included facultatif)",
+    "pricingRulesAmountOutOfBounds": "Le montant à «\u00A0{path}\u00A0» doit s’arrondir à plus de 0 et au plus {max, number}"
   },
 
   "actions": {

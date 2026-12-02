@@ -38,10 +38,11 @@
     "drivewayHint": "Optional. Used by guest search when guests filter by driveway.",
     "pricingRulesLabel": "Pricing rules (JSON)",
     "pricingRulesPlaceholder": "Empty object, or keys such as weekend / season / perPerson",
-    "pricingRulesHint": "Optional JSON object (max {max, number} characters when minified). Formatting is not preserved. Must be an object, not an array. With stay dates, guest search and booking use weekend/season rules; without dates, search uses the base price (plus per-person when a guest count is set). weekend.amount replaces the season-adjusted Fri/Sat price (use weekend.multiplier to compose). perPerson / per_person / per-person keys with amount and optional included — when guest count is set, add max(0, guests − included) × amount (included defaults to 0).",
+    "pricingRulesHint": "Optional JSON object (max {max, number} characters when minified). Formatting is not preserved. Must be an object, not an array. Recognized keys are validated on save (typos and out-of-bounds amounts are rejected). With stay dates, guest search and booking use weekend/season rules; without dates, search uses the base price (plus per-person when a guest count is set). weekend.amount replaces the season-adjusted Fri/Sat price (use weekend.multiplier to compose). perPerson / per_person / per-person keys with amount and optional included — when guest count is set, add max(0, guests − included) × amount (included defaults to 0).",
     "pricingRulesEmpty": "None (empty object)",
     "pricingRulesUnexpected": "Stored value was not a JSON object and was replaced with an empty object for editing. Saving will overwrite it.",
     "pricingRulesStoredOutOfBounds": "Stored value is outside the allowed limits; it will be kept unchanged unless you edit it. {detail}",
+    "pricingRulesUnknownKeys": "Unrecognized top-level key(s) will be ignored when pricing: {keys}",
     "pricingRulesViewHint": "JSON pricing rules. Recognized: weekend (Fri/Sat amount or multiplier), season/seasons (MM-DD ranges), perPerson with amount and optional included. weekend.amount replaces season for Fri/Sat; prefer multiplier to compose. Per-person applies when guests set a guest count."
   },
 
@@ -69,7 +70,11 @@
     "pricingRulesForbiddenKey": "Pricing rules cannot use __proto__, constructor, or prototype keys",
     "pricingRulesNonFiniteNumber": "Pricing rules cannot contain Infinity or NaN",
     "pricingRulesTooDeep": "Pricing rules can be nested at most {max, number} levels",
-    "pricingRulesSharedRef": "Pricing rules cannot reuse the same object in more than one place"
+    "pricingRulesSharedRef": "Pricing rules cannot reuse the same object in more than one place",
+    "pricingRulesInvalidWeekend": "Invalid weekend rule at “{path}”: use an object with amount and/or multiplier greater than 0 (for example multiplier 1.5)",
+    "pricingRulesInvalidSeason": "Invalid season rule at “{path}”: need start/end as MM-DD and amount and/or multiplier greater than 0",
+    "pricingRulesInvalidPerPerson": "Invalid per-person rule at “{path}”: use an object with amount greater than 0 (optional included)",
+    "pricingRulesAmountOutOfBounds": "Amount at “{path}” must round to more than 0 and at most {max, number}"
   },
 
   "actions": {

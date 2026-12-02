@@ -3,8 +3,20 @@
  * Evaluation (weekend / season / per-person) lives in
  * `lib/site-effective-price.ts` and SQL `site_price_for_night`.
  * Per-person applies when search/book passes `guests` (#24 §2 / A23).
- * Admin UI: safe JSON **object** editor only (structured key validation → #96).
+ * Admin save: JSON object safety + recognized-key shape validation (#96).
  */
+
+import { GUEST_MAX_PRICE_CAP } from "@/lib/campground-price";
+import {
+  isRecognizedPricingRuleKey,
+  parsePerPersonRuleObject,
+  parseSeasonRule,
+  parseWeekendRule,
+  pricingRuleAmountInBounds,
+  type SitePerPersonPriceRule,
+  type SiteSeasonPriceRule,
+  type SiteWeekendPriceRule,
+} from "@/lib/site-effective-price";
 
 /** Max length of the *compact* serialized payload (UTF-16 code units). */
 export const PRICING_RULES_MAX_CHARS = 8_192;
@@ -34,6 +46,10 @@ export const PARSE_PRICING_RULES_REASONS = [
   "non_finite_number",
   "too_deep",
   "shared_ref",
+  "invalid_weekend",
+  "invalid_season",
+  "invalid_per_person",
+  "amount_out_of_bounds",
 ] as const;
 
 export type ParsePricingRulesReason = (typeof PARSE_PRICING_RULES_REASONS)[number];
@@ -51,11 +67,15 @@ export type PricingRulesObject = Record<string, unknown>;
 export type ParsePricingRulesFailure = {
   ok: false;
   reason: ParsePricingRulesReason;
+  /** JSON path for shape/bounds errors (e.g. `weekend`, `seasons[0]`). */
+  path?: string;
 };
 
 export type ParsePricingRulesSuccess = {
   ok: true;
   data: PricingRulesObject;
+  /** Top-level keys the engine ignores (non-blocking admin warning). */
+  unknownKeys?: string[];
 };
 
 export type ParsePricingRulesResult =
@@ -83,7 +103,7 @@ function isPlainObject(value: unknown): value is PricingRulesObject {
 }
 
 /**
- * Inspect a DB / form value without coercing unexpected shapes to `{}`.
+ * Inspect a DB / loader value without coercing unexpected shapes to `{}`.
  */
 export function inspectPricingRulesValue(
   value: unknown,
@@ -169,9 +189,100 @@ export function walkPricingRulesValue(
   return null;
 }
 
+function failAmount(
+  path: string,
+): ParsePricingRulesFailure {
+  return { ok: false, reason: "amount_out_of_bounds", path };
+}
+
+function checkWeekendOrSeasonAmounts(
+  path: string,
+  rule: SiteWeekendPriceRule | SiteSeasonPriceRule,
+): ParsePricingRulesFailure | null {
+  if (rule.amount != null && !pricingRuleAmountInBounds(rule.amount)) {
+    return failAmount(path);
+  }
+  return null;
+}
+
+function checkPerPersonAmount(
+  path: string,
+  rule: SitePerPersonPriceRule,
+): ParsePricingRulesFailure | null {
+  if (!pricingRuleAmountInBounds(rule.amount)) {
+    return failAmount(path);
+  }
+  return null;
+}
+
+/**
+ * Validate recognized keys with the same parsers as evaluation.
+ * Unknown top-level keys are returned as a non-blocking warning list.
+ * `null` for a recognized key clears that rule (allowed).
+ */
+export function validateRecognizedPricingRulesShape(
+  rules: PricingRulesObject,
+): ParsePricingRulesFailure | { unknownKeys: string[] } {
+  const unknownKeys: string[] = [];
+
+  for (const key of Object.keys(rules)) {
+    if (!isRecognizedPricingRuleKey(key)) {
+      unknownKeys.push(key);
+    }
+  }
+
+  if ("weekend" in rules && rules.weekend !== null) {
+    const parsed = parseWeekendRule(rules.weekend);
+    if (!parsed) {
+      return { ok: false, reason: "invalid_weekend", path: "weekend" };
+    }
+    const amountFail = checkWeekendOrSeasonAmounts("weekend", parsed);
+    if (amountFail) return amountFail;
+  }
+
+  if ("seasons" in rules && rules.seasons !== null) {
+    const raw = rules.seasons;
+    // Empty array is allowed (no seasons). Non-array non-object → one failed parse.
+    const list = Array.isArray(raw) ? raw : [raw];
+    for (let i = 0; i < list.length; i += 1) {
+      const path = Array.isArray(raw) ? `seasons[${i}]` : "seasons";
+      const parsed = parseSeasonRule(list[i]);
+      if (!parsed) {
+        return { ok: false, reason: "invalid_season", path };
+      }
+      const amountFail = checkWeekendOrSeasonAmounts(path, parsed);
+      if (amountFail) return amountFail;
+    }
+  }
+
+  if ("season" in rules && rules.season !== null) {
+    // When `seasons` is a non-null value, evaluation prefers it; still validate
+    // `season` so a typo there isn't silently saved for later.
+    const parsed = parseSeasonRule(rules.season);
+    if (!parsed) {
+      return { ok: false, reason: "invalid_season", path: "season" };
+    }
+    const amountFail = checkWeekendOrSeasonAmounts("season", parsed);
+    if (amountFail) return amountFail;
+  }
+
+  for (const key of ["perPerson", "per_person", "per-person"] as const) {
+    if (!(key in rules) || rules[key] === null) continue;
+    const parsed = parsePerPersonRuleObject(rules[key]);
+    if (!parsed) {
+      return { ok: false, reason: "invalid_per_person", path: key };
+    }
+    const amountFail = checkPerPersonAmount(key, parsed);
+    if (amountFail) return amountFail;
+  }
+
+  return { unknownKeys };
+}
+
 /**
  * Validate an already-parsed unknown value (server-action trust boundary).
  * Safe against BigInt / cycles / shared refs via walk + try/catch stringify.
+ * Also rejects recognized keys with invalid shape or out-of-bounds amounts.
  */
 export function validatePricingRulesValue(
   value: unknown,
@@ -209,7 +320,15 @@ export function validatePricingRulesValue(
   const rewalked = walkPricingRulesValue(reparsed);
   if (rewalked) return rewalked;
 
-  return { ok: true, data: reparsed };
+  const shape = validateRecognizedPricingRulesShape(reparsed);
+  if ("ok" in shape && shape.ok === false) return shape;
+
+  const unknownKeys =
+    "unknownKeys" in shape && shape.unknownKeys.length > 0
+      ? shape.unknownKeys
+      : undefined;
+
+  return { ok: true, data: reparsed, ...(unknownKeys ? { unknownKeys } : {}) };
 }
 
 /**
@@ -248,7 +367,7 @@ export function parsePricingRulesInput(
 export function resolvePricingRulesForWrite(
   raw: unknown,
 ):
-  | { ok: true; data: PricingRulesObject }
+  | { ok: true; data: PricingRulesObject; unknownKeys?: string[] }
   | { ok: true; omit: true }
   | ParsePricingRulesFailure {
   if (raw === undefined) {
@@ -277,7 +396,11 @@ export function pricingRulesErrorMessageKey(
   | "pricingRulesForbiddenKey"
   | "pricingRulesNonFiniteNumber"
   | "pricingRulesTooDeep"
-  | "pricingRulesSharedRef" {
+  | "pricingRulesSharedRef"
+  | "pricingRulesInvalidWeekend"
+  | "pricingRulesInvalidSeason"
+  | "pricingRulesInvalidPerPerson"
+  | "pricingRulesAmountOutOfBounds" {
   switch (reason) {
     case "too_large":
       return "pricingRulesTooLong";
@@ -291,8 +414,19 @@ export function pricingRulesErrorMessageKey(
       return "pricingRulesTooDeep";
     case "shared_ref":
       return "pricingRulesSharedRef";
+    case "invalid_weekend":
+      return "pricingRulesInvalidWeekend";
+    case "invalid_season":
+      return "pricingRulesInvalidSeason";
+    case "invalid_per_person":
+      return "pricingRulesInvalidPerPerson";
+    case "amount_out_of_bounds":
+      return "pricingRulesAmountOutOfBounds";
     case "invalid_json":
     default:
       return "pricingRulesInvalidJson";
   }
 }
+
+/** Re-export cap so admin messages stay in sync with evaluation. */
+export { GUEST_MAX_PRICE_CAP as PRICING_RULES_AMOUNT_MAX };

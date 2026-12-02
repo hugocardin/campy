@@ -137,7 +137,52 @@ function mmDdInRange(md: number, start: number, end: number): boolean {
   return md >= start || md <= end;
 }
 
-function parseWeekendRule(raw: unknown): SiteWeekendPriceRule | null {
+/**
+ * Snap float noise then half-up to integer cents — matches Postgres
+ * `round(numeric, 2)` better than bare `Math.round(x + EPSILON)`.
+ */
+function roundToCents(value: number): number {
+  return Math.round(Number(value.toFixed(6)));
+}
+
+/**
+ * Top-level keys the pricing engine recognizes. Admin save validates these;
+ * other keys are ignored at charge time (optional admin warning).
+ */
+export const RECOGNIZED_PRICING_RULE_KEYS = [
+  "weekend",
+  "season",
+  "seasons",
+  "perPerson",
+  "per_person",
+  "per-person",
+] as const;
+
+export type RecognizedPricingRuleKey =
+  (typeof RECOGNIZED_PRICING_RULE_KEYS)[number];
+
+const RECOGNIZED_PRICING_RULE_KEY_SET = new Set<string>(
+  RECOGNIZED_PRICING_RULE_KEYS,
+);
+
+export function isRecognizedPricingRuleKey(
+  key: string,
+): key is RecognizedPricingRuleKey {
+  return RECOGNIZED_PRICING_RULE_KEY_SET.has(key);
+}
+
+/**
+ * Whether an absolute nightly `amount` survives evaluation bounds:
+ * rounds to (0, {@link GUEST_MAX_PRICE_CAP}] like {@link applyAmountOrMultiplier}.
+ */
+export function pricingRuleAmountInBounds(amount: number): boolean {
+  if (!Number.isFinite(amount)) return false;
+  const next = roundToCents(amount * 100) / 100;
+  return next > 0 && next <= GUEST_MAX_PRICE_CAP;
+}
+
+/** Parse a `weekend` object; null when shape/values are unusable. */
+export function parseWeekendRule(raw: unknown): SiteWeekendPriceRule | null {
   if (!isPlainObject(raw)) return null;
   const amount = positiveFinite(raw.amount);
   const multiplier = positiveFinite(raw.multiplier);
@@ -148,24 +193,36 @@ function parseWeekendRule(raw: unknown): SiteWeekendPriceRule | null {
   };
 }
 
+/**
+ * Parse one per-person object (`{ amount, included? }`).
+ * Returns null when `amount` is missing/invalid. Invalid `included` → 0.
+ */
+export function parsePerPersonRuleObject(
+  raw: unknown,
+): SitePerPersonPriceRule | null {
+  if (!isPlainObject(raw)) return null;
+  const amount = positiveFinite(raw.amount);
+  if (amount == null) return null;
+  // Missing/invalid included → 0. Clamp to [0, GUEST_COUNT_MAX] (SQL parity;
+  // avoids huge included overflowing to 0 in Postgres integer cast).
+  let included = 0;
+  if (raw.included != null && raw.included !== "") {
+    const includedRaw = positiveFinite(raw.included);
+    if (includedRaw != null) {
+      included = Math.min(GUEST_COUNT_MAX, Math.floor(includedRaw));
+    }
+  }
+  return { amount, included };
+}
+
 /** Prefer camelCase, then snake, then kebab — first *usable* object wins. */
-function parsePerPersonRule(rules: Record<string, unknown>): SitePerPersonPriceRule | null {
+export function parsePerPersonRule(
+  rules: Record<string, unknown>,
+): SitePerPersonPriceRule | null {
   for (const key of ["perPerson", "per_person", "per-person"] as const) {
     if (!(key in rules)) continue;
-    const raw = rules[key];
-    if (!isPlainObject(raw)) continue;
-    const amount = positiveFinite(raw.amount);
-    if (amount == null) continue;
-    // Missing/invalid included → 0. Clamp to [0, GUEST_COUNT_MAX] (SQL parity;
-    // avoids huge included overflowing to 0 in Postgres integer cast).
-    let included = 0;
-    if (raw.included != null && raw.included !== "") {
-      const includedRaw = positiveFinite(raw.included);
-      if (includedRaw != null) {
-        included = Math.min(GUEST_COUNT_MAX, Math.floor(includedRaw));
-      }
-    }
-    return { amount, included };
+    const parsed = parsePerPersonRuleObject(rules[key]);
+    if (parsed) return parsed;
   }
   return null;
 }
@@ -205,7 +262,8 @@ export function applyPerPersonNightlySurcharge(
   return next;
 }
 
-function parseSeasonRule(raw: unknown): SiteSeasonPriceRule | null {
+/** Parse one season object; null when dates/amount/multiplier are unusable. */
+export function parseSeasonRule(raw: unknown): SiteSeasonPriceRule | null {
   if (!isPlainObject(raw)) return null;
   const start = parseMmDd(raw.start);
   const end = parseMmDd(raw.end);
@@ -237,14 +295,6 @@ function parseSeasonRules(rules: Record<string, unknown>): SiteSeasonPriceRule[]
     if (parsed) out.push(parsed);
   }
   return out;
-}
-
-/**
- * Snap float noise then half-up to integer cents — matches Postgres
- * `round(numeric, 2)` better than bare `Math.round(x + EPSILON)`.
- */
-function roundToCents(value: number): number {
-  return Math.round(Number(value.toFixed(6)));
 }
 
 /**

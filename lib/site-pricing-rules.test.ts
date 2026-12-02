@@ -87,13 +87,90 @@ describe("parsePricingRulesInput", () => {
     assert.deepEqual(parsePricingRulesInput(null), { ok: true, data: {} });
   });
 
-  it("accepts a plain JSON object", () => {
+  it("accepts a plain JSON object with a valid weekend rule", () => {
     const result = parsePricingRulesInput(
       '{\n  "weekend": { "multiplier": 1.25 }\n}',
     );
     assert.deepEqual(result, {
       ok: true,
       data: { weekend: { multiplier: 1.25 } },
+    });
+  });
+
+  it("rejects recognized keys with invalid shape (typos / wrong fields)", () => {
+    const cases: Array<{ raw: string; reason: string; path?: string }> = [
+      {
+        raw: '{"weekend":{"multipler":1.5}}',
+        reason: "invalid_weekend",
+        path: "weekend",
+      },
+      {
+        raw: '{"season":{"start":"6-1","end":"08-31","amount":60}}',
+        reason: "invalid_season",
+        path: "season",
+      },
+      {
+        raw: '{"seasons":[{"start":"06-01","end":"08-31","price":60}]}',
+        reason: "invalid_season",
+        path: "seasons[0]",
+      },
+      {
+        raw: '{"weekend":1}',
+        reason: "invalid_weekend",
+        path: "weekend",
+      },
+      {
+        raw: '{"perPerson":{"price":10}}',
+        reason: "invalid_per_person",
+        path: "perPerson",
+      },
+    ];
+    for (const { raw, reason, path } of cases) {
+      const result = parsePricingRulesInput(raw);
+      assert.equal(result.ok, false, raw);
+      if (!result.ok) {
+        assert.equal(result.reason, reason, raw);
+        assert.equal(result.path, path, raw);
+      }
+    }
+  });
+
+  it("rejects absolute amounts outside (0, GUEST_MAX_PRICE_CAP]", () => {
+    const tiny = parsePricingRulesInput(
+      '{"weekend":{"amount":0.001}}',
+    );
+    assert.equal(tiny.ok, false);
+    if (!tiny.ok) {
+      assert.equal(tiny.reason, "amount_out_of_bounds");
+      assert.equal(tiny.path, "weekend");
+    }
+
+    const huge = parsePricingRulesInput(
+      '{"season":{"start":"06-01","end":"08-31","amount":200000}}',
+    );
+    assert.equal(huge.ok, false);
+    if (!huge.ok) {
+      assert.equal(huge.reason, "amount_out_of_bounds");
+      assert.equal(huge.path, "season");
+    }
+  });
+
+  it("warns on unknown top-level keys without blocking save", () => {
+    const result = parsePricingRulesInput(
+      '{"weekends":{"multiplier":1.5},"weekend":{"multiplier":1.25}}',
+    );
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.deepEqual(result.unknownKeys, ["weekends"]);
+      assert.deepEqual(result.data.weekend, { multiplier: 1.25 });
+    }
+  });
+
+  it("allows null to clear a recognized key", () => {
+    const result = parsePricingRulesInput('{"weekend":null,"season":null}');
+    assert.deepEqual(result, {
+      ok: true,
+      data: { weekend: null, season: null },
     });
   });
 
@@ -192,7 +269,11 @@ describe("parsePricingRulesInput", () => {
 
   it("pins duplicate JSON keys as last-wins (JSON.parse)", () => {
     const result = parsePricingRulesInput('{"a":1,"a":2}');
-    assert.deepEqual(result, { ok: true, data: { a: 2 } });
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.deepEqual(result.data, { a: 2 });
+      assert.deepEqual(result.unknownKeys, ["a"]);
+    }
   });
 });
 
@@ -204,15 +285,30 @@ describe("validatePricingRulesValue / resolvePricingRulesForWrite", () => {
     });
   });
 
-  it("accepts object and string inputs", () => {
-    assert.deepEqual(resolvePricingRulesForWrite({ weekend: 1 }), {
-      ok: true,
-      data: { weekend: 1 },
-    });
-    assert.deepEqual(resolvePricingRulesForWrite('{"weekend":1}'), {
-      ok: true,
-      data: { weekend: 1 },
-    });
+  it("accepts object and string inputs with valid weekend rules", () => {
+    assert.deepEqual(
+      resolvePricingRulesForWrite({ weekend: { multiplier: 1.2 } }),
+      {
+        ok: true,
+        data: { weekend: { multiplier: 1.2 } },
+      },
+    );
+    assert.deepEqual(
+      resolvePricingRulesForWrite('{"weekend":{"amount":55}}'),
+      {
+        ok: true,
+        data: { weekend: { amount: 55 } },
+      },
+    );
+  });
+
+  it("rejects invalid recognized shapes on write resolve", () => {
+    const result = resolvePricingRulesForWrite({ weekend: 1 });
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.reason, "invalid_weekend");
+      assert.equal(result.path, "weekend");
+    }
   });
 
   it("returns invalid_json for BigInt (no throw)", () => {
@@ -279,5 +375,26 @@ describe("isParsePricingRulesReason / pricingRulesErrorMessageKey", () => {
       pricingRulesErrorMessageKey("shared_ref"),
       "pricingRulesSharedRef",
     );
+    assert.equal(
+      pricingRulesErrorMessageKey("invalid_weekend"),
+      "pricingRulesInvalidWeekend",
+    );
+    assert.equal(
+      pricingRulesErrorMessageKey("invalid_season"),
+      "pricingRulesInvalidSeason",
+    );
+    assert.equal(
+      pricingRulesErrorMessageKey("invalid_per_person"),
+      "pricingRulesInvalidPerPerson",
+    );
+    assert.equal(
+      pricingRulesErrorMessageKey("amount_out_of_bounds"),
+      "pricingRulesAmountOutOfBounds",
+    );
+  });
+
+  it("type-guards new shape reasons", () => {
+    assert.equal(isParsePricingRulesReason("invalid_weekend"), true);
+    assert.equal(isParsePricingRulesReason("amount_out_of_bounds"), true);
   });
 });
