@@ -73,6 +73,16 @@ export async function handleConfirmationEmailRetryCron(
       );
     }
 
+    const hardFailures = result.results.filter((r) => !r.ok && !r.soft);
+    if (hardFailures.length > 0) {
+      console.info("[bookings] confirmation email sweep hard failures", {
+        failed: hardFailures.map((r) => ({
+          bookingId: r.bookingId,
+          error: r.error ?? "unknown",
+        })),
+      });
+    }
+
     // Always 200 on a completed sweep — including soft Resend misses (D9).
     // Hard per-row failures are reported in the body for ops, not as HTTP 5xx.
     return jsonResponse(
@@ -85,6 +95,7 @@ export async function handleConfirmationEmailRetryCron(
         softFailed: result.softFailed,
         failed: result.failed,
         capped: result.capped,
+        deferred: result.deferred,
         limit: result.limit,
         recencyDays: result.recencyDays,
         maxAttempts: result.maxAttempts ?? CONFIRMATION_EMAIL_MAX_ATTEMPTS,

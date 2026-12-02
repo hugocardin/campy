@@ -1,24 +1,38 @@
 /**
  * #93: confirmation-email retry sweeper policy (pure helpers).
  * Cron re-invokes send-booking-confirmation for confirmed rows missing sent_at.
+ *
+ * Effective cadence note: Vercel Cron is daily (`vercel.json`). Backoff /
+ * 1h soft-poll constants matter for manual Actions runs or a future hourly
+ * trigger (e.g. with D9); they do not change the daily primary schedule.
  */
 
 /** Stop retrying after this many counted failures. */
 export const CONFIRMATION_EMAIL_MAX_ATTEMPTS = 8;
 
 /**
- * Only retry bookings whose `updated_at` (confirm-time proxy) falls inside
- * this window. Older unsent rows stay visible via last_error for ops.
+ * Only retry bookings whose `updated_at` (confirm-time proxy from RPCs; no
+ * generic updated_at trigger) falls inside this window. Also require
+ * `check_out >= today` so we do not email after the stay has ended.
  */
 export const CONFIRMATION_EMAIL_RECENCY_DAYS = 14;
 
 /** Max rows claimed/invoked per cron run. */
 export const CONFIRMATION_EMAIL_SWEEP_LIMIT = 40;
 
+/**
+ * Stop starting new invokes after this wall-clock budget so the route can
+ * return JSON before `maxDuration` kills it.
+ */
+export const CONFIRMATION_EMAIL_SWEEP_DEADLINE_MS = 45_000;
+
 /** Match Edge Function claim stale window (5 minutes). */
 export const CONFIRMATION_EMAIL_CLAIM_STALE_MS = 5 * 60 * 1000;
 
-/** Soft poll while Resend secrets are missing (D9) — do not burn attempts. */
+/**
+ * Soft poll while Resend secrets are missing (D9) — do not burn attempts.
+ * With daily cron this is a floor for manual / more frequent runs.
+ */
 export const CONFIRMATION_EMAIL_RESEND_MISSING_RETRY_MS = 60 * 60 * 1000;
 
 /** Base backoff between counted failures (doubles per attempt, capped). */
@@ -32,17 +46,22 @@ export const CONFIRMATION_EMAIL_SOFT_ERRORS = new Set([
   "claim_in_progress",
 ]);
 
-/** Terminal skips — stop retrying without waiting for the attempt cap. */
+/**
+ * Terminal skips — stop retrying without waiting for the attempt cap.
+ * Do **not** include `resend_idempotency_conflict`: the Edge Function sets
+ * `retryable: true` for concurrent_idempotent_requests and `false` for
+ * invalid_idempotent_request — respect `outcome.retryable` instead.
+ */
 export const CONFIRMATION_EMAIL_TERMINAL_ERRORS = new Set([
   "no_email",
   "not_confirmed",
   "not_found",
-  "resend_idempotency_conflict",
 ]);
 
 export type ConfirmationEmailRetryCandidate = {
   id: string;
   updated_at: string | null;
+  check_out: string | null;
   confirmation_email_attempt_count: number;
   confirmation_email_last_error: string | null;
   confirmation_email_last_attempt_at: string | null;
@@ -57,16 +76,40 @@ export type ConfirmationEmailOutcomeInput = {
   retryable?: boolean;
 };
 
+export type ConfirmationEmailOutcomeMode =
+  | "success"
+  | "soft"
+  | "counted"
+  | "terminal";
+
 export type ConfirmationEmailPersistPatch = {
   confirmation_email_last_attempt_at: string;
   confirmation_email_last_error: string | null;
+  /** Absolute count for terminal; counted mode is handled atomically in SQL. */
   confirmation_email_attempt_count?: number;
+  /** When true, persist must not require `sent_at IS NULL` (success clear). */
+  allowWhenSent?: boolean;
+  /** Prefer SQL atomic +1 instead of writing attempt_count from the app. */
+  atomicIncrement?: boolean;
 };
 
 function parseIsoMs(value: string | null | undefined): number | null {
   if (value == null || value === "") return null;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : null;
+}
+
+export function utcDateStringFromMs(nowMs: number): string {
+  return new Date(nowMs).toISOString().slice(0, 10);
+}
+
+/** Half-open stay still open when check_out (exclusive morning) is today or later. */
+export function isConfirmationEmailStayOpen(
+  checkOut: string | null | undefined,
+  nowMs: number,
+): boolean {
+  if (checkOut == null || checkOut === "") return false;
+  return checkOut.slice(0, 10) >= utcDateStringFromMs(nowMs);
 }
 
 export function confirmationEmailRetryDelayMs(attemptCount: number): number {
@@ -140,53 +183,65 @@ export function isWithinConfirmationEmailRecency(
   return nowMs - updatedMs <= recencyDays * 24 * 60 * 60 * 1000;
 }
 
-/**
- * Build the row patch after an invoke. Returns null when nothing should change
- * (e.g. already_sent with no prior error).
- */
-export function buildConfirmationEmailPersistPatch(
-  currentAttemptCount: number,
+export function confirmationEmailErrorName(
   outcome: ConfirmationEmailOutcomeInput,
-  nowIso: string = new Date().toISOString(),
-): ConfirmationEmailPersistPatch | null {
+): string {
+  if (outcome.ok && outcome.skipped === "no_email") return "no_email";
+  if (
+    typeof outcome.error === "string" &&
+    outcome.error.trim()
+  ) {
+    return outcome.error.trim();
+  }
+  return "unknown";
+}
+
+export function resolveConfirmationEmailOutcomeMode(
+  outcome: ConfirmationEmailOutcomeInput,
+): ConfirmationEmailOutcomeMode {
   if (outcome.ok) {
-    if (outcome.skipped === "already_sent") {
-      return {
-        confirmation_email_last_attempt_at: nowIso,
-        confirmation_email_last_error: null,
-      };
-    }
-    if (outcome.skipped === "no_email") {
-      return {
-        confirmation_email_last_attempt_at: nowIso,
-        confirmation_email_last_error: "no_email",
-        confirmation_email_attempt_count: CONFIRMATION_EMAIL_MAX_ATTEMPTS,
-      };
-    }
-    // Successful send (Edge Function stamps sent_at).
-    return {
-      confirmation_email_last_attempt_at: nowIso,
-      confirmation_email_last_error: null,
-    };
+    if (outcome.skipped === "no_email") return "terminal";
+    return "success";
   }
 
-  const errorName =
-    typeof outcome.error === "string" && outcome.error.trim()
-      ? outcome.error.trim()
-      : "unknown";
-
-  if (CONFIRMATION_EMAIL_SOFT_ERRORS.has(errorName)) {
-    return {
-      confirmation_email_last_attempt_at: nowIso,
-      confirmation_email_last_error: errorName,
-      // Do not burn the attempt budget (D9 missing Resend / in-flight claim).
-    };
-  }
-
+  const errorName = confirmationEmailErrorName(outcome);
+  if (CONFIRMATION_EMAIL_SOFT_ERRORS.has(errorName)) return "soft";
   if (
     CONFIRMATION_EMAIL_TERMINAL_ERRORS.has(errorName) ||
     outcome.retryable === false
   ) {
+    return "terminal";
+  }
+  return "counted";
+}
+
+/**
+ * Build a local patch description for tests / docs. Production persist uses
+ * `record_confirmation_email_outcome` (atomic counted increment).
+ */
+export function buildConfirmationEmailPersistPatch(
+  outcome: ConfirmationEmailOutcomeInput,
+  nowIso: string = new Date().toISOString(),
+): ConfirmationEmailPersistPatch {
+  const mode = resolveConfirmationEmailOutcomeMode(outcome);
+  const errorName = confirmationEmailErrorName(outcome);
+
+  if (mode === "success") {
+    return {
+      confirmation_email_last_attempt_at: nowIso,
+      confirmation_email_last_error: null,
+      allowWhenSent: true,
+    };
+  }
+
+  if (mode === "soft") {
+    return {
+      confirmation_email_last_attempt_at: nowIso,
+      confirmation_email_last_error: errorName,
+    };
+  }
+
+  if (mode === "terminal") {
     return {
       confirmation_email_last_attempt_at: nowIso,
       confirmation_email_last_error: errorName,
@@ -194,14 +249,10 @@ export function buildConfirmationEmailPersistPatch(
     };
   }
 
-  const nextCount = Math.min(
-    currentAttemptCount + 1,
-    CONFIRMATION_EMAIL_MAX_ATTEMPTS,
-  );
   return {
     confirmation_email_last_attempt_at: nowIso,
     confirmation_email_last_error: errorName,
-    confirmation_email_attempt_count: nextCount,
+    atomicIncrement: true,
   };
 }
 
@@ -221,9 +272,18 @@ export function selectConfirmationEmailRetryCandidates(
     .filter(
       (row) =>
         isWithinConfirmationEmailRecency(row.updated_at, nowMs, recencyDays) &&
+        isConfirmationEmailStayOpen(row.check_out, nowMs) &&
         isConfirmationEmailDue(row, nowMs),
     )
     .sort((a, b) => {
+      // Oldest attempts first (null = never attempted) to avoid starvation.
+      const aAttempt = parseIsoMs(a.confirmation_email_last_attempt_at);
+      const bAttempt = parseIsoMs(b.confirmation_email_last_attempt_at);
+      if (aAttempt == null && bAttempt != null) return -1;
+      if (aAttempt != null && bAttempt == null) return 1;
+      if (aAttempt != null && bAttempt != null && aAttempt !== bAttempt) {
+        return aAttempt - bAttempt;
+      }
       const aMs = parseIsoMs(a.updated_at) ?? 0;
       const bMs = parseIsoMs(b.updated_at) ?? 0;
       return bMs - aMs;

@@ -24,7 +24,7 @@ COMMENT ON COLUMN public.bookings.confirmation_email_attempt_count IS
   '#93: counted failed confirmation-email sends (excludes resend_not_configured soft skips). Cap stops the sweeper. Server-owned.';
 
 COMMENT ON COLUMN public.bookings.confirmation_email_last_error IS
-  '#93: last confirmation-email failure / skip reason (e.g. resend_not_configured, resend_failed, no_email). Cleared on successful send. Server-owned.';
+  '#93: last confirmation-email failure / skip reason (e.g. resend_not_configured, resend_failed, no_email). Cleared by record_confirmation_email_outcome(success) / Edge Function on successful send. Server-owned.';
 
 COMMENT ON COLUMN public.bookings.confirmation_email_last_attempt_at IS
   '#93: when the app last invoked send-booking-confirmation for this row (success or failure). Used for sweeper backoff. Server-owned.';

@@ -2,8 +2,8 @@
 #
 # Primary schedule is Vercel Cron (`vercel.json` → GET the route with CRON_SECRET).
 # Overlapping runs are safe: Edge Function claim + Resend Idempotency-Key +
-# attempt/backoff columns. Soft-skip when GitHub secrets are unset (D9 / local).
-# Soft-fail when Resend is unset: route returns HTTP 200 with softFailed counts.
+# atomic record_confirmation_email_outcome. Soft-skip when GitHub secrets are
+# unset (D9 / local). Soft-fail when Resend is unset: HTTP 200 + softFailed.
 name: Booking confirmation email cron
 
 on:

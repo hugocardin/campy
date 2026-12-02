@@ -22,6 +22,37 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
   return (await res.json()) as Record<string, unknown>;
 }
 
+function okSweep(
+  overrides: Partial<{
+    softFailed: number;
+    failed: number;
+    capped: number;
+    deferred: number;
+    results: Array<{
+      bookingId: string;
+      ok: boolean;
+      error?: string;
+      soft?: boolean;
+    }>;
+  }> = {},
+) {
+  return {
+    kind: "success" as const,
+    scanned: 2,
+    selected: 2,
+    sent: 0,
+    skipped: 0,
+    softFailed: overrides.softFailed ?? 0,
+    failed: overrides.failed ?? 0,
+    capped: overrides.capped ?? 0,
+    deferred: overrides.deferred ?? 0,
+    limit: 40,
+    recencyDays: 14,
+    maxAttempts: 8,
+    results: overrides.results ?? [],
+  };
+}
+
 describe("handleConfirmationEmailRetryCron", () => {
   const prevSecret = process.env.CRON_SECRET;
 
@@ -34,20 +65,7 @@ describe("handleConfirmationEmailRetryCron", () => {
     let called = 0;
     const sweep: ConfirmationEmailRetryCronSweepFn = async () => {
       called += 1;
-      return {
-        kind: "success",
-        scanned: 0,
-        selected: 0,
-        sent: 0,
-        skipped: 0,
-        softFailed: 0,
-        failed: 0,
-        capped: 0,
-        limit: 40,
-        recencyDays: 14,
-        maxAttempts: 8,
-        results: [],
-      };
+      return okSweep();
     };
 
     const res = await handleConfirmationEmailRetryCron(req(), {
@@ -66,20 +84,7 @@ describe("handleConfirmationEmailRetryCron", () => {
   it("200 even when softFailed (Resend missing)", async () => {
     const res = await handleConfirmationEmailRetryCron(req("Bearer x"), {
       authorize: () => true,
-      sweep: async () => ({
-        kind: "success",
-        scanned: 2,
-        selected: 2,
-        sent: 0,
-        skipped: 0,
-        softFailed: 2,
-        failed: 0,
-        capped: 0,
-        limit: 40,
-        recencyDays: 14,
-        maxAttempts: 8,
-        results: [],
-      }),
+      sweep: async () => okSweep({ softFailed: 2 }),
     });
 
     assert.equal(res.status, 200);
@@ -87,6 +92,7 @@ describe("handleConfirmationEmailRetryCron", () => {
     assert.equal(body.ok, true);
     assert.equal(body.softFailed, 2);
     assert.equal(body.sent, 0);
+    assert.equal(body.deferred, 0);
   });
 
   it("502 on query_error", async () => {
@@ -114,20 +120,7 @@ describe("handleConfirmationEmailRetryCron", () => {
     let called = 0;
     const sweep: ConfirmationEmailRetryCronSweepFn = async () => {
       called += 1;
-      return {
-        kind: "success",
-        scanned: 0,
-        selected: 0,
-        sent: 0,
-        skipped: 0,
-        softFailed: 0,
-        failed: 0,
-        capped: 0,
-        limit: 40,
-        recencyDays: 14,
-        maxAttempts: 8,
-        results: [],
-      };
+      return okSweep();
     };
 
     delete process.env.CRON_SECRET;

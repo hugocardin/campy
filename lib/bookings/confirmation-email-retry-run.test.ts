@@ -32,10 +32,12 @@ describe("executeConfirmationEmailRetrySweep", () => {
       listCandidates: async () => ({
         kind: "ok",
         scanned: 1,
+        capped: 0,
         rows: [
           {
             id: bookingId,
             updated_at: "2026-12-02T04:00:00.000Z",
+            check_out: "2099-01-01",
             confirmation_email_attempt_count: 0,
             confirmation_email_last_error: null,
             confirmation_email_last_attempt_at: null,
@@ -63,19 +65,23 @@ describe("executeConfirmationEmailRetrySweep", () => {
       assert.equal(result.sent, 0);
       assert.equal(result.softFailed, 1);
       assert.equal(result.failed, 0);
+      assert.equal(result.deferred, 0);
     }
   });
 
-  it("counts sent and skipped", async () => {
+  it("defers remaining rows when the wall-clock deadline is hit", async () => {
     const result = await executeConfirmationEmailRetrySweep({
       nowMs: Date.parse("2026-12-02T05:00:00.000Z"),
+      deadlineMs: 0,
       listCandidates: async () => ({
         kind: "ok",
         scanned: 2,
+        capped: 3,
         rows: [
           {
             id: "44444444-4444-4444-8444-444444444444",
             updated_at: "2026-12-02T04:30:00.000Z",
+            check_out: "2099-01-01",
             confirmation_email_attempt_count: 0,
             confirmation_email_last_error: null,
             confirmation_email_last_attempt_at: null,
@@ -85,6 +91,50 @@ describe("executeConfirmationEmailRetrySweep", () => {
           {
             id: "55555555-5555-4555-8555-555555555555",
             updated_at: "2026-12-02T04:20:00.000Z",
+            check_out: "2099-01-01",
+            confirmation_email_attempt_count: 1,
+            confirmation_email_last_error: "resend_failed",
+            confirmation_email_last_attempt_at: "2026-12-01T01:00:00.000Z",
+            confirmation_email_claimed_at: null,
+            confirmation_locale: "en-CA",
+          },
+        ],
+      }),
+      send: async () => {
+        throw new Error("should not send when already past deadline");
+      },
+    });
+
+    assert.equal(result.kind, "success");
+    if (result.kind === "success") {
+      assert.equal(result.deferred, 2);
+      assert.equal(result.sent, 0);
+      assert.equal(result.capped, 3);
+    }
+  });
+
+  it("counts sent and skipped", async () => {
+    const result = await executeConfirmationEmailRetrySweep({
+      nowMs: Date.parse("2026-12-02T05:00:00.000Z"),
+      listCandidates: async () => ({
+        kind: "ok",
+        scanned: 2,
+        capped: 0,
+        rows: [
+          {
+            id: "44444444-4444-4444-8444-444444444444",
+            updated_at: "2026-12-02T04:30:00.000Z",
+            check_out: "2099-01-01",
+            confirmation_email_attempt_count: 0,
+            confirmation_email_last_error: null,
+            confirmation_email_last_attempt_at: null,
+            confirmation_email_claimed_at: null,
+            confirmation_locale: null,
+          },
+          {
+            id: "55555555-5555-4555-8555-555555555555",
+            updated_at: "2026-12-02T04:20:00.000Z",
+            check_out: "2099-01-01",
             confirmation_email_attempt_count: 1,
             confirmation_email_last_error: "resend_failed",
             confirmation_email_last_attempt_at: "2026-12-01T01:00:00.000Z",

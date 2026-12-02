@@ -2,6 +2,7 @@ import {
   BOOKING_CONFIRMATION_FUNCTION,
   buildBookingConfirmationInvokeBody,
 } from "@/lib/bookings/confirmation-email";
+import type { ConfirmationEmailOutcomeInput } from "@/lib/bookings/confirmation-email-retry";
 import {
   FunctionsFetchError,
   FunctionsHttpError,
@@ -32,6 +33,11 @@ export type BookingConfirmationInvoker = (input: {
   locale?: string | null;
 }) => Promise<FunctionsInvokeResult>;
 
+export type BookingConfirmationOutcomePersister = (input: {
+  bookingId: string;
+  outcome: ConfirmationEmailOutcomeInput;
+}) => Promise<void>;
+
 async function defaultInvoke(input: {
   bookingId: string;
   locale?: string | null;
@@ -48,6 +54,16 @@ async function defaultInvoke(input: {
       ? { "x-campy-booking-email-secret": invokeSecret }
       : undefined,
   });
+}
+
+async function defaultPersistOutcome(input: {
+  bookingId: string;
+  outcome: ConfirmationEmailOutcomeInput;
+}): Promise<void> {
+  const { persistConfirmationEmailOutcome } = await import(
+    "@/lib/bookings/confirmation-email-outcome"
+  );
+  await persistConfirmationEmailOutcome(input);
 }
 
 function defaultRetryableForStatus(status: number | undefined): boolean {
@@ -88,28 +104,16 @@ async function readFunctionsHttpErrorBody(
   return { errorName, retryable, status };
 }
 
-async function maybePersistOutcome(input: {
-  bookingId: string;
-  persistOutcome: boolean;
-  currentAttemptCount: number;
-  outcome: RequestBookingConfirmationEmailResult;
-}): Promise<void> {
-  if (!input.persistOutcome) return;
-  // Lazy import keeps unit tests free of server-only / admin client.
-  const { persistConfirmationEmailOutcome } = await import(
-    "@/lib/bookings/confirmation-email-outcome"
-  );
-  await persistConfirmationEmailOutcome({
-    bookingId: input.bookingId,
-    currentAttemptCount: input.currentAttemptCount,
-    outcome: input.outcome.ok
-      ? { ok: true, skipped: input.outcome.skipped }
-      : {
-          ok: false,
-          error: input.outcome.error,
-          retryable: input.outcome.retryable,
-        },
-  });
+function toPersistOutcome(
+  outcome: RequestBookingConfirmationEmailResult,
+): ConfirmationEmailOutcomeInput {
+  return outcome.ok
+    ? { ok: true, skipped: outcome.skipped }
+    : {
+        ok: false,
+        error: outcome.error,
+        retryable: outcome.retryable,
+      };
 }
 
 /**
@@ -121,27 +125,35 @@ export async function requestBookingConfirmationEmail(input: {
   locale?: string | null;
   invoke?: BookingConfirmationInvoker;
   /**
-   * Persist attempt / last_error after invoke (#93). Default true so the
-   * confirm `after()` path feeds the sweeper. Sweep run sets false and
-   * records once itself.
+   * Persist attempt / last_error after invoke (#93) via atomic RPC.
+   * Default true so the confirm `after()` path and Phase F webhook feed the
+   * sweeper without resetting the attempt budget (SQL does `least(count+1, max)`).
    */
   persistOutcome?: boolean;
-  /** Current attempt_count when persisting (default 0). */
-  currentAttemptCount?: number;
+  /** Test injection; production uses `persistConfirmationEmailOutcome`. */
+  persist?: BookingConfirmationOutcomePersister;
 }): Promise<RequestBookingConfirmationEmailResult> {
   const invoke = input.invoke ?? defaultInvoke;
   const persistOutcome = input.persistOutcome !== false;
-  const currentAttemptCount = input.currentAttemptCount ?? 0;
+  const persist = input.persist ?? defaultPersistOutcome;
 
   const finish = async (
     outcome: RequestBookingConfirmationEmailResult,
   ): Promise<RequestBookingConfirmationEmailResult> => {
-    await maybePersistOutcome({
-      bookingId: input.bookingId,
-      persistOutcome,
-      currentAttemptCount,
-      outcome,
-    });
+    if (persistOutcome) {
+      try {
+        await persist({
+          bookingId: input.bookingId,
+          outcome: toPersistOutcome(outcome),
+        });
+      } catch (err) {
+        // Soft-fail: never change the invoke result if persist throws.
+        console.error("[bookings] confirmation email persist wrapper threw", {
+          bookingId: input.bookingId,
+          err,
+        });
+      }
+    }
     return outcome;
   };
 

@@ -270,12 +270,12 @@ webhook should reuse `lib/bookings/request-confirmation-email.ts`.
 
 | Piece | Detail |
 | --- | --- |
-| Migrations | `20261201191229_bookings_confirmation_email_sent_at` + `20261201191747_bookings_confirmation_email_claim_locale` + `20261202052928_bookings_confirmation_email_retry` — server-owned; **not** in `BOOKING_GUEST_COLUMNS` |
+| Migrations | `20261201191229_bookings_confirmation_email_sent_at` + `20261201191747_bookings_confirmation_email_claim_locale` + `20261202052928_bookings_confirmation_email_retry` + `20261202164628_bookings_confirmation_email_retry_review_fix` — server-owned; **not** in `BOOKING_GUEST_COLUMNS` |
 | Function | `supabase/functions/send-booking-confirmation` — `verify_jwt` pinned in `config.toml`; service_role Bearer (optional invoke secret). CI `deno check` uses Deno **2.1.4** (Edge Runtime compatible); **no** committed `deno.lock` (avoids lockfile v5 boot failures on older edge-runtime). |
 | Idempotency | Claim row before Resend + Resend `Idempotency-Key: booking-confirmation/<id>` |
 | Locale | `bookings.confirmation_locale` stamped at **create** (confirm fills only if still NULL); function builds from the row |
 | Email | Guest `profiles.email`; park, site, location, check-in / last night / check-out, nights, total |
-| Retry (#93) | Cron `/api/cron/booking-confirmation-email-sweep` — 14-day recency, attempt cap 8, backoff; `resend_not_configured` does not burn attempts; HTTP 200 with `softFailed` when Resend unset |
+| Retry (#93) | Cron `/api/cron/booking-confirmation-email-sweep` — 14-day `updated_at` recency + `check_out >= today`, attempt cap 8, atomic `record_confirmation_email_outcome`, 45s deadline/`deferred`; `resend_not_configured` does not burn attempts; HTTP 200 with `softFailed` when Resend unset. Primary schedule is **daily** (backoff constants apply to manual / future hourly runs). |
 
 **Edge Function secrets** — **not required to merge D7 / #93** (parked as **D9**):
 

@@ -568,9 +568,15 @@ Deno.serve(async (req) => {
   }
 
   const sentAt = new Date().toISOString();
+  // Clear last_error alongside sent_at so a prior failed attempt does not
+  // linger on a successfully emailed row (#99 review).
   const { error: markError } = await admin
     .from("bookings")
-    .update({ confirmation_email_sent_at: sentAt })
+    .update({
+      confirmation_email_sent_at: sentAt,
+      confirmation_email_last_error: null,
+      confirmation_email_last_attempt_at: sentAt,
+    })
     .eq("id", row.id)
     .is("confirmation_email_sent_at", null);
 
