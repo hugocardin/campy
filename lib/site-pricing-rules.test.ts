@@ -225,10 +225,9 @@ describe("parsePricingRulesInput", () => {
     );
     assert.equal(result.ok, true);
     if (result.ok) {
-      assert.ok(
-        result.warnings?.includes("season shadowed by seasons"),
-        String(result.warnings),
-      );
+      assert.deepEqual(result.warnings, [
+        { code: "season_shadowed", path: "season", other: "seasons" },
+      ]);
     }
   });
 

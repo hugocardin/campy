@@ -41,12 +41,15 @@
     "pricingRulesHint": "Objet JSON facultatif (max. {max, number} caractères une fois minifié). La mise en forme n’est pas conservée. Doit être un objet, pas un tableau. Les clés reconnues sont validées à l’enregistrement (fautes de frappe et montants/multiplicateurs hors limites refusés). Les multiplicateurs doivent être entre {multiplierMin, number} et {multiplierMax, number}. Avec des dates de séjour, la recherche et la réservation appliquent weekend/saison; sans dates, la recherche utilise le tarif de base (plus par personne si un nombre de voyageurs est indiqué). weekend.amount remplace le prix saison pour ven/sam (préférez multiplier pour composer). Clés perPerson / per_person / per-person avec amount et included facultatif — si le nombre de voyageurs est indiqué, ajoute max(0, voyageurs − included) × amount (included vaut 0 par défaut).",
     "pricingRulesEmpty": "Aucune (objet vide)",
     "pricingRulesUnexpected": "La valeur enregistrée n’était pas un objet JSON et a été remplacée par un objet vide pour l’édition. L’enregistrement l’écrasera.",
-    "pricingRulesStoredOutOfBounds": "La valeur enregistrée ne passe plus la validation; elle sera conservée telle quelle sauf si vous modifiez ce champ. {detail}",
     "pricingRulesStoredInvalid": "La valeur enregistrée ne passe plus la validation; elle sera conservée telle quelle sauf si vous modifiez ce champ. {detail}",
     "pricingRulesUnknownKeys": "Clé(s) non reconnue(s) ignorée(s) pour la tarification : {keys}",
     "pricingRulesUnknownKeysMore": "Clé(s) non reconnue(s) ignorée(s) pour la tarification : {keys}, et {more, number} de plus",
     "pricingRulesShadowWarnings": "Remarque : {keys}",
     "pricingRulesShadowWarningsMore": "Remarque : {keys}, et {more, number} de plus",
+    "pricingRulesWarnSeasonShadowed": "«\u00A0{path}\u00A0» est masqué par «\u00A0{other}\u00A0» et ne s’appliquera pas",
+    "pricingRulesWarnPerPersonShadowed": "«\u00A0{path}\u00A0» est masqué par «\u00A0{other}\u00A0» et ne s’appliquera pas",
+    "pricingRulesWarnAmountOverMultiplier": "À «\u00A0{path}\u00A0», amount l’emporte sur multiplier",
+    "pricingRulesWarnSeasonOverlap": "«\u00A0{path}\u00A0» chevauche «\u00A0{other}\u00A0» (la première correspondance gagne)",
     "pricingRulesViewHint": "Règles JSON. Reconnues : weekend (ven/sam montant ou multiplicateur), season/seasons (plages MM-JJ), perPerson avec amount et included facultatif. weekend.amount remplace la saison ven/sam; préférez multiplier pour composer. Par personne s’applique lorsque les voyageurs indiquent un nombre de personnes."
   },
 

@@ -41,12 +41,15 @@
     "pricingRulesHint": "Optional JSON object (max {max, number} characters when minified). Formatting is not preserved. Must be an object, not an array. Recognized keys are validated on save (typos and out-of-bounds amounts/multipliers are rejected). Multipliers must be between {multiplierMin, number} and {multiplierMax, number}. With stay dates, guest search and booking use weekend/season rules; without dates, search uses the base price (plus per-person when a guest count is set). weekend.amount replaces the season-adjusted Fri/Sat price (use weekend.multiplier to compose). perPerson / per_person / per-person keys with amount and optional included — when guest count is set, add max(0, guests − included) × amount (included defaults to 0).",
     "pricingRulesEmpty": "None (empty object)",
     "pricingRulesUnexpected": "Stored value was not a JSON object and was replaced with an empty object for editing. Saving will overwrite it.",
-    "pricingRulesStoredOutOfBounds": "Stored value no longer passes validation; it will be kept unchanged unless you edit it. {detail}",
     "pricingRulesStoredInvalid": "Stored value no longer passes validation; it will be kept unchanged unless you edit it. {detail}",
     "pricingRulesUnknownKeys": "Unrecognized key(s) will be ignored when pricing: {keys}",
     "pricingRulesUnknownKeysMore": "Unrecognized key(s) will be ignored when pricing: {keys}, and {more, number} more",
     "pricingRulesShadowWarnings": "Note: {keys}",
     "pricingRulesShadowWarningsMore": "Note: {keys}, and {more, number} more",
+    "pricingRulesWarnSeasonShadowed": "“{path}” is shadowed by “{other}” and will not apply",
+    "pricingRulesWarnPerPersonShadowed": "“{path}” is shadowed by “{other}” and will not apply",
+    "pricingRulesWarnAmountOverMultiplier": "At “{path}”, amount wins over multiplier",
+    "pricingRulesWarnSeasonOverlap": "“{path}” overlaps “{other}” (first match wins)",
     "pricingRulesViewHint": "JSON pricing rules. Recognized: weekend (Fri/Sat amount or multiplier), season/seasons (MM-DD ranges), perPerson with amount and optional included. weekend.amount replaces season for Fri/Sat; prefer multiplier to compose. Per-person applies when guests set a guest count."
   },
 

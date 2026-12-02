@@ -53,11 +53,14 @@ import {
   PRICING_RULES_MAX_DEPTH,
   PRICING_RULES_MULTIPLIER_MAX,
   PRICING_RULES_MULTIPLIER_MIN,
+  PRICING_RULES_WARNING_KEYS_PREVIEW,
   type ParsePricingRulesReason,
+  type PricingRulesWarning,
   formatPricingRulesWarningKeys,
   isParsePricingRulesReason,
   pricingRulesDefaultPath,
   pricingRulesErrorMessageKey,
+  pricingRulesWarningMessageKey,
 } from "@/lib/site-pricing-rules";
 
 const DRIVEWAY_NONE = "__none__";
@@ -202,8 +205,23 @@ export default function SiteFormClient({
   const pricingRulesUnknownPreview = formatPricingRulesWarningKeys(
     pricingRulesUnknownKeys,
   );
+
+  const translatePricingRulesWarning = (
+    warning: PricingRulesWarning,
+  ): string => {
+    const key = pricingRulesWarningMessageKey(warning.code);
+    return t_sites(`form.${key}`, {
+      path: warning.path,
+      other: warning.other ?? "",
+    });
+  };
+
+  const pricingRulesWarningTexts = pricingRulesWarnings.map(
+    translatePricingRulesWarning,
+  );
   const pricingRulesWarningsPreview = formatPricingRulesWarningKeys(
-    pricingRulesWarnings,
+    pricingRulesWarningTexts,
+    PRICING_RULES_WARNING_KEYS_PREVIEW,
   );
 
   const showPricingRulesInlineError =

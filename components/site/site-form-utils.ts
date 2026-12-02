@@ -7,6 +7,7 @@ import {
   parsePricingRulesInput,
   type ParsePricingRulesResult,
   type PricingRulesObject,
+  type PricingRulesWarning,
 } from "@/lib/site-pricing-rules";
 
 export type SiteFormData = {
@@ -47,7 +48,7 @@ export type ResolvePricingRulesFormStateResult = {
   /** Unknown keys (top-level or dotted) when parse succeeded. */
   unknownKeys: string[];
   /** Shadowed-rule / amount-vs-multiplier notes when parse succeeded. */
-  warnings: string[];
+  warnings: PricingRulesWarning[];
 };
 
 /**

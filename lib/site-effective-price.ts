@@ -128,7 +128,11 @@ export function isoDowUtc(isoDate: string): number {
  * Inclusive MM-DD range. `end: 02-28` also covers calendar Feb 29
  * (leap nights mid-winter / wrap seasons).
  */
-function mmDdInRange(md: number, start: number, end: number): boolean {
+export function pricingRuleMmDdInRange(
+  md: number,
+  start: number,
+  end: number,
+): boolean {
   if (md === 229 && end === 228) {
     // end Feb 28 → include Feb 29
     if (start <= end) return start <= 229;
@@ -137,6 +141,8 @@ function mmDdInRange(md: number, start: number, end: number): boolean {
   if (start <= end) return md >= start && md <= end;
   return md >= start || md <= end;
 }
+
+const mmDdInRange = pricingRuleMmDdInRange;
 
 /**
  * Snap float noise then half-up to integer cents — matches Postgres

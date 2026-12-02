@@ -12,6 +12,7 @@ import {
   isRecognizedPricingRuleKey,
   parsePricingRuleMmDd,
   pricingRuleAmountInBounds,
+  pricingRuleMmDdInRange,
   pricingRulePositiveFinite,
 } from "@/lib/site-effective-price";
 
@@ -79,15 +80,30 @@ export type ParsePricingRulesFailure = {
   path?: string;
 };
 
+export const PRICING_RULES_WARNING_CODES = [
+  "season_shadowed",
+  "per_person_shadowed",
+  "amount_over_multiplier",
+  "season_overlap",
+] as const;
+
+export type PricingRulesWarningCode =
+  (typeof PRICING_RULES_WARNING_CODES)[number];
+
+/** Structured non-blocking admin warning (localized in the form). */
+export type PricingRulesWarning = {
+  code: PricingRulesWarningCode;
+  path: string;
+  other?: string;
+};
+
 export type ParsePricingRulesSuccess = {
   ok: true;
   data: PricingRulesObject;
-  /**
-   * Non-blocking admin warnings: unknown top-level/inner keys (dotted paths)
-   * and shadowed rules (e.g. `season` under `seasons`).
-   */
+  /** Unknown top-level/inner keys (dotted paths) — raw identifiers. */
   unknownKeys?: string[];
-  warnings?: string[];
+  /** Shadowed / overlap / amount-vs-multiplier notes. */
+  warnings?: PricingRulesWarning[];
 };
 
 export type ParsePricingRulesResult =
@@ -295,7 +311,7 @@ function validateWeekendObject(
   raw: unknown,
   path: string,
   unknownKeys: string[],
-  warnings: string[],
+  warnings: PricingRulesWarning[],
 ): ParsePricingRulesFailure | null {
   if (
     typeof raw !== "object" ||
@@ -320,7 +336,7 @@ function validateWeekendObject(
   if (multiplierFail) return multiplierFail;
 
   if (hasAmount && hasMultiplier) {
-    warnings.push(`${path}: amount wins over multiplier`);
+    warnings.push({ code: "amount_over_multiplier", path });
   }
   return null;
 }
@@ -329,7 +345,7 @@ function validateSeasonObject(
   raw: unknown,
   path: string,
   unknownKeys: string[],
-  warnings: string[],
+  warnings: PricingRulesWarning[],
 ): ParsePricingRulesFailure | null {
   if (
     typeof raw !== "object" ||
@@ -367,7 +383,7 @@ function validateSeasonObject(
   if (multiplierFail) return multiplierFail;
 
   if (hasAmount && hasMultiplier) {
-    warnings.push(`${path}: amount wins over multiplier`);
+    warnings.push({ code: "amount_over_multiplier", path });
   }
   return null;
 }
@@ -406,38 +422,51 @@ function validatePerPersonObject(
   return null;
 }
 
+/** Leap-year day counts so Feb 29 is included in overlap probes. */
+const LEAP_YEAR_DIMS = [
+  31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
+] as const;
+
 /**
- * Inclusive MM-DD overlap probe (non-leap year days + Feb 29).
- * Used only for admin warnings; evaluation still first-match-wins.
+ * Linear overlap warnings: one pass over seasons × 366 days using the shared
+ * evaluator range helper. Evaluation still first-match-wins.
  */
-function mmDdRangesOverlap(
-  aStart: number,
-  aEnd: number,
-  bStart: number,
-  bEnd: number,
-): boolean {
-  const inRange = (md: number, start: number, end: number): boolean => {
-    if (md === 229 && end === 228) {
-      if (start <= end) return start <= 229;
-      return true;
-    }
-    if (start <= end) return md >= start && md <= end;
-    return md >= start || md <= end;
-  };
-  // Probe every calendar day of a leap year (Feb 29 included).
-  for (let month = 1; month <= 12; month += 1) {
-    const dim = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]!;
-    for (let day = 1; day <= dim; day += 1) {
-      const md = month * 100 + day;
-      if (inRange(md, aStart, aEnd) && inRange(md, bStart, bEnd)) return true;
+function collectSeasonOverlapWarnings(
+  seasonEntries: Array<{ path: string; start: number; end: number }>,
+  warnings: PricingRulesWarning[],
+): void {
+  if (seasonEntries.length < 2) return;
+  const firstOwner = new Map<number, string>();
+  const reported = new Set<string>();
+
+  for (const season of seasonEntries) {
+    for (let month = 1; month <= 12; month += 1) {
+      const dim = LEAP_YEAR_DIMS[month - 1]!;
+      for (let day = 1; day <= dim; day += 1) {
+        const md = month * 100 + day;
+        if (!pricingRuleMmDdInRange(md, season.start, season.end)) continue;
+        const owner = firstOwner.get(md);
+        if (owner == null) {
+          firstOwner.set(md, season.path);
+          continue;
+        }
+        if (owner === season.path) continue;
+        const key = `${season.path}|${owner}`;
+        if (reported.has(key)) continue;
+        reported.add(key);
+        warnings.push({
+          code: "season_overlap",
+          path: season.path,
+          other: owner,
+        });
+      }
     }
   }
-  return false;
 }
 
 export type PricingRulesShapeWarnings = {
   unknownKeys: string[];
-  warnings: string[];
+  warnings: PricingRulesWarning[];
 };
 
 /**
@@ -452,7 +481,7 @@ export function validateRecognizedPricingRulesShape(
   rules: PricingRulesObject,
 ): ParsePricingRulesFailure | PricingRulesShapeWarnings {
   const unknownKeys: string[] = [];
-  const warnings: string[] = [];
+  const warnings: PricingRulesWarning[] = [];
 
   for (const key of Object.keys(rules)) {
     if (!isRecognizedPricingRuleKey(key)) {
@@ -510,7 +539,11 @@ export function validateRecognizedPricingRulesShape(
     if (fail) return fail;
     // Evaluation prefers non-null `seasons` (including []) and ignores `season`.
     if ("seasons" in rules && rules.seasons !== null) {
-      warnings.push("season shadowed by seasons");
+      warnings.push({
+        code: "season_shadowed",
+        path: "season",
+        other: "seasons",
+      });
     }
     if (
       typeof rules.season === "object" &&
@@ -527,15 +560,7 @@ export function validateRecognizedPricingRulesShape(
     }
   }
 
-  for (let i = 0; i < seasonEntries.length; i += 1) {
-    for (let j = i + 1; j < seasonEntries.length; j += 1) {
-      const a = seasonEntries[i]!;
-      const b = seasonEntries[j]!;
-      if (mmDdRangesOverlap(a.start, a.end, b.start, b.end)) {
-        warnings.push(`${b.path} overlaps ${a.path}`);
-      }
-    }
-  }
+  collectSeasonOverlapWarnings(seasonEntries, warnings);
 
   const perPersonKeys = ["perPerson", "per_person", "per-person"] as const;
   let firstPerPerson: string | null = null;
@@ -546,7 +571,11 @@ export function validateRecognizedPricingRulesShape(
     if (firstPerPerson == null) {
       firstPerPerson = key;
     } else {
-      warnings.push(`${key} shadowed by ${firstPerPerson}`);
+      warnings.push({
+        code: "per_person_shadowed",
+        path: key,
+        other: firstPerPerson,
+      });
     }
   }
 
@@ -656,7 +685,7 @@ export function resolvePricingRulesForWrite(
       ok: true;
       data: PricingRulesObject;
       unknownKeys?: string[];
-      warnings?: string[];
+      warnings?: PricingRulesWarning[];
     }
   | { ok: true; omit: true }
   | ParsePricingRulesFailure {
@@ -727,15 +756,35 @@ export function pricingRulesDefaultPath(
 ): string {
   switch (reason) {
     case "invalid_weekend":
-    case "amount_out_of_bounds":
-    case "multiplier_out_of_bounds":
       return "weekend";
     case "invalid_season":
       return "season";
     case "invalid_per_person":
       return "perPerson";
+    case "amount_out_of_bounds":
+    case "multiplier_out_of_bounds":
     default:
       return "pricing_rules";
+  }
+}
+
+/** Map structured warning code → sites.form.* message key (minus namespace). */
+export function pricingRulesWarningMessageKey(
+  code: PricingRulesWarningCode,
+):
+  | "pricingRulesWarnSeasonShadowed"
+  | "pricingRulesWarnPerPersonShadowed"
+  | "pricingRulesWarnAmountOverMultiplier"
+  | "pricingRulesWarnSeasonOverlap" {
+  switch (code) {
+    case "season_shadowed":
+      return "pricingRulesWarnSeasonShadowed";
+    case "per_person_shadowed":
+      return "pricingRulesWarnPerPersonShadowed";
+    case "amount_over_multiplier":
+      return "pricingRulesWarnAmountOverMultiplier";
+    case "season_overlap":
+      return "pricingRulesWarnSeasonOverlap";
   }
 }
 
