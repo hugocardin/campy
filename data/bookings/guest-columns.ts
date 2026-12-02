@@ -4,10 +4,12 @@ import "server-only";
  * Columns granted to `authenticated` on `public.bookings`
  * (`20261128234324_bookings_rls_select_columns` + hold columns in
  * `20261129005356` / `20261129011331_bookings_pending_since`). Omits
- * `commission_amount`, Stripe ids, and D7 confirmation email columns
+ * `commission_amount`, Stripe ids, and D7/#93 confirmation email columns
  * (`confirmation_email_sent_at`, `confirmation_email_claimed_at`,
- * `confirmation_locale`). PostgREST `select('*')` fails when any column is
- * ungranted — always list columns from this allow-list (or a subset).
+ * `confirmation_locale`, `confirmation_email_attempt_count`,
+ * `confirmation_email_last_error`, `confirmation_email_last_attempt_at`).
+ * PostgREST `select('*')` fails when any column is ungranted — always list
+ * columns from this allow-list (or a subset).
  */
 export const BOOKING_GUEST_COLUMNS = [
   "id",

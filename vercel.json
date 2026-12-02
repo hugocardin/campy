@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/booking-hold-sweep",
       "schedule": "20 12 * * *"
+    },
+    {
+      "path": "/api/cron/booking-confirmation-email-sweep",
+      "schedule": "25 12 * * *"
     }
   ]
 }

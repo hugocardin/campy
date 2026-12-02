@@ -5,11 +5,14 @@ import { requestBookingConfirmationEmail } from "./request-confirmation-email";
 
 describe("requestBookingConfirmationEmail", () => {
   const bookingId = "22222222-2222-4222-8222-222222222222";
+  // Unit tests skip DB persist (server-only); production defaults to true.
+  const noPersist = { persistOutcome: false as const };
 
   it("returns ok when function reports success", async () => {
     const result = await requestBookingConfirmationEmail({
       bookingId,
       locale: "en-CA",
+      ...noPersist,
       invoke: async () => ({
         data: { ok: true, booking_id: bookingId },
         error: null,
@@ -21,6 +24,7 @@ describe("requestBookingConfirmationEmail", () => {
   it("passes through skipped", async () => {
     const result = await requestBookingConfirmationEmail({
       bookingId,
+      ...noPersist,
       invoke: async () => ({
         data: { ok: true, skipped: "already_sent" },
         error: null,
@@ -36,6 +40,7 @@ describe("requestBookingConfirmationEmail", () => {
   it("maps invoke transport errors without throwing", async () => {
     const result = await requestBookingConfirmationEmail({
       bookingId,
+      ...noPersist,
       invoke: async () => ({
         data: null,
         error: { message: "FunctionsFetchError", name: "FunctionsFetchError" },
@@ -61,6 +66,7 @@ describe("requestBookingConfirmationEmail", () => {
     );
     const result = await requestBookingConfirmationEmail({
       bookingId,
+      ...noPersist,
       invoke: async () => ({
         data: null,
         error: new FunctionsHttpError(response),
@@ -79,6 +85,7 @@ describe("requestBookingConfirmationEmail", () => {
     const response = new Response("gateway timeout", { status: 504 });
     const result = await requestBookingConfirmationEmail({
       bookingId,
+      ...noPersist,
       invoke: async () => ({
         data: null,
         error: new FunctionsHttpError(response),
@@ -94,6 +101,7 @@ describe("requestBookingConfirmationEmail", () => {
   it("maps function body errors without throwing", async () => {
     const result = await requestBookingConfirmationEmail({
       bookingId,
+      ...noPersist,
       invoke: async () => ({
         data: { ok: false, error: "resend_not_configured" },
         error: null,
@@ -110,6 +118,7 @@ describe("requestBookingConfirmationEmail", () => {
   it("swallows unexpected throws", async () => {
     const result = await requestBookingConfirmationEmail({
       bookingId,
+      ...noPersist,
       invoke: async () => {
         throw new Error("boom");
       },

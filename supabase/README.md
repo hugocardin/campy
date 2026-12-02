@@ -8,6 +8,8 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 
 **Pending booking holds (#82):** `bookings.hold_expires_at` + `cancel_expired_booking_holds` sweeper on `/api/cron/booking-hold-sweep` (same `CRON_SECRET` as park-media). See `probes/bookings-hold-82.md`.
 
+**Confirmation-email retry (#93):** `/api/cron/booking-confirmation-email-sweep` re-invokes `send-booking-confirmation` for confirmed rows with `confirmation_email_sent_at IS NULL` (recency + attempt cap). Soft-fails without Resend (D9). See `probes/booking-confirmation-email-retry-93.md`.
+
 ## Auth redirect allow-list (D6.1 sign-up `emailRedirectTo`)
 
 When **Confirm email** is enabled, `authAction` sign-up passes
@@ -268,23 +270,24 @@ webhook should reuse `lib/bookings/request-confirmation-email.ts`.
 
 | Piece | Detail |
 | --- | --- |
-| Migrations | `20261201191229_bookings_confirmation_email_sent_at` + `20261201191747_bookings_confirmation_email_claim_locale` — server-owned; **not** in `BOOKING_GUEST_COLUMNS` |
+| Migrations | `20261201191229_bookings_confirmation_email_sent_at` + `20261201191747_bookings_confirmation_email_claim_locale` + `20261202052928_bookings_confirmation_email_retry` — server-owned; **not** in `BOOKING_GUEST_COLUMNS` |
 | Function | `supabase/functions/send-booking-confirmation` — `verify_jwt` pinned in `config.toml`; service_role Bearer (optional invoke secret). CI `deno check` uses Deno **2.1.4** (Edge Runtime compatible); **no** committed `deno.lock` (avoids lockfile v5 boot failures on older edge-runtime). |
 | Idempotency | Claim row before Resend + Resend `Idempotency-Key: booking-confirmation/<id>` |
 | Locale | `bookings.confirmation_locale` stamped at **create** (confirm fills only if still NULL); function builds from the row |
 | Email | Guest `profiles.email`; park, site, location, check-in / last night / check-out, nights, total |
+| Retry (#93) | Cron `/api/cron/booking-confirmation-email-sweep` — 14-day recency, attempt cap 8, backoff; `resend_not_configured` does not burn attempts; HTTP 200 with `softFailed` when Resend unset |
 
-**Edge Function secrets** — **not required to merge D7** (parked as **D9**):
+**Edge Function secrets** — **not required to merge D7 / #93** (parked as **D9**):
 
 | Name | Required for merge? | Notes |
 | --- | --- | --- |
-| `RESEND_API_KEY` | no (D9) | Without it: `503 resend_not_configured`; guest confirm still succeeds |
+| `RESEND_API_KEY` | no (D9) | Without it: `503 resend_not_configured`; guest confirm + #93 sweeper still succeed (soft) |
 | `RESEND_FROM` | no | Default `Campy <onboarding@resend.dev>` (sandbox → account owner only). Set a verified domain for real guests. |
 | `BOOKING_CONFIRMATION_INVOKE_SECRET` | no | If set, also accept `x-campy-booking-email-secret` (same value on the app host) |
 
-**Parked (D9 / [#93](https://github.com/hugocardin/campy/issues/93)):** Resend account + secrets; cron sweeper for `confirmed AND confirmation_email_sent_at IS NULL`.
+**Parked (D9):** Resend account + Edge secrets. Sweeper is [#93](https://github.com/hugocardin/campy/issues/93).
 
-Probe: `probes/booking-confirmation-email-d7.md`.
+Probes: `probes/booking-confirmation-email-d7.md`, `probes/booking-confirmation-email-retry-93.md`.
 
 Platform admin UI: `/platformAdmin/campgrounds/[id]/sites/[siteId]/availability` (inclusive first/last night; stores exclusive `ends_on`).
 

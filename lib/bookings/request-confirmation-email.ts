@@ -88,6 +88,30 @@ async function readFunctionsHttpErrorBody(
   return { errorName, retryable, status };
 }
 
+async function maybePersistOutcome(input: {
+  bookingId: string;
+  persistOutcome: boolean;
+  currentAttemptCount: number;
+  outcome: RequestBookingConfirmationEmailResult;
+}): Promise<void> {
+  if (!input.persistOutcome) return;
+  // Lazy import keeps unit tests free of server-only / admin client.
+  const { persistConfirmationEmailOutcome } = await import(
+    "@/lib/bookings/confirmation-email-outcome"
+  );
+  await persistConfirmationEmailOutcome({
+    bookingId: input.bookingId,
+    currentAttemptCount: input.currentAttemptCount,
+    outcome: input.outcome.ok
+      ? { ok: true, skipped: input.outcome.skipped }
+      : {
+          ok: false,
+          error: input.outcome.error,
+          retryable: input.outcome.retryable,
+        },
+  });
+}
+
 /**
  * Ask the Edge Function to email the guest after a booking is confirmed.
  * Never throws — callers must not fail the booking on email errors.
@@ -96,8 +120,31 @@ export async function requestBookingConfirmationEmail(input: {
   bookingId: string;
   locale?: string | null;
   invoke?: BookingConfirmationInvoker;
+  /**
+   * Persist attempt / last_error after invoke (#93). Default true so the
+   * confirm `after()` path feeds the sweeper. Sweep run sets false and
+   * records once itself.
+   */
+  persistOutcome?: boolean;
+  /** Current attempt_count when persisting (default 0). */
+  currentAttemptCount?: number;
 }): Promise<RequestBookingConfirmationEmailResult> {
   const invoke = input.invoke ?? defaultInvoke;
+  const persistOutcome = input.persistOutcome !== false;
+  const currentAttemptCount = input.currentAttemptCount ?? 0;
+
+  const finish = async (
+    outcome: RequestBookingConfirmationEmailResult,
+  ): Promise<RequestBookingConfirmationEmailResult> => {
+    await maybePersistOutcome({
+      bookingId: input.bookingId,
+      persistOutcome,
+      currentAttemptCount,
+      outcome,
+    });
+    return outcome;
+  };
+
   try {
     const { data, error } = await invoke({
       bookingId: input.bookingId,
@@ -113,13 +160,13 @@ export async function requestBookingConfirmationEmail(input: {
           status: fromHttp.status,
           retryable: fromHttp.retryable,
         });
-        return {
+        return finish({
           ok: false,
           error: fromHttp.errorName,
           bookingId: input.bookingId,
           retryable: fromHttp.retryable,
           ...(fromHttp.status != null ? { status: fromHttp.status } : {}),
-        };
+        });
       }
 
       const retryable =
@@ -133,12 +180,12 @@ export async function requestBookingConfirmationEmail(input: {
         name: error.name,
         retryable,
       });
-      return {
+      return finish({
         ok: false,
         error: error.message ?? "invoke_failed",
         bookingId: input.bookingId,
         retryable,
-      };
+      });
     }
 
     const payload =
@@ -149,11 +196,11 @@ export async function requestBookingConfirmationEmail(input: {
     if (payload?.ok === true) {
       const skipped =
         typeof payload.skipped === "string" ? payload.skipped : undefined;
-      return {
+      return finish({
         ok: true,
         bookingId: input.bookingId,
         ...(skipped ? { skipped } : {}),
-      };
+      });
     }
 
     const errName =
@@ -163,24 +210,24 @@ export async function requestBookingConfirmationEmail(input: {
       error: errName,
       data,
     });
-    return {
+    return finish({
       ok: false,
       error: errName,
       bookingId: input.bookingId,
       ...(typeof payload?.retryable === "boolean"
         ? { retryable: payload.retryable }
         : { retryable: true }),
-    };
+    });
   } catch (err) {
     console.error("[bookings] confirmation email unexpected failure", {
       bookingId: input.bookingId,
       err,
     });
-    return {
+    return finish({
       ok: false,
       error: err instanceof Error ? err.message : "unexpected",
       bookingId: input.bookingId,
       retryable: true,
-    };
+    });
   }
 }
