@@ -72,6 +72,20 @@ describe("parseReviewBody", () => {
     });
   });
 
+  it("does not rewrite Unicode spaces in guest body typography", () => {
+    assert.deepEqual(parseReviewBody("Great\u00A0park"), {
+      ok: true,
+      body: "Great\u00A0park",
+    });
+  });
+
+  it("treats NBSP-only body as empty via trim (no stored rewrite)", () => {
+    assert.deepEqual(parseReviewBody("\u00A0\u00A0"), {
+      ok: true,
+      body: null,
+    });
+  });
+
   it("normalizes CRLF and strips other controls", () => {
     assert.deepEqual(parseReviewBody("A\r\nB\rC"), {
       ok: true,
@@ -282,13 +296,24 @@ describe("takeReviewListPage", () => {
 });
 
 describe("parseReviewOwnerReply", () => {
-  it("treats empty / whitespace / NBSP-only as null (clear reply)", () => {
+  it("treats empty / whitespace / NBSP-only / ZW-only as null (clear reply)", () => {
     assert.deepEqual(parseReviewOwnerReply(null), { ok: true, reply: null });
     assert.deepEqual(parseReviewOwnerReply(""), { ok: true, reply: null });
     assert.deepEqual(parseReviewOwnerReply("   \n"), { ok: true, reply: null });
     assert.deepEqual(parseReviewOwnerReply("\u00A0\u00A0"), {
       ok: true,
       reply: null,
+    });
+    assert.deepEqual(parseReviewOwnerReply("\u200B\u200C\uFEFF"), {
+      ok: true,
+      reply: null,
+    });
+  });
+
+  it("folds Unicode spaces and strips ZW/BOM from stored reply", () => {
+    assert.deepEqual(parseReviewOwnerReply("Thanks\u00A0guest\u200B!"), {
+      ok: true,
+      reply: "Thanks guest!",
     });
   });
 

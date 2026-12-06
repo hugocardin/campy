@@ -581,6 +581,16 @@ export async function setCampgroundReviewOwnerReplyAction(
       if (error.code === "P0002") {
         return resultError(DbErrorCode.DB_NOT_FOUND);
       }
+      // Owner-facing copy — not guest DB_REVIEW_NOT_ELIGIBLE / EDIT_BLOCKED.
+      if (
+        error.code === "U0005" &&
+        typeof error.details === "string" &&
+        error.details.trim() === "not_confirmed"
+      ) {
+        return mapPostgrestError(error, undefined, {
+          errorCode: DbErrorCode.DB_REVIEW_REPLY_NOT_AVAILABLE,
+        });
+      }
       const mapped = mapPostgrestError(error);
       return redirectIfAccountDeleted(mapped);
     }

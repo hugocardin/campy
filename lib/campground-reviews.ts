@@ -181,15 +181,29 @@ export type NormalizeReviewTextResult =
   | NormalizeReviewTextOk
   | NormalizeReviewTextErr;
 
+export type NormalizeReviewTextOptions = {
+  /**
+   * Owner-reply path only: fold Unicode Zs / line separators into ASCII space
+   * and strip zero-width / BOM before emptiness / length checks.
+   * Guest body must leave typography intact (no rewrite).
+   */
+  foldUnicodeSpaces?: boolean;
+};
+
 /**
  * Shared text normalize for guest body / owner reply.
- * CRLF→LF; strip controls (keep LF); Unicode spaces (NBSP, …) → space;
- * collapse runs of spaces/tabs per line; trim; empty → null.
- * Each caller passes its own {@link max} (do not couple body/reply limits).
+ * CRLF→LF; strip controls (keep LF); collapse runs of ASCII spaces/tabs per
+ * line; trim; empty → null. Each caller passes its own {@link max}
+ * (do not couple body/reply limits).
+ *
+ * Pass `{ foldUnicodeSpaces: true }` for owner reply (matches SQL
+ * `_campy_normalize_owner_reply`). Guest body omits that option so NBSP and
+ * similar stay in stored text; JS `.trim()` still treats them as empty.
  */
 export function normalizeReviewText(
   value: unknown,
   max: number,
+  options: NormalizeReviewTextOptions = {},
 ): NormalizeReviewTextResult {
   if (value === null || value === undefined) {
     return { ok: true, text: null };
@@ -201,9 +215,13 @@ export function normalizeReviewText(
   let normalized = value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   normalized = normalized
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
-    .replace(/\t/g, " ")
-    // Match SQL _campy_normalize_owner_reply Unicode-space fold.
-    .replace(/[\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/g, " ");
+    .replace(/\t/g, " ");
+  if (options.foldUnicodeSpaces) {
+    // Match SQL _campy_normalize_owner_reply Unicode-space fold + ZW/BOM strip.
+    normalized = normalized
+      .replace(/[\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/g, " ")
+      .replace(/[\u200B-\u200D\u2060\uFEFF]/g, "");
+  }
   normalized = normalized
     .split("\n")
     .map((line) => line.replace(/ {2,}/g, " ").trimEnd())
@@ -224,6 +242,7 @@ export function normalizeReviewText(
 /**
  * Normalize optional review body: keep newlines, strip other controls,
  * collapse runs of spaces/tabs (not newlines), trim, empty → null.
+ * Does not fold Unicode spaces into ASCII (preserves guest typography).
  * Rejects when still over {@link REVIEW_BODY_MAX_LENGTH} after normalize.
  */
 export function parseReviewBody(value: unknown): ParseReviewBodyResult {
@@ -403,14 +422,17 @@ export type ParseReviewOwnerReplyResult =
   | ParseReviewBodyErr;
 
 /**
- * Normalize optional owner reply. Empty / Unicode-space-only → null (clears).
- * Max {@link REVIEW_OWNER_REPLY_MAX_LENGTH} — keep in sync with SQL CHECK
- * (#103 L2.5 / #118).
+ * Normalize optional owner reply. Empty / Unicode-space-only / ZW-only → null
+ * (clears). Folds Unicode spaces + strips ZW/BOM (SQL
+ * `_campy_normalize_owner_reply`). Max {@link REVIEW_OWNER_REPLY_MAX_LENGTH}
+ * — keep in sync with SQL CHECK (#103 L2.5 / #118).
  */
 export function parseReviewOwnerReply(
   value: unknown,
 ): ParseReviewOwnerReplyResult {
-  const normalized = normalizeReviewText(value, REVIEW_OWNER_REPLY_MAX_LENGTH);
+  const normalized = normalizeReviewText(value, REVIEW_OWNER_REPLY_MAX_LENGTH, {
+    foldUnicodeSpaces: true,
+  });
   if (!normalized.ok) {
     return normalized;
   }
