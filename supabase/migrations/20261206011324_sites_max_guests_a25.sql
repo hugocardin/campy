@@ -21,7 +21,9 @@ UPDATE public.sites
 SET max_guests = 6
 WHERE max_guests IS NULL;
 
--- Demo variance so guests= filter is exercisable (low tent / high lodging).
+-- Demo variance (name-matched) so the live demo can exercise guests=.
+-- Canonical local copy lives in supabase/seed.sql; do not add new named
+-- demo UPDATEs here in follow-ups — prefer seed / one-off probe scripts.
 UPDATE public.sites AS s
 SET max_guests = v.max_guests,
     updated_at = now()
@@ -49,15 +51,19 @@ ALTER TABLE public.sites
 ALTER TABLE public.sites
   ALTER COLUMN max_guests SET NOT NULL;
 
+-- Literals 1..20 (aligned with guest_count_min/max + lib/guest-count.ts).
+-- Prefer literals so lowering guest_count_max() later does not strand rows.
+-- Review follow-up may re-assert this CHECK if history still used functions.
 ALTER TABLE public.sites
   DROP CONSTRAINT IF EXISTS sites_max_guests_range;
 
 ALTER TABLE public.sites
   ADD CONSTRAINT sites_max_guests_range
-  CHECK (
-    max_guests >= public.guest_count_min()
-    AND max_guests <= public.guest_count_max()
-  );
+  CHECK (max_guests BETWEEN 1 AND 20);
+
+COMMENT ON CONSTRAINT sites_max_guests_range ON public.sites IS
+  'A25: 1..20 literals — keep in sync with guest_count_min/max() and '
+  'lib/guest-count.ts. Changing the bound needs a data migration + re-CHECK.';
 
 -- ---------------------------------------------------------------------------
 -- Normalize: guests is now a matching filter (capacity) → has_site_filters

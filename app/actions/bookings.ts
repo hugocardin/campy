@@ -5,6 +5,7 @@ import {
   parseCreateBookingStay,
   type ParseCreateBookingStayReason,
 } from "@/lib/bookings/create";
+import { mapCreateBookingRpcError } from "@/lib/bookings/create-rpc-error";
 import { normalizeBookingConfirmationLocale } from "@/lib/bookings/confirmation-email";
 import { requestBookingConfirmationEmail } from "@/lib/bookings/request-confirmation-email";
 import { parseBookingRpcRow, type BookingRpcRow } from "@/lib/bookings/rpc-row";
@@ -30,23 +31,6 @@ import { createClient } from "@/lib/supabase/server";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { after } from "next/server";
 import { getLocale } from "next-intl/server";
-
-/** RPC 22023 DETAIL values we map to guest-facing field errors. */
-type CreateDetailReason =
-  | ParseCreateBookingStayReason
-  | "guests_required"
-  | "over_capacity";
-
-const CREATE_DETAIL_REASONS = new Set<CreateDetailReason>([
-  "invalid_check_in",
-  "invalid_last_night",
-  "range",
-  "too_long",
-  "in_past",
-  "below_min_stay",
-  "guests_required",
-  "over_capacity",
-]);
 
 function mapParseReason(
   reason: ParseCreateBookingStayReason,
@@ -90,44 +74,6 @@ async function stampConfirmationLocaleIfNull(
       err,
     });
   }
-}
-
-function detailReason(error: PostgrestError): CreateDetailReason | undefined {
-  const detail = typeof error.details === "string" ? error.details.trim() : "";
-  if (CREATE_DETAIL_REASONS.has(detail as CreateDetailReason)) {
-    return detail as CreateDetailReason;
-  }
-  // DB alias for bad date pair — guest-facing stay error.
-  if (detail === "invalid_dates") {
-    return "range";
-  }
-  // missing_user / unknown DETAIL → not a guest date error (fall through).
-  return undefined;
-}
-
-function mapCreateBookingRpcError(error: PostgrestError): ActionResult<never> {
-  if (error.code === "P0002") {
-    return mapPostgrestError(error, undefined, {
-      errorCode: DbErrorCode.DB_NOT_FOUND,
-    });
-  }
-  if (error.code === "22023") {
-    const reason = detailReason(error);
-    if (reason === "guests_required" || reason === "over_capacity") {
-      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-        field: "guests",
-        reason,
-      });
-    }
-    if (reason) {
-      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-        field: "stay",
-        reason,
-      });
-    }
-    return mapPostgrestError(error);
-  }
-  return mapPostgrestError(error);
 }
 
 function mapSimulatePaymentRpcError(
@@ -206,13 +152,25 @@ export async function createBookingAction(input: {
       return mapParseReason(parsed.reason);
     }
 
-    const guests = normalizeGuestCount(input.guests);
+    // Provided-but-invalid guests must fail (do not coerce to null — that
+    // would skip capacity). Omitted/null → no capacity filter (A25 MVP).
+    let guests: number | null = null;
+    if (input.guests != null) {
+      const normalized = normalizeGuestCount(input.guests);
+      if (normalized == null) {
+        return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+          field: "guests",
+          reason: "invalid_guests",
+        });
+      }
+      guests = normalized;
+    }
 
     const { data, error } = await supabase.rpc("create_booking", {
       p_site_id: input.siteId,
       p_check_in: parsed.checkIn,
       p_check_out: parsed.checkOut,
-      p_guests: guests ?? null,
+      p_guests: guests,
     });
 
     if (error) {

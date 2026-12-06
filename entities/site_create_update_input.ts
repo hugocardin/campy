@@ -10,8 +10,8 @@ export interface SiteCreateUpdateInput {
   max_rig_length: number | undefined;
   price_per_night: number;
   min_stay_nights: number | undefined;
-  /** Max party size (1..20). Required on create; omit on update to leave unchanged is not supported — always send. */
-  max_guests: number | undefined;
+  /** Max party size (1..20). Always required on create and update. */
+  max_guests: number;
   electricity_amps: ElectricityAmp[];
   driveway_type: DrivewayType | null;
   /**

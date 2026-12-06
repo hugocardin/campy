@@ -271,8 +271,21 @@ export default function BookSiteClient({
       showError(t("errors.guestsRequired"));
       return;
     }
+    if (details?.reason === "invalid_guests") {
+      showError(
+        t("errors.invalidGuests", {
+          min: GUEST_COUNT_MIN,
+          max: Math.min(GUEST_COUNT_MAX, maxGuests),
+        }),
+      );
+      return;
+    }
     if (details?.reason === "over_capacity") {
-      showError(t("errors.overCapacity", { max: maxGuests }));
+      const liveMax =
+        typeof details.max === "number" && Number.isInteger(details.max)
+          ? details.max
+          : maxGuests;
+      showError(t("errors.overCapacity", { max: liveMax }));
       return;
     }
     if (details && isParseReason(details.reason)) {
@@ -518,7 +531,7 @@ export default function BookSiteClient({
                 <p className="text-xs text-muted-foreground">
                   {t(guestsRequired ? "guestsHintRequired" : "guestsHint", {
                     min: GUEST_COUNT_MIN,
-                    max: GUEST_COUNT_MAX,
+                    max: Math.min(GUEST_COUNT_MAX, maxGuests),
                     siteMax: maxGuests,
                   })}
                 </p>

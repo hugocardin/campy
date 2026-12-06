@@ -14,6 +14,7 @@ import {
   resultError,
   resultSuccess,
 } from "@/lib/errors";
+import { isGuestCount } from "@/lib/guest-count";
 import { isUuid } from "@/lib/is-uuid";
 import { sitePhotoPathPrefix } from "@/lib/park-media";
 import { removeParkMediaByPrefix } from "@/lib/park-media-storage";
@@ -51,6 +52,18 @@ function revalidateSitePages(campgroundId: string, siteId: string) {
   revalidateLocalizedPath(routes.platformAdmin.campgroundView(campgroundId));
   revalidateLocalizedPath(routes.platformAdmin.campgroundEdit(campgroundId));
   revalidateLocalizedPath(routes.campgroundDetail(campgroundId));
+}
+
+/** Validate sites.max_guests (1..20 integer). */
+function parseMaxGuestsInput(
+  value: unknown,
+): ActionResult<number> {
+  if (typeof value !== "number" || !isGuestCount(value)) {
+    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+      field: "max_guests",
+    });
+  }
+  return resultSuccess(value);
 }
 
 async function resolveSiteTypeAttributes(
@@ -208,6 +221,11 @@ export async function updateSiteAction(
     return pricingRules.error;
   }
 
+  const maxGuests = parseMaxGuestsInput(input.max_guests);
+  if (!maxGuests.success) {
+    return maxGuests;
+  }
+
   try {
     const supabase = await createClient();
 
@@ -233,7 +251,7 @@ export async function updateSiteAction(
       max_rig_length: normalized.max_rig_length,
       price_per_night_base: input.price_per_night,
       min_stay_nights: input.min_stay_nights,
-      max_guests: input.max_guests,
+      max_guests: maxGuests.data,
       description: input.description,
       electricity_amps: ampsParsed.amps,
       driveway_type: normalized.driveway_type,
@@ -301,6 +319,11 @@ export async function createSiteAction(
     return pricingRules.error;
   }
 
+  const maxGuests = parseMaxGuestsInput(input.max_guests);
+  if (!maxGuests.success) {
+    return maxGuests;
+  }
+
   let newSiteId;
   try {
     const supabase = await createClient();
@@ -332,7 +355,7 @@ export async function createSiteAction(
           price_per_night_base: input.price_per_night,
           pricing_rules: pricingRules.data ?? {},
           min_stay_nights: input.min_stay_nights,
-          max_guests: input.max_guests,
+          max_guests: maxGuests.data,
           description: input.description,
           electricity_amps: ampsParsed.amps,
           driveway_type: normalized.driveway_type,

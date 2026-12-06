@@ -6,7 +6,11 @@
  * usable per-person rules require an explicit count (`guests_required`). When
  * set, nightly price adds `max(0, guests − included) × amount` after
  * weekend/season (or on base when undated), and matching sites must have
- * `max_guests >= guests` (A25). `create_booking` rejects over capacity.
+ * `max_guests >= guests` (A25). `create_booking` rejects over capacity and
+ * out-of-range explicit counts (`invalid_guests`).
+ *
+ * **Book omit (MVP):** leaving guests empty still skips the capacity check
+ * (same as search). Capacity is enforced only when a party size is provided.
  *
  * Bounds mirror SQL `public.guest_count_min()` / `guest_count_max()`.
  */
@@ -17,6 +21,12 @@ export const BOOK_QUERY_GUESTS = "guests";
 /** Inclusive bounds for URL / RPC guest count — SQL `guest_count_min/max()`. */
 export const GUEST_COUNT_MIN = 1;
 export const GUEST_COUNT_MAX = 20;
+
+/**
+ * Default `sites.max_guests` for new sites / form create.
+ * Keep in sync with SQL `DEFAULT 6` on `public.sites.max_guests`.
+ */
+export const SITE_MAX_GUESTS_DEFAULT = 6;
 
 export function isGuestCount(value: number): boolean {
   return (

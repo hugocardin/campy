@@ -47,7 +47,12 @@ import {
 } from "@/lib/errors";
 import type { GuestPriceCurrency } from "@/lib/campground-price";
 import { GUEST_PRICE_CURRENCY } from "@/lib/campground-price";
-import { GUEST_COUNT_MAX, GUEST_COUNT_MIN } from "@/lib/guest-count";
+import {
+  GUEST_COUNT_MAX,
+  GUEST_COUNT_MIN,
+  SITE_MAX_GUESTS_DEFAULT,
+  parseGuestCount,
+} from "@/lib/guest-count";
 import {
   PRICING_RULES_AMOUNT_MAX,
   PRICING_RULES_MAX_CHARS,
@@ -104,7 +109,7 @@ export default function SiteFormClient({
     max_rig_length: initialData?.max_rig_length ?? "",
     price_per_night: initialData?.price_per_night ?? "",
     min_stay_nights: initialData?.min_stay_nights ?? "",
-    max_guests: initialData?.max_guests ?? "6",
+    max_guests: initialData?.max_guests ?? String(SITE_MAX_GUESTS_DEFAULT),
     electricity_amps: normalizeElectricityAmps(
       initialData?.electricity_amps ?? [],
     ),
@@ -230,12 +235,7 @@ export default function SiteFormClient({
     (pricingRulesTouched || pricingRulesSubmitAttempted) &&
     pricingRulesBlocking;
 
-  const maxGuestsNum = Number.parseInt(form.max_guests, 10);
-  const maxGuestsValid =
-    form.max_guests.trim() !== "" &&
-    Number.isInteger(maxGuestsNum) &&
-    maxGuestsNum >= GUEST_COUNT_MIN &&
-    maxGuestsNum <= GUEST_COUNT_MAX;
+  const maxGuestsParsedForm = parseGuestCount(form.max_guests);
 
   const isFormValid = Boolean(
     form.name.trim() &&
@@ -243,7 +243,7 @@ export default function SiteFormClient({
     form.price_per_night &&
     !isNaN(parseFloat(form.price_per_night)) &&
     !isNaN(parseFloat(form.min_stay_nights || "0")) &&
-    maxGuestsValid &&
+    maxGuestsParsedForm != null &&
     (!requiresMaxRig || maxRigParsed.ok) &&
     !pricingRulesBlocking,
   );
@@ -256,7 +256,7 @@ export default function SiteFormClient({
     const maxRigParsedSubmit = parseRigDraft();
     const pricePerNightNum = parseFloat(form.price_per_night);
     const minStayNightsNum = parseFloat(form.min_stay_nights);
-    const maxGuestsParsed = Number.parseInt(form.max_guests, 10);
+    const maxGuestsParsed = parseGuestCount(form.max_guests);
     const siteTypeIdNum = parseInt(form.site_type_id, 10);
 
     if (!form.name.trim()) return setError(t_sites("errors.nameRequired"));
@@ -280,12 +280,7 @@ export default function SiteFormClient({
     if (!isNaN(minStayNightsNum) && minStayNightsNum < 0) {
       return setError(t_sites("errors.invalidMinStayNights"));
     }
-    if (
-      form.max_guests.trim() === "" ||
-      !Number.isInteger(maxGuestsParsed) ||
-      maxGuestsParsed < GUEST_COUNT_MIN ||
-      maxGuestsParsed > GUEST_COUNT_MAX
-    ) {
+    if (maxGuestsParsed == null) {
       return setError(
         t_sites("errors.invalidMaxGuests", {
           min: GUEST_COUNT_MIN,

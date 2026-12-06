@@ -27,7 +27,11 @@ Migration: `20261206011324_sites_max_guests_a25` (applied live).
 3. `campground_matching_site_min_price(..., p_guests := 5)` excludes sites with
    `max_guests < 5` (e.g. Gold Creek A2=2, A3=4).
 4. `create_booking` with `p_guests` above site max → `22023` DETAIL
-   `over_capacity`.
-5. Omitted `p_guests` → no capacity rejection (same as search).
+   `over_capacity`, HINT = live `max_guests` text.
+5. Out-of-range `p_guests` (e.g. 25) → `22023` DETAIL `invalid_guests`
+   (does **not** coerce to NULL).
+6. Omitted `p_guests` → no capacity rejection (MVP: same as search).
+
+Review follow-up: `20261206012532_sites_max_guests_a25_review_fix`.
 
 Leave #24 closed; do not use GitHub auto-close keywords.

@@ -170,13 +170,19 @@ export default async function CampgroundDetailsPage({
   }
 
   const allSites = sitesResult.success ? sitesResult.data : null;
+  const guestsFilter = stayQuery.guests;
   // A25: when URL guests is set, hide sites below capacity (same as search RPC).
   const sites =
     allSites == null
       ? null
-      : stayQuery.guests == null
+      : guestsFilter == null
         ? allSites
-        : allSites.filter((site) => site.max_guests >= stayQuery.guests!);
+        : allSites.filter((site) => site.max_guests >= guestsFilter);
+  const sitesCapacityFiltered =
+    allSites != null &&
+    guestsFilter != null &&
+    sites != null &&
+    sites.length < allSites.length;
   const amenities = amenitiesResult.success ? amenitiesResult.data : null;
   const groupedAmenities =
     amenities != null
@@ -364,11 +370,41 @@ export default async function CampgroundDetailsPage({
             <CardContent>
               {sites == null ? (
                 <p className="text-sm text-destructive">{t("sitesLoadError")}</p>
+              ) : sites.length === 0 &&
+                allSites != null &&
+                allSites.length > 0 &&
+                guestsFilter != null ? (
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    {t("sitesFilteredEmpty", { guests: guestsFilter })}
+                  </p>
+                  <Button asChild size="sm" variant="outline">
+                    <Link
+                      href={routes.campgroundDetail(campground.id, {
+                        checkIn: stayQuery.checkIn,
+                        lastNight: stayQuery.lastNight,
+                        rigUnit: primaryRigUnit,
+                      })}
+                    >
+                      {t("sitesFilteredEmptyClear")}
+                    </Link>
+                  </Button>
+                </div>
               ) : sites.length === 0 ? (
                 <p className="text-sm text-muted-foreground italic">
                   {tSites("noResult")}
                 </p>
               ) : (
+                <div className="space-y-3">
+                  {sitesCapacityFiltered && guestsFilter != null ? (
+                    <p className="text-sm text-muted-foreground">
+                      {t("sitesFilteredShowing", {
+                        shown: sites.length,
+                        total: allSites!.length,
+                        guests: guestsFilter,
+                      })}
+                    </p>
+                  ) : null}
                 <div className="rounded-md border">
                   <Table>
                     <TableHeader>
@@ -496,6 +532,7 @@ export default async function CampgroundDetailsPage({
                       })}
                     </TableBody>
                   </Table>
+                </div>
                 </div>
               )}
             </CardContent>
