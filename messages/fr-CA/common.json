@@ -20,6 +20,12 @@
     "m": "m"
   },
 
+  "ratingSummary": {
+    "averageRating": "{average} · {count, plural, one {# avis} many {# avis} other {# avis}}",
+    "averageRatingNone": "Aucun avis pour l'instant",
+    "ratingAria": "Note de {average} sur 5, {count, plural, one {# avis} many {# avis} other {# avis}}"
+  },
+
   "header": {
     "profile": "Profil",
     "myBookings": "Mes réservations",

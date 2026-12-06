@@ -170,8 +170,6 @@
     "sitesFilteredShowing": "Affichage de {shown} sur {total} {total, plural, one {emplacement} many {emplacements} other {emplacements}} (filtrés pour {guests, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}).",
     "amenitiesLoadError": "Impossible de charger les commodités de ce camping. Veuillez réessayer.",
     "reviewsLoadError": "Impossible de charger les avis pour ce camping. Veuillez réessayer.",
-    "averageRating": "{average} · {count, plural, one {# avis} many {# avis} other {# avis}}",
-    "averageRatingNone": "Aucun avis pour l'instant",
     "reviewsHeading": "Avis",
     "reviews": {
       "formTitle": "Laisser un avis",

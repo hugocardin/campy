@@ -35,13 +35,13 @@ export interface Campground {
    */
   coverPhoto: string | null;
   /**
-   * From search RPC `average_rating` / `v_campground_review_stats`.
-   * Undefined when the RPC omitted stats or the park has no public reviews.
+   * From search RPC `average_rating`. `null` when the park has no public
+   * reviews (LEFT JOIN null) or the value was non-finite.
    */
-  averageRating?: number | null;
+  averageRating: number | null;
   /**
-   * From search RPC `review_count` / `v_campground_review_stats`.
-   * Undefined when omitted; 0 / null when the park has no public reviews.
+   * From search RPC `review_count`. `0` when the park has no public reviews
+   * or the value was missing / non-finite / negative.
    */
-  reviewCount?: number | null;
+  reviewCount: number;
 }

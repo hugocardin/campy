@@ -65,13 +65,39 @@ describe("toCampgroundDomain review stats", () => {
     assert.equal(cg.reviewCount, 3);
   });
 
-  it("omits stats when RPC columns are null", () => {
+  it("uses null average and 0 count when RPC columns are null", () => {
     const cg = toCampgroundDomain({
       ...baseRow,
       average_rating: null,
       review_count: null,
     });
-    assert.equal(cg.averageRating, undefined);
-    assert.equal(cg.reviewCount, undefined);
+    assert.equal(cg.averageRating, null);
+    assert.equal(cg.reviewCount, 0);
+  });
+
+  it("defaults when columns are omitted (e.g. v_campgrounds)", () => {
+    const cg = toCampgroundDomain(baseRow);
+    assert.equal(cg.averageRating, null);
+    assert.equal(cg.reviewCount, 0);
+  });
+
+  it("maps non-finite average / count to null / 0", () => {
+    const cg = toCampgroundDomain({
+      ...baseRow,
+      average_rating: "abc",
+      review_count: Number.NaN,
+    });
+    assert.equal(cg.averageRating, null);
+    assert.equal(cg.reviewCount, 0);
+  });
+
+  it("clamps negative review_count to 0", () => {
+    const cg = toCampgroundDomain({
+      ...baseRow,
+      average_rating: 4,
+      review_count: -1,
+    });
+    assert.equal(cg.averageRating, 4);
+    assert.equal(cg.reviewCount, 0);
   });
 });

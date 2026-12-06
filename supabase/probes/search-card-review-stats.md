@@ -1,6 +1,9 @@
 # Probe: search card average_rating / review_count (#103)
 
-Migration: `20261206021032_search_card_review_stats` (live `schema_migrations` stamp).
+Migrations:
+
+- `20261206021032_search_card_review_stats` (initial OUT columns)
+- `20261206021728_search_card_review_stats_perf` (review: LATERAL on limited)
 
 Depends on A26 `search_sort_by_rating` + L2 `v_campground_review_stats`.
 
@@ -9,7 +12,8 @@ Depends on A26 `search_sort_by_rating` + L2 `v_campground_review_stats`.
 | Concern | Choice |
 | --- | --- |
 | Columns | `average_rating numeric`, `review_count integer` on list + near |
-| Join | Always LEFT JOIN `v_campground_review_stats` (not only `sort_key=rating`) |
+| Rating sort | Early LEFT JOIN `v_campground_review_stats` for ORDER BY |
+| Other sorts | `LEFT JOIN LATERAL` aggregate on `campground_reviews` for limited ids only (`campground_reviews_campground_public_idx`) |
 | Nulls | Parks with no public reviews → null columns; cards hide the line |
 | Sort | Unchanged A26 (`rating` nulls last; `review_count` secondary) |
 

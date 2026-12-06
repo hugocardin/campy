@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  formatAverageRating,
   parseReviewBody,
   parseReviewRating,
   REVIEW_BODY_MAX_LENGTH,
   REVIEW_RATING_MAX,
   REVIEW_RATING_MIN,
   roundAverageRating,
+  shouldShowReviewSummary,
 } from "./campground-reviews";
 
 describe("parseReviewRating", () => {
@@ -81,5 +83,23 @@ describe("roundAverageRating", () => {
     assert.equal(roundAverageRating(4), 4);
     assert.equal(roundAverageRating(4.25), 4.3);
     assert.equal(roundAverageRating(null), null);
+  });
+});
+
+describe("formatAverageRating", () => {
+  it("keeps one decimal for whole numbers", () => {
+    assert.equal(formatAverageRating("en-CA", 5), "5.0");
+    assert.equal(formatAverageRating("en-CA", 4.5), "4.5");
+  });
+});
+
+describe("shouldShowReviewSummary", () => {
+  it("shows only when average is finite and count > 0", () => {
+    assert.equal(shouldShowReviewSummary(4.5, 1), true);
+    assert.equal(shouldShowReviewSummary(4.5, 2), true);
+    assert.equal(shouldShowReviewSummary(4.5, 0), false);
+    assert.equal(shouldShowReviewSummary(null, 3), false);
+    assert.equal(shouldShowReviewSummary(4.5, null), false);
+    assert.equal(shouldShowReviewSummary(Number.NaN, 2), false);
   });
 });

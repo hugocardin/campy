@@ -1,5 +1,6 @@
 import BookmarkToggle from "@/components/bookmarks/BookmarkToggle";
 import CampgroundReviewsClient from "@/components/campground/CampgroundReviewsClient";
+import RatingSummary from "@/components/campground/RatingSummary";
 import { BackHeader } from "@/components/layout/back-header";
 import FormattedRigLength from "@/components/rig-length/FormattedRigLength";
 import { Badge } from "@/components/ui/badge";
@@ -39,7 +40,6 @@ import {
 import { parseBookStayQuery } from "@/lib/bookings/book-query";
 import { bookingEarliestCheckInUtcDate } from "@/lib/bookings/create";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
-import { roundAverageRating } from "@/lib/campground-reviews";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import { parseSearchStayDates } from "@/lib/campground-search";
 import { formatCampgroundLocation } from "@/lib/format-campground-location";
@@ -50,7 +50,7 @@ import { toSafeHttpUrl } from "@/lib/safe-http-url";
 import { siteEffectiveNightlyPrice } from "@/lib/site-effective-price";
 import { parseRigLengthUnit } from "@/lib/site-rig-length";
 import { translateCode } from "@/lib/translate-code";
-import { MapPin, Star } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -258,14 +258,6 @@ export default async function CampgroundDetailsPage({
   const reviews: CampgroundReview[] | null = reviewsResult.success
     ? reviewsResult.data
     : null;
-  const roundedAverage = roundAverageRating(reviewStats?.averageRating);
-  const averageLabel =
-    roundedAverage == null
-      ? null
-      : new Intl.NumberFormat(locale, {
-          maximumFractionDigits: 1,
-          minimumFractionDigits: 0,
-        }).format(roundedAverage);
   const signInHref = routes.auth({
     redirect: authRedirectTarget(routes.campgroundDetail(id), ""),
   });
@@ -308,20 +300,12 @@ export default async function CampgroundDetailsPage({
                 </span>
               </div>
               {statsResult.success ? (
-                <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <Star
-                    className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
-                    aria-hidden
-                  />
-                  <span>
-                    {averageLabel != null && reviewStats
-                      ? t("averageRating", {
-                          average: averageLabel,
-                          count: reviewStats.reviewCount,
-                        })
-                      : t("averageRatingNone")}
-                  </span>
-                </div>
+                <RatingSummary
+                  averageRating={reviewStats?.averageRating ?? null}
+                  reviewCount={reviewStats?.reviewCount ?? 0}
+                  showNone
+                  size="md"
+                />
               ) : null}
             </div>
           }

@@ -1,14 +1,14 @@
 "use client";
 
-import { MapPin, Star } from "lucide-react";
+import { MapPin } from "lucide-react";
 import Image from "next/image";
 import { memo, useEffect, useRef, type RefObject } from "react";
 
+import RatingSummary from "@/components/campground/RatingSummary";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Campground } from "@/entities/campground";
 import { Link } from "@/i18n/navigation";
-import { roundAverageRating } from "@/lib/campground-reviews";
 import { formatDistanceKm } from "@/lib/campground-search";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import { formatCampgroundLocation } from "@/lib/format-campground-location";
@@ -46,17 +46,6 @@ function CampgroundCard({
     locale,
     campground.priceCurrency,
   );
-  const roundedAverage = roundAverageRating(campground.averageRating);
-  const reviewCount = campground.reviewCount;
-  const averageLabel =
-    roundedAverage == null
-      ? null
-      : new Intl.NumberFormat(locale, {
-          maximumFractionDigits: 1,
-          minimumFractionDigits: 0,
-        }).format(roundedAverage);
-  const showRating =
-    averageLabel != null && reviewCount != null && reviewCount > 0;
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -120,20 +109,12 @@ function CampgroundCard({
             {formatCampgroundLocation(campground.city, campground.province)}
           </span>
         </div>
-        {showRating ? (
-          <div className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-            <Star
-              className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400"
-              aria-hidden
-            />
-            <span>
-              {t("averageRating", {
-                average: averageLabel,
-                count: reviewCount,
-              })}
-            </span>
-          </div>
-        ) : null}
+        <RatingSummary
+          className="mt-1 gap-1"
+          averageRating={campground.averageRating}
+          reviewCount={campground.reviewCount}
+          size="sm"
+        />
         {distanceLabel ? (
           <p className="mt-1 text-sm text-muted-foreground">
             {t("distanceKm", { km: distanceLabel })}

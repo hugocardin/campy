@@ -30,7 +30,6 @@
     "sortProvince": "Province (A à Z)",
     "distanceKm": "À {km} km",
     "fromPrice": "À partir de {price}/nuit",
-    "averageRating": "{average} · {count, plural, one {# avis} many {# avis} other {# avis}}",
     "provinceLabel": "Filtrer par province",
     "provinceAll": "Toutes les provinces",
     "stayKindLabel": "Type de séjour",
