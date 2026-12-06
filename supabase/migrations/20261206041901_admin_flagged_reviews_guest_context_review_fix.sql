@@ -1,5 +1,5 @@
 -- #122 review-fix on guest context behind owner hide.
--- Merge order: #119 → #120 (probe-only) → #122. Hide/unhide owned by #119
+-- Merge order: #119 (includes #122) → #120 (probe). Hide/unhide owned by #119
 -- (round6: elevated unhide dismisses actioned reports; owner unhide scoped
 -- reopen). created_at <= hidden_at + open owner_hide_audit gates context.
 -- Does NOT redefine set_campground_review_hidden.

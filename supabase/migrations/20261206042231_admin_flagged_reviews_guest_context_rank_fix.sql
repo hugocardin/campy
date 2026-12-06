@@ -1,5 +1,5 @@
 -- #122: rank context only within actioned rows (open flags no longer steal ranks).
--- Merge order #119→#120(probe)→#122. Does NOT redefine set_campground_review_hidden.
+-- Merge order #119 (includes #122) → #120 (probe). Does NOT redefine set_campground_review_hidden.
 -- Best-effort current-hide under #119 scoped unhide; actioned_at parked on #103.
 
 BEGIN;
