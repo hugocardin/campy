@@ -70,8 +70,10 @@ jobs:
         run: npm run build
 
   # #107: anon/auth × CAMPGROUND_SORT_KEYS × search_campgrounds / _near.
-  # Default gate: local PostGIS + committed schema fixture (no live secret).
-  # Key drift also covered by npm test (lib/search-rpc-sort-smoke-sync.test.ts).
+  # Default gate: local PostGIS + committed schema fixture (no live secret),
+  # then apply supabase/migrations newer than fixtures/.../MIGRATION_WATERMARK
+  # so this branch's search RPC DDL is exercised (not only a frozen live dump).
+  # Key drift / watermark presence: npm test (lib/search-rpc-sort-smoke-sync.test.ts).
   search-rpc-smoke:
     name: Search RPC sort-key smoke
     runs-on: ubuntu-latest

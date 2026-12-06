@@ -6,7 +6,7 @@ missing columns, EXECUTE grants, or `security_invoker` RLS regressions (near
 
 Harness landed in [#110](https://github.com/hugocardin/campy/pull/110);
 live `search_smoke` ops docs in [#116](https://github.com/hugocardin/campy/pull/116);
-**local PostGIS fixture as the default CI gate** lands with this probe’s follow-up PR.
+**local PostGIS fixture as the default CI gate** — [#128](https://github.com/hugocardin/campy/pull/128).
 
 ## Harness
 
@@ -14,7 +14,7 @@ live `search_smoke` ops docs in [#116](https://github.com/hugocardin/campy/pull/
 | --- | --- |
 | SQL | `supabase/tests/search_rpc_sort_smoke.sql` |
 | Runner | `scripts/search-rpc-sort-smoke.sh` (`--local` default, `--live` opt-in) |
-| Local fixture | `supabase/tests/fixtures/search-rpc-smoke/` |
+| Local fixture | `supabase/tests/fixtures/search-rpc-smoke/` (+ `MIGRATION_WATERMARK`) |
 | Fixture refresh | `scripts/refresh-search-rpc-smoke-fixture.sh` |
 | Sync unit test | `lib/search-rpc-sort-smoke-sync.test.ts` (no DB) |
 
@@ -39,8 +39,11 @@ login may use `default_transaction_read_only = on`.
 Migrations assume a pre-existing hosted catalog (`CREATE TABLE` for parks/sites
 is absent). Local CI therefore boots `postgis/postgis:17-3.5`, loads a schema
 snapshot under `supabase/tests/fixtures/search-rpc-smoke/`, seeds one active
-park, then runs the smoke SQL. Refresh dumps with
-`scripts/refresh-search-rpc-smoke-fixture.sh` when search RPC DDL drifts.
+park, **applies every `supabase/migrations/*.sql` newer than
+`MIGRATION_WATERMARK`**, then runs the smoke SQL. That way a PR that breaks
+search RPC DDL fails this gate even before the fixture is refreshed. Refresh
+dumps with `scripts/refresh-search-rpc-smoke-fixture.sh` when live schema drifts
+(also rewrites the watermark to the newest migration filename in the repo).
 
 ## Dedicated smoke login (live Campy, optional)
 

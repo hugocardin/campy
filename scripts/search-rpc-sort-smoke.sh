@@ -14,8 +14,9 @@
 #
 # Modes:
 #   --local (default)  Boot postgis/postgis:17-3.5, load
-#                      supabase/tests/fixtures/search-rpc-smoke/, run smoke.
-#                      No GitHub / live secrets. Requires docker + psql.
+#                      supabase/tests/fixtures/search-rpc-smoke/, apply
+#                      supabase/migrations newer than MIGRATION_WATERMARK,
+#                      run smoke. No GitHub / live secrets. Requires docker + psql.
 #   --live             Use $DATABASE_URL (e.g. SEARCH_RPC_SMOKE_DATABASE_URL
 #                      for search_smoke LOGIN). Skip when unset in CI.
 #
@@ -24,8 +25,8 @@
 # See supabase/probes/search-rpc-sort-smoke-107.md.
 #
 # Note: Campy migrations are not an empty-DB bootstrap (no CREATE TABLE for
-# parks/sites). Local CI therefore loads a schema fixture snapshot instead of
-# `supabase db reset` against migrations alone.
+# parks/sites). Local CI loads a schema fixture snapshot, then applies any
+# branch migrations newer than the fixture watermark so this PR's SQL is tested.
 
 set -euo pipefail
 
@@ -36,9 +37,10 @@ TS_FILE="lib/campground-search.ts"
 SQL_FILE="supabase/tests/search_rpc_sort_smoke.sql"
 SYNC_TEST="lib/search-rpc-sort-smoke-sync.test.ts"
 FIXTURE_DIR="supabase/tests/fixtures/search-rpc-smoke"
+MIG_DIR="supabase/migrations"
 POSTGIS_IMAGE="${SEARCH_RPC_SMOKE_POSTGIS_IMAGE:-postgis/postgis:17-3.5}"
-CONTAINER_NAME="${SEARCH_RPC_SMOKE_CONTAINER:-campy-search-rpc-smoke}"
-HOST_PORT="${SEARCH_RPC_SMOKE_HOST_PORT:-54329}"
+# Unique per process unless explicitly overridden (avoid colliding local runs).
+CONTAINER_NAME="${SEARCH_RPC_SMOKE_CONTAINER:-campy-search-rpc-smoke-$$}"
 
 MODE="local"
 for arg in "$@"; do
@@ -46,7 +48,7 @@ for arg in "$@"; do
     --local|--reset) MODE="local" ;;
     --live) MODE="live" ;;
     -h|--help)
-      sed -n '2,32p' "$0" | sed 's/^# \?//'
+      sed -n '2,34p' "$0" | sed 's/^# \?//'
       exit 0
       ;;
     *)
@@ -168,6 +170,50 @@ run_smoke_sql() {
   echo "search RPC sort-key smoke passed (sort keys × anon/authenticated × list/near × plain/filtered)."
 }
 
+apply_migrations_after_watermark() {
+  local db_url="$1"
+  local watermark_file="$FIXTURE_DIR/MIGRATION_WATERMARK"
+  local watermark mig count
+
+  if [[ ! -f "$watermark_file" ]]; then
+    echo "missing $watermark_file — refresh fixture or set watermark." >&2
+    exit 1
+  fi
+  watermark="$(tr -d '[:space:]' < "$watermark_file")"
+  if [[ ! "$watermark" =~ ^[0-9]{14}$ ]]; then
+    echo "invalid MIGRATION_WATERMARK '$watermark' (want 14-digit version)." >&2
+    exit 1
+  fi
+
+  count=0
+  # Filename order = version order for Campy YYYYMMDDHHMMSS_*.sql.
+  while IFS= read -r mig; do
+    [[ -z "$mig" ]] && continue
+    echo "Applying migration newer than watermark $watermark: $(basename "$mig")…"
+    psql "$db_url" -v ON_ERROR_STOP=1 -f "$mig" >/dev/null
+    count=$((count + 1))
+  done < <(
+    python3 - "$MIG_DIR" "$watermark" <<'PY'
+import re, sys
+from pathlib import Path
+mig_dir, watermark = Path(sys.argv[1]), sys.argv[2]
+files = []
+for p in mig_dir.glob("*.sql"):
+    m = re.match(r"^(\d{14})_", p.name)
+    if m and m.group(1) > watermark:
+        files.append(p)
+for p in sorted(files, key=lambda x: x.name):
+    print(p)
+PY
+  )
+
+  if (( count == 0 )); then
+    echo "No migrations newer than watermark $watermark."
+  else
+    echo "Applied $count migration(s) after watermark $watermark."
+  fi
+}
+
 load_local_fixture() {
   local db_url="$1"
   local f
@@ -175,28 +221,19 @@ load_local_fixture() {
     00_bootstrap.sql \
     01_private.sql \
     02_search_private.sql \
-    03_public.sql
+    03_public.sql \
+    04_grants.sql \
+    05_seed.sql
   do
     if [[ ! -f "$FIXTURE_DIR/$f" ]]; then
       echo "missing fixture $FIXTURE_DIR/$f" >&2
       exit 1
     fi
     echo "Loading $FIXTURE_DIR/$f…"
+    # Grants included: ON_ERROR_STOP=1 — no silent false green on ACL load.
     psql "$db_url" -v ON_ERROR_STOP=1 -f "$FIXTURE_DIR/$f" >/dev/null
   done
-  if [[ ! -f "$FIXTURE_DIR/04_grants.sql" ]]; then
-    echo "missing fixture $FIXTURE_DIR/04_grants.sql" >&2
-    exit 1
-  fi
-  echo "Loading $FIXTURE_DIR/04_grants.sql…"
-  # Rare missing-object GRANTs (live ACL drift vs dump) must not fail the gate.
-  psql "$db_url" -v ON_ERROR_STOP=0 -f "$FIXTURE_DIR/04_grants.sql" >/dev/null
-  if [[ ! -f "$FIXTURE_DIR/05_seed.sql" ]]; then
-    echo "missing fixture $FIXTURE_DIR/05_seed.sql" >&2
-    exit 1
-  fi
-  echo "Loading $FIXTURE_DIR/05_seed.sql…"
-  psql "$db_url" -v ON_ERROR_STOP=1 -f "$FIXTURE_DIR/05_seed.sql" >/dev/null
+  apply_migrations_after_watermark "$db_url"
 }
 
 docker_bin() {
@@ -204,15 +241,16 @@ docker_bin() {
     echo docker
     return
   fi
-  if command -v sudo >/dev/null 2>&1 && sudo docker info >/dev/null 2>&1; then
-    echo "sudo docker"
+  # Non-interactive only — never hang on a sudo password prompt.
+  if command -v sudo >/dev/null 2>&1 && sudo -n docker info >/dev/null 2>&1; then
+    echo "sudo -n docker"
     return
   fi
   echo ""
 }
 
 run_local() {
-  local db_url
+  local db_url host_port
   # Escape hatch: reuse an already-loaded local DB (dev iteration).
   if [[ -n "${SEARCH_RPC_SMOKE_LOCAL_DATABASE_URL:-}" ]]; then
     run_smoke_sql "$SEARCH_RPC_SMOKE_LOCAL_DATABASE_URL" "SEARCH_RPC_SMOKE_LOCAL_DATABASE_URL"
@@ -226,13 +264,14 @@ run_local() {
     exit 1
   fi
 
-  echo "Starting $POSTGIS_IMAGE as $CONTAINER_NAME (host port $HOST_PORT)…"
-  # shellcheck disable=SC2086 # intentional word-split for "sudo docker"
+  echo "Starting $POSTGIS_IMAGE as $CONTAINER_NAME (ephemeral host port)…"
+  # shellcheck disable=SC2086 # intentional word-split for "sudo -n docker"
   $SMOKE_DOCKER rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+  # Bind loopback only; let Docker pick a free host port (no fixed 54329 clash).
   # shellcheck disable=SC2086
   $SMOKE_DOCKER run -d --name "$CONTAINER_NAME" \
     -e POSTGRES_PASSWORD=postgres \
-    -p "${HOST_PORT}:5432" \
+    -p 127.0.0.1::5432 \
     "$POSTGIS_IMAGE" >/dev/null
 
   cleanup_container() {
@@ -241,7 +280,15 @@ run_local() {
   }
   trap cleanup_container EXIT
 
-  db_url="postgresql://postgres:postgres@127.0.0.1:${HOST_PORT}/postgres"
+  # shellcheck disable=SC2086
+  host_port="$($SMOKE_DOCKER port "$CONTAINER_NAME" 5432/tcp | head -n1 | sed -E 's/.*:([0-9]+)$/\1/')"
+  if [[ -z "$host_port" ]]; then
+    echo "failed to resolve published host port for $CONTAINER_NAME" >&2
+    exit 1
+  fi
+  echo "Published on 127.0.0.1:$host_port"
+
+  db_url="postgresql://postgres:postgres@127.0.0.1:${host_port}/postgres"
   echo "Waiting for Postgres…"
   for _ in $(seq 1 60); do
     if psql "$db_url" -c 'select 1' >/dev/null 2>&1; then
@@ -255,7 +302,7 @@ run_local() {
   fi
 
   load_local_fixture "$db_url"
-  run_smoke_sql "$db_url" "local PostGIS fixture"
+  run_smoke_sql "$db_url" "local PostGIS fixture (+ migrations after watermark)"
 }
 
 run_live() {
