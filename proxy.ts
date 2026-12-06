@@ -3,10 +3,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { routing } from "./i18n/routing";
 import { createServerClient } from "@supabase/ssr";
 import { getUserRoleName } from "@/data/users/get-user-role";
-import { USER_ROLE_PLATEFORMADMIN } from "./lib/constants";
 import { authRedirectTarget } from "./lib/auth-redirect";
 import { isUuid } from "./lib/is-uuid";
 import { stripLocalePrefix } from "./lib/locale-path";
+import { canAccessPlatformAdminPath } from "./lib/platform-admin-access";
 import { routes } from "./lib/routes";
 
 const handleI18nRouting = createMiddleware(routing);
@@ -94,8 +94,8 @@ export default async function middleware(request: NextRequest) {
 
   if (pathnameWithoutLocale.startsWith(routes.platformAdmin.root())) {
     const result = await getUserRoleName(user.id);
-
-    if (!result.success || result.data !== USER_ROLE_PLATEFORMADMIN) {
+    const roleName = result.success ? result.data : null;
+    if (!canAccessPlatformAdminPath(pathnameWithoutLocale, roleName)) {
       const locale =
         response.headers.get("x-next-intl-locale") || routing.defaultLocale;
       const prefix = `/${locale}`;

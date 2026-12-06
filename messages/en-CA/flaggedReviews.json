@@ -1,0 +1,39 @@
+{
+  "plural": "Flagged reviews",
+
+  "AdminFlaggedReviewsPage": {
+    "pageHeader": {
+      "title": "Flagged reviews",
+      "description": "Open flags grouped by review. Owner flags are listed first."
+    },
+    "meta": {
+      "title": "Flagged reviews | Admin | Campy",
+      "description": "Moderate flagged campground reviews"
+    },
+    "empty": "No open flags right now.",
+    "hasMore": "Showing the first {limit} open flagged reviews. Dismiss or hide some, then refresh to see the rest.",
+    "ownerPriority": "Owner flag",
+    "flagCount": "{count, plural, one {# flag} other {# flags}}",
+    "hidden": "Hidden",
+    "visible": "Visible",
+    "reviewBodyEmpty": "No written review",
+    "guestAuthor": "Guest",
+    "flagsHeading": "Flags",
+    "hide": "Hide review",
+    "unhide": "Unhide review",
+    "dismiss": "Dismiss flags",
+    "dismissConfirmTitle": "Dismiss open flags?",
+    "dismissConfirm": "Mark all open flags on this review as dismissed without changing whether it is hidden. You can still hide it later.",
+    "hideReasonLabel": "Reason for hiding",
+    "hideReasonPlaceholder": "Why this review should be hidden",
+    "hideConfirm": "Hide",
+    "hideCancel": "Cancel",
+    "viewCampground": "View campground",
+    "working": "Working…",
+    "errors": {
+      "hideReasonRequired": "Enter a reason for hiding",
+      "hideReasonTooLong": "Reason must be at most {max} characters",
+      "hideReasonInvalid": "Enter a valid hide reason"
+    }
+  }
+}

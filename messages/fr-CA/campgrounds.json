@@ -203,8 +203,8 @@
       "flagSubmit": "Envoyer le signalement",
       "flaggedLabel": "Vous avez signalé cet avis",
       "hideOpen": "Masquer l'avis",
-      "hideReasonLabel": "Motif du masquage (facultatif)",
-      "hideReasonPlaceholder": "Note facultative pour le dossier de modération",
+      "hideReasonLabel": "Motif du masquage",
+      "hideReasonPlaceholder": "Pourquoi cet avis doit être masqué",
       "hideSubmit": "Masquer du public",
       "unhideSubmit": "Réafficher l'avis",
       "hiddenLabel": "Masqué pour les visiteurs",
@@ -216,6 +216,7 @@
         "bookingRequired": "Choisissez le séjour que vous évaluez.",
         "flagReasonRequired": "Indiquez un court motif pour le signalement.",
         "flagReasonTooLong": "Limitez le motif à {max} caractères.",
+        "hideReasonRequired": "Indiquez un motif de masquage.",
         "hideReasonInvalid": "Ce motif de masquage n'est pas valide. Modifiez-le et réessayez.",
         "hideReasonTooLong": "Limitez le motif de masquage à {max} caractères."
       }

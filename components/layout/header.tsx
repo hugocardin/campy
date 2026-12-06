@@ -23,6 +23,7 @@ import SignInLink, { SignInLinkFallback } from "@/components/layout/SignInLink";
 import { USER_ROLE_PLATEFORMADMIN } from "@/lib/constants";
 import { useUserRole } from "@/lib/hooks/use-user-role";
 import { routes } from "@/lib/routes";
+import { isSupportAdminRole } from "@/lib/support-admin-role";
 import { unstable_rethrow } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
@@ -210,6 +211,14 @@ export default function Header() {
                   <DropdownMenuItem asChild>
                     <Link href={routes.platformAdmin.root()}>
                       {tc("header.plateformAdminDashboard")}
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+
+                {!roleLoading && isSupportAdminRole(roleName) && (
+                  <DropdownMenuItem asChild>
+                    <Link href={routes.platformAdmin.flaggedReviews()}>
+                      {tc("header.flaggedReviews")}
                     </Link>
                   </DropdownMenuItem>
                 )}

@@ -348,14 +348,10 @@ export function parseReviewFlagReason(value: unknown): ParseReviewReasonResult {
 }
 
 /**
- * Optional hide reason (null when empty). Same bounds as flag reason.
+ * Required hide reason (1–{@link REVIEW_HIDE_REASON_MAX_LENGTH}).
+ * Same normalization as {@link parseReviewFlagReason} (#117 — no empty hide).
  */
-export function parseReviewHideReason(
-  value: unknown,
-): { ok: true; reason: string | null } | ParseReviewReasonErr {
-  if (value === null || value === undefined || value === "") {
-    return { ok: true, reason: null };
-  }
+export function parseReviewHideReason(value: unknown): ParseReviewReasonResult {
   const parsed = parseReviewFlagReason(value);
   if (!parsed.ok) {
     return parsed;
@@ -365,3 +361,6 @@ export function parseReviewHideReason(
   }
   return { ok: true, reason: parsed.reason };
 }
+
+/** Hard cap for support-admin open-flag groups (keep in sync with SQL default). */
+export const OPEN_FLAGGED_REVIEWS_PAGE_LIMIT = 50;

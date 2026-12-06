@@ -26,6 +26,7 @@ import {
   handleUnexpectedError,
   mapPostgrestError,
 } from "@/lib/supabase/db-utils";
+import { requireSupportAdmin } from "@/lib/supabase/require-support-admin";
 import { createClient } from "@/lib/supabase/server";
 import type { PostgrestError } from "@supabase/supabase-js";
 
@@ -429,7 +430,7 @@ export async function setCampgroundReviewHiddenAction(
     const { data, error } = await supabase.rpc("set_campground_review_hidden", {
       p_review_id: reviewId,
       p_hide: input.hide,
-      p_reason: hideReason,
+      p_reason: input.hide ? hideReason : null,
     });
 
     if (error) {
@@ -455,6 +456,64 @@ export async function setCampgroundReviewHiddenAction(
       revalidateReviewPages(campgroundId);
     }
 
+    revalidateLocalizedPath(routes.platformAdmin.flaggedReviews());
+
+    return resultSuccess({ id: data });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export type DismissCampgroundReviewFlagsInput = {
+  reviewId: string;
+};
+
+/**
+ * Dismiss open flags for a review (admin / platform_admin queue — L2.4).
+ * Does not change hidden_at.
+ */
+export async function dismissCampgroundReviewFlagsAction(
+  input: DismissCampgroundReviewFlagsInput,
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const auth = await requireSupportAdmin();
+    if (!auth.success) {
+      return auth;
+    }
+
+    if (!input || typeof input !== "object") {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "review_id",
+      });
+    }
+
+    const reviewId =
+      typeof input.reviewId === "string" ? input.reviewId.trim() : "";
+    if (!isUuid(reviewId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "review_id",
+      });
+    }
+
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc(
+      "dismiss_campground_review_flags",
+      { p_review_id: reviewId },
+    );
+
+    if (error) {
+      if (error.code === "P0002") {
+        return resultError(DbErrorCode.DB_NOT_FOUND);
+      }
+      const mapped = mapPostgrestError(error);
+      return redirectIfAccountDeleted(mapped);
+    }
+
+    if (typeof data !== "string" || !isUuid(data)) {
+      return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
+    }
+
+    revalidateLocalizedPath(routes.platformAdmin.flaggedReviews());
     return resultSuccess({ id: data });
   } catch (err) {
     return handleUnexpectedError(err);

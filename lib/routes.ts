@@ -97,6 +97,8 @@ export const routes = {
     amenities: () => "/platformAdmin/amenities",
     amenityCategory: () => "/platformAdmin/amenity-categories",
     siteTypes: () => "/platformAdmin/site-types",
+    /** Support admin queue: open flags grouped by review (L2.4). */
+    flaggedReviews: () => "/platformAdmin/flagged-reviews",
     campgrounds: () => "/platformAdmin/campgrounds",
     campgroundCreate: () => "/platformAdmin/campgrounds/create",
     campgroundView: (id: string) => `/platformAdmin/campgrounds/${id}`,

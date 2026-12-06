@@ -3,6 +3,7 @@
   "amenityCategoriesDescription": "Organize amenities into groups (Services, Facilities, etc.)",
   "campgroundDescription": "Organize campgrounds",
   "siteTypesDescription": "Manage site type codes (TENT, RV, LODGING, etc.)",
+  "flaggedReviewsDescription": "Review open guest and owner flags, then hide, unhide, or dismiss",
 
   "parkMediaSweep": {
     "title": "Park media cleanup",

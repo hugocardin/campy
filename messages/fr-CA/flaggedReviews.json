@@ -1,0 +1,39 @@
+{
+  "plural": "Avis signalés",
+
+  "AdminFlaggedReviewsPage": {
+    "pageHeader": {
+      "title": "Avis signalés",
+      "description": "Signalements ouverts regroupés par avis. Les signalements du propriétaire apparaissent en premier."
+    },
+    "meta": {
+      "title": "Avis signalés | Administration | Campy",
+      "description": "Modérer les avis de camping signalés"
+    },
+    "empty": "Aucun signalement ouvert pour le moment.",
+    "hasMore": "Affichage des {limit} premiers avis signalés ouverts. Rejetez ou masquez-en quelques-uns, puis actualisez pour voir le reste.",
+    "ownerPriority": "Signalement propriétaire",
+    "flagCount": "{count, plural, one {# signalement} many {# signalements} other {# signalements}}",
+    "hidden": "Masqué",
+    "visible": "Affiché",
+    "reviewBodyEmpty": "Aucun texte d’avis",
+    "guestAuthor": "Invité",
+    "flagsHeading": "Signalements",
+    "hide": "Masquer l’avis",
+    "unhide": "Réafficher l’avis",
+    "dismiss": "Rejeter les signalements",
+    "dismissConfirmTitle": "Rejeter les signalements ouverts?",
+    "dismissConfirm": "Marquer tous les signalements ouverts de cet avis comme rejetés sans modifier s’il est masqué. Vous pourrez toujours le masquer plus tard.",
+    "hideReasonLabel": "Motif du masquage",
+    "hideReasonPlaceholder": "Pourquoi cet avis doit être masqué",
+    "hideConfirm": "Masquer",
+    "hideCancel": "Annuler",
+    "viewCampground": "Voir le camping",
+    "working": "Traitement…",
+    "errors": {
+      "hideReasonRequired": "Indiquez un motif de masquage",
+      "hideReasonTooLong": "Le motif doit compter au plus {max} caractères",
+      "hideReasonInvalid": "Indiquez un motif de masquage valide"
+    }
+  }
+}
