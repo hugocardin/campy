@@ -8,7 +8,7 @@
 -- (review_id, reporter_id) below cannot be inferred and would throw if an
 -- owner hide executed between 040924 and 041031. Kept for schema_migrations
 -- stamp parity only — body is not executable against the #119 schema.
--- Live canonical body: 20261206041236 then 20261206041558.
+-- Live canonical body: #119 tip 20261206041908 (see probe index).
 
 CREATE OR REPLACE FUNCTION public.set_campground_review_hidden(
   p_review_id uuid,

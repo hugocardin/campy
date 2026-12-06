@@ -210,7 +210,7 @@ COMMENT ON FUNCTION public.list_open_flagged_campground_reviews(integer) IS
   'hard-capped (default 50, max 100) with has_more. When a review is hidden '
   'and has an open owner_hide_audit, flags JSON also includes up to 20 newest '
   'actioned source=report rows with created_at <= hidden_at (context_flag_count '
-  '= uncapped total). Rank is within actioned rows only. Merge #119 (includes #122) → #120 (probe). '
+  '= uncapped total). Rank is within actioned rows only. Merge #119→#120(probe)→#122. '
   'Does not redefine set_campground_review_hidden (#103/#119/#122).';
 
 COMMIT;

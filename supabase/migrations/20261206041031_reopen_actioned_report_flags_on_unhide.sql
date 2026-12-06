@@ -1,7 +1,8 @@
 -- #103: restore #119 append-only owner_hide_audit hide path, and reopen
 -- actioned source=report flags on unhide. Replaces the interim
 -- 20261206040924 body that briefly reintroduced upsert.
--- Superseded live by 20261206041236 (#119) then 20261206041558 (#120 semantics).
+-- Superseded live; canonical body is #119 tip 20261206041908 (041558 was a
+-- short-lived clobber, restored by 041730).
 -- Do not edit; put further behavior changes in a newer stamp.
 
 CREATE OR REPLACE FUNCTION public.set_campground_review_hidden(
