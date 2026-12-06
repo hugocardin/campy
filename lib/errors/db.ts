@@ -26,6 +26,10 @@ export const DbErrorCode = {
   DB_REVIEW_OWN_PARK: "DB_REVIEW_OWN_PARK",
   /** Review UPDATE refused — booking no longer confirmed (U0005 not_confirmed). */
   DB_REVIEW_EDIT_BLOCKED: "DB_REVIEW_EDIT_BLOCKED",
+  /** Review flag refused — self / not public (U0005 self_flag | not_flaggable). */
+  DB_REVIEW_FLAG_NOT_ALLOWED: "DB_REVIEW_FLAG_NOT_ALLOWED",
+  /** Review flag rate limited (U0006 flag_rate_limited). */
+  DB_REVIEW_FLAG_RATE_LIMITED: "DB_REVIEW_FLAG_RATE_LIMITED",
 
   // Fallbacks — values must match messages/*/errors.json keys (used by t_errors)
   DB_UNHANDLED_DATABASE_ERROR: "DB_UNHANDLED_DATABASE_ERROR",

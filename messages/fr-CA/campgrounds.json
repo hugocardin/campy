@@ -194,11 +194,26 @@
       "anonymousAuthor": "Visiteur",
       "noEligibleStay": "Les avis sont disponibles après un séjour confirmé terminé.",
       "signInToReview": "Connectez-vous pour laisser un avis",
+      "flagOpen": "Signaler l'avis",
+      "flagReasonLabel": "Pourquoi signalez-vous cet avis\u00A0?",
+      "flagReasonPlaceholder": "Décrivez brièvement le problème",
+      "flagSubmit": "Envoyer le signalement",
+      "flaggedLabel": "Vous avez signalé cet avis",
+      "hideOpen": "Masquer l'avis",
+      "hideReasonLabel": "Motif du masquage (facultatif)",
+      "hideReasonPlaceholder": "Note facultative pour le dossier de modération",
+      "hideSubmit": "Masquer du public",
+      "unhideSubmit": "Réafficher l'avis",
+      "hiddenLabel": "Masqué pour les visiteurs",
       "errors": {
         "ratingRequired": "Choisissez une note de 1 à 5.",
         "bodyTooLong": "Limitez votre avis à {max} caractères.",
         "bodyInvalid": "Ce texte d'avis n'est pas valide. Modifiez-le et réessayez.",
-        "bookingRequired": "Choisissez le séjour que vous évaluez."
+        "bookingRequired": "Choisissez le séjour que vous évaluez.",
+        "flagReasonRequired": "Indiquez un court motif pour le signalement.",
+        "flagReasonTooLong": "Limitez le motif à {max} caractères.",
+        "hideReasonInvalid": "Ce motif de masquage n'est pas valide. Modifiez-le et réessayez.",
+        "hideReasonTooLong": "Limitez le motif de masquage à {max} caractères."
       }
     },
     "bookmark": {

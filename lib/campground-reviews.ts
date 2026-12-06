@@ -11,6 +11,10 @@ export const REVIEW_RATING_MIN = 1;
 export const REVIEW_RATING_MAX = 5;
 export const REVIEW_BODY_MAX_LENGTH = 2000;
 
+/** Flag / hide reason bounds — keep in sync with SQL CHECKs (#103). */
+export const REVIEW_FLAG_REASON_MAX_LENGTH = 500;
+export const REVIEW_HIDE_REASON_MAX_LENGTH = 500;
+
 /** Max reviews listed on the guest campground detail page. */
 export const CAMPGROUND_REVIEWS_PAGE_LIMIT = 50;
 
@@ -197,4 +201,65 @@ export function planCampgroundReviewUpdate(input: {
     rating: ratingParsed.rating,
     body: bodyParsed.body,
   };
+}
+
+export type ParseReviewReasonOk = { ok: true; reason: string };
+export type ParseReviewReasonErr = {
+  ok: false;
+  reason: "missing" | "too_long" | "invalid";
+};
+export type ParseReviewReasonResult =
+  | ParseReviewReasonOk
+  | ParseReviewReasonErr;
+
+/**
+ * Normalize a required flag reason (1–{@link REVIEW_FLAG_REASON_MAX_LENGTH}).
+ * Same newline / control rules as review body; empty after trim → missing.
+ */
+export function parseReviewFlagReason(value: unknown): ParseReviewReasonResult {
+  if (value === null || value === undefined) {
+    return { ok: false, reason: "missing" };
+  }
+  if (typeof value !== "string") {
+    return { ok: false, reason: "invalid" };
+  }
+
+  let normalized = value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  normalized = normalized
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .replace(/\t/g, " ");
+  normalized = normalized
+    .split("\n")
+    .map((line) => line.replace(/ {2,}/g, " ").trimEnd())
+    .join("\n")
+    .replace(/^\n+/, "")
+    .replace(/\n+$/, "")
+    .trim();
+
+  if (!normalized) {
+    return { ok: false, reason: "missing" };
+  }
+  if (normalized.length > REVIEW_FLAG_REASON_MAX_LENGTH) {
+    return { ok: false, reason: "too_long" };
+  }
+  return { ok: true, reason: normalized };
+}
+
+/**
+ * Optional hide reason (null when empty). Same bounds as flag reason.
+ */
+export function parseReviewHideReason(
+  value: unknown,
+): { ok: true; reason: string | null } | ParseReviewReasonErr {
+  if (value === null || value === undefined || value === "") {
+    return { ok: true, reason: null };
+  }
+  const parsed = parseReviewFlagReason(value);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  if (parsed.reason.length > REVIEW_HIDE_REASON_MAX_LENGTH) {
+    return { ok: false, reason: "too_long" };
+  }
+  return { ok: true, reason: parsed.reason };
 }

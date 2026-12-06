@@ -2,7 +2,7 @@ import type { CampgroundReview } from "@/entities/campground-review";
 
 /** Public columns — no user_id / booking_id (#102 privacy). */
 export const REVIEW_SELECT =
-  "id, campground_id, rating, body, author_display_name, created_at, updated_at, edited_at" as const;
+  "id, campground_id, rating, body, author_display_name, created_at, updated_at, edited_at, hidden_at" as const;
 
 /**
  * Row shape for public SELECT and `my_campground_reviews` RPC.
@@ -37,7 +37,8 @@ export function toReview(row: ReviewRow): CampgroundReview {
       typeof row.booking_confirmed === "boolean"
         ? row.booking_confirmed
         : undefined,
-    hiddenAt: row.hidden_at === undefined ? undefined : row.hidden_at,
+    // Public list includes hidden_at (null for guests; set for moderators).
+    hiddenAt: row.hidden_at ?? null,
   };
 }
 

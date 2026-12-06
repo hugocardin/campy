@@ -10,6 +10,7 @@ Migrations:
 - `20261206021116_campground_reviews_edited_at.sql` — `edited_at`, own-review RPC (#103 edit UI); keeps direct `owner_id` EXISTS guard
 - `20261206021206_campground_reviews_edited_at_keep_owner_guard.sql` — live-only repair (no-op on fresh reset; EXISTS + edited_at)
 - `20261206022456_campground_reviews_my_reviews_rpc.sql` — `my_campground_reviews(uuid)` returns own rows
+- `20261206024118_campground_review_flags_moderation.sql` — flags table + hide/unhide RPC (#103)
 
 ## Policy matrix (public list)
 
@@ -269,6 +270,38 @@ FROM public.campground_reviews AS r
 CROSS JOIN edited_at_probe AS p
 WHERE r.id = '<review_id>'::uuid AND p.step = 'after_4a';
 -- expect true
+
+ROLLBACK;
+```
+
+## 5. Flags + moderation (#103 / `20261206024118`)
+
+Migrations tip: `20261206024118_campground_review_flags_moderation.sql`.
+
+| Actor | Flag insert | Hide/unhide RPC | See hidden reviews |
+| --- | --- | --- | --- |
+| **anon** | no | no | no |
+| **auth guest** | own flag rows; not own review; public only; 10/hour | no | no |
+| **park owner** | yes (+ `is_owner_flag`) | yes (own parks) | yes (own parks) |
+| **admin / platform_admin** | yes | yes (any park) | yes (any park) |
+
+```sql
+BEGIN;
+
+-- Expect helpers:
+SELECT public.can_moderate_campground_reviews('<campground_id>'::uuid);
+-- true for owner/admin/platform_admin JWT; false otherwise
+
+-- Flag (as authenticated guest JWT, not the review author):
+SELECT public.flag_campground_review('<review_id>'::uuid, 'Inappropriate content');
+-- expect uuid; second call → 23505; self-flag → U0005 DETAIL self_flag
+
+-- Hide (as owner/admin JWT):
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'Spam');
+-- hidden_at/by set; open flags → actioned; public SELECT drops the row
+
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+-- clears hidden_at/by/reason
 
 ROLLBACK;
 ```

@@ -161,14 +161,20 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
     case "U0004": // booking overlaps availability block
       return DbErrorCode.DB_DATES_UNAVAILABLE;
 
-    case "U0005": // campground review not eligible (L2)
-      if (
-        typeof error.details === "string" &&
-        error.details.trim() === "owner_self_review"
-      ) {
-        return DbErrorCode.DB_REVIEW_OWN_PARK;
+    case "U0005": // campground review not eligible (L2) / flag refused
+      if (typeof error.details === "string") {
+        const detail = error.details.trim();
+        if (detail === "owner_self_review") {
+          return DbErrorCode.DB_REVIEW_OWN_PARK;
+        }
+        if (detail === "self_flag" || detail === "not_flaggable") {
+          return DbErrorCode.DB_REVIEW_FLAG_NOT_ALLOWED;
+        }
       }
       return DbErrorCode.DB_REVIEW_NOT_ELIGIBLE;
+
+    case "U0006": // review flag rate limited (#103)
+      return DbErrorCode.DB_REVIEW_FLAG_RATE_LIMITED;
 
     case "42501": // insufficient_privilege
       return DbErrorCode.DB_PERMISSION_DENIED;
