@@ -26,6 +26,7 @@ import {
   handleUnexpectedError,
   mapPostgrestError,
 } from "@/lib/supabase/db-utils";
+import { requireSupportAdmin } from "@/lib/supabase/require-support-admin";
 import { createClient } from "@/lib/supabase/server";
 import type { PostgrestError } from "@supabase/supabase-js";
 
@@ -429,7 +430,7 @@ export async function setCampgroundReviewHiddenAction(
     const { data, error } = await supabase.rpc("set_campground_review_hidden", {
       p_review_id: reviewId,
       p_hide: input.hide,
-      p_reason: hideReason,
+      p_reason: input.hide ? hideReason : null,
     });
 
     if (error) {
@@ -475,13 +476,9 @@ export async function dismissCampgroundReviewFlagsAction(
   input: DismissCampgroundReviewFlagsInput,
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+    const auth = await requireSupportAdmin();
+    if (!auth.success) {
+      return auth;
     }
 
     if (!input || typeof input !== "object") {
@@ -498,6 +495,7 @@ export async function dismissCampgroundReviewFlagsAction(
       });
     }
 
+    const supabase = await createClient();
     const { data, error } = await supabase.rpc(
       "dismiss_campground_review_flags",
       { p_review_id: reviewId },

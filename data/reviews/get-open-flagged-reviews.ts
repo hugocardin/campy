@@ -2,8 +2,10 @@ import "server-only";
 
 import type {
   FlaggedReviewGroup,
+  OpenFlaggedReviewsPage,
   OpenReviewFlag,
 } from "@/entities/flagged-review";
+import { OPEN_FLAGGED_REVIEWS_PAGE_LIMIT } from "@/lib/campground-reviews";
 import { ActionResult, resultSuccess } from "@/lib/errors";
 import { isUuid } from "@/lib/is-uuid";
 import {
@@ -33,6 +35,7 @@ type ListRow = {
   has_owner_flag: boolean;
   latest_flag_at: string;
   flags: FlagJson[] | null;
+  has_more?: boolean;
 };
 
 function toOpenFlag(raw: FlagJson): OpenReviewFlag | null {
@@ -79,22 +82,25 @@ function toGroup(row: ListRow): FlaggedReviewGroup | null {
  * Open review flags grouped by review for admin / platform_admin (L2.4).
  */
 export const getOpenFlaggedReviews = cache(
-  async (): Promise<ActionResult<FlaggedReviewGroup[]>> => {
+  async (): Promise<ActionResult<OpenFlaggedReviewsPage>> => {
     try {
       const supabase = await createClient();
       const { data, error } = await supabase.rpc(
         "list_open_flagged_campground_reviews",
+        { p_limit: OPEN_FLAGGED_REVIEWS_PAGE_LIMIT },
       );
 
       if (error) {
         return mapPostgrestError(error);
       }
 
-      const groups = ((data ?? []) as ListRow[])
+      const rows = (data ?? []) as ListRow[];
+      const groups = rows
         .map(toGroup)
         .filter((g): g is FlaggedReviewGroup => g !== null);
+      const hasMore = rows.some((row) => row.has_more === true);
 
-      return resultSuccess(groups);
+      return resultSuccess({ groups, hasMore });
     } catch (err) {
       return handleUnexpectedError(err);
     }

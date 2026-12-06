@@ -21,3 +21,9 @@ export type FlaggedReviewGroup = {
   latestFlagAt: string;
   flags: OpenReviewFlag[];
 };
+
+/** Cap-aware payload from `list_open_flagged_campground_reviews`. */
+export type OpenFlaggedReviewsPage = {
+  groups: FlaggedReviewGroup[];
+  hasMore: boolean;
+};

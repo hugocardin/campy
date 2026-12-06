@@ -115,14 +115,14 @@ describe("parseReviewFlagReason", () => {
 });
 
 describe("parseReviewHideReason", () => {
-  it("allows empty as null", () => {
+  it("requires a non-empty reason (#117)", () => {
     assert.deepEqual(parseReviewHideReason(null), {
-      ok: true,
-      reason: null,
+      ok: false,
+      reason: "missing",
     });
     assert.deepEqual(parseReviewHideReason(""), {
-      ok: true,
-      reason: null,
+      ok: false,
+      reason: "missing",
     });
     assert.deepEqual(parseReviewHideReason("Off-topic"), {
       ok: true,

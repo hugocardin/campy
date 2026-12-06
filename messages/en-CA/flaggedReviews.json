@@ -11,6 +11,7 @@
       "description": "Moderate flagged campground reviews"
     },
     "empty": "No open flags right now.",
+    "hasMore": "Showing the first {limit} open flagged reviews. Dismiss or hide some, then refresh to see the rest.",
     "ownerPriority": "Owner flag",
     "flagCount": "{count, plural, one {# flag} other {# flags}}",
     "hidden": "Hidden",

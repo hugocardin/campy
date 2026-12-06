@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { FlaggedReviewGroup } from "@/entities/flagged-review";
 import {
+  OPEN_FLAGGED_REVIEWS_PAGE_LIMIT,
   parseReviewHideReason,
   REVIEW_HIDE_REASON_MAX_LENGTH,
 } from "@/lib/campground-reviews";
@@ -35,15 +36,18 @@ import { useState, useTransition } from "react";
 
 type Props = {
   groups: FlaggedReviewGroup[];
+  hasMore: boolean;
 };
 
-export default function FlaggedReviewsClient({ groups }: Props) {
+export default function FlaggedReviewsClient({ groups, hasMore }: Props) {
   const t = useTranslations("flaggedReviews.AdminFlaggedReviewsPage");
   const tc = useTranslations("common");
   const t_errors = useTranslations("errors");
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [pendingReviewId, setPendingReviewId] = useState<string | null>(null);
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [hideDraft, setHideDraft] = useState<{
     reviewId: string;
     reason: string;
@@ -76,15 +80,21 @@ export default function FlaggedReviewsClient({ groups }: Props) {
     }>,
   ) => {
     setError(null);
-    setPendingReviewId(reviewId);
+    setPendingIds((prev) => new Set(prev).add(reviewId));
     startTransition(async () => {
       const result = await action();
-      setPendingReviewId(null);
+      setPendingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(reviewId);
+        return next;
+      });
       if (!result.success) {
         showActionError(result.errorCode, result.details);
         return;
       }
-      setHideDraft(null);
+      setHideDraft((draft) =>
+        draft?.reviewId === reviewId ? null : draft,
+      );
       router.refresh();
     });
   };
@@ -130,12 +140,20 @@ export default function FlaggedReviewsClient({ groups }: Props) {
     return <p className="text-muted-foreground">{t("empty")}</p>;
   }
 
+  const actionsBusy = isPending || pendingIds.size > 0;
+
   return (
     <div className="space-y-8">
       {error ? <ErrorAlert errorMsg={error} /> : null}
 
+      {hasMore ? (
+        <p className="text-sm text-muted-foreground">
+          {t("hasMore", { limit: OPEN_FLAGGED_REVIEWS_PAGE_LIMIT })}
+        </p>
+      ) : null}
+
       {groups.map((group) => {
-        const busy = isPending && pendingReviewId === group.reviewId;
+        const busy = pendingIds.has(group.reviewId);
         const isHidden = Boolean(group.hiddenAt);
         const author =
           group.authorDisplayName?.trim() || t("guestAuthor");
@@ -185,7 +203,7 @@ export default function FlaggedReviewsClient({ groups }: Props) {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={busy}
+                    disabled={actionsBusy}
                     onClick={() => handleUnhide(group.reviewId)}
                   >
                     {busy ? t("working") : t("unhide")}
@@ -195,7 +213,7 @@ export default function FlaggedReviewsClient({ groups }: Props) {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={busy}
+                    disabled={actionsBusy}
                     onClick={() =>
                       setHideDraft({
                         reviewId: group.reviewId,
@@ -213,7 +231,7 @@ export default function FlaggedReviewsClient({ groups }: Props) {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      disabled={busy}
+                      disabled={actionsBusy}
                     >
                       {t("dismiss")}
                     </Button>
@@ -251,7 +269,7 @@ export default function FlaggedReviewsClient({ groups }: Props) {
                     value={hideDraft.reason}
                     maxLength={REVIEW_HIDE_REASON_MAX_LENGTH}
                     placeholder={t("hideReasonPlaceholder")}
-                    disabled={busy}
+                    disabled={actionsBusy}
                     onChange={(e) =>
                       setHideDraft({
                         reviewId: group.reviewId,
@@ -264,7 +282,7 @@ export default function FlaggedReviewsClient({ groups }: Props) {
                   <Button
                     type="button"
                     size="sm"
-                    disabled={busy}
+                    disabled={actionsBusy}
                     onClick={handleHideConfirm}
                   >
                     {busy ? t("working") : t("hideConfirm")}
@@ -273,7 +291,7 @@ export default function FlaggedReviewsClient({ groups }: Props) {
                     type="button"
                     size="sm"
                     variant="ghost"
-                    disabled={busy}
+                    disabled={actionsBusy}
                     onClick={() => setHideDraft(null)}
                   >
                     {t("hideCancel")}

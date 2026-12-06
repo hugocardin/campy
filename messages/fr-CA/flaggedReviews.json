@@ -11,6 +11,7 @@
       "description": "Modérer les avis de camping signalés"
     },
     "empty": "Aucun signalement ouvert pour le moment.",
+    "hasMore": "Affichage des {limit} premiers avis signalés ouverts. Rejetez ou masquez-en quelques-uns, puis actualisez pour voir le reste.",
     "ownerPriority": "Signalement propriétaire",
     "flagCount": "{count, plural, one {# signalement} many {# signalements} other {# signalements}}",
     "hidden": "Masqué",

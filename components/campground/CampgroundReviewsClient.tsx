@@ -380,11 +380,13 @@ function ModerateReviewControls({
             const parsed = parseReviewHideReason(reason);
             if (!parsed.ok) {
               setError(
-                parsed.reason === "too_long"
-                  ? t("errors.hideReasonTooLong", {
-                      max: REVIEW_HIDE_REASON_MAX_LENGTH,
-                    })
-                  : t("errors.hideReasonInvalid"),
+                parsed.reason === "missing"
+                  ? t("errors.hideReasonRequired")
+                  : parsed.reason === "too_long"
+                    ? t("errors.hideReasonTooLong", {
+                        max: REVIEW_HIDE_REASON_MAX_LENGTH,
+                      })
+                    : t("errors.hideReasonInvalid"),
               );
               return;
             }

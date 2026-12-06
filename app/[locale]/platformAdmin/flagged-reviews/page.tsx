@@ -1,17 +1,18 @@
+import { ErrorAlert } from "@/components/alerts/ErrorAlert";
 import { BackHeader } from "@/components/layout/back-header";
-import { Skeleton } from "@/components/ui/skeleton";
 import { getOpenFlaggedReviews } from "@/data/reviews/get-open-flagged-reviews";
-import { getUserRoleName } from "@/data/users/get-user-role";
+import { USER_ROLE_PLATEFORMADMIN } from "@/lib/constants";
 import {
-  USER_ROLE_ADMIN,
-  USER_ROLE_PLATEFORMADMIN,
-} from "@/lib/constants";
+  DbErrorCode,
+  getActionErrorId,
+  translateErrorCode,
+  withErrorReference,
+} from "@/lib/errors";
 import { routes } from "@/lib/routes";
-import { createClient } from "@/lib/supabase/server";
+import { requireSupportAdmin } from "@/lib/supabase/require-support-admin";
 import { generatePageMetadata } from "@/lib/utils";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
 import FlaggedReviewsClient from "./FlaggedReviewsClient";
 
 const PAGE_NAMESPACE = "flaggedReviews.AdminFlaggedReviewsPage" as const;
@@ -20,38 +21,37 @@ export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
 
 export default async function FlaggedReviewsAdminPage() {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const tc = await getTranslations("common");
+  const t_errors = await getTranslations("errors");
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect(routes.auth());
-  }
-
-  const roleResult = await getUserRoleName(user.id);
-  if (
-    !roleResult.success ||
-    (roleResult.data !== USER_ROLE_ADMIN &&
-      roleResult.data !== USER_ROLE_PLATEFORMADMIN)
-  ) {
-    redirect(routes.home());
-  }
-
-  const flagsResult = await getOpenFlaggedReviews();
-  if (!flagsResult.success) {
+  const auth = await requireSupportAdmin();
+  if (!auth.success) {
     redirect(
-      roleResult.data === USER_ROLE_PLATEFORMADMIN
-        ? routes.platformAdmin.root()
+      auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
+        ? routes.auth()
         : routes.home(),
     );
   }
 
+  const flagsResult = await getOpenFlaggedReviews();
   const backTo =
-    roleResult.data === USER_ROLE_PLATEFORMADMIN
+    auth.data.roleName === USER_ROLE_PLATEFORMADMIN
       ? routes.platformAdmin.root()
       : routes.home();
+
+  let loadError: string | null = null;
+  if (!flagsResult.success) {
+    loadError = withErrorReference(
+      translateErrorCode(
+        flagsResult.errorCode,
+        t_errors,
+        tc("error"),
+        flagsResult.details,
+      ),
+      flagsResult.details,
+      (errorId) => tc("errorReference", { errorId }),
+    );
+  }
 
   return (
     <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
@@ -61,16 +61,21 @@ export default async function FlaggedReviewsAdminPage() {
         backTo={backTo}
       />
 
-      <Suspense
-        fallback={
-          <div className="space-y-6">
-            <Skeleton className="h-32 w-full" />
-            <Skeleton className="h-32 w-full" />
-          </div>
-        }
-      >
-        <FlaggedReviewsClient groups={flagsResult.data} />
-      </Suspense>
+      {loadError ? (
+        <ErrorAlert
+          errorMsg={loadError}
+          errorId={
+            flagsResult.success
+              ? null
+              : (getActionErrorId(flagsResult.details) ?? null)
+          }
+        />
+      ) : (
+        <FlaggedReviewsClient
+          groups={flagsResult.success ? flagsResult.data.groups : []}
+          hasMore={flagsResult.success ? flagsResult.data.hasMore : false}
+        />
+      )}
     </div>
   );
 }

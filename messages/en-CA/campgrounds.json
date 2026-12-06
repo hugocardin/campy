@@ -203,8 +203,8 @@
       "flagSubmit": "Submit flag",
       "flaggedLabel": "You flagged this review",
       "hideOpen": "Hide review",
-      "hideReasonLabel": "Reason for hiding (optional)",
-      "hideReasonPlaceholder": "Optional note for the moderation record",
+      "hideReasonLabel": "Reason for hiding",
+      "hideReasonPlaceholder": "Why this review should be hidden",
       "hideSubmit": "Hide from public",
       "unhideSubmit": "Unhide review",
       "hiddenLabel": "Hidden from guests",
@@ -216,6 +216,7 @@
         "bookingRequired": "Choose which stay you're reviewing.",
         "flagReasonRequired": "Enter a short reason for the flag.",
         "flagReasonTooLong": "Keep the flag reason under {max} characters.",
+        "hideReasonRequired": "Enter a reason for hiding.",
         "hideReasonInvalid": "That hide reason isn't valid. Please edit and try again.",
         "hideReasonTooLong": "Keep the hide reason under {max} characters."
       }
