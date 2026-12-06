@@ -209,6 +209,18 @@ def exec_sql(query: str, params: dict[str, Any] | tuple[Any, ...] | None = None)
         conn.commit()
 
 
+def exec_sql_tx(statements: list[tuple[str, dict[str, Any] | None]]) -> None:
+    """Run one or more statements in a single transaction (psycopg3 extended protocol).
+
+    Bound params require one statement per execute — Postgres rejects multi-command
+    prepared statements. SET LOCAL must share this transaction with later writes.
+    """
+    with psycopg.connect(DB_URL) as conn:
+        with conn.transaction():
+            for query, params in statements:
+                conn.execute(query, params)
+
+
 def create_user(email: str, password: str) -> str:
     status, body = rest(
         "POST",
@@ -384,18 +396,42 @@ def main() -> int:
         # Fixture insert: session_replication_role=replica skips *user and FK*
         # triggers for this txn only (avoids ACCESS EXCLUSIVE DISABLE TRIGGER USER).
         # Exclusion/CHECK constraints still apply; overlap was checked above.
-        # Stay dates / UUIDs are bound params (validated in require_env).
-        exec_sql(
-            """
-SET LOCAL session_replication_role = replica;
-DELETE FROM public.campground_reviews WHERE id = %(review_id)s::uuid;
-DELETE FROM public.bookings WHERE id = %(booking_id)s::uuid;
+        # One statement per execute (psycopg3 extended protocol + SET LOCAL same txn).
+        fixture_params: dict[str, Any] = {
+            "review_id": REVIEW_ID,
+            "booking_id": BOOKING_ID,
+            "author_id": author_id,
+            "owner_id": owner_id,
+            "site_id": SITE_ID,
+            "campground_id": CAMPGROUND_ID,
+            "check_in": CHECK_IN,
+            "check_out": CHECK_OUT,
+        }
+        exec_sql_tx(
+            [
+                ("SET LOCAL session_replication_role = replica", None),
+                (
+                    "DELETE FROM public.campground_reviews "
+                    "WHERE id = %(review_id)s::uuid",
+                    fixture_params,
+                ),
+                (
+                    "DELETE FROM public.bookings WHERE id = %(booking_id)s::uuid",
+                    fixture_params,
+                ),
+                (
+                    """
 INSERT INTO public.bookings (
   id, user_id, site_id, check_in, check_out, total_price, status_id, guest_count
 ) VALUES (
   %(booking_id)s::uuid, %(author_id)s::uuid, %(site_id)s::uuid,
   %(check_in)s, %(check_out)s, 120, 2, 2
-);
+)
+""",
+                    fixture_params,
+                ),
+                (
+                    """
 INSERT INTO public.campground_reviews (
   id, booking_id, user_id, campground_id, rating, body,
   author_display_name, booking_confirmed, created_at, updated_at,
@@ -404,18 +440,11 @@ INSERT INTO public.campground_reviews (
   %(review_id)s::uuid, %(booking_id)s::uuid, %(author_id)s::uuid,
   %(campground_id)s::uuid, 5, 'Nice stay', 'Alex', true, now(), now(),
   'Park says hi', now(), %(owner_id)s::uuid, NULL
-);
+)
 """,
-            {
-                "review_id": REVIEW_ID,
-                "booking_id": BOOKING_ID,
-                "author_id": author_id,
-                "owner_id": owner_id,
-                "site_id": SITE_ID,
-                "campground_id": CAMPGROUND_ID,
-                "check_in": CHECK_IN,
-                "check_out": CHECK_OUT,
-            },
+                    fixture_params,
+                ),
+            ]
         )
         fixtures_inserted = True
         print(
