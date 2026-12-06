@@ -17,8 +17,8 @@
     "rigLengthUnitGroupLabel": "Length unit",
     "rigLengthStoredHint": "Saved in feet.",
     "notificationsLegend": "Notifications",
-    "emailBookingUpdatesLabel": "Email me about booking updates",
-    "emailBookingUpdatesHint": "Confirmation and status emails for your reservations. Preference is saved here; delivery depends on mail setup."
+    "emailBookingUpdatesLabel": "Email me booking confirmations",
+    "emailBookingUpdatesHint": "When off, Campy will not send booking confirmation emails for your reservations."
   },
 
   "errors": {
@@ -58,7 +58,7 @@
   "BookmarksPage": {
     "pageHeader": {
       "title": "Saved campgrounds",
-      "description": "Parks you bookmarked on Campy"
+      "description": "Parks you saved on Campy"
     },
     "meta": {
       "title": "Saved campgrounds | Campy",
@@ -67,11 +67,11 @@
     "browseCta": "Browse campgrounds",
     "empty": {
       "title": "No saved parks yet",
-      "description": "Bookmark a campground from its detail page to find it here later."
+      "description": "Save a campground from its detail page to find it here later."
     },
     "unavailable": {
       "title": "Couldn't load saved parks",
-      "description": "Something went wrong while loading your bookmarks. Try again in a moment, or browse campgrounds in the meantime."
+      "description": "Something went wrong while loading your saved parks. Try again in a moment, or browse campgrounds in the meantime."
     },
     "navLink": "Saved"
   },

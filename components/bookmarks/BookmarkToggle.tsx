@@ -1,8 +1,8 @@
 "use client";
 
-import { toggleCampgroundBookmarkAction } from "@/app/actions/bookmarks";
+import { setCampgroundBookmarkAction } from "@/app/actions/bookmarks";
 import { Button } from "@/components/ui/button";
-import { Link, useRouter } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
 import {
   translateErrorCode,
   withErrorReference,
@@ -15,32 +15,38 @@ import { useState, useTransition } from "react";
 
 type Props = {
   campgroundId: string;
-  /** Null when unsigned — show sign-in CTA instead of toggle. */
+  /**
+   * `true`/`false` when known; `null` when unsigned (sign-in CTA) or when the
+   * bookmark read failed (disabled — never treat as "not saved").
+   */
   initialBookmarked: boolean | null;
+  /** Post-auth return path (detail href with stay query). */
+  returnTo?: string;
+  /** When true, signed-in but bookmark state unknown — disable toggle. */
+  stateUnknown?: boolean;
   className?: string;
 };
 
 export default function BookmarkToggle({
   campgroundId,
   initialBookmarked,
+  returnTo,
+  stateUnknown = false,
   className,
 }: Props) {
   const t = useTranslations("campgrounds.CampgroundDetailsPage.bookmark");
   const tc = useTranslations("common");
   const tErrors = useTranslations("errors");
-  const router = useRouter();
   const [bookmarked, setBookmarked] = useState(initialBookmarked === true);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  if (initialBookmarked == null) {
+  // Unsigned: sign-in CTA (preserve stay query via returnTo).
+  if (initialBookmarked == null && !stateUnknown) {
+    const redirect = returnTo ?? routes.campgroundDetail(campgroundId);
     return (
       <Button asChild variant="outline" size="sm" className={className}>
-        <Link
-          href={routes.auth({
-            redirect: routes.campgroundDetail(campgroundId),
-          })}
-        >
+        <Link href={routes.auth({ redirect })}>
           <Bookmark className="mr-2 h-4 w-4" aria-hidden />
           {t("signInToSave")}
         </Link>
@@ -48,7 +54,24 @@ export default function BookmarkToggle({
     );
   }
 
-  const label = bookmarked ? t("saved") : t("save");
+  if (stateUnknown) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled
+        className={className}
+        title={t("unavailable")}
+      >
+        <Bookmark className="mr-2 h-4 w-4" aria-hidden />
+        {t("unavailable")}
+      </Button>
+    );
+  }
+
+  // Stable accessible name + aria-pressed (do not change label with state).
+  const actionLabel = t("save");
 
   return (
     <div className={cn("flex flex-col items-start gap-1", className)}>
@@ -58,11 +81,14 @@ export default function BookmarkToggle({
         size="sm"
         disabled={isPending}
         aria-pressed={bookmarked}
-        aria-label={label}
         onClick={() => {
           setError(null);
+          const next = !bookmarked;
           startTransition(async () => {
-            const result = await toggleCampgroundBookmarkAction(campgroundId);
+            const result = await setCampgroundBookmarkAction(
+              campgroundId,
+              next,
+            );
             if (!result.success) {
               setError(
                 withErrorReference(
@@ -79,18 +105,16 @@ export default function BookmarkToggle({
               return;
             }
             setBookmarked(result.data.bookmarked);
-            router.refresh();
+            // No router.refresh() — local state + bookmarks list revalidation
+            // is enough (#100 review).
           });
         }}
       >
         <Bookmark
-          className={cn(
-            "mr-2 h-4 w-4",
-            bookmarked && "fill-current",
-          )}
+          className={cn("mr-2 h-4 w-4", bookmarked && "fill-current")}
           aria-hidden
         />
-        {isPending ? tc("processing") : label}
+        {isPending ? tc("processing") : bookmarked ? t("saved") : actionLabel}
       </Button>
       {error ? (
         <p className="text-xs text-destructive" role="alert">

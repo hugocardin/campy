@@ -54,6 +54,7 @@ export const CONFIRMATION_EMAIL_SOFT_ERRORS = new Set([
  */
 export const CONFIRMATION_EMAIL_TERMINAL_ERRORS = new Set([
   "no_email",
+  "email_pref_opt_out",
   "not_confirmed",
   "not_found",
 ]);
@@ -187,6 +188,9 @@ export function confirmationEmailErrorName(
   outcome: ConfirmationEmailOutcomeInput,
 ): string {
   if (outcome.ok && outcome.skipped === "no_email") return "no_email";
+  if (outcome.ok && outcome.skipped === "email_pref_opt_out") {
+    return "email_pref_opt_out";
+  }
   if (
     typeof outcome.error === "string" &&
     outcome.error.trim()
@@ -200,7 +204,12 @@ export function resolveConfirmationEmailOutcomeMode(
   outcome: ConfirmationEmailOutcomeInput,
 ): ConfirmationEmailOutcomeMode {
   if (outcome.ok) {
-    if (outcome.skipped === "no_email") return "terminal";
+    if (
+      outcome.skipped === "no_email" ||
+      outcome.skipped === "email_pref_opt_out"
+    ) {
+      return "terminal";
+    }
     return "success";
   }
 

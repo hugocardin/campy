@@ -38,7 +38,7 @@ export default function ProfileFormClient({ profile, onSubmit }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [fullName, setFullName] = useState(profile.full_name);
   const [emailBookingUpdates, setEmailBookingUpdates] = useState(
-    profile.notification_preferences.email_booking_updates,
+    profile.email_booking_updates,
   );
   const {
     draft: rigDraft,
@@ -108,7 +108,7 @@ export default function ProfileFormClient({ profile, onSubmit }: Props) {
               tc("error"),
               result.details,
               {
-                  fieldMessages: {
+                fieldMessages: {
                   full_name: t_profile("errors.nameRequired"),
                   default_rig_length: invalidRigLengthMessage,
                   preferred_rig_unit: t_profile("errors.invalidRigUnit"),

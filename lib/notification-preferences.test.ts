@@ -1,40 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import {
-  mergeEmailBookingUpdatesPref,
-  parseEmailBookingUpdatesPref,
-  toNotificationPreferences,
-} from "./notification-preferences";
+import { parseEmailBookingUpdates } from "./notification-preferences";
 
-describe("notification-preferences", () => {
-  it("defaults missing email_booking_updates to true", () => {
-    assert.equal(parseEmailBookingUpdatesPref(null), true);
-    assert.equal(parseEmailBookingUpdatesPref({}), true);
-    assert.equal(parseEmailBookingUpdatesPref("x"), true);
-    assert.deepEqual(toNotificationPreferences(undefined), {
-      email_booking_updates: true,
-    });
+describe("parseEmailBookingUpdates", () => {
+  it("defaults missing / invalid to true", () => {
+    assert.equal(parseEmailBookingUpdates(null), true);
+    assert.equal(parseEmailBookingUpdates(undefined), true);
+    assert.equal(parseEmailBookingUpdates("false"), true);
+    assert.equal(parseEmailBookingUpdates(0), true);
   });
 
-  it("reads explicit boolean", () => {
-    assert.equal(
-      parseEmailBookingUpdatesPref({ email_booking_updates: false }),
-      false,
-    );
-    assert.equal(
-      parseEmailBookingUpdatesPref({ email_booking_updates: true }),
-      true,
-    );
-  });
-
-  it("merges without dropping unknown keys", () => {
-    assert.deepEqual(
-      mergeEmailBookingUpdatesPref({ other: 1, email_booking_updates: true }, false),
-      { other: 1, email_booking_updates: false },
-    );
-    assert.deepEqual(mergeEmailBookingUpdatesPref(null, true), {
-      email_booking_updates: true,
-    });
+  it("reads exact booleans", () => {
+    assert.equal(parseEmailBookingUpdates(false), false);
+    assert.equal(parseEmailBookingUpdates(true), true);
   });
 });

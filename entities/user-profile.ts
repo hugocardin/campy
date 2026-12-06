@@ -1,4 +1,3 @@
-import type { NotificationPreferences } from "@/lib/notification-preferences";
 import type { RigLengthUnit } from "@/lib/site-rig-length";
 
 export interface UserProfile {
@@ -16,8 +15,8 @@ export interface UserProfile {
    * fallback in the profile form / search default.
    */
   preferred_rig_unit: RigLengthUnit | null;
-  /** Guest notification prefs (B6); missing keys use safe defaults. */
-  notification_preferences: NotificationPreferences;
+  /** Guest wants booking confirmation emails (B6); default true. */
+  email_booking_updates: boolean;
 }
 
 export interface UserProfileNoRole {

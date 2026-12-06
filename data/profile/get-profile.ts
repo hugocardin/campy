@@ -1,6 +1,6 @@
 import { UserProfile } from "@/entities/user-profile";
 import { ActionResult, resultSuccess } from "@/lib/errors";
-import { toNotificationPreferences } from "@/lib/notification-preferences";
+import { parseEmailBookingUpdates } from "@/lib/notification-preferences";
 import { parseStoredRigLengthUnit } from "@/lib/site-rig-length";
 import { handleDbSingle, handleUnexpectedError } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
@@ -10,7 +10,7 @@ type ProfileWithRoleNameRow = {
   email: string | null;
   default_rig_length: number | string | null;
   preferred_rig_unit: string | null;
-  notification_preferences: unknown;
+  email_booking_updates: boolean | null;
   role_name: { code: string };
 };
 
@@ -31,9 +31,7 @@ function toDomain(row: ProfileWithRoleNameRow, userId: string): UserProfile {
     email: (row.email ?? "").trim(),
     default_rig_length: toDefaultRigLength(row.default_rig_length),
     preferred_rig_unit: parseStoredRigLengthUnit(row.preferred_rig_unit),
-    notification_preferences: toNotificationPreferences(
-      row.notification_preferences,
-    ),
+    email_booking_updates: parseEmailBookingUpdates(row.email_booking_updates),
   };
 }
 
@@ -49,7 +47,7 @@ export const getUserProfile = async (
         .select(
           `
         full_name, email, default_rig_length, preferred_rig_unit,
-        notification_preferences,
+        email_booking_updates,
         role_name:user_roles ( code )
         `,
         )

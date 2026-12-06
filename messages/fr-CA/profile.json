@@ -16,9 +16,9 @@
     "rigLengthPlaceholderM": "ex. 11",
     "rigLengthUnitGroupLabel": "Unité de longueur",
     "rigLengthStoredHint": "Enregistrée en pieds.",
-    "notificationsLegend": "Avis",
-    "emailBookingUpdatesLabel": "M'envoyer des courriels sur les mises à jour de réservation",
-    "emailBookingUpdatesHint": "Courriels de confirmation et de statut pour vos réservations. La préférence est enregistrée ici; l'envoi dépend de la configuration courriel."
+    "notificationsLegend": "Préférences de notification",
+    "emailBookingUpdatesLabel": "M'envoyer les confirmations de réservation par courriel",
+    "emailBookingUpdatesHint": "Si désactivé, Campy n'enverra pas de courriel de confirmation pour vos réservations."
   },
 
   "errors": {
@@ -57,17 +57,17 @@
 
   "BookmarksPage": {
     "pageHeader": {
-      "title": "Campings enregistrés",
-      "description": "Les terrains que vous avez mis en favoris sur Campy"
+      "title": "Favoris",
+      "description": "Les terrains de camping dans vos favoris Campy"
     },
     "meta": {
-      "title": "Campings enregistrés | Campy",
-      "description": "Consultez les terrains de camping que vous avez enregistrés sur Campy."
+      "title": "Favoris | Campy",
+      "description": "Consultez les terrains de camping dans vos favoris Campy."
     },
     "browseCta": "Parcourir les terrains de camping",
     "empty": {
-      "title": "Aucun camping enregistré",
-      "description": "Ajoutez un camping en favori depuis sa page de détails pour le retrouver ici."
+      "title": "Aucun favori pour le moment",
+      "description": "Ajoutez un camping aux favoris depuis sa page de détails pour le retrouver ici."
     },
     "unavailable": {
       "title": "Impossible de charger les favoris",

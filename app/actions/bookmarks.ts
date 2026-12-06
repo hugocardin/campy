@@ -1,6 +1,13 @@
 "use server";
 
-import { ActionResult, DbErrorCode, resultError, resultSuccess } from "@/lib/errors";
+import { parseBookmarkIntent } from "@/lib/bookmarks";
+import {
+  ActionResult,
+  CommonErrorCode,
+  DbErrorCode,
+  resultError,
+  resultSuccess,
+} from "@/lib/errors";
 import { isUuid } from "@/lib/is-uuid";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
@@ -8,21 +15,31 @@ import {
   handleDbResponse,
   handleDbSingle,
   handleUnexpectedError,
+  mapPostgrestError,
 } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 
-export type ToggleBookmarkResult = ActionResult<{ bookmarked: boolean }>;
+export type SetBookmarkResult = ActionResult<{ bookmarked: boolean }>;
 
 /**
- * Add or remove a campground bookmark for the signed-in guest (B6).
- * Requires an existing active park (`v_campgrounds`); own-row RLS on insert.
+ * Idempotent save/unsave for the signed-in guest (B6 #100).
+ * Intent is explicit (`bookmarked`); add requires an active park
+ * (`v_campgrounds` + RLS); remove works even if the park is inactive.
  */
-export async function toggleCampgroundBookmarkAction(
+export async function setCampgroundBookmarkAction(
   campgroundId: string,
-): Promise<ToggleBookmarkResult> {
+  bookmarked: boolean,
+): Promise<SetBookmarkResult> {
   try {
     if (!isUuid(campgroundId)) {
       return resultError(DbErrorCode.DB_NOT_FOUND);
+    }
+
+    const intent = parseBookmarkIntent(bookmarked);
+    if (intent == null) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "bookmarked",
+      });
     }
 
     const supabase = await createClient();
@@ -34,29 +51,8 @@ export async function toggleCampgroundBookmarkAction(
       return resultError(DbErrorCode.DB_SESSION_EXPIRED);
     }
 
-    // Only allow bookmarking parks the guest can see (active via view).
-    const park = await handleDbSingle(
-      supabase.from("v_campgrounds").select("id").eq("id", campgroundId).single(),
-    );
-    if (!park.success) {
-      return park;
-    }
-
-    const existing = await handleDbResponse(
-      supabase
-        .from("campground_bookmarks")
-        .select("campground_id")
-        .eq("user_id", user.id)
-        .eq("campground_id", campgroundId)
-        .limit(1),
-    );
-    if (!existing.success) {
-      return existing;
-    }
-
-    const isBookmarked = existing.data.length > 0;
-
-    if (isBookmarked) {
+    if (!intent) {
+      // Unsave: no active-park gate — inactive bookmarks must be removable.
       const del = await handleDbResponse(
         supabase
           .from("campground_bookmarks")
@@ -68,23 +64,26 @@ export async function toggleCampgroundBookmarkAction(
       if (!del.success) {
         return del;
       }
-      revalidateLocalizedPath(routes.campgroundDetail(campgroundId));
       revalidateLocalizedPath(routes.profileBookmarks());
       return resultSuccess({ bookmarked: false });
     }
 
-    const ins = await handleDbSingle(
-      supabase
-        .from("campground_bookmarks")
-        .insert({ user_id: user.id, campground_id: campgroundId })
-        .select("campground_id")
-        .single(),
+    // Save: only parks the guest can see (active via view). RLS also enforces.
+    const park = await handleDbSingle(
+      supabase.from("v_campgrounds").select("id").eq("id", campgroundId).single(),
     );
-    if (!ins.success) {
-      return ins;
+    if (!park.success) {
+      return park;
     }
 
-    revalidateLocalizedPath(routes.campgroundDetail(campgroundId));
+    const { error } = await supabase.from("campground_bookmarks").upsert(
+      { user_id: user.id, campground_id: campgroundId },
+      { onConflict: "user_id,campground_id", ignoreDuplicates: true },
+    );
+    if (error) {
+      return mapPostgrestError(error);
+    }
+
     revalidateLocalizedPath(routes.profileBookmarks());
     return resultSuccess({ bookmarked: true });
   } catch (err) {

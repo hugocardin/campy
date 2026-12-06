@@ -20,7 +20,9 @@ type BookmarkJoinRow = {
 
 /**
  * Signed-in guest's saved active campgrounds (newest first).
- * Inactive / missing parks are skipped (join via `v_campgrounds`).
+ * Inactive / missing parks are skipped (join via `v_campgrounds`) — intentional:
+ * the bookmark row stays so the park reappears if reactivated; guests can still
+ * unsave via setCampgroundBookmarkAction (no active-park gate on delete).
  */
 export async function getMyBookmarkedCampgrounds(
   userId: string,

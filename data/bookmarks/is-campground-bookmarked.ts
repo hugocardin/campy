@@ -7,32 +7,29 @@ import {
 import { createClient } from "@/lib/supabase/server";
 
 /**
- * Whether the signed-in user has bookmarked this campground.
- * Unsigned / unreadable → false (detail page still renders).
+ * Whether `userId` has bookmarked this campground.
+ * Read failure → `null` (UI should disable / stay neutral — not "Save").
  */
 export async function isCampgroundBookmarked(
   campgroundId: string,
-): Promise<boolean> {
+  userId: string,
+): Promise<boolean | null> {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return false;
 
     const result = await handleDbResponse(
       supabase
         .from("campground_bookmarks")
         .select("campground_id")
-        .eq("user_id", user.id)
+        .eq("user_id", userId)
         .eq("campground_id", campgroundId)
         .limit(1),
     );
 
-    if (!result.success) return false;
+    if (!result.success) return null;
     return result.data.length > 0;
   } catch (err) {
     handleUnexpectedError(err);
-    return false;
+    return null;
   }
 }

@@ -197,7 +197,15 @@ export default async function CampgroundDetailsPage({
       );
     }
   }
-  const bookmarked = user ? await isCampgroundBookmarked(id) : null;
+  const bookmarked = user
+    ? await isCampgroundBookmarked(id, user.id)
+    : null;
+  const detailReturnTo = routes.campgroundDetail(id, {
+    ...(primaryRigUnit ? { rigUnit: primaryRigUnit } : {}),
+    ...(stayQuery.checkIn ? { checkIn: stayQuery.checkIn } : {}),
+    ...(stayQuery.lastNight ? { lastNight: stayQuery.lastNight } : {}),
+    ...(stayQuery.guests != null ? { guests: stayQuery.guests } : {}),
+  });
 
   const t = await getTranslations(PAGE_NAMESPACE);
   const tc = await getTranslations("common");
@@ -320,7 +328,9 @@ export default async function CampgroundDetailsPage({
           rightContent={
             <BookmarkToggle
               campgroundId={campground.id}
-              initialBookmarked={bookmarked}
+              initialBookmarked={user ? bookmarked : null}
+              stateUnknown={user != null && bookmarked == null}
+              returnTo={detailReturnTo}
             />
           }
         />
