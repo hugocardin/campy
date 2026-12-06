@@ -1466,19 +1466,31 @@ python3 scripts/probe-owner-reply-jwt.py
 **JWT live results (2026-12-05 evening America/Tijuana, operator re-run):**
 
 Fixture: `SMOKE-Test Campground` + `SMOKE-S1`, stay `[1990-01-01, 1990-01-04)`.
-No temp GRANT / DISABLE TRIGGER (shared live). Re-ran on tip after
+Initial re-run: no temp GRANT / DISABLE TRIGGER. Re-ran on tip after
 `return=minimal,count=exact` + `Content-Range` `/1` gate (`ba4afab`): 7h-enabled
 PATCH returned **204** with `Content-Range: 0-0/1` (Preference-Applied
 `return=minimal, count=exact`); `patch_ok_matched_one` PASS.
 
+**7b trigger freeze (2026-12-05 late evening America/Tijuana):** guarded live
+operator run of `scripts/probe-owner-reply-jwt.py` with
+`PROBE_TEMP_GRANT_OWNER_REPLY=1` + `PROBE_I_KNOW_THIS_IS_DISPOSABLE=1` (same
+fixture/stay; `allow_disable_trigger=False`). Granular temp
+`GRANT UPDATE (owner_reply, owner_replied_at)` only — never `ALL TABLES`.
+`7b_trigger_freeze` **PASS** (author JWT PATCH **204** + `Content-Range` `/1`;
+`owner_reply` still `Park says hi`); script `REVOKE` immediately after; post-run
+column privileges for `authenticated` on `owner_reply*` = SELECT only; park
+`owner_id` restored; fixture rows deleted. Local `supabase start` was preferred
+but failed in the agent environment (DB setup / Realtime migrate); freeze
+evidence is therefore **guarded live**, not localhost.
+
 | Expectation | Status |
 | --- | --- |
 | 7b grant denial (`42501`) via author JWT | **Verified** (PASS) |
-| 7b trigger freeze (temp UPDATE grant) | **Pending** — not safe on shared live (needs localhost or `PROBE_TEMP_GRANT_OWNER_REPLY` + `PROBE_I_KNOW_THIS_IS_DISPOSABLE`; never `GRANT ALL ON ALL TABLES`) |
+| 7b trigger freeze (temp UPDATE grant) | **Verified** (PASS; guarded live granular GRANT/REVOKE) |
 | 7h with write trigger disabled | **SKIPPED** on shared live (`PROBE_ALLOW_DISABLE_TRIGGER` local/disposable only) |
 | 7h `edited_at` stamp under real JWT | **Verified** (PASS; live `Content-Range: 0-0/1`) |
 | Soft-deleted author edit → `U0001` | **Verified** (PASS) |
 | Owner reply RPC control (owner JWT) | **Verified** (PASS) |
 
-**Also deferred (#103):** notify review author when park replies; admin/platform_admin reply-as-park (show as Campy team vs park). 7b trigger freeze remains local/disposable-only.
+**Also deferred (#103):** notify review author when park replies; admin/platform_admin reply-as-park (show as Campy team vs park). Leave #103 open — Hugo ticks the JWT-probe checkbox when satisfied.
 
