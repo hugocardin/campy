@@ -28,7 +28,11 @@ type BookingRow = {
   confirmation_email_claimed_at: string | null;
   confirmation_locale: string | null;
   booking_statuses: { name: string } | null;
-  profiles: { email: string | null; full_name: string | null } | null;
+  profiles: {
+    email: string | null;
+    full_name: string | null;
+    email_booking_updates: boolean | null;
+  } | null;
   sites: {
     name: string;
     campgrounds: {
@@ -301,7 +305,7 @@ const BOOKING_SELECT = `
   confirmation_email_claimed_at,
   confirmation_locale,
   booking_statuses ( name ),
-  profiles ( email, full_name ),
+  profiles ( email, full_name, email_booking_updates ),
   sites (
     name,
     campgrounds ( name, city, province, currency )
@@ -372,6 +376,15 @@ Deno.serve(async (req) => {
       skipped: "already_sent",
       booking_id: row.id,
       sent_at: row.confirmation_email_sent_at,
+    });
+  }
+
+  // B6: honor profiles.email_booking_updates (default true / null → send).
+  if (row.profiles?.email_booking_updates === false) {
+    return json(200, {
+      ok: true,
+      skipped: "email_pref_opt_out",
+      booking_id: row.id,
     });
   }
 

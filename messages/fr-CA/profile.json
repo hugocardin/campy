@@ -15,14 +15,18 @@
     "rigLengthPlaceholderFt": "ex. 35",
     "rigLengthPlaceholderM": "ex. 11",
     "rigLengthUnitGroupLabel": "Unité de longueur",
-    "rigLengthStoredHint": "Enregistrée en pieds."
+    "rigLengthStoredHint": "Enregistrée en pieds.",
+    "notificationsLegend": "Préférences de notification",
+    "emailBookingUpdatesLabel": "M'envoyer les confirmations de réservation par courriel",
+    "emailBookingUpdatesHint": "Si désactivé, Campy n'enverra pas de courriel de confirmation pour vos réservations."
   },
 
   "errors": {
     "nameRequired": "Veuillez entrer votre nom",
     "nameTooLong": "Le nom est trop long ({max, number} caractères maximum)",
     "invalidRigLength": "Entrez une longueur positive jusqu'à {max, number} {unit}, ou laissez vide",
-    "invalidRigUnit": "Choisissez une unité de longueur valide (pi ou m)"
+    "invalidRigUnit": "Choisissez une unité de longueur valide (pi ou m)",
+    "invalidNotificationPref": "Choisissez une préférence de notification valide"
   },
 
   "accountLinks": {
@@ -43,12 +47,33 @@
   "ProfileEditPage": {
     "pageHeader": {
       "title": "Modifier le profil",
-      "description": "Mettez à jour votre nom et la longueur de véhicule par défaut"
+      "description": "Mettez à jour votre nom, la longueur de véhicule et les préférences de notification"
     },
     "meta": {
       "title": "Modifier le profil | Campy",
-      "description": "Modifiez votre nom et la longueur de véhicule par défaut sur Campy."
+      "description": "Modifiez votre nom, la longueur de véhicule et les préférences de notification sur Campy."
     }
+  },
+
+  "BookmarksPage": {
+    "pageHeader": {
+      "title": "Favoris",
+      "description": "Les terrains de camping dans vos favoris Campy"
+    },
+    "meta": {
+      "title": "Favoris | Campy",
+      "description": "Consultez les terrains de camping dans vos favoris Campy."
+    },
+    "browseCta": "Parcourir les terrains de camping",
+    "empty": {
+      "title": "Aucun favori pour le moment",
+      "description": "Ajoutez un camping aux favoris depuis sa page de détails pour le retrouver ici."
+    },
+    "unavailable": {
+      "title": "Impossible de charger les favoris",
+      "description": "Une erreur est survenue lors du chargement de vos favoris. Réessayez dans un moment, ou parcourez les terrains de camping en attendant."
+    },
+    "navLink": "Favoris"
   },
 
   "BookingsPage": {

@@ -115,6 +115,11 @@ export default function ProfileClient({ profile, user }: Props) {
               {t_profile("BookingsPage.navLink")}
             </Link>
           </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href={routes.profileBookmarks()}>
+              {t_profile("BookmarksPage.navLink")}
+            </Link>
+          </Button>
         </div>
       </section>
     </div>

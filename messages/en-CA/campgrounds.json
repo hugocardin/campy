@@ -196,6 +196,12 @@
         "bookingRequired": "Choose which stay you're reviewing."
       }
     },
+    "bookmark": {
+      "save": "Save",
+      "saved": "Saved",
+      "signInToSave": "Sign in to save",
+      "unavailable": "Save unavailable"
+    },
     "meta": {
       "title": "{name} | Campy",
       "description": "View details and sites at {name}.",

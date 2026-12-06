@@ -15,6 +15,8 @@ export interface UserProfile {
    * fallback in the profile form / search default.
    */
   preferred_rig_unit: RigLengthUnit | null;
+  /** Guest wants booking confirmation emails (B6); default true. */
+  email_booking_updates: boolean;
 }
 
 export interface UserProfileNoRole {

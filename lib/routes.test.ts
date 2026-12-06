@@ -67,3 +67,9 @@ describe("routes.authCallback", () => {
     assert.equal(routes.authCallback(), "/auth/callback");
   });
 });
+
+describe("routes.profileBookmarks", () => {
+  it("is the guest saved-campgrounds path (B6)", () => {
+    assert.equal(routes.profileBookmarks(), "/profile/bookmarks");
+  });
+});

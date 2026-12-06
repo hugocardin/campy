@@ -77,6 +77,22 @@ describe("confirmation-email-retry policy", () => {
       CONFIRMATION_EMAIL_MAX_ATTEMPTS,
     );
 
+    assert.equal(
+      resolveConfirmationEmailOutcomeMode({
+        ok: true,
+        skipped: "email_pref_opt_out",
+      }),
+      "terminal",
+    );
+    const optedOut = buildConfirmationEmailPersistPatch({
+      ok: true,
+      skipped: "email_pref_opt_out",
+    });
+    assert.equal(
+      optedOut.confirmation_email_attempt_count,
+      CONFIRMATION_EMAIL_MAX_ATTEMPTS,
+    );
+
     const conflict = buildConfirmationEmailPersistPatch({
       ok: false,
       error: "resend_idempotency_conflict",
