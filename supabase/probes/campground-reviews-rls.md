@@ -486,7 +486,7 @@ SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'Spam');
 
 SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
 -- clears hidden_at/by/reason/by_role; open owner_hide_audit → dismissed
--- see §6a–6e for reopen / dismiss rules (canonical tip 20261206041908); §6d for role-at-hide
+-- see §6a–6e for reopen / dismiss rules (canonical tip 20261206041908); §6f for role-at-hide
 
 ROLLBACK;
 ```
@@ -520,73 +520,6 @@ FROM public.campground_review_flags AS f
 WHERE f.review_id = '<review_id>'::uuid
 ORDER BY f.source, f.created_at;
 -- expect: guest source=report → open (reopened); owner_hide_audit → dismissed
-
-ROLLBACK;
-```
-
-### 6d. Role-at-hide column (#103d)
-
-Tip: `20261206043719` (+ `20261206044307` review_fix). `hidden_by_role` is `owner`
-(non-elevated park-owner path) or `elevated` (`is_support_admin` / `v_caller_elevated`).
-Durable vs demotion/delete of `hidden_by`. Pre-#103d hides stay NULL (no backfill).
-Dual-role (admin + park owner) is out of product scope; stamp remains via
-`is_support_admin` as-is.
-
-**Open queue:** only owner hide appends `owner_hide_audit`, so the open queue can
-show `hidden_by_role=owner`. Elevated hide actions open flags and does **not** open
-an audit → review leaves the open queue (0 rows). “Hidden by support” is for
-NULL-safe labeling / future surfaces, not reachable on this queue today.
-Fill placeholders; `ROLLBACK`.
-
-```sql
-BEGIN;
-
--- Placeholders: <review_id> <park_owner_id> <support_admin_id>
--- Optional: open guest report so owner hide surfaces on the queue.
-
--- Owner hide → owner + open queue shows role
-SELECT set_config(
-  'request.jwt.claims',
-  json_build_object('sub', '<park_owner_id>', 'role', 'authenticated')::text,
-  true
-);
-SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
-SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'owner hide');
-
-SELECT hidden_by_role FROM public.campground_reviews
-WHERE id = '<review_id>'::uuid;
--- expect owner
-
-SELECT hidden_by_role
-FROM public.list_open_flagged_campground_reviews(50)
-WHERE review_id = '<review_id>'::uuid;
--- expect owner (open owner_hide_audit keeps the review on the queue)
-
-SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
-SELECT hidden_by_role FROM public.campground_reviews
-WHERE id = '<review_id>'::uuid;
--- expect NULL
-
--- Elevated hide → elevated on the row; open queue has 0 rows for this review
-SELECT set_config(
-  'request.jwt.claims',
-  json_build_object('sub', '<support_admin_id>', 'role', 'authenticated')::text,
-  true
-);
-SELECT set_config('request.jwt.claim.sub', '<support_admin_id>', true);
--- Optional: ensure at least one open report so hide has work to do, then:
-SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'support hide');
-
-SELECT hidden_by_role FROM public.campground_reviews
-WHERE id = '<review_id>'::uuid;
--- expect elevated
-
-SELECT COUNT(*)::integer AS open_queue_rows
-FROM public.list_open_flagged_campground_reviews(50)
-WHERE review_id = '<review_id>'::uuid;
--- expect 0 (no owner_hide_audit; open flags were actioned)
-
-SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
 
 ROLLBACK;
 ```
@@ -781,6 +714,123 @@ SELECT COUNT(*) FILTER (WHERE source = 'report' AND reporter_id = '<guest_report
 FROM public.campground_review_flags
 WHERE review_id = '<review_id>'::uuid;
 -- expect: report_rows = 1 (partial unique); audit_rows >= 2 (append across cycles)
+
+ROLLBACK;
+```
+
+### 6f. Role-at-hide column (#103d)
+
+Tip: `20261206043719` (+ `20261206044307` review_fix). `hidden_by_role` is `owner`
+(non-elevated park-owner path) or `elevated` (`is_support_admin` / `v_caller_elevated`).
+Durable vs demotion/delete of `hidden_by`. Pre-#103d hides stay NULL (no backfill).
+Dual-role (admin + park owner) is out of product scope; stamp remains via
+`is_support_admin` as-is.
+
+**Open queue:** only owner hide appends `owner_hide_audit`, so the open queue can
+show `hidden_by_role=owner`. Elevated hide actions open flags and does **not** open
+an audit → review leaves the open queue (0 rows). “Hidden by support” is for
+NULL-safe labeling / future surfaces, not reachable on this queue today.
+Fill placeholders; `ROLLBACK`.
+
+```sql
+BEGIN;
+
+-- Placeholders: <review_id> <park_owner_id> <support_admin_id>
+-- Optional: open guest report so owner hide surfaces on the queue.
+
+-- Column privilege: no anon/authenticated SELECT on hidden_by_role
+SELECT has_column_privilege('anon', 'public.campground_reviews', 'hidden_by_role', 'SELECT'),
+       has_column_privilege('authenticated', 'public.campground_reviews', 'hidden_by_role', 'SELECT');
+-- expect false, false
+
+-- Owner hide → owner on the row
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<park_owner_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'owner hide');
+
+SELECT hidden_by_role FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect owner
+
+-- Queue RPC requires support admin (42501 for park owner) — still expect role=owner
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<support_admin_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<support_admin_id>', true);
+SELECT hidden_by_role
+FROM public.list_open_flagged_campground_reviews(50)
+WHERE review_id = '<review_id>'::uuid;
+-- expect owner (open owner_hide_audit keeps the review on the queue)
+
+-- Owner unhide (not elevated — elevated dismisses instead of reopen)
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<park_owner_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+SELECT hidden_by_role FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect NULL
+
+-- Re-hide as owner for freeze / idempotent re-hide regressions
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'owner hide 2');
+SELECT hidden_by_role FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect owner
+
+-- Freeze: direct UPDATE without moderate GUC must not change the stamp
+SET LOCAL ROLE authenticated;
+UPDATE public.campground_reviews
+SET hidden_by_role = 'elevated'
+WHERE id = '<review_id>'::uuid;
+SELECT hidden_by_role FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect owner (unchanged)
+RESET ROLE;
+
+-- Idempotent re-hide: already-hidden owner stamp stays owner under support-admin hide
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<support_admin_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<support_admin_id>', true);
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'support re-hide');
+SELECT hidden_by_role FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect owner (early RETURN when already hidden)
+
+-- Elevated unhide clears role
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+SELECT hidden_by_role FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect NULL
+
+-- Elevated hide → elevated on the row; open queue has 0 rows for this review
+-- Optional: ensure at least one open report so hide has work to do, then:
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'support hide');
+
+SELECT hidden_by_role FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect elevated
+
+SELECT COUNT(*)::integer AS open_queue_rows
+FROM public.list_open_flagged_campground_reviews(50)
+WHERE review_id = '<review_id>'::uuid;
+-- expect 0 (no owner_hide_audit; open flags were actioned)
+
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+SELECT hidden_by_role FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect NULL
 
 ROLLBACK;
 ```
