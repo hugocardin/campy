@@ -26,6 +26,7 @@ Migrations:
 - `20261206031901_campground_review_owner_reply.sql` — `owner_reply` + `owner_replied_at`, `set_campground_review_owner_reply`, list RPC columns (#103 L2.5)
 - `20261206032815_campground_review_owner_reply_review_fix.sql` — `owner_replied_by` (no public grant); park-owner-only write; `booking_confirmed` required; Unicode-space normalize; RPC returns `(id, campground_id)` (#118)
 - `20261206033538_campground_review_owner_reply_review_round2.sql` — pair CHECK reply↔replied_at only (`owner_replied_by` nullable on SET NULL); ZW/BOM strip in normalize (#118)
+- `20261206034513_campground_review_owner_reply_zwj_preserve.sql` — strip ZWSP/WJ/BOM only; keep ZWNJ/ZWJ (#118)
 
 ## Policy matrix (public list)
 
@@ -468,7 +469,7 @@ ROLLBACK;
 
 ## 7. Owner public reply (#103 L2.5 / #118)
 
-Migrations: `20261206031901` → `20261206032815` → `20261206033538`.
+Migrations: `20261206031901` → `20261206032815` → `20261206033538` → `20261206034513`.
 
 | Actor | `set_campground_review_owner_reply` | Direct `UPDATE owner_reply` | Sees reply in `list_public_*` |
 | --- | --- | --- | --- |
@@ -477,17 +478,14 @@ Migrations: `20261206031901` → `20261206032815` → `20261206033538`.
 | **park owner** | yes (own parks; `booking_confirmed`) | frozen without GUC | yes when public |
 | **admin / platform_admin** | no for V1 (`42501`; reply-as-park deferred) | frozen without GUC | yes when public |
 
-Self-contained fixture (DISABLE TRIGGER → insert → ENABLE → probe → `ROLLBACK`). Replace the four UUIDs if your park/site/owner/guest differ; live run used the values below.
+Self-contained fixture (DISABLE TRIGGER → insert → ENABLE → probe → `ROLLBACK`).
+Fill placeholders from a local park/site/owner/guest (do not commit real account IDs).
 
 ```sql
 BEGIN;
 
--- Live fixture IDs (Dec 5, 2026 PT / Dec 6 UTC probe run on project DB):
--- campground 79ba366c-0980-4b89-843b-96eb6150742b
--- owner      97dca220-3e31-479f-8b82-5d42b8f6c0c3
--- site       20058dbe-013a-4a8a-8a23-74b6595e36cc
--- author     35505034-dc5d-416d-9a81-404bd374d921
--- unrelated  78932544-efe5-4644-b9d2-04e733467a20
+-- Placeholders (local only — never commit real profile/campground UUIDs):
+-- <campground_id> <park_owner_id> <site_id> <review_author_id> <unrelated_user_id>
 
 ALTER TABLE public.bookings DISABLE TRIGGER USER;
 ALTER TABLE public.campground_reviews DISABLE TRIGGER USER;
@@ -497,14 +495,14 @@ INSERT INTO public.bookings (
 ) VALUES
   (
     'a1111111-1111-4111-8111-111111111111',
-    '35505034-dc5d-416d-9a81-404bd374d921',
-    '20058dbe-013a-4a8a-8a23-74b6595e36cc',
+    '<review_author_id>',
+    '<site_id>',
     '2024-06-01', '2024-06-04', 120, 2, 2
   ),
   (
     'a2222222-2222-4222-8222-222222222222',
-    '35505034-dc5d-416d-9a81-404bd374d921',
-    '20058dbe-013a-4a8a-8a23-74b6595e36cc',
+    '<review_author_id>',
+    '<site_id>',
     '2024-07-01', '2024-07-04', 120, 3, 2
   );
 
@@ -515,15 +513,15 @@ INSERT INTO public.campground_reviews (
   (
     'b1111111-1111-4111-8111-111111111111',
     'a1111111-1111-4111-8111-111111111111',
-    '35505034-dc5d-416d-9a81-404bd374d921',
-    '79ba366c-0980-4b89-843b-96eb6150742b',
+    '<review_author_id>',
+    '<campground_id>',
     5, 'Nice stay', 'Alex', true, now(), now()
   ),
   (
     'b2222222-2222-4222-8222-222222222222',
     'a2222222-2222-4222-8222-222222222222',
-    '35505034-dc5d-416d-9a81-404bd374d921',
-    '79ba366c-0980-4b89-843b-96eb6150742b',
+    '<review_author_id>',
+    '<campground_id>',
     4, 'Cancelled stay review', 'Alex', false, now(), now()
   );
 
@@ -534,12 +532,12 @@ ALTER TABLE public.campground_reviews ENABLE TRIGGER USER;
 SELECT set_config(
   'request.jwt.claims',
   json_build_object(
-    'sub', '78932544-efe5-4644-b9d2-04e733467a20',
+    'sub', '<unrelated_user_id>',
     'role', 'authenticated'
   )::text,
   true
 );
-SELECT set_config('request.jwt.claim.sub', '78932544-efe5-4644-b9d2-04e733467a20', true);
+SELECT set_config('request.jwt.claim.sub', '<unrelated_user_id>', true);
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
 DO $$
 BEGIN
@@ -557,12 +555,12 @@ END $$;
 SELECT set_config(
   'request.jwt.claims',
   json_build_object(
-    'sub', '35505034-dc5d-416d-9a81-404bd374d921',
+    'sub', '<review_author_id>',
     'role', 'authenticated'
   )::text,
   true
 );
-SELECT set_config('request.jwt.claim.sub', '35505034-dc5d-416d-9a81-404bd374d921', true);
+SELECT set_config('request.jwt.claim.sub', '<review_author_id>', true);
 UPDATE public.campground_reviews
 SET owner_reply = 'should not stick', owner_replied_at = now()
 WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
@@ -575,12 +573,12 @@ WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
 SELECT set_config(
   'request.jwt.claims',
   json_build_object(
-    'sub', '97dca220-3e31-479f-8b82-5d42b8f6c0c3',
+    'sub', '<park_owner_id>',
     'role', 'authenticated'
   )::text,
   true
 );
-SELECT set_config('request.jwt.claim.sub', '97dca220-3e31-479f-8b82-5d42b8f6c0c3', true);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
 SELECT * FROM public.set_campground_review_owner_reply(
   'b1111111-1111-4111-8111-111111111111'::uuid,
   'Thanks for staying!'
@@ -645,7 +643,7 @@ BEGIN
   END;
 END $$;
 
--- 7f. NBSP-only + ZW/BOM-only → clears (NULL), no invisible reply
+-- 7f. NBSP / ZWSP-only → NULL; keep ZWJ emoji; strip ZWSP from mixed text
 SELECT * FROM public.set_campground_review_owner_reply(
   'b1111111-1111-4111-8111-111111111111'::uuid,
   U&'\00A0\00A0'
@@ -657,12 +655,22 @@ WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
 
 SELECT * FROM public.set_campground_review_owner_reply(
   'b1111111-1111-4111-8111-111111111111'::uuid,
-  U&'\200B\200C\FEFF'
+  U&'\200B\2060\FEFF'
 );
-SELECT owner_reply IS NULL AS zw_cleared
+SELECT owner_reply IS NULL AS zwsp_cleared
 FROM public.campground_reviews
 WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
--- expect zw_cleared true
+-- expect zwsp_cleared true
+
+SELECT * FROM public.set_campground_review_owner_reply(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  U&'\1F468\200D\1F469\200D\1F467 Thanks!'
+);
+SELECT owner_reply LIKE U&'%\200D%' AS zwj_kept,
+       owner_reply LIKE '%Thanks!' AS text_ok
+FROM public.campground_reviews
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+-- expect zwj_kept true, text_ok true
 
 SELECT * FROM public.set_campground_review_owner_reply(
   'b1111111-1111-4111-8111-111111111111'::uuid,
@@ -683,7 +691,7 @@ SET LOCAL ROLE anon;
 RESET request.jwt.claims;
 SELECT id, owner_reply, owner_replied_at
 FROM public.list_public_campground_reviews(
-  '79ba366c-0980-4b89-843b-96eb6150742b'::uuid,
+  '<campground_id>'::uuid,
   50,
   NULL,
   NULL
@@ -695,12 +703,12 @@ RESET ROLE;
 SELECT set_config(
   'request.jwt.claims',
   json_build_object(
-    'sub', '97dca220-3e31-479f-8b82-5d42b8f6c0c3',
+    'sub', '<park_owner_id>',
     'role', 'authenticated'
   )::text,
   true
 );
-SELECT set_config('request.jwt.claim.sub', '97dca220-3e31-479f-8b82-5d42b8f6c0c3', true);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
 SELECT public.set_campground_review_hidden(
   'b1111111-1111-4111-8111-111111111111'::uuid,
   false,
@@ -710,7 +718,7 @@ SET LOCAL ROLE anon;
 RESET request.jwt.claims;
 SELECT id, owner_reply
 FROM public.list_public_campground_reviews(
-  '79ba366c-0980-4b89-843b-96eb6150742b'::uuid,
+  '<campground_id>'::uuid,
   50,
   NULL,
   NULL
@@ -723,12 +731,12 @@ RESET ROLE;
 SELECT set_config(
   'request.jwt.claims',
   json_build_object(
-    'sub', '35505034-dc5d-416d-9a81-404bd374d921',
+    'sub', '<review_author_id>',
     'role', 'authenticated'
   )::text,
   true
 );
-SELECT set_config('request.jwt.claim.sub', '35505034-dc5d-416d-9a81-404bd374d921', true);
+SELECT set_config('request.jwt.claim.sub', '<review_author_id>', true);
 UPDATE public.campground_reviews
 SET body = 'Nice stay (edited)', rating = 4
 WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
@@ -745,16 +753,16 @@ WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
 RESET ROLE;
 UPDATE public.profiles
 SET deleted_at = now()
-WHERE id = '35505034-dc5d-416d-9a81-404bd374d921'::uuid;
+WHERE id = '<review_author_id>'::uuid;
 SELECT set_config(
   'request.jwt.claims',
   json_build_object(
-    'sub', '97dca220-3e31-479f-8b82-5d42b8f6c0c3',
+    'sub', '<park_owner_id>',
     'role', 'authenticated'
   )::text,
   true
 );
-SELECT set_config('request.jwt.claim.sub', '97dca220-3e31-479f-8b82-5d42b8f6c0c3', true);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
 SELECT * FROM public.set_campground_review_owner_reply(
   'b1111111-1111-4111-8111-111111111111'::uuid,
   'Still ok after author soft-delete'
@@ -762,7 +770,7 @@ SELECT * FROM public.set_campground_review_owner_reply(
 -- expect success
 UPDATE public.profiles
 SET deleted_at = NULL
-WHERE id = '35505034-dc5d-416d-9a81-404bd374d921'::uuid;
+WHERE id = '<review_author_id>'::uuid;
 
 -- 7j. owner_replied_by may be NULL while reply set (SET NULL / pair CHECK)
 RESET ROLE;
@@ -774,9 +782,9 @@ WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
 ROLLBACK;
 ```
 
-**Live results (2026-12-05 evening America/Tijuana, project DB):** ran a single-transaction DO block (fixture → 7a–7j → `PROBE_ROLLBACK_OK count=10`). All ten checks passed; fixture rolled back (0 leftover rows).
+**Live results (2026-12-05 evening America/Tijuana, project DB):** service-SQL DO block covered RPC paths 7a/7c–7g/7i–7j (`PROBE_ROLLBACK_OK`; fixture rolled back). ZWJ preserve re-checked after `20261206034513` (`zwj_kept=true`, ZWSP-only → NULL).
 
-Notes for service-role / `session_user=postgres` runs: `_campy_is_trusted_profile_writer()` is true, so trigger freeze / author `edited_at` stamp cannot be fully exercised that way. Live 7b asserted reply isolation from an author body UPDATE; live 7h kept reply and set `edited_at > owner_replied_at` with the write trigger briefly disabled. Full freeze + `edited_at` stamp still intended under PostgREST user JWT.
+**Parked on #103 (leave open):** run trigger freeze (7b), author `edited_at` stamp (7h), and soft-deleted-author **edit** (`U0001`) under real PostgREST user JWTs — `session_user=postgres` is always a trusted writer via MCP/`execute_sql`, so those branches cannot be exercised there. Keep placeholders in this doc; fill IDs locally only.
 
-**Deferred (#103):** notify review author when park replies; admin/platform_admin reply-as-park (show as Campy team vs park).
+**Also deferred (#103):** notify review author when park replies; admin/platform_admin reply-as-park (show as Campy team vs park).
 

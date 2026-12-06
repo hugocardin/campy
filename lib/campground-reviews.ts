@@ -217,10 +217,11 @@ export function normalizeReviewText(
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
     .replace(/\t/g, " ");
   if (options.foldUnicodeSpaces) {
-    // Match SQL _campy_normalize_owner_reply Unicode-space fold + ZW/BOM strip.
+    // Match SQL _campy_normalize_owner_reply: Unicode-space fold + strip
+    // ZWSP/WJ/BOM only (keep ZWNJ U+200C / ZWJ U+200D for emoji / scripts).
     normalized = normalized
       .replace(/[\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/g, " ")
-      .replace(/[\u200B-\u200D\u2060\uFEFF]/g, "");
+      .replace(/[\u200B\u2060\uFEFF]/g, "");
   }
   normalized = normalized
     .split("\n")

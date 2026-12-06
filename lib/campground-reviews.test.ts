@@ -296,7 +296,7 @@ describe("takeReviewListPage", () => {
 });
 
 describe("parseReviewOwnerReply", () => {
-  it("treats empty / whitespace / NBSP-only / ZW-only as null (clear reply)", () => {
+  it("treats empty / whitespace / NBSP-only / ZWSP-only as null (clear reply)", () => {
     assert.deepEqual(parseReviewOwnerReply(null), { ok: true, reply: null });
     assert.deepEqual(parseReviewOwnerReply(""), { ok: true, reply: null });
     assert.deepEqual(parseReviewOwnerReply("   \n"), { ok: true, reply: null });
@@ -304,16 +304,27 @@ describe("parseReviewOwnerReply", () => {
       ok: true,
       reply: null,
     });
-    assert.deepEqual(parseReviewOwnerReply("\u200B\u200C\uFEFF"), {
+    assert.deepEqual(parseReviewOwnerReply("\u200B\u2060\uFEFF"), {
       ok: true,
       reply: null,
     });
   });
 
-  it("folds Unicode spaces and strips ZW/BOM from stored reply", () => {
+  it("folds Unicode spaces and strips ZWSP/WJ/BOM; keeps ZWJ/ZWNJ", () => {
     assert.deepEqual(parseReviewOwnerReply("Thanks\u00A0guest\u200B!"), {
       ok: true,
       reply: "Thanks guest!",
+    });
+    // Family emoji uses ZWJ (U+200D) between code points.
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    assert.deepEqual(parseReviewOwnerReply(`${family} Thanks!`), {
+      ok: true,
+      reply: `${family} Thanks!`,
+    });
+    // ZWNJ kept for scripts that need it.
+    assert.deepEqual(parseReviewOwnerReply("a\u200Cb"), {
+      ok: true,
+      reply: "a\u200Cb",
     });
   });
 
