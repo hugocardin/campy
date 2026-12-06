@@ -46,9 +46,10 @@ Migrations:
 - `20261206045926_strict_hide_role_checks.sql` — strict CHECK (role required when hidden); non-elevated unhide requires `hidden_by_role = owner`; `can_unhide` aligned (#103 leftovers from #123)
 - `20261206050602_strict_hide_role_checks_review_fix.sql` — fail-closed NULL-role backfill; DROP redundant `hidden_by_role_chk`; DETAIL `cannot_unhide_elevated_hide` for demoted-admin; uid-based owner unhide kept (V1) (#124 review_fix)
 - `20261206053851_owner_rehide_after_elevated_unhide.sql` — `elevated_unhide_at`; owner hide blocked after elevated unhide until guest edit (DETAIL `cannot_hide_elevated_unhide`) (#103 L2.4a)
-- `20261206054514_owner_rehide_after_elevated_unhide_review_fix.sql` — REVOKE ALL on `elevated_unhide_at`; clarify permanent/per-review + unhide-only stamp (#126 review_fix)
+- `20261206054514_owner_rehide_after_elevated_unhide_review_fix.sql` — REVOKE ALL on `elevated_unhide_at`; clarify permanent/per-review (#126 review_fix)
+- `20261206054921_elevated_approve_dismiss_and_clear_on_hide.sql` — dismiss stamps `elevated_unhide_at`; elevated hide clears stamp (Hugo L2.4a)
 
-**Queue / hide tip (live):** hide RPC tip `20261206053851` (+ privileges/comments `20261206054514`). L2.4a elevated-unhide rehide gate + prior strict role CHECK / `hidden_by_role`; preserves `hide_rate_limited` / scoped reopen / elevated dismiss / `cannot_unhide_*`. Role column from `#103d` `043719`/`044307`.
+**Queue / hide tip (live):** hide/dismiss tip `20261206054921` (L2.4a keep-visible stamp on elevated unhide **and** dismiss; clear on elevated hide; prior privilege stamp `054514`). Preserves `hide_rate_limited` / scoped reopen / elevated dismiss / `cannot_unhide_*`. Role column from `#103d` `043719`/`044307`.
 
 **Merge order:** [#119](https://github.com/hugocardin/campy/pull/119) (includes #122; merged) → [#120](https://github.com/hugocardin/campy/pull/120) (probe; merged) → [#123](https://github.com/hugocardin/campy/pull/123) (role-at-hide) → [#124](https://github.com/hugocardin/campy/pull/124) (strict role CHECK) → L2.4a owner re-hide after elevated unhide. Leave [#103](https://github.com/hugocardin/campy/issues/103) open.
 
@@ -928,22 +929,21 @@ WHERE id = '<review_id>'::uuid;
 ROLLBACK;
 ```
 
-### 6h. Owner re-hide after elevated unhide (Hugo L2.4a / #103)
+### 6h. Owner re-hide after elevated approve (Hugo L2.4a / #103)
 
-Tip: hide RPC `20261206053851` (+ privilege/comment review_fix `20261206054514`).
-Support-admin **unhide** stamps `elevated_unhide_at` (dismiss_flags does **not**).
-While non-NULL, park-owner hide raises `42501` DETAIL `cannot_hide_elevated_unhide`
-(app → `DB_REVIEW_CANNOT_HIDE_ELEVATED_UNHIDE`). Stamp is **permanent until guest
-edit** and **survives ownership transfer** (per-review, not per-hider) — pending
-Hugo on TTL / dismiss-stamp design Qs. "Edit" = any distinct rating/body after
-normalize. Support admin may still hide/unhide. `REVOKE ALL` on the column
-(PUBLIC|anon|authenticated). Dual-role owner+admin is out of product scope.
+Tip: `20261206054921` (+ privilege stamp `054514`). Support-admin **elevated
+unhide** and **`dismiss_campground_review_flags`** both stamp
+`elevated_unhide_at`. While non-NULL, park-owner hide raises `42501` DETAIL
+`cannot_hide_elevated_unhide` → `DB_REVIEW_CANNOT_HIDE_ELEVATED_UNHIDE`.
+Stamp is **permanent until guest edit**, **survives ownership transfer**,
+**no TTL** (Hugo confirmed). Elevated hide **clears** the stamp (reverses
+approval). "Edit" = any distinct rating/body after normalize. `REVOKE ALL` on
+the column. Dual-role owner+admin out of product scope.
 
-**SQL Editor / MCP** (below): stamp + owner block + admin hide keep-stamp.
-Guest-edit clear + owner re-hide **cannot** be proven here —
-`session_user=postgres` is a trusted writer, so `elevated_unhide_at` is not
-cleared and `edited_at` is not bumped (same trap as §7h). Exercise those via
-**§7k PostgREST/JWT** (author `PATCH` body/rating; then owner hide RPC).
+**SQL Editor / MCP** (below): stamp paths + owner block + elevated hide clears.
+Guest-edit clear **cannot** be proven here (`session_user=postgres` trusted
+writer; same trap as §7h). Use the **self-contained §7k JWT** steps below
+(do not depend on the SQL txn — it ends in `ROLLBACK`).
 
 ```sql
 BEGIN;
@@ -987,7 +987,7 @@ SELECT public.set_campground_review_hidden(
 -- expect ERROR 42501 DETAIL cannot_hide_elevated_unhide
 ROLLBACK TO SAVEPOINT owner_rehide_blocked;
 
--- Support admin may still hide
+-- Support admin hide clears the stamp (reverses keep-visible approval)
 SELECT set_config(
   'request.jwt.claims',
   json_build_object('sub', '<support_admin_id>', 'role', 'authenticated')::text,
@@ -997,13 +997,20 @@ SELECT set_config('request.jwt.claim.sub', '<support_admin_id>', true);
 SELECT public.set_campground_review_hidden(
   '<review_id>'::uuid, true, 'admin hide'
 );
-SELECT hidden_by_role, elevated_unhide_at IS NOT NULL AS stamp_kept
+SELECT hidden_by_role, elevated_unhide_at IS NULL AS stamp_cleared
 FROM public.campground_reviews
 WHERE id = '<review_id>'::uuid;
--- expect elevated, true (stamp kept across admin hide; gate is unhide-scoped)
+-- expect elevated, true
 
 SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
--- elevated unhide refreshes stamp
+-- elevated unhide stamps again
+
+-- Dismiss also stamps (keep visible) — even with no open flags
+SELECT public.dismiss_campground_review_flags('<review_id>'::uuid);
+SELECT elevated_unhide_at IS NOT NULL AS dismiss_stamped
+FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect true
 
 -- Column privilege (after 054514)
 SELECT has_column_privilege('anon', 'public.campground_reviews', 'elevated_unhide_at', 'SELECT'),
@@ -1014,12 +1021,18 @@ SELECT has_column_privilege('anon', 'public.campground_reviews', 'elevated_unhid
 ROLLBACK;
 ```
 
-**§6h guest-edit clear + owner re-hide (PostgREST / §7k JWT only):**
+**§6h guest-edit clear + owner re-hide (self-contained PostgREST / §7k JWT):**
 
-1. Capture before: `SELECT edited_at, elevated_unhide_at FROM campground_reviews WHERE id = <review_id>` (stamp non-NULL from SQL half).
-2. Author JWT: `PATCH /campground_reviews?id=eq.<id>` `{ "body": "…edited after admin restore…" }` (distinct after normalize).
-3. Expect: `elevated_unhide_at IS NULL` and `edited_at > <before>` (or `edited_at IS NOT NULL` when before was NULL). Do **not** assert only `edited_at IS NOT NULL` if the fixture was already edited.
-4. Park-owner JWT: `rpc/set_campground_review_hidden` hide → success; `hidden_by_role = owner`.
+Do **not** rely on the SQL half (it `ROLLBACK`s). Build the stamp in JWT:
+
+1. Park-owner JWT: `rpc/set_campground_review_hidden` hide (or skip if already hidden by owner).
+2. Support-admin JWT: `rpc/set_campground_review_hidden` unhide **or** `rpc/dismiss_campground_review_flags`.
+3. Assert `elevated_unhide_at IS NOT NULL`.
+4. Park-owner JWT hide → expect `42501` / `cannot_hide_elevated_unhide`.
+5. Capture `edited_at` before: `SELECT edited_at FROM campground_reviews WHERE id = <id>`.
+6. Author JWT: `PATCH /campground_reviews?id=eq.<id>` `{ "body": "…edited after admin restore…" }` (distinct after normalize).
+7. Expect: `elevated_unhide_at IS NULL` and `edited_at > <before>` (or `edited_at IS NOT NULL` when before was NULL).
+8. Park-owner JWT hide → success; `hidden_by_role = owner`.
 
 Parked (#103 / L2.4a follow-up): owner UI `can_hide` pre-signal (DEFINER helper + disable Hide) — submit-time DETAIL mapping ships in this PR.
 

@@ -32,17 +32,33 @@ describe("canonical set_campground_review_hidden migration", () => {
     assert.match(sql, /DETAIL = 'cannot_unhide_others_hide'/);
     assert.match(sql, /DETAIL = 'cannot_hide_elevated_unhide'/);
     assert.match(sql, /v_hidden_by_role IS DISTINCT FROM 'owner'/);
-    // L2.4a: stamp only on elevated unhide; gate only for non-elevated.
+    // L2.4a: stamp on elevated unhide; clear stamp on hide; gate non-elevated.
     assert.match(sql, /WHEN v_caller_elevated THEN now\(\)/);
     assert.match(
       sql,
       /NOT v_caller_elevated\s+AND v_elevated_unhide_at IS NOT NULL/,
+    );
+    assert.match(
+      sql,
+      /IF p_hide THEN[\s\S]*?elevated_unhide_at = NULL[\s\S]*?ELSE/,
     );
     assert.match(sql, /f\.created_at <= v_hidden_at/);
     assert.match(
       sql,
       /IF v_caller_elevated THEN[\s\S]*?status = 'dismissed'[\s\S]*?source = 'report'/,
     );
+  });
+});
+
+describe("canonical dismiss_campground_review_flags migration", () => {
+  it("stamps elevated_unhide_at on support dismiss (keep visible)", () => {
+    const sql = latestMigrationMatching(
+      /CREATE OR REPLACE FUNCTION public\.dismiss_campground_review_flags\(/,
+    );
+
+    assert.match(sql, /is_support_admin\(\)/);
+    assert.match(sql, /elevated_unhide_at = now\(\)/);
+    assert.match(sql, /campy\.review_moderate/);
   });
 });
 
