@@ -1338,6 +1338,7 @@ export default function CampgroundListControls({
             <SelectItem value="name-desc">{t("sortNameDesc")}</SelectItem>
             <SelectItem value="price">{t("sortPriceAsc")}</SelectItem>
             <SelectItem value="price-desc">{t("sortPriceDesc")}</SelectItem>
+            <SelectItem value="rating">{t("sortRating")}</SelectItem>
             <SelectItem value="city">{t("sortCity")}</SelectItem>
             <SelectItem value="province">{t("sortProvince")}</SelectItem>
           </SelectContent>

@@ -77,6 +77,12 @@ describe("parseCampgroundSort", () => {
     );
     assert.equal(parseCampgroundSort("price", { geoActive: false }), "price");
   });
+
+  it("accepts rating sort with or without geo", () => {
+    assert.equal(parseCampgroundSort("rating"), "rating");
+    assert.equal(parseCampgroundSort("rating", { geoActive: true }), "rating");
+    assert.equal(parseCampgroundSort("rating", { geoActive: false }), "rating");
+  });
 });
 
 describe("campgroundSortQueryValue", () => {
@@ -88,6 +94,8 @@ describe("campgroundSortQueryValue", () => {
     assert.equal(campgroundSortQueryValue("city", true), "city");
     assert.equal(campgroundSortQueryValue("price", true), "price");
     assert.equal(campgroundSortQueryValue("price-desc", false), "price-desc");
+    assert.equal(campgroundSortQueryValue("rating", true), "rating");
+    assert.equal(campgroundSortQueryValue("rating", false), "rating");
 
     assert.equal(
       parseCampgroundSort(campgroundSortQueryValue("name", true), {
@@ -115,6 +123,7 @@ describe("CAMPGROUND_SORT_KEYS", () => {
       "price",
       "price-desc",
       "province",
+      "rating",
     ]);
     for (const key of CAMPGROUND_SORT_KEYS) {
       assert.equal(parseCampgroundSort(key, { geoActive: true }), key);
