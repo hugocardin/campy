@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  formatAverageRating,
   parseReviewBody,
   parseReviewRating,
   REVIEW_BODY_MAX_LENGTH,
@@ -77,12 +76,10 @@ describe("parseReviewBody", () => {
   });
 });
 
-describe("roundAverageRating / formatAverageRating", () => {
-  it("rounds and formats", () => {
+describe("roundAverageRating", () => {
+  it("rounds to one decimal", () => {
     assert.equal(roundAverageRating(4), 4);
     assert.equal(roundAverageRating(4.25), 4.3);
     assert.equal(roundAverageRating(null), null);
-    assert.equal(formatAverageRating(4), "4");
-    assert.equal(formatAverageRating(4.2), "4.2");
   });
 });

@@ -128,6 +128,3 @@ export async function createCampgroundReviewAction(
     return handleUnexpectedError(err);
   }
 }
-
-/** @deprecated Use {@link createCampgroundReviewAction}. */
-export const upsertCampgroundReviewAction = createCampgroundReviewAction;

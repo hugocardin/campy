@@ -226,6 +226,7 @@ export default function CampgroundReviewsClient({
                     htmlFor={inputId}
                     className={cn(
                       "inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-md border px-2 text-sm transition-colors",
+                      "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2",
                       selected
                         ? "border-amber-600 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
                         : "border-input hover:bg-muted",

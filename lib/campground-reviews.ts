@@ -2,7 +2,7 @@
  * Guest campground review helpers (L2).
  * Keep bounds in sync with
  * `supabase/migrations/20261206011300_campground_reviews.sql` +
- * `20261206012731_campground_reviews_review_fix.sql`.
+ * follow-up review migrations.
  */
 
 export const REVIEW_RATING_MIN = 1;
@@ -94,22 +94,10 @@ export function parseReviewBody(value: unknown): ParseReviewBodyResult {
   return { ok: true, body: normalized };
 }
 
-/** Round average to one decimal for display helpers. */
+/** Round average to one decimal; format with locale `Intl.NumberFormat`. */
 export function roundAverageRating(
   average: number | null | undefined,
 ): number | null {
   if (average == null || !Number.isFinite(average)) return null;
   return Math.round(average * 10) / 10;
-}
-
-/**
- * @deprecated Prefer {@link roundAverageRating} + locale `Intl.NumberFormat`.
- * Kept for tests; always uses `.` as decimal separator.
- */
-export function formatAverageRating(
-  average: number | null | undefined,
-): string | null {
-  const rounded = roundAverageRating(average);
-  if (rounded == null) return null;
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }

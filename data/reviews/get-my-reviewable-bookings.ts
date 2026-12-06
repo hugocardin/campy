@@ -4,7 +4,6 @@ import type { ReviewableBooking } from "@/entities/campground-review";
 import { bookingTodayUtcDate } from "@/lib/bookings/create";
 import { ActionResult, resultSuccess } from "@/lib/errors";
 import {
-  handleDbResponse,
   handleUnexpectedError,
   mapPostgrestError,
 } from "@/lib/supabase/db-utils";
@@ -16,10 +15,6 @@ type BookingSiteRow = {
   check_in: string;
   check_out: string;
   sites: { campground_id: string; name: string } | null;
-};
-
-type ReviewBookingRow = {
-  booking_id: string;
 };
 
 /**
@@ -55,19 +50,19 @@ export async function getMyReviewableBookingsForCampground(
       return resultSuccess([]);
     }
 
-    const bookingIds = rows.map((r) => r.id);
-    const existing = await handleDbResponse(
-      supabase
-        .from("campground_reviews")
-        .select("booking_id")
-        .in("booking_id", bookingIds),
+    // Column grants omit booking_id; use SECURITY DEFINER RPC (#102 r2).
+    const { data: reviewedIds, error: reviewedError } = await supabase.rpc(
+      "my_reviewed_booking_ids",
+      { p_campground_id: campgroundId },
     );
-    if (!existing.success) {
-      return existing;
+    if (reviewedError) {
+      return mapPostgrestError(reviewedError);
     }
 
     const reviewed = new Set(
-      (existing.data as ReviewBookingRow[]).map((r) => r.booking_id),
+      ((reviewedIds as string[] | null) ?? []).filter(
+        (id): id is string => typeof id === "string",
+      ),
     );
 
     const reviewable: ReviewableBooking[] = [];
