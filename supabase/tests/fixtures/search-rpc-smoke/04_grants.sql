@@ -21,6 +21,8 @@ REVOKE ALL ON FUNCTION public._campy_normalize_profile_email(p_user_id uuid, p_a
 GRANT ALL ON FUNCTION public._campy_normalize_profile_email(p_user_id uuid, p_auth_email text) TO service_role;
 REVOKE ALL ON FUNCTION public._campy_owner_hide_blocked(p_elevated_unhide_at timestamp with time zone, p_caller_elevated boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public._campy_owner_hide_blocked(p_elevated_unhide_at timestamp with time zone, p_caller_elevated boolean) TO service_role;
+REVOKE ALL ON FUNCTION public._campy_owner_unhide_allowed(p_hidden_by uuid, p_hidden_by_role text, p_uid uuid, p_caller_elevated boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._campy_owner_unhide_allowed(p_hidden_by uuid, p_hidden_by_role text, p_uid uuid, p_caller_elevated boolean) TO service_role;
 REVOKE ALL ON FUNCTION public._campy_profile_is_live(p_user_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public._campy_profile_is_live(p_user_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public._campy_write_caller_allowed() FROM PUBLIC;
@@ -63,12 +65,6 @@ GRANT ALL ON FUNCTION public.campground_review_flags_before_insert() TO authenti
 GRANT ALL ON FUNCTION public.campground_review_flags_before_insert() TO service_role;
 REVOKE ALL ON FUNCTION public.campground_reviews_before_write() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.campground_reviews_before_write() TO service_role;
-REVOKE ALL ON FUNCTION public.campground_reviews_can_hide(p_review_ids uuid[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.campground_reviews_can_hide(p_review_ids uuid[]) TO authenticated;
-GRANT ALL ON FUNCTION public.campground_reviews_can_hide(p_review_ids uuid[]) TO service_role;
-REVOKE ALL ON FUNCTION public.campground_reviews_can_unhide(p_review_ids uuid[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.campground_reviews_can_unhide(p_review_ids uuid[]) TO authenticated;
-GRANT ALL ON FUNCTION public.campground_reviews_can_unhide(p_review_ids uuid[]) TO service_role;
 REVOKE ALL ON FUNCTION public.campground_reviews_moderation_caps(p_review_ids uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.campground_reviews_moderation_caps(p_review_ids uuid[]) TO authenticated;
 GRANT ALL ON FUNCTION public.campground_reviews_moderation_caps(p_review_ids uuid[]) TO service_role;

@@ -1,6 +1,7 @@
--- Minimal active parks + sites so plain list/near return > 0 under anon RLS.
--- Two parks with different name/city/price so name / name-desc order asserts
--- can fail closed; one visible review so sort_key=rating sees a non-null path.
+-- Ephemeral --local fixture seed only (not for shared / staging DBs).
+-- Two active parks with different name/city/price so order asserts can fail
+-- closed; one visible review on the park that sorts *last* by name so
+-- sort_key=rating top differs from name ASC (#129 / #137 review).
 
 INSERT INTO public.commission_types (id, name)
 VALUES (1, 'percent'), (2, 'fixed')
@@ -38,7 +39,7 @@ VALUES
   ('WIFI', 1)
 ON CONFLICT (code) DO NOTHING;
 
--- Park A (lexicographically after Alpha): Squamish / CAD 45.
+-- Park A (lexicographically after Alpha): Squamish / CAD 45 — holds the review.
 INSERT INTO public.campgrounds (
   id, owner_id, name, city, province, country, location, active, currency, commission_type_id, commission_value
 ) VALUES (
@@ -74,7 +75,8 @@ WHERE st.code = 'RV'
 LIMIT 1
 ON CONFLICT (id) DO NOTHING;
 
--- Park B (name sorts before Smoke Test Park): Banff / CAD 90 + visible review.
+-- Park B (name/city before Smoke Test; higher price). Location near Squamish
+-- so both parks fall inside the smoke near radius_m=200000 clamp.
 INSERT INTO public.campgrounds (
   id, owner_id, name, city, province, country, location, active, currency, commission_type_id, commission_value
 ) VALUES (
@@ -84,7 +86,7 @@ INSERT INTO public.campgrounds (
   'Banff',
   'AB',
   'CA',
-  public.ST_SetSRID(public.ST_MakePoint(-115.57, 51.18), 4326)::public.geography,
+  public.ST_SetSRID(public.ST_MakePoint(-123.10, 49.30), 4326)::public.geography,
   true,
   'CAD',
   1,
@@ -110,7 +112,7 @@ WHERE st.code = 'RV'
 LIMIT 1
 ON CONFLICT (id) DO NOTHING;
 
--- Guest + past confirmed booking so a visible review can attach (fixture only).
+-- Guest + past confirmed booking on Park A (reviewed park).
 INSERT INTO auth.users (id, email)
 VALUES (
   '66666666-6666-4666-8666-666666666666',
@@ -132,16 +134,18 @@ INSERT INTO public.bookings (
 ) VALUES (
   '77777777-7777-4777-8777-777777777777',
   '66666666-6666-4666-8666-666666666666',
-  '55555555-5555-4555-8555-555555555555',
+  '33333333-3333-4333-8333-333333333333',
   (CURRENT_DATE - 14),
   (CURRENT_DATE - 10),
-  360.00,
+  180.00,
   2,
   2
 )
 ON CONFLICT (id) DO NOTHING;
 
--- Bypass guest INSERT eligibility trigger (auth.uid / stay-ended checks) — seed only.
+-- Bypass guest INSERT eligibility trigger (auth.uid / stay-ended checks) —
+-- seed only. Transactional so a failed INSERT re-enables the trigger.
+BEGIN;
 ALTER TABLE public.campground_reviews DISABLE TRIGGER trg_campground_reviews_before_write;
 
 INSERT INTO public.campground_reviews (
@@ -156,7 +160,7 @@ INSERT INTO public.campground_reviews (
   hidden_at
 ) VALUES (
   '88888888-8888-4888-8888-888888888888',
-  '44444444-4444-4444-8444-444444444444',
+  '11111111-1111-4111-8111-111111111111',
   '77777777-7777-4777-8777-777777777777',
   '66666666-6666-4666-8666-666666666666',
   5,
@@ -168,3 +172,4 @@ INSERT INTO public.campground_reviews (
 ON CONFLICT (id) DO NOTHING;
 
 ALTER TABLE public.campground_reviews ENABLE TRIGGER trg_campground_reviews_before_write;
+COMMIT;

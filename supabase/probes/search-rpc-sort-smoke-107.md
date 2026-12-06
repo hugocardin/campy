@@ -38,17 +38,19 @@ login may use `default_transaction_read_only = on`.
 
 Migrations assume a pre-existing hosted catalog (`CREATE TABLE` for parks/sites
 is absent). Local CI therefore boots `postgis/postgis:17-3.5` (**digest-pinned**
-via `SEARCH_RPC_SMOKE_POSTGIS_IMAGE` in CI; #129), loads a schema snapshot under
-`supabase/tests/fixtures/search-rpc-smoke/`, seeds **two** active parks (plus one
-visible review for the non-null rating path), **applies every
+via `SEARCH_RPC_SMOKE_POSTGIS_IMAGE` in CI; #129 — bump manually; Dependabot
+does not scan that env), loads a schema snapshot under
+`supabase/tests/fixtures/search-rpc-smoke/`, seeds **two nearby** active parks
+(review on the park that sorts last by name), **applies every
 `supabase/migrations/*.sql` newer than `MIGRATION_WATERMARK`** (watermark from
 live `schema_migrations`, preferring `max(version)` that has a matching file in
 the repo), proves the `extensions.*` layout with a read-only SELECT (`unaccent` /
 `word_similarity` / `OPERATOR(extensions.<%)` — no CREATE OR REPLACE),
-then runs the smoke SQL (including `name` / `name-desc` order asserts when the
-seed UUIDs are present). Bootstrap installs `pg_trgm` / `unaccent` into schema
-`extensions` (prod layout) and stubs `cron.schedule` / `cron.unschedule`. CI uses
-`postgresql-client-17` from PGDG. Refresh dumps with
+then runs the smoke SQL (list + near order asserts for name/price/city and a
+rating-sort top ≠ name ASC check when seed UUIDs are present). Bootstrap installs
+`pg_trgm` / `unaccent` into schema `extensions` (prod layout) and stubs
+`cron.schedule` / `cron.unschedule`. CI uses `postgresql-client-17` from PGDG
+(`scripts/ci/install-psql-17.sh`). Refresh dumps with
 `scripts/refresh-search-rpc-smoke-fixture.sh` when live schema drifts (`04_grants`
 comes from filtered `public` + `search_private` ACL dumps — no hand-written
 `search_private` block).
