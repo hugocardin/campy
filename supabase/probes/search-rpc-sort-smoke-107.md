@@ -4,15 +4,18 @@ Parked from #104 (A26). Manual probes + TS sort-key unit tests do not catch
 missing columns, EXECUTE grants, or `security_invoker` RLS regressions (near
 `guest_count_norm` shipped live with no CI signal).
 
-Harness code landed in [#110](https://github.com/hugocardin/campy/pull/110).
-This probe tracks **ops** so live CI can opt in.
+Harness landed in [#110](https://github.com/hugocardin/campy/pull/110);
+live `search_smoke` ops docs in [#116](https://github.com/hugocardin/campy/pull/116);
+**local PostGIS fixture as the default CI gate** — [#128](https://github.com/hugocardin/campy/pull/128).
 
 ## Harness
 
 | Piece | Path |
 | --- | --- |
 | SQL | `supabase/tests/search_rpc_sort_smoke.sql` |
-| Runner | `scripts/search-rpc-sort-smoke.sh` |
+| Runner | `scripts/search-rpc-sort-smoke.sh` (`--local` default, `--live` opt-in) |
+| Local fixture | `supabase/tests/fixtures/search-rpc-smoke/` (+ `MIGRATION_WATERMARK`) |
+| Fixture refresh | `scripts/refresh-search-rpc-smoke-fixture.sh` |
 | Sync unit test | `lib/search-rpc-sort-smoke-sync.test.ts` (no DB) |
 
 For each `CAMPGROUND_SORT_KEYS` entry, as **anon** and **authenticated**:
@@ -31,7 +34,22 @@ design; app maps geo-off distance → name before calling).
 Smoke SQL is a single `BEGIN`…`ROLLBACK` transaction (no durable writes), so the
 login may use `default_transaction_read_only = on`.
 
-## Dedicated smoke login (live Campy)
+## Why a fixture (not migration `db reset`)
+
+Migrations assume a pre-existing hosted catalog (`CREATE TABLE` for parks/sites
+is absent). Local CI therefore boots `postgis/postgis:17-3.5`, loads a schema
+snapshot under `supabase/tests/fixtures/search-rpc-smoke/`, seeds one active
+park, **applies every `supabase/migrations/*.sql` newer than
+`MIGRATION_WATERMARK`** (watermark from live `schema_migrations`, preferring
+`max(version)` that has a matching file in the repo), proves the
+`extensions.*` layout with a read-only SELECT (`unaccent` /
+`word_similarity` / `OPERATOR(extensions.<%)` — no CREATE OR REPLACE),
+then runs the smoke SQL. Bootstrap installs `pg_trgm` / `unaccent` into
+schema `extensions` (prod layout) and stubs `cron.schedule` /
+`cron.unschedule`. Refresh dumps with
+`scripts/refresh-search-rpc-smoke-fixture.sh` when live schema drifts.
+
+## Dedicated smoke login (live Campy, optional)
 
 Do **not** put the `postgres` owner URL (or the app service-role key) in
 `SEARCH_RPC_SMOKE_DATABASE_URL`.
@@ -120,16 +138,16 @@ secrets (integration 403); this step is maintainer-only.
 ## How to run
 
 ```bash
+# Default CI gate — local PostGIS + fixture (Docker required)
+npm run test:search-rpc-smoke
+./scripts/search-rpc-sort-smoke.sh --local
+
 # Against the dedicated smoke login (after password + secret, or local env)
 DATABASE_URL='postgresql://search_smoke.<ref>:…@<session-pooler-host>:5432/postgres?sslmode=require' \
-  npm run test:search-rpc-smoke
+  ./scripts/search-rpc-sort-smoke.sh --live
 
-# Or call the script directly (no npm)
-DATABASE_URL='…' ./scripts/search-rpc-sort-smoke.sh
-
-# Local stack (once migrations bootstrap an empty DB — out of scope for #107)
-# Requires `supabase` on PATH (pinned); never uses unpinned `npx supabase`.
-./scripts/search-rpc-sort-smoke.sh --reset
+# Refresh fixture dumps from live (maintainer; postgres URL, read-only)
+DATABASE_URL='postgresql://…' ./scripts/refresh-search-rpc-smoke-fixture.sh
 ```
 
 Key drift without a DB:
@@ -140,17 +158,15 @@ npx tsx --test lib/search-rpc-sort-smoke-sync.test.ts
 
 ## CI
 
-Job `Search RPC sort-key smoke` in `.github/workflows/ci.yml`:
+Jobs in `.github/workflows/ci.yml`:
 
-- Secret present → checkout + `psql` + `./scripts/search-rpc-sort-smoke.sh` (no `npm ci`).
-- Secret absent → live steps **skipped** cleanly (`::notice`); job still
-  succeeds. **Opt-in is intentional** until a maintainer sets the secret and
-  confirms a green live run (forks never receive the secret).
-- Optional later: set repo variable `SEARCH_RPC_SMOKE_REQUIRED=true` so a
-  missing secret fails loudly on non-fork, non-Dependabot runs (wired in the
-  workflow; default unset keeps skip-green behavior). Do **not** rely on
-  Dependabot seeing Actions secrets — the job skips the required gate when
-  `github.actor` is `dependabot[bot]`.
+1. **`Search RPC sort-key smoke`** (default gate) — always runs
+   `./scripts/search-rpc-sort-smoke.sh --local` (Docker PostGIS + fixture).
+   No live secret.
+2. **`Search RPC sort-key smoke (live opt-in)`** — secret present →
+   `./scripts/search-rpc-sort-smoke.sh --live`. Secret absent → skip cleanly
+   (`::notice`); job still succeeds unless `vars.SEARCH_RPC_SMOKE_REQUIRED=true`
+   on a non-fork, non-Dependabot run.
 
 Always-on without a DB: `lib/search-rpc-sort-smoke-sync.test.ts` in `npm test`.
 
@@ -158,10 +174,11 @@ Always-on without a DB: `lib/search-rpc-sort-smoke-sync.test.ts` in `npm test`.
 
 Leave [#107](https://github.com/hugocardin/campy/issues/107) open until a
 maintainer sets `SEARCH_RPC_SMOKE_DATABASE_URL` (and confirms one green live
-smoke run). Empty-DB `supabase db reset` bootstrap is explicitly out of scope.
+smoke run). Local fixture CI covers the missing-column / grant / RLS signal
+without that secret.
 
 ## Why not pgTAP yet
 
-Repo had no prior pgTAP pattern and no empty-DB bootstrap for
-`supabase db reset`. Plain SQL + `psql` keeps the harness small and runnable
-against hosted Postgres. Revisit pgTAP when local reset works.
+Repo had no prior pgTAP pattern. Plain SQL + `psql` keeps the harness small and
+runnable against both the local fixture and hosted Postgres. Revisit pgTAP when
+useful.

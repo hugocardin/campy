@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,12 @@ const smokeSqlPath = path.join(
   root,
   "supabase/tests/search_rpc_sort_smoke.sql",
 );
+const fixtureDir = path.join(
+  root,
+  "supabase/tests/fixtures/search-rpc-smoke",
+);
+const watermarkPath = path.join(fixtureDir, "MIGRATION_WATERMARK");
+const migrationsDir = path.join(root, "supabase/migrations");
 
 describe("search RPC sort-key smoke sync", () => {
   it("keeps SQL sort_keys aligned with CAMPGROUND_SORT_KEYS", () => {
@@ -31,6 +37,41 @@ describe("search RPC sort-key smoke sync", () => {
       [...sqlKeys].sort(),
       [...CAMPGROUND_SORT_KEYS].sort(),
       "Update supabase/tests/search_rpc_sort_smoke.sql when CAMPGROUND_SORT_KEYS changes",
+    );
+  });
+
+  it("keeps MIGRATION_WATERMARK so --local can apply newer branch migrations", () => {
+    const raw = readFileSync(watermarkPath, "utf8").trim();
+    assert.match(
+      raw,
+      /^\d{14}$/,
+      "MIGRATION_WATERMARK must be a 14-digit migration version",
+    );
+    const versions = readdirSync(migrationsDir)
+      .map((name) => {
+        const m = /^(\d{14})_/.exec(name);
+        return m ? m[1] : null;
+      })
+      .filter((v): v is string => v !== null);
+    assert.ok(versions.length > 0, "supabase/migrations must contain SQL files");
+    // Refresh writes live schema_migrations max that has a matching file.
+    assert.ok(
+      versions.includes(raw),
+      `MIGRATION_WATERMARK ${raw} missing from supabase/migrations — re-run refresh-search-rpc-smoke-fixture.sh`,
+    );
+  });
+
+  it("keeps extensions.* in the public dump (prod layout; no rewrite to public)", () => {
+    const sql = readFileSync(path.join(fixtureDir, "03_public.sql"), "utf8");
+    assert.match(
+      sql,
+      /\bextensions\.(unaccent|gin_trgm_ops|word_similarity)/,
+      "public dump should retain extensions.* qualifiers for raw migration apply",
+    );
+    assert.doesNotMatch(
+      sql,
+      /\bpublic\.gin_trgm_ops\b/,
+      "do not rewrite gin_trgm_ops into public — bootstrap installs it in extensions",
     );
   });
 });

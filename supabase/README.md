@@ -79,7 +79,7 @@ callback rejects other OTP types (`recovery`, `magiclink`, …).
 | --- | --- |
 | `migrations/` | Ordered SQL migrations (apply in filename order) |
 | `probes/` | Manual verification notes / SQL checklists |
-| `tests/` | DB smoke scripts (see `probes/search-rpc-sort-smoke-107.md`) |
+| `tests/` | DB smoke scripts + local PostGIS fixtures (see `probes/search-rpc-sort-smoke-107.md`) |
 | `functions/` | Edge Functions (D7 `send-booking-confirmation` + Resend) |
 
 There is no full CLI project yet (`config.toml` optional). Prefer **one** apply path per migration to avoid history drift.
