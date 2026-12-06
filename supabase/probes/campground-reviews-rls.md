@@ -24,7 +24,7 @@ Migrations:
 - `20261206033358_admin_flagged_reviews_queue_review_round2.sql` — final list ORDER BY; my_flagged omits dismissed; reopen dismissed only after edit (#117)
 - `20261206033831_admin_flagged_reviews_queue_review_round3.sql` — my_flagged omit dismissed only when edited_at > flag.created_at; reopen copies is_owner_flag (#117)
 - `20261206031901_campground_review_owner_reply.sql` — `owner_reply` + `owner_replied_at`, `set_campground_review_owner_reply`, list RPC columns (#103 L2.5)
-- `20261206032552_campground_review_owner_reply_review_fix.sql` — `owner_replied_by` (no public grant); park-owner-only write; `booking_confirmed` required; Unicode-space normalize; RPC returns `(id, campground_id)` (#118)
+- `20261206032815_campground_review_owner_reply_review_fix.sql` — `owner_replied_by` (no public grant); park-owner-only write; `booking_confirmed` required; Unicode-space normalize; RPC returns `(id, campground_id)` (#118)
 
 ## Policy matrix (public list)
 
