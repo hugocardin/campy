@@ -82,7 +82,7 @@ $$;
 -- Name: FUNCTION site_stay_is_free(p_site_id uuid, p_check_in date, p_check_out date); Type: COMMENT; Schema: search_private; Owner: -
 --
 
-COMMENT ON FUNCTION search_private.site_stay_is_free(p_site_id uuid, p_check_in date, p_check_out date) IS 'D8: true when site belongs to an active park and is free of live pending/confirmed bookings (expired holds ignored) and availability blocks for half-open [check_in, check_out). SECURITY DEFINER; boolean only. Not PostgREST-exposed (search_private). status_id IN (1, 2) matches bookings_no_overlap seed ids — migration guards those ids.';
+COMMENT ON FUNCTION search_private.site_stay_is_free(p_site_id uuid, p_check_in date, p_check_out date) IS 'D8: true when site belongs to an active park and is free of live pending/confirmed bookings (expired holds ignored) and availability blocks for half-open [check_in, check_out). SECURITY DEFINER; boolean only. Not PostgREST-exposed (search_private). status_id IN (1, 2) matches bookings_no_overlap seed ids — migration guards those ids. EXECUTE for anon/authenticated only (no service_role; guest search path, #129).';
 
 
 --

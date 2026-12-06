@@ -6,6 +6,7 @@ Migrations (applied live; in-repo files match stamps):
 - `20261201195534_search_available_dates_d8_review.sql` — INVOKER matching + `booking_max_nights()`; min_stay + past-date normalize
 - `20261201200409_search_available_dates_d8_private_stay.sql` — first move to `private` + literal status ids
 - `20261201201102_search_available_dates_d8_search_private.sql` — `search_private.site_stay_is_free`; restore `private` lockdown; status-id guard
+- `20261206204120_revoke_service_role_search_execute.sql` — drop dangling `service_role` EXECUTE on `site_stay_is_free` + `search_campgrounds*` (#129)
 
 ## 0. Signatures / grants
 
@@ -28,7 +29,7 @@ ORDER BY n.nspname, 1, 2;
 SELECT
   has_function_privilege(
     'anon',
-    'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date)',
+    'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer)',
     'execute'
   ) AS anon_search, -- true
   has_schema_privilege('anon', 'private', 'USAGE') AS anon_private_usage, -- false
@@ -38,6 +39,23 @@ SELECT
     'search_private.site_stay_is_free(uuid,date,date)',
     'execute'
   ) AS anon_search_stay, -- true (not PostgREST-exposed)
+  has_function_privilege(
+    'service_role',
+    'search_private.site_stay_is_free(uuid,date,date)',
+    'execute'
+  ) AS service_search_stay, -- false (#129: guest-only; no search_private USAGE)
+  has_function_privilege(
+    'service_role',
+    'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer)',
+    'execute'
+  ) AS service_search, -- false (#129)
+  has_function_privilege(
+    'service_role',
+    'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer)',
+    'execute'
+  ) AS service_search_near, -- false (#129)
+  has_schema_privilege('service_role', 'search_private', 'USAGE')
+    AS service_search_private_usage, -- false
   -- Only this search_private function should be executable by anon:
   (SELECT count(*) FROM pg_proc p
    JOIN pg_namespace n ON n.oid = p.pronamespace
