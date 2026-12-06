@@ -22,7 +22,7 @@
     "guestAuthor": "Guest",
     "flagsHeading": "Flags",
     "contextFlagsHeading": "Reports before this hide",
-    "contextFlagsNote": "Read-only. Actioned source=report rows with created_at on or before this hide. Best-effort for the current hide under #119 scoped owner-unhide reopen; after a support-admin unhide, earlier actioned reports may still appear until actioned_at lands on #103.",
+    "contextFlagsNote": "Read-only. Actioned source=report rows with created_at on or before this hide (open owner-hide audit on the queue).",
     "contextFlagsCapped": "Showing the latest {shown} of {total} reports.",
     "hide": "Hide review",
     "unhide": "Unhide review",

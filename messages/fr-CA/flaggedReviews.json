@@ -22,7 +22,7 @@
     "guestAuthor": "Invité",
     "flagsHeading": "Signalements",
     "contextFlagsHeading": "Signalements avant ce masquage",
-    "contextFlagsNote": "Lecture seule. Signalements source=report traités dont created_at précède ce masquage. Meilleur effort pour le cycle actuel (réouverture propriétaire cadrée, #119); après un réaffichage admin, d’anciens signalements traités peuvent encore apparaître jusqu’à actioned_at (#103).",
+    "contextFlagsNote": "Lecture seule. Signalements source=report traités dont created_at précède ce masquage (audit de masquage propriétaire ouvert dans la file).",
     "contextFlagsCapped": "Affichage des {shown} plus récents sur {total} signalements.",
     "hide": "Masquer l’avis",
     "unhide": "Réafficher l’avis",
