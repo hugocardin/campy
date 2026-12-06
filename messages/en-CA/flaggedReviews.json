@@ -17,6 +17,8 @@
     "ownerReport": "Owner report",
     "flagCount": "{count, plural, one {# flag} other {# flags}}",
     "hidden": "Hidden",
+    "hiddenByOwner": "Hidden by owner",
+    "hiddenByElevated": "Hidden by support",
     "visible": "Visible",
     "reviewBodyEmpty": "No written review",
     "guestAuthor": "Guest",

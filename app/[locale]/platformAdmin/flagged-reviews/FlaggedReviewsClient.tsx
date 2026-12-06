@@ -225,7 +225,13 @@ export default function FlaggedReviewsClient({ groups, hasMore }: Props) {
                     {t("flagCount", { count: group.flagCount })}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {isHidden ? t("hidden") : t("visible")}
+                    {isHidden
+                      ? group.hiddenByRole === "owner"
+                        ? t("hiddenByOwner")
+                        : group.hiddenByRole === "elevated"
+                          ? t("hiddenByElevated")
+                          : t("hidden")
+                      : t("visible")}
                   </span>
                 </div>
                 <p className="text-sm text-muted-foreground">

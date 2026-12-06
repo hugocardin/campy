@@ -17,6 +17,8 @@
     "ownerReport": "Signalement du propriétaire",
     "flagCount": "{count, plural, one {# signalement} many {# signalements} other {# signalements}}",
     "hidden": "Masqué",
+    "hiddenByOwner": "Masqué par le propriétaire",
+    "hiddenByElevated": "Masqué par le support",
     "visible": "Affiché",
     "reviewBodyEmpty": "Aucun texte d’avis",
     "guestAuthor": "Invité",
