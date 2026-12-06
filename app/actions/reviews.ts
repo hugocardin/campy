@@ -8,6 +8,7 @@ import {
   parseReviewBody,
   parseReviewFlagReason,
   parseReviewHideReason,
+  parseReviewOwnerReply,
   parseReviewRating,
   planCampgroundReviewUpdate,
   type CampgroundReviewsPage,
@@ -514,6 +515,91 @@ export async function dismissCampgroundReviewFlagsAction(
     }
 
     revalidateLocalizedPath(routes.platformAdmin.flaggedReviews());
+    return resultSuccess({ id: data });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export type SetCampgroundReviewOwnerReplyInput = {
+  reviewId: string;
+  /** Null / empty clears the reply. */
+  reply: unknown;
+};
+
+/**
+ * Set or clear the one public owner reply on a review (park owner / admin /
+ * platform_admin). Enforced in SQL via `set_campground_review_owner_reply`
+ * (#103 L2.5).
+ */
+export async function setCampgroundReviewOwnerReplyAction(
+  input: SetCampgroundReviewOwnerReplyInput,
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+    }
+
+    if (!input || typeof input !== "object") {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "review_id",
+      });
+    }
+
+    const reviewId =
+      typeof input.reviewId === "string" ? input.reviewId.trim() : "";
+    if (!isUuid(reviewId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "review_id",
+      });
+    }
+
+    const replyParsed = parseReviewOwnerReply(input.reply);
+    if (!replyParsed.ok) {
+      return resultError(
+        replyParsed.reason === "too_long"
+          ? CommonErrorCode.COMMON_FIELD_TOO_LONG
+          : CommonErrorCode.COMMON_INVALID_FIELD,
+        { field: "owner_reply" },
+      );
+    }
+
+    const { data, error } = await supabase.rpc(
+      "set_campground_review_owner_reply",
+      {
+        p_review_id: reviewId,
+        p_reply: replyParsed.reply,
+      },
+    );
+
+    if (error) {
+      if (error.code === "P0002") {
+        return resultError(DbErrorCode.DB_NOT_FOUND);
+      }
+      const mapped = mapPostgrestError(error);
+      return redirectIfAccountDeleted(mapped);
+    }
+
+    if (typeof data !== "string" || !isUuid(data)) {
+      return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
+    }
+
+    const { data: reviewRow } = await supabase
+      .from("campground_reviews")
+      .select("campground_id")
+      .eq("id", reviewId)
+      .maybeSingle();
+    const campgroundId = (reviewRow as { campground_id?: string } | null)
+      ?.campground_id;
+    if (campgroundId && isUuid(campgroundId)) {
+      revalidateReviewPages(campgroundId);
+    }
+
     return resultSuccess({ id: data });
   } catch (err) {
     return handleUnexpectedError(err);

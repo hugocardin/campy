@@ -3,7 +3,8 @@
  * Keep bounds in sync with
  * `supabase/migrations/20261206011300_campground_reviews.sql` +
  * follow-up review migrations (incl. `edited_at` / #103 edit UI +
- * `list_public_campground_reviews` pagination + flag/hide moderation).
+ * `list_public_campground_reviews` pagination + flag/hide moderation +
+ * owner_reply L2.5).
  */
 
 import { isUuid } from "@/lib/is-uuid";
@@ -15,6 +16,9 @@ export const REVIEW_BODY_MAX_LENGTH = 2000;
 /** Flag / hide reason bounds — keep in sync with SQL CHECKs (#103). */
 export const REVIEW_FLAG_REASON_MAX_LENGTH = 500;
 export const REVIEW_HIDE_REASON_MAX_LENGTH = 500;
+
+/** Owner reply body — keep in sync with campground_reviews_owner_reply_chk. */
+export const REVIEW_OWNER_REPLY_MAX_LENGTH = REVIEW_BODY_MAX_LENGTH;
 
 /** Page size for the guest campground detail review list (#103 pagination). */
 export const CAMPGROUND_REVIEWS_PAGE_LIMIT = 50;
@@ -364,3 +368,35 @@ export function parseReviewHideReason(value: unknown): ParseReviewReasonResult {
 
 /** Hard cap for support-admin open-flag groups (keep in sync with SQL default). */
 export const OPEN_FLAGGED_REVIEWS_PAGE_LIMIT = 50;
+
+export type ParseReviewOwnerReplyOk = { ok: true; reply: string | null };
+export type ParseReviewOwnerReplyResult =
+  | ParseReviewOwnerReplyOk
+  | ParseReviewBodyErr;
+
+/**
+ * Normalize optional owner reply. Empty → null (clears reply). Same rules as
+ * guest review body; max {@link REVIEW_OWNER_REPLY_MAX_LENGTH} (#103 L2.5).
+ */
+export function parseReviewOwnerReply(
+  value: unknown,
+): ParseReviewOwnerReplyResult {
+  if (value === null || value === undefined) {
+    return { ok: true, reply: null };
+  }
+  if (typeof value !== "string") {
+    return { ok: false, reason: "invalid" };
+  }
+
+  const parsed = parseReviewBody(value);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  if (
+    parsed.body != null &&
+    parsed.body.length > REVIEW_OWNER_REPLY_MAX_LENGTH
+  ) {
+    return { ok: false, reason: "too_long" };
+  }
+  return { ok: true, reply: parsed.body };
+}

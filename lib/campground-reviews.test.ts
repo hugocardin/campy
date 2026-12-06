@@ -8,10 +8,12 @@ import {
   parseReviewFlagReason,
   parseReviewHideReason,
   parseReviewListCursor,
+  parseReviewOwnerReply,
   parseReviewRating,
   planCampgroundReviewUpdate,
   REVIEW_BODY_MAX_LENGTH,
   REVIEW_FLAG_REASON_MAX_LENGTH,
+  REVIEW_OWNER_REPLY_MAX_LENGTH,
   REVIEW_RATING_MAX,
   REVIEW_RATING_MIN,
   roundAverageRating,
@@ -276,6 +278,32 @@ describe("takeReviewListPage", () => {
     const page = takeReviewListPage(rows, 2);
     assert.equal(page.hasMore, true);
     assert.deepEqual(page.nextCursor, { createdAt: sameTs, id: idLo });
+  });
+});
+
+describe("parseReviewOwnerReply", () => {
+  it("treats empty / whitespace as null (clear reply)", () => {
+    assert.deepEqual(parseReviewOwnerReply(null), { ok: true, reply: null });
+    assert.deepEqual(parseReviewOwnerReply(""), { ok: true, reply: null });
+    assert.deepEqual(parseReviewOwnerReply("   \n"), { ok: true, reply: null });
+  });
+
+  it("accepts a normalized reply", () => {
+    assert.deepEqual(parseReviewOwnerReply("Thanks for visiting!\nCome again"), {
+      ok: true,
+      reply: "Thanks for visiting!\nCome again",
+    });
+  });
+
+  it("rejects oversized / invalid replies", () => {
+    assert.deepEqual(
+      parseReviewOwnerReply("a".repeat(REVIEW_OWNER_REPLY_MAX_LENGTH + 1)),
+      { ok: false, reason: "too_long" },
+    );
+    assert.deepEqual(parseReviewOwnerReply(12), {
+      ok: false,
+      reason: "invalid",
+    });
   });
 });
 

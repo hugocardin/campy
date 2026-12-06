@@ -209,6 +209,14 @@
       "unhideSubmit": "Unhide review",
       "hiddenLabel": "Hidden from guests",
       "hiddenByOtherModerator": "Hidden by another moderator",
+      "ownerReplyHeading": "Park response",
+      "ownerReplyOpen": "Reply publicly",
+      "ownerReplyEdit": "Edit park response",
+      "ownerReplyLabel": "Public reply",
+      "ownerReplyPlaceholder": "Thank the guest or address their feedback",
+      "ownerReplyHint": "Up to {max} characters. Guests see this under the review.",
+      "ownerReplySubmit": "Save reply",
+      "ownerReplyClear": "Remove reply",
       "errors": {
         "ratingRequired": "Choose a rating from 1 to 5.",
         "bodyTooLong": "Keep your review under {max} characters.",
@@ -218,7 +226,9 @@
         "flagReasonTooLong": "Keep the flag reason under {max} characters.",
         "hideReasonRequired": "Enter a reason for hiding.",
         "hideReasonInvalid": "That hide reason isn't valid. Please edit and try again.",
-        "hideReasonTooLong": "Keep the hide reason under {max} characters."
+        "hideReasonTooLong": "Keep the hide reason under {max} characters.",
+        "ownerReplyInvalid": "That reply text isn't valid. Please edit and try again.",
+        "ownerReplyTooLong": "Keep the park response under {max} characters."
       }
     },
     "bookmark": {

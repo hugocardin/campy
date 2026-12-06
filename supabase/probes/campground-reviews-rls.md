@@ -23,6 +23,7 @@ Migrations:
 - `20261206032647_admin_flagged_reviews_queue_review_fix.sql` — trusted-path can_moderate; required hide reason; list cap + has_more; reopen dismissed flags (#117)
 - `20261206033358_admin_flagged_reviews_queue_review_round2.sql` — final list ORDER BY; my_flagged omits dismissed; reopen dismissed only after edit (#117)
 - `20261206033831_admin_flagged_reviews_queue_review_round3.sql` — my_flagged omit dismissed only when edited_at > flag.created_at; reopen copies is_owner_flag (#117)
+- `20261206031901_campground_review_owner_reply.sql` — `owner_reply` + `owner_replied_at`, `set_campground_review_owner_reply`, list RPC columns (#103 L2.5)
 
 ## Policy matrix (public list)
 
@@ -44,8 +45,9 @@ WHERE table_schema = 'public'
   AND privilege_type = 'SELECT'
 ORDER BY grantee, column_name;
 -- anon + authenticated: id, campground_id, rating, body, author_display_name,
--- created_at, updated_at, edited_at, hidden_at, booking_confirmed
--- NOT user_id / booking_id
+-- created_at, updated_at, edited_at, hidden_at, booking_confirmed,
+-- owner_reply, owner_replied_at
+-- NOT user_id / booking_id / hidden_by / hidden_reason
 
 SELECT has_table_privilege('authenticated', 'public.campground_reviews', 'DELETE');
 -- true (RLS delete_platform_admin still gates who can delete)

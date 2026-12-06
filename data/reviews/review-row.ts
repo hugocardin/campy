@@ -3,14 +3,14 @@ import { isIsoDateString } from "@/lib/site-availability-blocks";
 
 /** Public columns — no user_id / booking_id (#102 privacy). */
 export const REVIEW_SELECT =
-  "id, campground_id, rating, body, author_display_name, created_at, updated_at, edited_at, hidden_at" as const;
+  "id, campground_id, rating, body, author_display_name, created_at, updated_at, edited_at, hidden_at, owner_reply, owner_replied_at" as const;
 
 /**
  * Row shape for public SELECT and `my_campground_reviews` RPC.
  * Keep in sync with RPC RETURNS TABLE in
  * `20261206023814_campground_reviews_my_reviews_stay_meta.sql` + left-join
  * follow-up (plus optional booking_confirmed / hidden_at / stay fields for
- * the edit-form RPC only).
+ * the edit-form RPC only) and owner_reply columns from L2.5.
  */
 export type ReviewRow = {
   id: string;
@@ -23,6 +23,8 @@ export type ReviewRow = {
   edited_at: string | null;
   booking_confirmed?: boolean;
   hidden_at?: string | null;
+  owner_reply?: string | null;
+  owner_replied_at?: string | null;
   /** Own-review RPC only (#112) — no booking_id. */
   site_name?: string | null;
   check_in?: string | null;
@@ -55,6 +57,10 @@ export function toReview(row: ReviewRow): CampgroundReview {
         ? row.booking_confirmed
         : undefined,
     hiddenAt: row.hidden_at === undefined ? undefined : row.hidden_at,
+    ownerReply:
+      row.owner_reply === undefined ? undefined : row.owner_reply,
+    ownerRepliedAt:
+      row.owner_replied_at === undefined ? undefined : row.owner_replied_at,
     siteName,
     checkIn,
     checkOut,
