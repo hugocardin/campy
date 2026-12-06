@@ -51,10 +51,12 @@ Migrations:
 - `20261206055211_dismiss_stamp_visible_only.sql` — dismiss stamps only when `hidden_at IS NULL` (#126 review_fix)
 - `20261206055950_campground_review_can_hide.sql` — `campground_reviews_can_hide` UI pre-signal (no `elevated_unhide_at` SELECT) (#103/#126)
 - `20261206060555_campground_review_can_hide_review_fix.sql` — clarify COMMENT (stamp gate only, not rate-limit) + `CAMPGROUND_REVIEWS_RPC_LIMIT_MAX` note (#127)
+- `20261206202628_review_moderation_caps.sql` — `_campy_owner_hide_blocked` + `campground_reviews_moderation_caps` (single 51-cap); can_hide / set_hidden share helper (#103/#127)
+- `20261206203239_review_moderation_caps_review_fix.sql` — search_path on helpers; `_campy_owner_unhide_allowed`; DROP unused `can_hide` / `can_unhide` (#136)
 
-**Queue / hide tip (live):** can_hide review_fix `20261206060555` (+ tip `055950`; dismiss tip `055211`; hide tip `054921`; privilege `054514`). L2.4a keep-visible stamp on elevated unhide **and** visible-only dismiss; clear on elevated hide; owner Hide gated via DEFINER `can_hide`. Preserves `hide_rate_limited` / scoped reopen / elevated dismiss / `cannot_unhide_*`. Role column from `#103d` `043719`/`044307`.
+**Queue / hide tip (live):** moderation caps review_fix `20261206203239` (+ tip `202628`; can_hide tip `055950`/`060555` superseded by DROP; dismiss tip `055211`; hide tip `054921`; privilege `054514`). L2.4a keep-visible stamp on elevated unhide **and** visible-only dismiss; clear on elevated hide; owner Hide/Unhide gated via DEFINER `moderation_caps` (shared `_campy_owner_hide_blocked` / `_campy_owner_unhide_allowed`). Preserves `hide_rate_limited` / scoped reopen / elevated dismiss / `cannot_unhide_*`. Role column from `#103d` `043719`/`044307`.
 
-**Merge order:** [#119](https://github.com/hugocardin/campy/pull/119) (includes #122; merged) → [#120](https://github.com/hugocardin/campy/pull/120) (probe; merged) → [#123](https://github.com/hugocardin/campy/pull/123) (role-at-hide) → [#124](https://github.com/hugocardin/campy/pull/124) (strict role CHECK) → L2.4a owner re-hide after elevated unhide → owner `can_hide` pre-signal. Leave [#103](https://github.com/hugocardin/campy/issues/103) open.
+**Merge order:** [#119](https://github.com/hugocardin/campy/pull/119) (includes #122; merged) → [#120](https://github.com/hugocardin/campy/pull/120) (probe; merged) → [#123](https://github.com/hugocardin/campy/pull/123) (role-at-hide) → [#124](https://github.com/hugocardin/campy/pull/124) (strict role CHECK) → L2.4a owner re-hide after elevated unhide → owner `can_hide` pre-signal → moderation caps + shared hide/unhide helpers. Leave [#103](https://github.com/hugocardin/campy/issues/103) open.
 
 ## Policy matrix (public list)
 
@@ -471,7 +473,7 @@ Migrations tip: `20261206024118` → `25204` → `25942` → `30453` → `30901`
 | --- | --- | --- | --- | --- |
 | **anon** | no | no | no | no |
 | **auth guest** | own; not own review; public only; 10/hour | no | no | own rows |
-| **park owner** | yes (+ `is_owner_flag`) | yes (own parks; may only unhide own hides; UI uses `campground_reviews_can_unhide`) | yes (confirmed only) | own flags only |
+| **park owner** | yes (+ `is_owner_flag`) | yes (own parks; may only unhide own hides; UI uses `campground_reviews_moderation_caps`) | yes (confirmed only) | own flags only |
 | **admin** | yes | yes (any park; global role) | yes (confirmed only) | own flags only |
 | **platform_admin** | yes | yes (any park) | yes (confirmed only) | all flags |
 
@@ -858,9 +860,10 @@ unhide refuses when `hidden_by_role IS DISTINCT FROM 'owner'` (DETAIL
 `cannot_unhide_elevated_hide`), even if `hidden_by` matches the caller.
 Other-hider refuses with `cannot_unhide_others_hide`. Unhide stays **uid-based**
 (V1): only the same person who hid may unhide an owner stamp — not any current
-park owner. `campground_reviews_can_unhide` uses the same rule. Dual-role
-owner+admin is out of product scope; demoted-admin unhide is still in scope —
-simulate the stamp with a trusted rewrite after an owner hide.
+park owner. `campground_reviews_moderation_caps.can_unhide` (via
+`_campy_owner_unhide_allowed`) uses the same rule. Dual-role owner+admin is
+out of product scope; demoted-admin unhide is still in scope — simulate the
+stamp with a trusted rewrite after an owner hide.
 
 ```sql
 BEGIN;
@@ -893,7 +896,7 @@ WHERE id = '<review_id>'::uuid;
 -- expect owner
 
 SELECT review_id, can_unhide
-FROM public.campground_reviews_can_unhide(ARRAY['<review_id>'::uuid]);
+FROM public.campground_reviews_moderation_caps(ARRAY['<review_id>'::uuid]);
 -- expect can_unhide = true
 
 -- Simulate demoted-admin: same hider uid, stamp elevated (trusted rewrite).
@@ -908,7 +911,7 @@ WHERE id = '<review_id>'::uuid;
 -- expect elevated (requires trusted session_user; see freeze note in §6f)
 
 SELECT review_id, can_unhide
-FROM public.campground_reviews_can_unhide(ARRAY['<review_id>'::uuid]);
+FROM public.campground_reviews_moderation_caps(ARRAY['<review_id>'::uuid]);
 -- expect can_unhide = false (owner JWT, elevated stamp)
 
 SAVEPOINT demoted_unhide;
@@ -934,17 +937,19 @@ ROLLBACK;
 
 ### 6h. Owner re-hide after elevated approve (Hugo L2.4a / #103)
 
-Tip: can_hide review_fix `20261206060555` (+ tip `055950`; dismiss `055211`;
-hide `054921`; privilege `054514`). Support-admin **elevated unhide** and **`dismiss_campground_review_flags`
-when visible** (`hidden_at IS NULL`) stamp `elevated_unhide_at`. While
-non-NULL, park-owner hide raises `42501` DETAIL `cannot_hide_elevated_unhide`
-→ `DB_REVIEW_CANNOT_HIDE_ELEVATED_UNHIDE`. UI pre-signal:
-`campground_reviews_can_hide` → `canHide` (hide/disable Hide; same message).
-Stamp is **permanent until guest edit**, **survives ownership transfer**,
-**no TTL** (Hugo confirmed). Elevated hide **clears** the stamp. Dismiss on a
-hidden row dismisses flags only (no stamp). "Edit" = any distinct rating/body
-after normalize. `REVOKE ALL` on the column. Dual-role owner+admin out of
-product scope.
+Tip: moderation caps review_fix `20261206203239` (+ tip `202628`; dismiss
+`055211`; hide `054921`; privilege `054514`). Support-admin **elevated unhide**
+and **`dismiss_campground_review_flags` when visible** (`hidden_at IS NULL`)
+stamp `elevated_unhide_at`. While non-NULL, park-owner hide raises `42501`
+DETAIL `cannot_hide_elevated_unhide` → `DB_REVIEW_CANNOT_HIDE_ELEVATED_UNHIDE`
+(gate via shared `_campy_owner_hide_blocked`, same as pre-signal). UI
+pre-signal: `campground_reviews_moderation_caps` → `canHide` / `canUnhide`
+(single 51-cap; legacy `can_hide` / `can_unhide` DROPped). Stamp is
+**permanent until guest edit**, **survives ownership transfer**, **no TTL**
+(Hugo confirmed). Elevated hide **clears** the stamp. Dismiss on a hidden row
+dismisses flags only (no stamp). "Edit" = any distinct rating/body after
+normalize. `REVOKE ALL` on the column. Dual-role owner+admin out of product
+scope.
 
 **SQL Editor / MCP** (below): stamp paths + owner block + elevated hide clears.
 Guest-edit clear **cannot** be proven here (`session_user=postgres` trusted
@@ -986,9 +991,9 @@ SELECT set_config(
 );
 SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
 
-SELECT review_id, can_hide
-FROM public.campground_reviews_can_hide(ARRAY['<review_id>'::uuid]);
--- expect can_hide = false (owner JWT, elevated_unhide_at set)
+SELECT review_id, can_hide, can_unhide
+FROM public.campground_reviews_moderation_caps(ARRAY['<review_id>'::uuid]);
+-- expect can_hide = false, can_unhide = false (visible + stamp)
 
 SAVEPOINT owner_rehide_blocked;
 SELECT public.set_campground_review_hidden(
@@ -1075,7 +1080,7 @@ Do **not** rely on the SQL half (it `ROLLBACK`s). Two separate runs:
 3. Assert `elevated_unhide_at IS NOT NULL`.
 4–8. Same refuse → guest edit → owner hide as run A.
 
-Parked (#103 / L2.4a follow-up): owner UI `can_hide` pre-signal (DEFINER helper + disable Hide) — submit-time DETAIL mapping ships in this PR.
+UI pre-signal + shared gates: tip `20261206203239` (`campground_reviews_moderation_caps` + `_campy_owner_hide_blocked` / `_campy_owner_unhide_allowed`; legacy can_hide/can_unhide DROPped).
 
 ## 7. Owner public reply (#103 L2.5 / #118)
 
