@@ -44,10 +44,11 @@ Migrations:
 - `20261206043719_role_at_hide_column.sql` — `hidden_by_role` (`owner` | `elevated`) stamped at hide; queue returns it (#103d). Live stamp applied.
 - `20261206044307_role_at_hide_column_review_fix.sql` — REVOKE ALL + comments; elevated via `is_support_admin` (no backfill) (#103d)
 - `20261206045926_strict_hide_role_checks.sql` — strict CHECK (role required when hidden); non-elevated unhide requires `hidden_by_role = owner`; `can_unhide` aligned (#103 leftovers from #123)
+- `20261206050602_strict_hide_role_checks_review_fix.sql` — fail-closed NULL-role backfill; DROP redundant `hidden_by_role_chk`; DETAIL `cannot_unhide_elevated_hide` for demoted-admin; uid-based owner unhide kept (V1) (#124 review_fix)
 
-**Queue / hide tip (live):** hide RPC tip `20261206045926` (strict role CHECK + unhide via `hidden_by_role`; preserves `hide_rate_limited` / scoped reopen / elevated dismiss). Role column from `#103d` `043719`/`044307`.
+**Queue / hide tip (live):** hide RPC tip `20261206050602` (strict role CHECK + unhide via `hidden_by_role`; preserves `hide_rate_limited` / scoped reopen / elevated dismiss). Role column from `#103d` `043719`/`044307`.
 
-**Merge order:** [#119](https://github.com/hugocardin/campy/pull/119) (includes #122; merged) → [#120](https://github.com/hugocardin/campy/pull/120) (probe; merged) → [#123](https://github.com/hugocardin/campy/pull/123) (role-at-hide) → strict-hide-role-checks PR. Leave [#103](https://github.com/hugocardin/campy/issues/103) open.
+**Merge order:** [#119](https://github.com/hugocardin/campy/pull/119) (includes #122; merged) → [#120](https://github.com/hugocardin/campy/pull/120) (probe; merged) → [#123](https://github.com/hugocardin/campy/pull/123) (role-at-hide) → [#124](https://github.com/hugocardin/campy/pull/124) (strict role CHECK). Leave [#103](https://github.com/hugocardin/campy/issues/103) open.
 
 ## Policy matrix (public list)
 
@@ -842,14 +843,18 @@ WHERE id = '<review_id>'::uuid;
 ROLLBACK;
 ```
 
-### 6g. Strict role-on-hide + demoted-admin unhide (#103 leftovers from #123)
+### 6g. Strict role-on-hide + demoted-admin unhide (#103 leftovers from #123 / #124)
 
-Tip: `20261206045926`. CHECK requires `hidden_by_role IN ('owner','elevated')` whenever
-`hidden_at IS NOT NULL` (0 legacy hidden rows). Non-elevated unhide refuses when
-`hidden_by_role IS DISTINCT FROM 'owner'` (DETAIL `cannot_unhide_others_hide`),
-even if `hidden_by` matches the caller. `campground_reviews_can_unhide` uses the
-same rule. Dual-role owner+admin is out of product scope; demoted-admin unhide
-is still in scope — simulate the stamp with a trusted rewrite after an owner hide.
+Tip: `#124` review_fix (after `20261206045926`). CHECK requires
+`hidden_by_role IN ('owner','elevated')` whenever `hidden_at IS NOT NULL`
+(fail-closed elevated backfill for any remaining NULL roles). Non-elevated
+unhide refuses when `hidden_by_role IS DISTINCT FROM 'owner'` (DETAIL
+`cannot_unhide_elevated_hide`), even if `hidden_by` matches the caller.
+Other-hider refuses with `cannot_unhide_others_hide`. Unhide stays **uid-based**
+(V1): only the same person who hid may unhide an owner stamp — not any current
+park owner. `campground_reviews_can_unhide` uses the same rule. Dual-role
+owner+admin is out of product scope; demoted-admin unhide is still in scope —
+simulate the stamp with a trusted rewrite after an owner hide.
 
 ```sql
 BEGIN;
@@ -885,10 +890,16 @@ SELECT review_id, can_unhide
 FROM public.campground_reviews_can_unhide(ARRAY['<review_id>'::uuid]);
 -- expect can_unhide = true
 
--- Simulate demoted-admin: same hider uid, stamp elevated (trusted rewrite)
+-- Simulate demoted-admin: same hider uid, stamp elevated (trusted rewrite).
+-- Requires trusted session_user so the trigger does not freeze hidden_by_role
+-- (see freeze note in §6f); non-trusted sessions keep owner silently.
 UPDATE public.campground_reviews
 SET hidden_by_role = 'elevated'
 WHERE id = '<review_id>'::uuid;
+
+SELECT hidden_by_role FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect elevated (requires trusted session_user; see freeze note in §6f)
 
 SELECT review_id, can_unhide
 FROM public.campground_reviews_can_unhide(ARRAY['<review_id>'::uuid]);
@@ -896,7 +907,7 @@ FROM public.campground_reviews_can_unhide(ARRAY['<review_id>'::uuid]);
 
 SAVEPOINT demoted_unhide;
 SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
--- expect ERROR 42501 DETAIL cannot_unhide_others_hide
+-- expect ERROR 42501 DETAIL cannot_unhide_elevated_hide
 ROLLBACK TO SAVEPOINT demoted_unhide;
 
 -- Support admin may still unhide elevated stamp

@@ -34,6 +34,7 @@
   "DB_REVIEW_FLAG_RATE_LIMITED": "You've flagged too many reviews recently. Please wait and try again.",
   "DB_REVIEW_HIDE_RATE_LIMITED": "You've hidden this review too many times in the last hour. Try again later.",
   "DB_REVIEW_CANNOT_UNHIDE": "Only the moderator who hid this review or a Campy admin can unhide it.",
+  "DB_REVIEW_CANNOT_UNHIDE_ELEVATED": "This hide can only be undone by a Campy admin.",
   "DB_UNHANDLED_DATABASE_ERROR": "A database error occurred. Please try again.",
   "DB_CONNECTION_ERROR": "Unable to connect to the server. Please check your internet connection.",
 
