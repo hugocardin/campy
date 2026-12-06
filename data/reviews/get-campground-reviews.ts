@@ -24,7 +24,7 @@ import {
 } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 import { cache } from "react";
-import { applyCanHideRpcResult } from "./can-hide-map";
+import { applyModerationCapsRpcResult } from "./moderation-caps-map";
 import { REVIEW_SELECT, toReview, type ReviewRow } from "./review-row";
 
 export type { CampgroundReviewsPage };
@@ -128,99 +128,38 @@ async function fetchModeratorReviewsPage(
 }
 
 /**
- * Batch-fill `canUnhide` / `canHide` via DEFINER RPCs (no `hidden_by` /
- * `elevated_unhide_at` column grants). Parallel: disjoint id sets.
+ * Batch-fill `canUnhide` / `canHide` via one DEFINER RPC (no `hidden_by` /
+ * `elevated_unhide_at` column grants). Single 51-cap pass (#103/#127).
  */
 async function attachModerationCaps(
   supabase: Awaited<ReturnType<typeof createClient>>,
   reviews: CampgroundReview[],
 ): Promise<CampgroundReview[]> {
-  const [withUnhide, withHide] = await Promise.all([
-    attachCanUnhide(supabase, reviews),
-    attachCanHide(supabase, reviews),
-  ]);
-  return withUnhide.map((r, i) => ({
-    ...r,
-    canHide: withHide[i]!.canHide,
-  }));
-}
-
-/**
- * Batch-fill `canUnhide` via DEFINER RPC (no `hidden_by` column grant).
- */
-async function attachCanUnhide(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  reviews: CampgroundReview[],
-): Promise<CampgroundReview[]> {
-  const hiddenIds = reviews
-    .filter((r) => r.hiddenAt != null)
-    .map((r) => r.id);
-  if (hiddenIds.length === 0) {
-    return reviews.map((r) =>
-      r.hiddenAt != null ? r : { ...r, canUnhide: false },
-    );
-  }
-
-  const { data, error } = await supabase.rpc("campground_reviews_can_unhide", {
-    p_review_ids: hiddenIds,
-  });
-  if (error) {
-    // Fail soft: leave canUnhide undefined so UI can still show Unhide;
-    // RPC refusal maps to DB_REVIEW_CANNOT_UNHIDE /
-    // DB_REVIEW_CANNOT_UNHIDE_ELEVATED (generic t_errors).
-    console.warn("[reviews] campground_reviews_can_unhide failed", {
-      code: error.code,
-      message: error.message,
-    });
+  if (reviews.length === 0) {
     return reviews;
   }
 
-  const byId = new Map<string, boolean>();
-  for (const row of (data ?? []) as {
-    review_id: string;
-    can_unhide: boolean;
-  }[]) {
-    byId.set(row.review_id, row.can_unhide === true);
-  }
-
-  return reviews.map((r) => {
-    if (r.hiddenAt == null) {
-      return { ...r, canUnhide: false };
-    }
-    return { ...r, canUnhide: byId.get(r.id) === true };
-  });
-}
-
-/**
- * Batch-fill `canHide` via DEFINER RPC (no `elevated_unhide_at` grant).
- */
-async function attachCanHide(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  reviews: CampgroundReview[],
-): Promise<CampgroundReview[]> {
-  const visibleIds = reviews
-    .filter((r) => r.hiddenAt == null)
-    .map((r) => r.id);
-  if (visibleIds.length === 0) {
-    return applyCanHideRpcResult(reviews, []);
-  }
-
-  const { data, error } = await supabase.rpc("campground_reviews_can_hide", {
-    p_review_ids: visibleIds,
-  });
+  const { data, error } = await supabase.rpc(
+    "campground_reviews_moderation_caps",
+    { p_review_ids: reviews.map((r) => r.id) },
+  );
   if (error) {
-    // Fail soft: leave canHide undefined so UI can still show Hide;
-    // RPC refusal still maps at submit via cannot_hide_elevated_unhide.
-    console.warn("[reviews] campground_reviews_can_hide failed", {
+    // Fail soft: leave caps unset so UI can still show Hide/Unhide;
+    // submit RPCs remain authoritative.
+    console.warn("[reviews] campground_reviews_moderation_caps failed", {
       code: error.code,
       message: error.message,
     });
-    return applyCanHideRpcResult(reviews, null);
+    return applyModerationCapsRpcResult(reviews, null);
   }
 
-  return applyCanHideRpcResult(
+  return applyModerationCapsRpcResult(
     reviews,
-    (data ?? []) as { review_id: string; can_hide: boolean }[],
+    (data ?? []) as {
+      review_id: string;
+      can_hide: boolean;
+      can_unhide: boolean;
+    }[],
   );
 }
 

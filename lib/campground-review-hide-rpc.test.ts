@@ -37,7 +37,7 @@ describe("canonical set_campground_review_hidden migration", () => {
     assert.match(sql, /WHEN v_caller_elevated THEN now\(\)/);
     assert.match(
       sql,
-      /NOT v_caller_elevated\s+AND v_elevated_unhide_at IS NOT NULL/,
+      /public\._campy_owner_hide_blocked\(v_elevated_unhide_at,\s*v_caller_elevated\)/,
     );
     assert.match(
       sql,
@@ -97,8 +97,7 @@ describe("canonical campground_reviews_can_unhide migration", () => {
 });
 
 describe("canonical campground_reviews_can_hide migration", () => {
-  it("gates elevated-approval stamp with DEFINER security attrs", () => {
-    // Prefer tip (grants + body); review_fix may only refresh COMMENT/body.
+  it("gates elevated-approval stamp via shared helper", () => {
     const tip = readFileSync(
       join(
         MIGRATIONS_DIR,
@@ -112,15 +111,78 @@ describe("canonical campground_reviews_can_hide migration", () => {
 
     assert.match(sql, /SECURITY DEFINER/);
     assert.match(sql, /SET search_path = ''/);
-    assert.match(tip, /REVOKE ALL ON FUNCTION public\.campground_reviews_can_hide\(uuid\[\]\) FROM anon/);
-    assert.match(tip, /GRANT EXECUTE ON FUNCTION public\.campground_reviews_can_hide\(uuid\[\]\)/);
+    assert.match(
+      tip,
+      /REVOKE ALL ON FUNCTION public\.campground_reviews_can_hide\(uuid\[\]\) FROM anon/,
+    );
+    assert.match(
+      tip,
+      /GRANT EXECUTE ON FUNCTION public\.campground_reviews_can_hide\(uuid\[\]\)/,
+    );
     assert.match(sql, /is_support_admin\(\)/);
-    assert.match(sql, /v_elevated\s+OR r\.elevated_unhide_at IS NULL/);
+    assert.match(
+      sql,
+      /NOT public\._campy_owner_hide_blocked\(r\.elevated_unhide_at,\s*v_elevated\)/,
+    );
     assert.match(sql, /AND r\.hidden_at IS NULL/);
     assert.match(sql, /can_moderate_campground_reviews/);
     assert.match(sql, /CAMPGROUND_REVIEWS_RPC_LIMIT_MAX/);
     assert.match(sql, /cardinality\(p_review_ids\) > 51/);
     assert.equal(CAMPGROUND_REVIEWS_RPC_LIMIT_MAX, 51);
     assert.match(sql, /Does not check hide_rate_limited/);
+  });
+});
+
+describe("canonical review moderation caps migration", () => {
+  it("ships shared owner-hide-blocked + single 51-cap caps RPC", () => {
+    const tip = readFileSync(
+      join(MIGRATIONS_DIR, "20261206202628_review_moderation_caps.sql"),
+      "utf8",
+    );
+
+    assert.match(
+      tip,
+      /CREATE OR REPLACE FUNCTION public\._campy_owner_hide_blocked\(/,
+    );
+    assert.match(tip, /IMMUTABLE/);
+    assert.match(
+      tip,
+      /REVOKE ALL ON FUNCTION public\._campy_owner_hide_blocked\(timestamptz, boolean\)\s+FROM anon/,
+    );
+    assert.match(
+      tip,
+      /CREATE OR REPLACE FUNCTION public\.campground_reviews_moderation_caps\(/,
+    );
+    assert.match(tip, /SECURITY DEFINER/);
+    assert.match(tip, /SET search_path = ''/);
+    assert.match(
+      tip,
+      /REVOKE ALL ON FUNCTION public\.campground_reviews_moderation_caps\(uuid\[\]\)\s+FROM anon/,
+    );
+    assert.match(
+      tip,
+      /GRANT EXECUTE ON FUNCTION public\.campground_reviews_moderation_caps\(uuid\[\]\)/,
+    );
+    assert.match(tip, /CAMPGROUND_REVIEWS_RPC_LIMIT_MAX/);
+    assert.match(tip, /cardinality\(p_review_ids\) > 51/);
+    assert.equal(CAMPGROUND_REVIEWS_RPC_LIMIT_MAX, 51);
+    assert.match(
+      tip,
+      /NOT public\._campy_owner_hide_blocked\(r\.elevated_unhide_at,\s*v_elevated\)/,
+    );
+    assert.match(
+      tip,
+      /hidden_by_role IS NOT DISTINCT FROM 'owner'/,
+    );
+    assert.match(tip, /Does not check hide_rate_limited/);
+
+    const setHidden = latestMigrationMatching(
+      /CREATE OR REPLACE FUNCTION public\.set_campground_review_hidden\(/,
+    );
+    assert.match(
+      setHidden,
+      /public\._campy_owner_hide_blocked\(v_elevated_unhide_at,\s*v_caller_elevated\)/,
+    );
+    assert.match(setHidden, /DETAIL = 'cannot_hide_elevated_unhide'/);
   });
 });
