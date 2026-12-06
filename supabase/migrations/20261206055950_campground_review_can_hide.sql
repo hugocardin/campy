@@ -25,8 +25,7 @@ BEGIN
     RETURN;
   END IF;
 
-  -- Cap batch size — keep in sync with TS CAMPGROUND_REVIEWS_RPC_LIMIT_MAX
-  -- (PAGE_LIMIT + 1 = 51). Same bound as campground_reviews_can_unhide.
+  -- Cap batch size (matches first-page review list upper bound).
   IF cardinality(p_review_ids) > 51 THEN
     RAISE EXCEPTION 'campground_reviews_can_hide p_review_ids too long'
       USING ERRCODE = '22023';
@@ -54,12 +53,10 @@ GRANT EXECUTE ON FUNCTION public.campground_reviews_can_hide(uuid[])
   TO authenticated;
 
 COMMENT ON FUNCTION public.campground_reviews_can_hide(uuid[]) IS
-  'Moderator pre-signal: whether each visible review is not blocked by the '
-  'elevated-approval / keep-visible stamp (#103/#126). Only returns visible '
-  'rows the caller may moderate (no existence leak). Elevated '
-  '(is_support_admin) → true; owner → true only when elevated_unhide_at IS '
-  'NULL. Does not check hide_rate_limited (submit RPC remains authoritative). '
-  'Does not expose elevated_unhide_at. Empty when unauthenticated.';
--- COMMENT body also refreshed in 20261206060555_campground_review_can_hide_review_fix.
+  'For moderators: whether the caller may hide each visible review '
+  '(#103/#126 can_hide pre-signal). Only returns visible rows the caller '
+  'may moderate (no existence leak). Elevated (is_support_admin) → any; '
+  'owner → only when elevated_unhide_at IS NULL (Hugo L2.4a gate). Does '
+  'not expose elevated_unhide_at. Empty when unauthenticated.';
 
 COMMIT;
