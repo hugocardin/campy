@@ -246,15 +246,50 @@ export default function FlaggedReviewsClient({ groups, hasMore }: Props) {
 
               <div className="flex flex-wrap gap-2 shrink-0">
                 {isHidden ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={actionsBusy}
-                    onClick={() => handleUnhide(group.reviewId)}
-                  >
-                    {busy ? t("working") : t("unhide")}
-                  </Button>
+                  group.contextFlagCount > 0 ? (
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={actionsBusy}
+                        >
+                          {busy ? t("working") : t("unhide")}
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>
+                            {t("unhideConfirmTitle")}
+                          </AlertDialogTitle>
+                          <AlertDialogDescription>
+                            {t("unhideConfirm", {
+                              count: group.contextFlagCount,
+                            })}
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>{tc("cancel")}</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => handleUnhide(group.reviewId)}
+                          >
+                            {t("unhide")}
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={actionsBusy}
+                      onClick={() => handleUnhide(group.reviewId)}
+                    >
+                      {busy ? t("working") : t("unhide")}
+                    </Button>
+                  )
                 ) : (
                   <Button
                     type="button"
