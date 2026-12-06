@@ -1,7 +1,10 @@
 -- #103 edit UI: return own review rows in one round-trip (no user_id grant).
--- Requires p_campground_id (park detail page). Prefer over my_campground_review_ids.
+-- Requires p_campground_id (park detail page).
+-- Drops my_campground_review_ids (dead SECURITY DEFINER from 021116; unused).
 
 BEGIN;
+
+DROP FUNCTION IF EXISTS public.my_campground_review_ids(uuid);
 
 CREATE OR REPLACE FUNCTION public.my_campground_reviews(p_campground_id uuid)
 RETURNS TABLE (
@@ -46,9 +49,5 @@ GRANT EXECUTE ON FUNCTION public.my_campground_reviews(uuid) TO authenticated;
 COMMENT ON FUNCTION public.my_campground_reviews(uuid) IS
   'Own reviews for a park (edit UI). SECURITY DEFINER so authenticated SELECT '
   'need not grant user_id (#103). Requires non-null p_campground_id.';
-
-COMMENT ON FUNCTION public.my_campground_review_ids(uuid) IS
-  'Deprecated for edit UI — prefer my_campground_reviews(uuid). Still returns '
-  'own review ids (SECURITY DEFINER).';
 
 COMMIT;

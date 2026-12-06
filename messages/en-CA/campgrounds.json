@@ -198,8 +198,7 @@
         "ratingRequired": "Choose a rating from 1 to 5.",
         "bodyTooLong": "Keep your review under {max} characters.",
         "bodyInvalid": "That review text isn't valid. Please edit and try again.",
-        "bookingRequired": "Choose which stay you're reviewing.",
-        "reviewRequired": "Choose which review to edit."
+        "bookingRequired": "Choose which stay you're reviewing."
       }
     },
     "bookmark": {

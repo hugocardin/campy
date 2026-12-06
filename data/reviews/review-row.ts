@@ -4,10 +4,12 @@ import type { CampgroundReview } from "@/entities/campground-review";
 export const REVIEW_SELECT =
   "id, campground_id, rating, body, author_display_name, created_at, updated_at, edited_at" as const;
 
-/** Own-review load also needs editability flags (already granted). */
-export const OWN_REVIEW_SELECT =
-  `${REVIEW_SELECT}, booking_confirmed, hidden_at` as const;
-
+/**
+ * Row shape for public SELECT and `my_campground_reviews` RPC.
+ * Keep in sync with RPC RETURNS TABLE in
+ * `20261206022456_campground_reviews_my_reviews_rpc.sql` (plus optional
+ * booking_confirmed / hidden_at for the edit-form RPC only).
+ */
 export type ReviewRow = {
   id: string;
   campground_id: string;

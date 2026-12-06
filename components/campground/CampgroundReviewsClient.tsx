@@ -152,12 +152,15 @@ function EditReviewForm({
   isPending,
   startTransition,
   onSaved,
+  onDirty,
   mapActionError,
 }: {
   review: CampgroundReview;
   isPending: boolean;
   startTransition: (fn: () => void) => void;
   onSaved: () => void;
+  /** Pin parent selection the first time the user edits. */
+  onDirty: () => void;
   mapActionError: (result: {
     errorCode?: string;
     details?: Record<string, unknown>;
@@ -195,6 +198,7 @@ function EditReviewForm({
 
   const setRating = (next: number) => {
     setSuccess(false);
+    onDirty();
     setDraft({
       baseUpdatedAt: review.updatedAt,
       rating: next,
@@ -204,6 +208,7 @@ function EditReviewForm({
 
   const setBody = (next: string) => {
     setSuccess(false);
+    onDirty();
     setDraft({
       baseUpdatedAt: review.updatedAt,
       rating: activeDraft?.rating ?? review.rating,
@@ -340,6 +345,7 @@ export default function CampgroundReviewsClient({
   }, [reviewableBookings, bookingIdDraft]);
 
   // Pin selection on first interaction so refresh / create doesn't jump.
+  // Default to oldest (RPC is created_at DESC) so a new create doesn't steal.
   const [editReviewIdDraft, setEditReviewIdDraft] = useState<string | null>(
     null,
   );
@@ -348,7 +354,7 @@ export default function CampgroundReviewsClient({
     if (editReviewIdDraft && ids.includes(editReviewIdDraft)) {
       return editReviewIdDraft;
     }
-    return ids[0] ?? "";
+    return ids.length > 0 ? ids[ids.length - 1]! : "";
   }, [editableReviews, editReviewIdDraft]);
 
   const selectedOwnReview = useMemo(
@@ -520,11 +526,12 @@ export default function CampgroundReviewsClient({
 
           {selectedOwnReview ? (
             <EditReviewForm
-              key={`${selectedOwnReview.id}:${selectedOwnReview.updatedAt}`}
+              key={selectedOwnReview.id}
               review={selectedOwnReview}
               isPending={isPending}
               startTransition={startTransition}
               onSaved={() => router.refresh()}
+              onDirty={() => setEditReviewIdDraft(selectedOwnReview.id)}
               mapActionError={mapActionError}
             />
           ) : null}

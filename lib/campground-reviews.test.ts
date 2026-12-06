@@ -126,6 +126,27 @@ describe("planCampgroundReviewUpdate", () => {
     );
   });
 
+  it("rejects unauthenticated before id / rating checks", () => {
+    assert.deepEqual(
+      planCampgroundReviewUpdate({
+        reviewId: "not-a-uuid",
+        rating: 5,
+        body: null,
+        userId: null,
+      }),
+      { kind: "reject", reason: "unauthenticated" },
+    );
+    assert.deepEqual(
+      planCampgroundReviewUpdate({
+        reviewId: SAMPLE_REVIEW_ID,
+        rating: 5,
+        body: null,
+        userId: null,
+      }),
+      { kind: "reject", reason: "unauthenticated" },
+    );
+  });
+
   it("rejects malformed review id (no insert fallback)", () => {
     assert.deepEqual(
       planCampgroundReviewUpdate({
@@ -153,18 +174,6 @@ describe("planCampgroundReviewUpdate", () => {
         userId: SAMPLE_USER_ID,
       }),
       { kind: "reject", reason: "invalid_id" },
-    );
-  });
-
-  it("rejects unauthenticated before rating checks when id is valid", () => {
-    assert.deepEqual(
-      planCampgroundReviewUpdate({
-        reviewId: SAMPLE_REVIEW_ID,
-        rating: 5,
-        body: null,
-        userId: null,
-      }),
-      { kind: "reject", reason: "unauthenticated" },
     );
   });
 

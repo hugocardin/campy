@@ -198,8 +198,7 @@
         "ratingRequired": "Choisissez une note de 1 à 5.",
         "bodyTooLong": "Limitez votre avis à {max} caractères.",
         "bodyInvalid": "Ce texte d'avis n'est pas valide. Modifiez-le et réessayez.",
-        "bookingRequired": "Choisissez le séjour que vous évaluez.",
-        "reviewRequired": "Choisissez l'avis à modifier."
+        "bookingRequired": "Choisissez le séjour que vous évaluez."
       }
     },
     "bookmark": {

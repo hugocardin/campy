@@ -162,13 +162,15 @@ export function planCampgroundReviewUpdate(input: {
   body: unknown;
   userId: string | null;
 }): CampgroundReviewUpdatePlan {
+  // Auth before id — matches updateCampgroundReviewAction (session first).
+  if (!input.userId) {
+    return { kind: "reject", reason: "unauthenticated" };
+  }
+
   const reviewId =
     typeof input.reviewId === "string" ? input.reviewId.trim() : "";
   if (!isUuid(reviewId)) {
     return { kind: "reject", reason: "invalid_id" };
-  }
-  if (!input.userId) {
-    return { kind: "reject", reason: "unauthenticated" };
   }
 
   const ratingParsed = parseReviewRating(input.rating);
