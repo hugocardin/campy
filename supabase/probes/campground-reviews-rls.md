@@ -35,6 +35,8 @@ Migrations:
 - `20261206041730_owner_hide_flag_history_review_round4.sql` — restore canonical hide RPC after #120 `41558` clobber; fold elevated-unhide leave-actioned + owner dismiss-own-report; keep `hide_rate_limited` + scoped reopen (#119 owns fn; #120 probe-only)
 - `20261206041814_owner_hide_flag_history_review_round5.sql` — owner-unhide reopen only reports filed after last edit and at/before this hide (edit-between-hides) (#119)
 - `20261206041908_owner_hide_flag_history_review_round6.sql` — elevated unhide dismisses actioned `source=report` (no later owner reopen) (#119)
+- `20261206040945_admin_flagged_reviews_guest_context_behind_hide.sql` — initial queue guest-context list (superseded by 41901)
+- `20261206041901_admin_flagged_reviews_guest_context_review_fix.sql` — context behind open `owner_hide_audit`; cap 20 actioned `source=report`; `context_flag_count` (#103/#122; merge #119→#120 probe→#122)
 
 ## Policy matrix (public list)
 

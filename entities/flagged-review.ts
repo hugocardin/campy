@@ -1,9 +1,11 @@
-/** One open flag on a review (L2.4 queue payload). */
+/** One flag on a review in the L2.4 admin queue payload. */
 export type OpenReviewFlag = {
   id: string;
   reason: string;
   isOwnerFlag: boolean;
   createdAt: string;
+  /** open = actionable; actioned = read-only context behind a current hide. */
+  status: "open" | "actioned";
   /** report = flag RPC; owner_hide_audit = append-only hide audit (#119). */
   source: "report" | "owner_hide_audit";
 };
@@ -18,9 +20,15 @@ export type FlaggedReviewGroup = {
   authorDisplayName: string | null;
   reviewCreatedAt: string;
   hiddenAt: string | null;
+  /** Open flag count only (dismiss / queue cap semantics). */
   flagCount: number;
   hasOwnerFlag: boolean;
   latestFlagAt: string;
+  /**
+   * Total actioned source=report flags matching the current-hide window
+   * (may exceed the capped flags array length).
+   */
+  contextFlagCount: number;
   flags: OpenReviewFlag[];
 };
 
