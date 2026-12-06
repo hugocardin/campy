@@ -27,6 +27,11 @@ export interface Site {
    */
   pricing_rules_unexpected?: boolean;
   min_stay_nights: number;
+  /**
+   * Max party size (`sites.max_guests`, 1..20). Search/book `guests` filters
+   * capacity; `create_booking` rejects counts above this.
+   */
+  max_guests: number;
   /** Available pedestal amps; empty = no electricity. */
   electricity_amps: ElectricityAmp[];
   /** Pull-through / back-in; null = unknown. */

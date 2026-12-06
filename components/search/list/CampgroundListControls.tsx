@@ -1217,9 +1217,7 @@ export default function CampgroundListControls({
       placeLabel ||
       provinceParam ||
       geo ||
-      anySiteFilterActive(localFilters, { earliestCheckInUtc }) ||
-      // Guests is pricing-only (not in anySiteFilterActive) but still Clearable.
-      localFilters.guests != null,
+      anySiteFilterActive(localFilters, { earliestCheckInUtc }),
   );
   // Disable discrete controls during isListPending so a late URL echo cannot race a
   // mid-click localFilters update (render-time sync adopts URL when keys diverge).

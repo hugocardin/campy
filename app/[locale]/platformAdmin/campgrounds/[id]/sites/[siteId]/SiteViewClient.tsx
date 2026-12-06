@@ -120,6 +120,12 @@ export default function SiteViewClient({
                   </h3>
                   <p>{site.min_stay_nights}</p>
                 </div>
+                <div>
+                  <h3 className="text-sm font-medium text-muted-foreground mb-1">
+                    {t_sites("form.maxGuestsLabel")}
+                  </h3>
+                  <p>{site.max_guests}</p>
+                </div>
               </div>
 
               {!site.site_type_is_lodging ? (

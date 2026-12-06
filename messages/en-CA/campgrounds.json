@@ -199,8 +199,8 @@
     "guestsLabel": "Guests",
     "guestsLabelRequired": "Guests (required)",
     "guestsPlaceholder": "e.g. 2",
-    "guestsHint": "Optional ({min}–{max}). Some parks charge per extra person; enter your party size to see the right price.",
-    "guestsHintRequired": "Required ({min}–{max}). This site charges per person — enter your party size before holding dates.",
+    "guestsHint": "Optional ({min}–{max}). This site holds up to {siteMax}. Some parks charge per extra person; enter your party size for the right price.",
+    "guestsHintRequired": "Required ({min}–{max}). This site holds up to {siteMax} and charges per person — enter your party size before holding dates.",
     "estimate": "{nights, plural, one {# night} other {# nights}} · about {total}",
     "holdCta": "Hold dates",
     "holding": "Holding…",
@@ -224,7 +224,8 @@
       "tooLong": "Stays can be at most {max} nights.",
       "inPast": "Check-in must be today or later.",
       "belowMinStay": "This site requires at least {min, plural, one {# night} other {# nights}}.",
-      "guestsRequired": "Enter how many guests are staying. This site charges per person."
+      "guestsRequired": "Enter how many guests are staying. This site charges per person.",
+      "overCapacity": "This site holds at most {max, plural, one {# guest} other {# guests}}."
     }
   }
 }

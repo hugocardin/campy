@@ -129,6 +129,7 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
         pricePerNight={Number(site.price_per_night)}
         pricingRules={site.pricing_rules}
         minStayNights={site.min_stay_nights}
+        maxGuests={site.max_guests}
         currency={currency}
         initialHold={initialHold}
         initialStay={stayQuery}

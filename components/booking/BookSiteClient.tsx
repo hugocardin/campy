@@ -64,6 +64,8 @@ type Props = {
   /** Optional weekend/season rules — same object booking RPC evaluates. */
   pricingRules?: PricingRulesObject;
   minStayNights: number;
+  /** Site capacity (`sites.max_guests`); book rejects guests above this. */
+  maxGuests: number;
   currency: GuestPriceCurrency;
   /** Resume pay step after refresh when a live pending hold exists. */
   initialHold?: BookingRpcRow | null;
@@ -95,6 +97,7 @@ export default function BookSiteClient({
   pricePerNight,
   pricingRules,
   minStayNights,
+  maxGuests,
   currency,
   initialHold = null,
   initialStay = {},
@@ -268,6 +271,10 @@ export default function BookSiteClient({
       showError(t("errors.guestsRequired"));
       return;
     }
+    if (details?.reason === "over_capacity") {
+      showError(t("errors.overCapacity", { max: maxGuests }));
+      return;
+    }
     if (details && isParseReason(details.reason)) {
       showError(messageForReason(details.reason));
       return;
@@ -308,6 +315,10 @@ export default function BookSiteClient({
     }
     if (guestsRequired && guests == null) {
       showError(t("errors.guestsRequired"));
+      return;
+    }
+    if (guests != null && guests > maxGuests) {
+      showError(t("errors.overCapacity", { max: maxGuests }));
       return;
     }
     startTransition(async () => {
@@ -492,7 +503,7 @@ export default function BookSiteClient({
                   type="number"
                   inputMode="numeric"
                   min={GUEST_COUNT_MIN}
-                  max={GUEST_COUNT_MAX}
+                  max={Math.min(GUEST_COUNT_MAX, maxGuests)}
                   step={1}
                   className="w-28"
                   placeholder={t("guestsPlaceholder")}
@@ -508,6 +519,7 @@ export default function BookSiteClient({
                   {t(guestsRequired ? "guestsHintRequired" : "guestsHint", {
                     min: GUEST_COUNT_MIN,
                     max: GUEST_COUNT_MAX,
+                    siteMax: maxGuests,
                   })}
                 </p>
               </div>
@@ -526,7 +538,8 @@ export default function BookSiteClient({
                 isPending ||
                 !preview.ok ||
                 !simulatedPaymentsEnabled ||
-                (guestsRequired && guests == null)
+                (guestsRequired && guests == null) ||
+                (guests != null && guests > maxGuests)
               }
             >
               {isPending ? (

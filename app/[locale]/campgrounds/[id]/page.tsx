@@ -169,7 +169,14 @@ export default async function CampgroundDetailsPage({
     );
   }
 
-  const sites = sitesResult.success ? sitesResult.data : null;
+  const allSites = sitesResult.success ? sitesResult.data : null;
+  // A25: when URL guests is set, hide sites below capacity (same as search RPC).
+  const sites =
+    allSites == null
+      ? null
+      : stayQuery.guests == null
+        ? allSites
+        : allSites.filter((site) => site.max_guests >= stayQuery.guests!);
   const amenities = amenitiesResult.success ? amenitiesResult.data : null;
   const groupedAmenities =
     amenities != null
@@ -383,6 +390,9 @@ export default async function CampgroundDetailsPage({
                         <TableHead>
                           {tSites("form.minStayNightLabel")}
                         </TableHead>
+                        <TableHead>
+                          {tSites("form.maxGuestsLabel")}
+                        </TableHead>
                         <TableHead className="w-[1%] whitespace-nowrap">
                           <span className="sr-only">{t("bookSite")}</span>
                         </TableHead>
@@ -458,6 +468,7 @@ export default async function CampgroundDetailsPage({
                             )}
                           </TableCell>
                           <TableCell>{site.min_stay_nights}</TableCell>
+                          <TableCell>{site.max_guests}</TableCell>
                           <TableCell>
                             {bookingEnabled ? (
                               <Button asChild size="sm" variant="outline">

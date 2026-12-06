@@ -47,6 +47,7 @@ import {
 } from "@/lib/errors";
 import type { GuestPriceCurrency } from "@/lib/campground-price";
 import { GUEST_PRICE_CURRENCY } from "@/lib/campground-price";
+import { GUEST_COUNT_MAX, GUEST_COUNT_MIN } from "@/lib/guest-count";
 import {
   PRICING_RULES_AMOUNT_MAX,
   PRICING_RULES_MAX_CHARS,
@@ -103,6 +104,7 @@ export default function SiteFormClient({
     max_rig_length: initialData?.max_rig_length ?? "",
     price_per_night: initialData?.price_per_night ?? "",
     min_stay_nights: initialData?.min_stay_nights ?? "",
+    max_guests: initialData?.max_guests ?? "6",
     electricity_amps: normalizeElectricityAmps(
       initialData?.electricity_amps ?? [],
     ),
@@ -228,12 +230,20 @@ export default function SiteFormClient({
     (pricingRulesTouched || pricingRulesSubmitAttempted) &&
     pricingRulesBlocking;
 
+  const maxGuestsNum = Number.parseInt(form.max_guests, 10);
+  const maxGuestsValid =
+    form.max_guests.trim() !== "" &&
+    Number.isInteger(maxGuestsNum) &&
+    maxGuestsNum >= GUEST_COUNT_MIN &&
+    maxGuestsNum <= GUEST_COUNT_MAX;
+
   const isFormValid = Boolean(
     form.name.trim() &&
     form.site_type_id &&
     form.price_per_night &&
     !isNaN(parseFloat(form.price_per_night)) &&
     !isNaN(parseFloat(form.min_stay_nights || "0")) &&
+    maxGuestsValid &&
     (!requiresMaxRig || maxRigParsed.ok) &&
     !pricingRulesBlocking,
   );
@@ -246,6 +256,7 @@ export default function SiteFormClient({
     const maxRigParsedSubmit = parseRigDraft();
     const pricePerNightNum = parseFloat(form.price_per_night);
     const minStayNightsNum = parseFloat(form.min_stay_nights);
+    const maxGuestsParsed = Number.parseInt(form.max_guests, 10);
     const siteTypeIdNum = parseInt(form.site_type_id, 10);
 
     if (!form.name.trim()) return setError(t_sites("errors.nameRequired"));
@@ -268,6 +279,19 @@ export default function SiteFormClient({
     }
     if (!isNaN(minStayNightsNum) && minStayNightsNum < 0) {
       return setError(t_sites("errors.invalidMinStayNights"));
+    }
+    if (
+      form.max_guests.trim() === "" ||
+      !Number.isInteger(maxGuestsParsed) ||
+      maxGuestsParsed < GUEST_COUNT_MIN ||
+      maxGuestsParsed > GUEST_COUNT_MAX
+    ) {
+      return setError(
+        t_sites("errors.invalidMaxGuests", {
+          min: GUEST_COUNT_MIN,
+          max: GUEST_COUNT_MAX,
+        }),
+      );
     }
     if (isNaN(siteTypeIdNum)) {
       return setError(t_sites("errors.typeRequired"));
@@ -301,6 +325,7 @@ export default function SiteFormClient({
           : undefined,
       price_per_night: pricePerNightNum,
       min_stay_nights: isNaN(minStayNightsNum) ? undefined : minStayNightsNum,
+      max_guests: maxGuestsParsed,
       electricity_amps: normalizeElectricityAmps(form.electricity_amps),
       driveway_type: driveway,
       pricing_rules: pricingRulesForPayload,
@@ -526,6 +551,35 @@ export default function SiteFormClient({
                 className="mt-1.5"
                 placeholder={t_sites("form.minStayNightPlaceholder")}
               />
+            </div>
+
+            <div>
+              <Label htmlFor="max_guests">
+                {t_sites("form.maxGuestsLabel")}
+              </Label>
+              <Input
+                id="max_guests"
+                name="max_guests"
+                type="number"
+                min={GUEST_COUNT_MIN}
+                max={GUEST_COUNT_MAX}
+                step="1"
+                value={form.max_guests}
+                onChange={handleChange}
+                className="mt-1.5"
+                placeholder={t_sites("form.maxGuestsPlaceholder")}
+                aria-describedby="max-guests-hint"
+                required
+              />
+              <p
+                id="max-guests-hint"
+                className="mt-1 text-xs text-muted-foreground"
+              >
+                {t_sites("form.maxGuestsHint", {
+                  min: GUEST_COUNT_MIN,
+                  max: GUEST_COUNT_MAX,
+                })}
+              </p>
             </div>
 
             <div>

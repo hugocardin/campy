@@ -199,8 +199,8 @@
     "guestsLabel": "Voyageurs",
     "guestsLabelRequired": "Voyageurs (obligatoire)",
     "guestsPlaceholder": "ex. 2",
-    "guestsHint": "Facultatif ({min}–{max}). Certains campings facturent par personne supplémentaire; indiquez la taille du groupe pour voir le bon prix.",
-    "guestsHintRequired": "Obligatoire ({min}–{max}). Cet emplacement facture par personne — indiquez la taille du groupe avant de réserver les dates.",
+    "guestsHint": "Facultatif ({min}–{max}). Cet emplacement accueille jusqu’à {siteMax} personnes. Certains campings facturent par personne supplémentaire; indiquez la taille du groupe pour le bon prix.",
+    "guestsHintRequired": "Obligatoire ({min}–{max}). Cet emplacement accueille jusqu’à {siteMax} personnes et facture par personne — indiquez la taille du groupe avant de réserver.",
     "estimate": "{nights, plural, one {# nuit} many {# nuits} other {# nuits}} · environ {total}",
     "holdCta": "Réserver les dates",
     "holding": "Réservation…",
@@ -224,7 +224,8 @@
       "tooLong": "Les séjours peuvent durer au plus {max} nuits.",
       "inPast": "L'arrivée doit être aujourd'hui ou plus tard.",
       "belowMinStay": "Cet emplacement exige au moins {min, plural, one {# nuit} many {# nuits} other {# nuits}}.",
-      "guestsRequired": "Indiquez le nombre de voyageurs. Cet emplacement facture par personne."
+      "guestsRequired": "Indiquez le nombre de voyageurs. Cet emplacement facture par personne.",
+      "overCapacity": "Cet emplacement accueille au plus {max, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}."
     }
   }
 }

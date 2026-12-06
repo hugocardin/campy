@@ -46,7 +46,7 @@
     "stayDatesErrorInPast": "L’arrivée ne peut pas être dans le passé. Les résultats ne sont pas filtrés par date tant que les dates ne sont pas réservables.",
     "guestsLabel": "Voyageurs",
     "guestsPlaceholder": "ex. 2",
-    "guestsHint": "Facultatif ({min}–{max}). Certains campings facturent par personne supplémentaire; indiquez la taille du groupe pour voir le bon prix « À partir de ».",
+    "guestsHint": "Facultatif ({min}–{max}). Masque les emplacements (et les campings sans emplacement assez grand) sous cette capacité. Ajuste aussi le prix par personne lorsque le camping facture les voyageurs supplémentaires.",
     "siteTypesLabel": "Type d’emplacement",
     "siteTypeTENT": "Tente",
     "siteTypeRV": "VR",

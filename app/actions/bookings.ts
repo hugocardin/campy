@@ -34,7 +34,8 @@ import { getLocale } from "next-intl/server";
 /** RPC 22023 DETAIL values we map to guest-facing field errors. */
 type CreateDetailReason =
   | ParseCreateBookingStayReason
-  | "guests_required";
+  | "guests_required"
+  | "over_capacity";
 
 const CREATE_DETAIL_REASONS = new Set<CreateDetailReason>([
   "invalid_check_in",
@@ -44,6 +45,7 @@ const CREATE_DETAIL_REASONS = new Set<CreateDetailReason>([
   "in_past",
   "below_min_stay",
   "guests_required",
+  "over_capacity",
 ]);
 
 function mapParseReason(
@@ -111,7 +113,7 @@ function mapCreateBookingRpcError(error: PostgrestError): ActionResult<never> {
   }
   if (error.code === "22023") {
     const reason = detailReason(error);
-    if (reason === "guests_required") {
+    if (reason === "guests_required" || reason === "over_capacity") {
       return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
         field: "guests",
         reason,

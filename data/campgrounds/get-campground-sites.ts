@@ -20,6 +20,7 @@ type SiteListRow = {
   max_rig_length: number | null;
   price_per_night_base: number;
   min_stay_nights: number;
+  max_guests: number;
   electricity_amps: number[] | null;
   driveway_type: string | null;
   photos?: unknown;
@@ -47,6 +48,7 @@ function toDomainList(row: SiteListRow): Site {
     max_rig_length: row.max_rig_length,
     price_per_night: row.price_per_night_base,
     min_stay_nights: row.min_stay_nights,
+    max_guests: row.max_guests,
     electricity_amps: normalizeElectricityAmps(row.electricity_amps ?? []),
     driveway_type: driveway === undefined ? null : driveway,
     // Preserve foreign/seed URLs for admin edit/remove; guests filter at render.
@@ -81,6 +83,7 @@ export const getSitesOfCampground = cache(
             price_per_night_base,
             pricing_rules,
             min_stay_nights,
+            max_guests,
             electricity_amps,
             driveway_type,
             description,
@@ -123,6 +126,7 @@ export const getSiteOfCampground = cache(
             price_per_night_base,
             pricing_rules,
             min_stay_nights,
+            max_guests,
             electricity_amps,
             driveway_type,
             description,

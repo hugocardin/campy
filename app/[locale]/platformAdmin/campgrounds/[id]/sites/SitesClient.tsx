@@ -39,6 +39,7 @@ export default function SitesClient({ campground, sites }: Props) {
                 {t_sites("form.pricePerNightLabel")} ({campground.currency})
               </TableHead>
               <TableHead>{t_sites("form.minStayNightLabel")}</TableHead>
+              <TableHead>{t_sites("form.maxGuestsLabel")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -63,6 +64,7 @@ export default function SitesClient({ campground, sites }: Props) {
                   {site.price_per_night} {campground.currency}
                 </TableCell>
                 <TableCell>{site.min_stay_nights}</TableCell>
+                <TableCell>{site.max_guests}</TableCell>
               </TableRow>
             ))}
           </TableBody>

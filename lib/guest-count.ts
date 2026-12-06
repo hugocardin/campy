@@ -1,11 +1,12 @@
 /**
- * Guest / party size for search + booking pricing (#24 §2 / A23).
+ * Guest / party size for search + booking (#24 §2 / A23 + A25).
  *
  * URL key: `guests`. Optional on **search** — when omitted, per-person
- * `pricing_rules` are ignored. On **book**, usable per-person rules require an
- * explicit count (`guests_required`). When set, nightly price adds
- * `max(0, guests − included) × amount` after weekend/season (or on base when
- * undated). No site-capacity filter yet.
+ * `pricing_rules` are ignored and sites are not capacity-filtered. On **book**,
+ * usable per-person rules require an explicit count (`guests_required`). When
+ * set, nightly price adds `max(0, guests − included) × amount` after
+ * weekend/season (or on base when undated), and matching sites must have
+ * `max_guests >= guests` (A25). `create_booking` rejects over capacity.
  *
  * Bounds mirror SQL `public.guest_count_min()` / `guest_count_max()`.
  */

@@ -473,8 +473,8 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
 
     const guestsOnly = parseCampgroundSiteFilters({ guests: "4" });
     assert.equal(guestsOnly.guests, 4);
-    // Guests is pricing-only (#97) — not a matching site filter.
-    assert.equal(anySiteFilterActive(guestsOnly), false);
+    // A25: guests is a capacity matching filter (and per-person pricing).
+    assert.equal(anySiteFilterActive(guestsOnly), true);
     assert.equal(parseCampgroundSiteFilters({ guests: "0" }).guests, undefined);
     assert.equal(parseCampgroundSiteFilters({ guests: "99" }).guests, undefined);
   });

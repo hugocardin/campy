@@ -46,7 +46,7 @@
     "stayDatesErrorInPast": "Check-in can’t be in the past. Results are not date-filtered until the dates are bookable.",
     "guestsLabel": "Guests",
     "guestsPlaceholder": "e.g. 2",
-    "guestsHint": "Optional ({min}–{max}). Some parks charge per extra person; enter your party size to see the right starting price per night.",
+    "guestsHint": "Optional ({min}–{max}). Hides sites (and parks with none) below that capacity. Also adjusts per-person pricing when parks charge for extra guests.",
     "siteTypesLabel": "Site type",
     "siteTypeTENT": "Tent",
     "siteTypeRV": "RV",
