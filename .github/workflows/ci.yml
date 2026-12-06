@@ -103,16 +103,25 @@ jobs:
         if: env.DATABASE_URL == ''
         env:
           SEARCH_RPC_SMOKE_REQUIRED: ${{ vars.SEARCH_RPC_SMOKE_REQUIRED }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
         run: |
           echo "::notice::SEARCH_RPC_SMOKE_DATABASE_URL unset — live SQL smoke steps skipped (opt-in)."
           echo "Harness sync still covered by lib/search-rpc-sort-smoke-sync.test.ts (npm test)."
           echo "Maintainer: set search_smoke password + SEARCH_RPC_SMOKE_DATABASE_URL — see supabase/probes/search-rpc-sort-smoke-107.md"
           # After live smoke is confirmed, set repo variable SEARCH_RPC_SMOKE_REQUIRED=true
-          # so a deleted/renamed secret fails loudly. Forks never get the secret.
+          # so a deleted/renamed secret fails loudly. Forks and Dependabot never get
+          # Actions secrets — skip the hard fail for those.
           if [ "${SEARCH_RPC_SMOKE_REQUIRED}" = "true" ]; then
+            if [ "${ACTOR}" = "dependabot[bot]" ]; then
+              echo "::notice::Dependabot PR — skipping required live smoke (no Actions secrets)."
+              exit 0
+            fi
             is_fork="false"
-            if [ "${{ github.event_name }}" = "pull_request" ] && \
-               [ "${{ github.event.pull_request.head.repo.full_name }}" != "${{ github.repository }}" ]; then
+            if [ "${EVENT_NAME}" = "pull_request" ] && [ -n "${HEAD_REPO}" ] && \
+               [ "${HEAD_REPO}" != "${REPO}" ]; then
               is_fork="true"
             fi
             if [ "$is_fork" != "true" ]; then

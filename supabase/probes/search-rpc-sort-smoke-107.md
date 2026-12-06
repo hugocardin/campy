@@ -105,13 +105,13 @@ IPv6-only without the paid IPv4 add-on; `ubuntu-latest` has no IPv6 egress.
 Session mode keeps one backend for the connection, so `SET LOCAL ROLE` in the
 smoke transaction works (transaction-mode pooler is also fine for this script).
 
-Username form is `search_smoke.<project-ref>`:
+Username form is `search_smoke.<project-ref>`. Copy the **exact** host from
+Dashboard → **Connect** → **Session pooler** (prefix may be `aws-0-…` or
+`aws-1-…`; a hand-built wrong prefix fails with `Tenant or user not found`):
 
 ```text
-postgresql://search_smoke.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
+postgresql://search_smoke.<project-ref>:<password>@<session-pooler-host>:5432/postgres?sslmode=require
 ```
-
-Campy today: region `us-west-2`, project ref from `NEXT_PUBLIC_SUPABASE_URL`.
 
 Repo → **Settings → Secrets and variables → Actions** → create
 `SEARCH_RPC_SMOKE_DATABASE_URL` with that URL. Agents cannot set Actions
@@ -121,7 +121,7 @@ secrets (integration 403); this step is maintainer-only.
 
 ```bash
 # Against the dedicated smoke login (after password + secret, or local env)
-DATABASE_URL='postgresql://search_smoke.<ref>:…@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require' \
+DATABASE_URL='postgresql://search_smoke.<ref>:…@<session-pooler-host>:5432/postgres?sslmode=require' \
   npm run test:search-rpc-smoke
 
 # Or call the script directly (no npm)
@@ -147,8 +147,10 @@ Job `Search RPC sort-key smoke` in `.github/workflows/ci.yml`:
   succeeds. **Opt-in is intentional** until a maintainer sets the secret and
   confirms a green live run (forks never receive the secret).
 - Optional later: set repo variable `SEARCH_RPC_SMOKE_REQUIRED=true` so a
-  missing secret fails loudly on non-fork runs (wired in the workflow; default
-  unset keeps skip-green behavior).
+  missing secret fails loudly on non-fork, non-Dependabot runs (wired in the
+  workflow; default unset keeps skip-green behavior). Do **not** rely on
+  Dependabot seeing Actions secrets — the job skips the required gate when
+  `github.actor` is `dependabot[bot]`.
 
 Always-on without a DB: `lib/search-rpc-sort-smoke-sync.test.ts` in `npm test`.
 
