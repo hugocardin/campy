@@ -1010,7 +1010,11 @@ EXCEPTION
     RAISE NOTICE '7a ok: %', SQLERRM;
 END $$;
 
--- 7b. Direct UPDATE without GUC freezes reply (author JWT)
+-- 7b. Direct UPDATE without GUC: grant denial first (no UPDATE on owner_reply*).
+-- session_user=postgres stays a trusted writer even after SET ROLE, so the
+-- trigger freeze branch is not exercised here — use §7k PostgREST JWT probe.
+SAVEPOINT freeze_7b;
+SET LOCAL ROLE authenticated;
 SELECT set_config(
   'request.jwt.claims',
   json_build_object(
@@ -1023,10 +1027,9 @@ SELECT set_config('request.jwt.claim.sub', '<review_author_id>', true);
 UPDATE public.campground_reviews
 SET owner_reply = 'should not stick', owner_replied_at = now()
 WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
-SELECT owner_reply IS NULL AS frozen_ok
-FROM public.campground_reviews
-WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
--- expect frozen_ok true
+-- expect ERROR 42501 (permission denied for table/column)
+ROLLBACK TO SAVEPOINT freeze_7b;
+RESET ROLE;
 
 -- 7c. Park-owner JWT: set / clear; pair CHECK; same text keeps replied_at
 SELECT set_config(
@@ -1196,7 +1199,9 @@ WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
 -- expect one row with owner_reply 'Hi guest'
 
 -- 7h. Author edit still sets edited_at; owner_reply unchanged
-RESET ROLE;
+-- SQL Editor / MCP: session_user=postgres → trusted writer → edited_at is NOT
+-- stamped even with SET LOCAL ROLE authenticated. Exercise via §7k JWT.
+SET LOCAL ROLE authenticated;
 SELECT set_config(
   'request.jwt.claims',
   json_build_object(
@@ -1216,7 +1221,9 @@ SELECT
   edited_at > owner_replied_at AS edited_after_reply
 FROM public.campground_reviews
 WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
--- expect body updated, owner_reply still 'Hi guest', edited true, edited_after_reply true
+-- Under postgres session_user: body may update, edited often false (trusted).
+-- Real JWT (§7k): edited true, owner_reply still 'Hi guest', edited_after_reply true
+RESET ROLE;
 
 -- 7i. Soft-deleted author: park owner can still reply (U0001 skipped on owner_reply path)
 RESET ROLE;
@@ -1253,7 +1260,45 @@ ROLLBACK;
 
 **Live results (2026-12-05 evening America/Tijuana, project DB):** service-SQL DO block covered RPC paths 7a/7c–7g/7i–7j (`PROBE_ROLLBACK_OK`; fixture rolled back). After `20261206034513`/`20261206034828`: ZWJ kept with visible text; ZWSP-only and ZWJ/ZWNJ-only → NULL.
 
-**Parked on #103 (leave open):** run trigger freeze (7b), author `edited_at` stamp (7h), and soft-deleted-author **edit** (`U0001`) under real PostgREST user JWTs — `session_user=postgres` is always a trusted writer via MCP/`execute_sql`, so those branches cannot be exercised there. Keep placeholders in this doc; fill IDs locally only.
+### 7k. Real-user JWT trigger branches (PostgREST)
+
+`session_user=postgres` (MCP / SQL Editor) is always a trusted writer
+(`_campy_is_trusted_profile_writer`), so `SET LOCAL ROLE authenticated` still
+skips freeze / `edited_at` / soft-delete **edit** `U0001`. Exercise those under
+PostgREST with fixture Auth JWTs. **Do not change live grants** — use existing
+column privileges only. Optional trigger-freeze needs a disposable DB + temp
+`UPDATE (owner_reply)` grant (see script flag).
+
+Operator script: `scripts/probe-owner-reply-jwt.py`
+
+```bash
+# Requires: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY,
+# SUPABASE_SERVICE_ROLE_KEY, DATABASE_URL (fixture SQL only — DISABLE TRIGGER
+# for insert, then ENABLE). Prefer local supabase; live only with throwaway Auth
+# users on SMOKE park (script restores owner_id).
+pip install 'psycopg[binary]'
+python3 scripts/probe-owner-reply-jwt.py
+# Optional (local/disposable DB only — never leave granted on shared live):
+#   PROBE_TEMP_GRANT_OWNER_REPLY=1 python3 scripts/probe-owner-reply-jwt.py
+```
+
+| Step | Call (author JWT unless noted) | Expect |
+| --- | --- | --- |
+| **7b grant** | `PATCH /campground_reviews?id=eq.<id>` `{owner_reply:"…"}` | **42501** (no UPDATE grant); reply unchanged |
+| **7b freeze** | Same after temp `GRANT UPDATE (owner_reply, owner_replied_at)` (local only) | **200**; reply unchanged (trigger freeze); then `REVOKE` |
+| **7h disabled** | `DISABLE TRIGGER trg_campground_reviews_before_write`; `PATCH` `{body,rating}` | body changes; `edited_at` stays NULL; reply unchanged; `ENABLE` after |
+| **7h enabled** | `PATCH` `{body,rating}` with trigger on | body/rating update; `edited_at` set; reply unchanged |
+| **U0001 edit** | Soft-delete author profile; author `PATCH` body | **U0001**; clear `deleted_at` after |
+
+**JWT live results (2026-12-05 evening America/Tijuana):**
+
+| Expectation | Status |
+| --- | --- |
+| 7b grant denial (`42501`) via author JWT | **Verified** |
+| 7b trigger freeze (temp UPDATE grant) | **Pending** (local/`PROBE_TEMP_GRANT_OWNER_REPLY` only — not left on shared live) |
+| 7h with write trigger disabled | **Pending** operator re-run |
+| 7h `edited_at` stamp under real JWT | **Pending** operator re-run |
+| Soft-deleted author edit → `U0001` | **Pending** operator re-run |
 
 **Also deferred (#103):** notify review author when park replies; admin/platform_admin reply-as-park (show as Campy team vs park).
 
