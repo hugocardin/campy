@@ -315,19 +315,27 @@ function ModerateReviewControls({
   };
 
   if (hidden) {
+    const canUnhide = review.canUnhide !== false;
     return (
       <div className="space-y-2">
         <p className="text-xs text-muted-foreground">{t("hiddenLabel")}</p>
+        {canUnhide ? null : (
+          <p className="text-xs text-muted-foreground">
+            {t("hiddenByPlatformModerator")}
+          </p>
+        )}
         {error ? <ErrorAlert errorMsg={error} /> : null}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={isPending}
-          onClick={() => runHide(false, null)}
-        >
-          {isPending ? tc("processing") : t("unhideSubmit")}
-        </Button>
+        {canUnhide ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={isPending}
+            onClick={() => runHide(false, null)}
+          >
+            {isPending ? tc("processing") : t("unhideSubmit")}
+          </Button>
+        ) : null}
       </div>
     );
   }

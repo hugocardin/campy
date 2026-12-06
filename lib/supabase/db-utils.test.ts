@@ -344,6 +344,24 @@ describe("mapPostgrestError", () => {
     assertSafeFailure(result, DbErrorCode.DB_REVIEW_FLAG_RATE_LIMITED);
   });
 
+  it("maps 42501 cannot_unhide_* to DB_REVIEW_CANNOT_UNHIDE", () => {
+    const others = mapPostgrestError({
+      code: "42501",
+      message: "set_campground_review_hidden cannot unhide another moderator hide",
+      details: "cannot_unhide_others_hide",
+      hint: null,
+    } as unknown as PostgrestError);
+    assertSafeFailure(others, DbErrorCode.DB_REVIEW_CANNOT_UNHIDE);
+
+    const platform = mapPostgrestError({
+      code: "42501",
+      message: "set_campground_review_hidden cannot unhide platform_admin hide",
+      details: "cannot_unhide_platform_admin",
+      hint: null,
+    } as unknown as PostgrestError);
+    assertSafeFailure(platform, DbErrorCode.DB_REVIEW_CANNOT_UNHIDE);
+  });
+
   it("maps pending hold cap U0002 to DB_TOO_MANY_PENDING_HOLDS", () => {
     const result = mapPostgrestError(
       new PostgrestError({

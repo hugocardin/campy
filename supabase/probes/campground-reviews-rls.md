@@ -429,7 +429,7 @@ Migrations tip: `20261206024118` + `campground_review_flags_moderation_review_fi
 | --- | --- | --- | --- | --- |
 | **anon** | no | no | no | no |
 | **auth guest** | own; not own review; public only; 10/hour | no | no | own rows |
-| **park owner** | yes (+ `is_owner_flag`) | yes (own parks; may only unhide own hides) | yes (confirmed only) | own flags only |
+| **park owner** | yes (+ `is_owner_flag`) | yes (own parks; may only unhide own hides; UI uses `campground_reviews_can_unhide`) | yes (confirmed only) | own flags only |
 | **admin** | yes | yes (any park; global role) | yes (confirmed only) | own flags only |
 | **platform_admin** | yes | yes (any park) | yes (confirmed only) | all flags |
 

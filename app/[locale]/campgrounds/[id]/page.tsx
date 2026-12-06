@@ -180,6 +180,13 @@ export default async function CampgroundDetailsPage({
     };
   });
 
+  // Reviews wait on canModerate so owners/admins get the hidden-row path.
+  const reviewsPromise = reviewablePromise.then((bundle) =>
+    getCampgroundReviews(id, undefined, {
+      includeModeratorHidden: bundle.canModerate === true,
+    }),
+  );
+
   const [
     campgroundResult,
     sitesResult,
@@ -192,7 +199,7 @@ export default async function CampgroundDetailsPage({
     getSitesOfCampground(id),
     getAmenitiesForCampground(id),
     getCampgroundReviewStats(id),
-    getCampgroundReviews(id),
+    reviewsPromise,
     reviewablePromise,
   ]);
 

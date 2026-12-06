@@ -109,8 +109,52 @@ async function fetchModeratorReviewsPage(
     return result;
   }
 
-  const reviews = (result.data as ReviewRow[]).map(toReview);
+  const reviews = await attachCanUnhide(
+    supabase,
+    (result.data as ReviewRow[]).map(toReview),
+  );
   return resultSuccess(takeReviewListPage(reviews, pageLimit));
+}
+
+/**
+ * Batch-fill `canUnhide` via DEFINER RPC (no `hidden_by` column grant).
+ */
+async function attachCanUnhide(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  reviews: CampgroundReview[],
+): Promise<CampgroundReview[]> {
+  const hiddenIds = reviews
+    .filter((r) => r.hiddenAt != null)
+    .map((r) => r.id);
+  if (hiddenIds.length === 0) {
+    return reviews.map((r) =>
+      r.hiddenAt != null ? r : { ...r, canUnhide: false },
+    );
+  }
+
+  const { data, error } = await supabase.rpc("campground_reviews_can_unhide", {
+    p_review_ids: hiddenIds,
+  });
+  if (error) {
+    // Fail soft: leave canUnhide undefined so UI can still show Unhide;
+    // RPC refusal still maps to DB_REVIEW_CANNOT_UNHIDE.
+    return reviews;
+  }
+
+  const byId = new Map<string, boolean>();
+  for (const row of (data ?? []) as {
+    review_id: string;
+    can_unhide: boolean;
+  }[]) {
+    byId.set(row.review_id, row.can_unhide === true);
+  }
+
+  return reviews.map((r) => {
+    if (r.hiddenAt == null) {
+      return { ...r, canUnhide: false };
+    }
+    return { ...r, canUnhide: byId.get(r.id) === true };
+  });
 }
 
 /**
