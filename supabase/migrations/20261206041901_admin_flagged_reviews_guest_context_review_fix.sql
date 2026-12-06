@@ -4,6 +4,7 @@
 -- reopen). created_at <= hidden_at + open owner_hide_audit gates context.
 -- Does NOT redefine set_campground_review_hidden.
 -- Supersedes list body from 20261206040945 (exact live stamp still recorded).
+-- Rank partition fixed in 20261206042231 (open rows no longer steal context ranks).
 
 BEGIN;
 

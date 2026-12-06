@@ -22,7 +22,7 @@
     "guestAuthor": "Invité",
     "flagsHeading": "Signalements",
     "contextFlagsHeading": "Signalements avant ce masquage",
-    "contextFlagsNote": "Lecture seule. Signalements source=report traités dont created_at précède ce masquage (audit de masquage propriétaire ouvert dans la file).",
+    "contextFlagsNote": "Lecture seule. Signalements traités lors du masquage par le propriétaire. Des signalements d’un masquage précédent peuvent aussi apparaître.",
     "contextFlagsCapped": "Affichage des {shown} plus récents sur {total} signalements.",
     "hide": "Masquer l’avis",
     "unhide": "Réafficher l’avis",

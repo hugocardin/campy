@@ -30,12 +30,18 @@ export type ListRow = {
   has_more?: boolean;
 };
 
+/** Prefer a finite Number(value); null/undefined/NaN → fallback. */
+export function finiteOr(value: unknown, fallback: number): number {
+  if (value == null) return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 /** Fail-closed: unknown status/source drops the flag. */
 export function toOpenFlag(raw: FlagJson): OpenReviewFlag | null {
   const id = typeof raw.id === "string" ? raw.id : "";
   const reason = typeof raw.reason === "string" ? raw.reason : "";
-  const createdAt =
-    typeof raw.createdAt === "string" ? raw.createdAt : "";
+  const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : "";
   if (!isUuid(id) || !reason || !createdAt) {
     return null;
   }
@@ -73,15 +79,11 @@ export function toGroup(row: ListRow): FlaggedReviewGroup | null {
     .filter((f): f is OpenReviewFlag => f !== null);
 
   const openFlagCount = flags.filter((f) => f.status === "open").length;
-  const parsedFlagCount = Number(row.flag_count);
-  const flagCount = Number.isFinite(parsedFlagCount)
-    ? parsedFlagCount
-    : openFlagCount;
-
-  const parsedContext = Number(row.context_flag_count);
-  const contextFlagCount = Number.isFinite(parsedContext)
-    ? parsedContext
-    : flags.filter((f) => f.status === "actioned").length;
+  const flagCount = finiteOr(row.flag_count, openFlagCount);
+  const contextFlagCount = finiteOr(
+    row.context_flag_count,
+    flags.filter((f) => f.status === "actioned").length,
+  );
 
   return {
     reviewId: row.review_id,

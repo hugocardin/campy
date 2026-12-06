@@ -22,7 +22,7 @@
     "guestAuthor": "Guest",
     "flagsHeading": "Flags",
     "contextFlagsHeading": "Reports before this hide",
-    "contextFlagsNote": "Read-only. Actioned source=report rows with created_at on or before this hide (open owner-hide audit on the queue).",
+    "contextFlagsNote": "Read-only. Reports that were closed when the owner hid this review. Reports from an earlier hide may also appear.",
     "contextFlagsCapped": "Showing the latest {shown} of {total} reports.",
     "hide": "Hide review",
     "unhide": "Unhide review",

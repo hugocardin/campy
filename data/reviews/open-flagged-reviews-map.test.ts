@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { toGroup, toOpenFlag, type ListRow } from "./open-flagged-reviews-map";
+import { join } from "node:path";
+import { OPEN_FLAGGED_CONTEXT_LIMIT } from "@/lib/campground-reviews";
+import {
+  finiteOr,
+  toGroup,
+  toOpenFlag,
+  type ListRow,
+} from "./open-flagged-reviews-map";
 
 const FLAG_ID = "11111111-1111-4111-8111-111111111111";
 const REVIEW_ID = "22222222-2222-4222-8222-222222222222";
 const CAMPGROUND_ID = "33333333-3333-4333-8333-333333333333";
+const ACTIONED_ID = "44444444-4444-4444-8444-444444444444";
 
 describe("toOpenFlag (#122)", () => {
   it("maps open report and actioned report", () => {
@@ -82,6 +91,17 @@ describe("toOpenFlag (#122)", () => {
   });
 });
 
+describe("finiteOr (#122)", () => {
+  it("falls back on null/undefined/NaN", () => {
+    assert.equal(finiteOr(null, 7), 7);
+    assert.equal(finiteOr(undefined, 7), 7);
+    assert.equal(finiteOr(Number.NaN, 7), 7);
+    assert.equal(finiteOr("x", 7), 7);
+    assert.equal(finiteOr(3, 7), 3);
+    assert.equal(finiteOr("4", 7), 4);
+  });
+});
+
 describe("toGroup (#122)", () => {
   const baseRow: ListRow = {
     review_id: REVIEW_ID,
@@ -106,7 +126,7 @@ describe("toGroup (#122)", () => {
         source: "owner_hide_audit",
       },
       {
-        id: "44444444-4444-4444-8444-444444444444",
+        id: ACTIONED_ID,
         reason: "Abusive",
         isOwnerFlag: false,
         createdAt: "2026-12-05T00:00:00.000Z",
@@ -132,22 +152,28 @@ describe("toGroup (#122)", () => {
     assert.equal(group.hasOwnerFlag, true);
   });
 
-  it("falls back flagCount with ??-style finite check", () => {
+  it("falls back flagCount and contextFlagCount when null", () => {
     const group = toGroup({
       ...baseRow,
       flag_count: Number.NaN,
       context_flag_count: null,
-      flags: [
-        {
-          id: FLAG_ID,
-          reason: "x",
-          createdAt: "2026-12-06T01:00:00.000Z",
-          status: "open",
-          source: "report",
-        },
-      ],
     });
     assert.equal(group?.flagCount, 1);
-    assert.equal(group?.contextFlagCount, 0);
+    // one actioned flag in the fixture
+    assert.equal(group?.contextFlagCount, 1);
+  });
+
+  it("OPEN_FLAGGED_CONTEXT_LIMIT matches SQL v_context_cap", () => {
+    const sql = readFileSync(
+      join(
+        process.cwd(),
+        "supabase/migrations/20261206042231_admin_flagged_reviews_guest_context_rank_fix.sql",
+      ),
+      "utf8",
+    );
+    assert.match(
+      sql,
+      new RegExp(`v_context_cap integer := ${OPEN_FLAGGED_CONTEXT_LIMIT};`),
+    );
   });
 });
