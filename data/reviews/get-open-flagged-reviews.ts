@@ -18,6 +18,7 @@ import { toGroup, type ListRow } from "./open-flagged-reviews-map";
  * Open review flags grouped by review for admin / platform_admin (L2.4).
  * When a review is hidden with an open owner-hide audit, also includes
  * capped actioned source=report flags as read-only context (#103/#122).
+ * Includes `hidden_by_role` (owner|elevated) for role-at-hide (#103d).
  * Best-effort for the current hide (#119 scoped owner unhide); exact
  * attribution tracked on #103 (actioned_at).
  */

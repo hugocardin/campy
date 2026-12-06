@@ -6,6 +6,7 @@ import { OPEN_FLAGGED_CONTEXT_LIMIT } from "@/lib/campground-reviews";
 import {
   finiteOr,
   toGroup,
+  toHiddenByRole,
   toOpenFlag,
   type ListRow,
 } from "./open-flagged-reviews-map";
@@ -102,6 +103,17 @@ describe("finiteOr (#122)", () => {
   });
 });
 
+describe("toHiddenByRole (#103d)", () => {
+  it("maps owner and elevated; fails closed otherwise", () => {
+    assert.equal(toHiddenByRole("owner"), "owner");
+    assert.equal(toHiddenByRole("elevated"), "elevated");
+    assert.equal(toHiddenByRole(null), null);
+    assert.equal(toHiddenByRole(undefined), null);
+    assert.equal(toHiddenByRole("admin"), null);
+    assert.equal(toHiddenByRole(""), null);
+  });
+});
+
 describe("toGroup (#122)", () => {
   const baseRow: ListRow = {
     review_id: REVIEW_ID,
@@ -112,6 +124,7 @@ describe("toGroup (#122)", () => {
     author_display_name: "Alex",
     review_created_at: "2026-12-01T00:00:00.000Z",
     hidden_at: "2026-12-06T01:00:00.000Z",
+    hidden_by_role: "owner",
     flag_count: 1,
     has_owner_flag: true,
     latest_flag_at: "2026-12-06T01:00:00.000Z",
@@ -150,6 +163,7 @@ describe("toGroup (#122)", () => {
     assert.equal(group.flagCount, 1);
     assert.equal(group.contextFlagCount, 3);
     assert.equal(group.hasOwnerFlag, true);
+    assert.equal(group.hiddenByRole, "owner");
   });
 
   it("falls back flagCount and contextFlagCount when null", () => {
@@ -163,11 +177,28 @@ describe("toGroup (#122)", () => {
     assert.equal(group?.contextFlagCount, 1);
   });
 
+  it("maps elevated role and drops unknown role", () => {
+    assert.equal(
+      toGroup({ ...baseRow, hidden_by_role: "elevated" })?.hiddenByRole,
+      "elevated",
+    );
+    assert.equal(
+      toGroup({ ...baseRow, hidden_by_role: "weird" })?.hiddenByRole,
+      null,
+    );
+    assert.equal(
+      toGroup({ ...baseRow, hidden_by_role: null })?.hiddenByRole,
+      null,
+    );
+  });
+
   it("OPEN_FLAGGED_CONTEXT_LIMIT matches SQL v_context_cap", () => {
+    // Pin list RPC contract in the role-at-hide mig (tip until a later
+    // list rewrite). Tighter than /hidden_by_role/ so ALTER-only drift fails.
     const sql = readFileSync(
       join(
         process.cwd(),
-        "supabase/migrations/20261206042231_admin_flagged_reviews_guest_context_rank_fix.sql",
+        "supabase/migrations/20261206043719_role_at_hide_column.sql",
       ),
       "utf8",
     );
@@ -175,5 +206,6 @@ describe("toGroup (#122)", () => {
       sql,
       new RegExp(`v_context_cap integer := ${OPEN_FLAGGED_CONTEXT_LIMIT};`),
     );
+    assert.match(sql, /hidden_at timestamptz,\s*hidden_by_role text,/);
   });
 });

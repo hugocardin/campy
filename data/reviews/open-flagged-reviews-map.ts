@@ -1,6 +1,7 @@
 import type {
   FlaggedReviewGroup,
   OpenReviewFlag,
+  ReviewHiddenByRole,
 } from "@/entities/flagged-review";
 import { isUuid } from "@/lib/is-uuid";
 
@@ -22,6 +23,8 @@ export type ListRow = {
   author_display_name: string | null;
   review_created_at: string;
   hidden_at: string | null;
+  /** owner | elevated | null (public or pre-#103d). Required from list RPC tip. */
+  hidden_by_role: string | null;
   flag_count: number;
   has_owner_flag: boolean;
   latest_flag_at: string;
@@ -29,6 +32,13 @@ export type ListRow = {
   context_flag_count?: number | null;
   has_more?: boolean;
 };
+
+/** Fail-closed: unknown role → null. */
+export function toHiddenByRole(
+  value: unknown,
+): ReviewHiddenByRole | null {
+  return value === "owner" || value === "elevated" ? value : null;
+}
 
 /** Prefer a finite Number(value); null/undefined/NaN → fallback. */
 export function finiteOr(value: unknown, fallback: number): number {
@@ -94,6 +104,7 @@ export function toGroup(row: ListRow): FlaggedReviewGroup | null {
     authorDisplayName: row.author_display_name,
     reviewCreatedAt: row.review_created_at,
     hiddenAt: row.hidden_at,
+    hiddenByRole: toHiddenByRole(row.hidden_by_role),
     flagCount,
     hasOwnerFlag: row.has_owner_flag === true,
     latestFlagAt: row.latest_flag_at,

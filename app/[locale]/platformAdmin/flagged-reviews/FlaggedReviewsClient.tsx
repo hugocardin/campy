@@ -22,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import type {
   FlaggedReviewGroup,
   OpenReviewFlag,
+  ReviewHiddenByRole,
 } from "@/entities/flagged-review";
 import {
   OPEN_FLAGGED_REVIEWS_PAGE_LIMIT,
@@ -43,6 +44,15 @@ type Props = {
 };
 
 type FlagLabelMode = "open" | "context";
+
+/** Visibility label; elevated stamp is rare in this open queue (no audit). */
+const HIDDEN_BY_ROLE_LABEL: Record<
+  ReviewHiddenByRole,
+  "hiddenByOwner" | "hiddenByElevated"
+> = {
+  owner: "hiddenByOwner",
+  elevated: "hiddenByElevated",
+};
 
 function FlagList({
   flags,
@@ -225,7 +235,11 @@ export default function FlaggedReviewsClient({ groups, hasMore }: Props) {
                     {t("flagCount", { count: group.flagCount })}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {isHidden ? t("hidden") : t("visible")}
+                    {isHidden
+                      ? group.hiddenByRole
+                        ? t(HIDDEN_BY_ROLE_LABEL[group.hiddenByRole])
+                        : t("hidden")
+                      : t("visible")}
                   </span>
                 </div>
                 <p className="text-sm text-muted-foreground">

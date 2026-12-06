@@ -10,6 +10,9 @@ export type OpenReviewFlag = {
   source: "report" | "owner_hide_audit";
 };
 
+/** Role stamped when the review was hidden (#103d). */
+export type ReviewHiddenByRole = "owner" | "elevated";
+
 /** Open flags grouped by review for the support admin queue. */
 export type FlaggedReviewGroup = {
   reviewId: string;
@@ -20,6 +23,8 @@ export type FlaggedReviewGroup = {
   authorDisplayName: string | null;
   reviewCreatedAt: string;
   hiddenAt: string | null;
+  /** owner | elevated when hidden; null if public or legacy pre-#103d hide. */
+  hiddenByRole: ReviewHiddenByRole | null;
   /** Open flag count only (dismiss / queue cap semantics). */
   flagCount: number;
   hasOwnerFlag: boolean;
