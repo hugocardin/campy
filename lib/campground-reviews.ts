@@ -426,6 +426,9 @@ export function parseReviewHideReason(value: unknown): ParseReviewReasonResult {
 /** Hard cap for support-admin open-flag groups (keep in sync with SQL default). */
 export const OPEN_FLAGGED_REVIEWS_PAGE_LIMIT = 50;
 
+/** Max actioned report rows returned as hide context (keep in sync with SQL). */
+export const OPEN_FLAGGED_CONTEXT_LIMIT = 20;
+
 export type ParseReviewOwnerReplyOk = { ok: true; reply: string | null };
 export type ParseReviewOwnerReplyResult =
   | ParseReviewOwnerReplyOk
