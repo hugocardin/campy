@@ -4,7 +4,7 @@
 -- Does NOT redefine set_campground_review_hidden (keep append; no UNIQUE upsert).
 -- Stacks after #119 + #120 (merge order #119→#120→#122). Depends on #120
 -- reopen-on-unhide for current-hide context. Does NOT redefine
--- set_campground_review_hidden. Superseded list body: 20261206041619.
+-- set_campground_review_hidden. Superseded list body: 20261206041901.
 
 BEGIN;
 
