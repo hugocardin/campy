@@ -1,4 +1,3 @@
-import { hasStayLabelFields } from "@/data/reviews/review-row";
 import type { CampgroundReview } from "@/entities/campground-review";
 
 export type ReviewLabelT = (
@@ -12,26 +11,47 @@ export type StayLabelFields = {
   checkOut: string;
 };
 
+/** Stay fields present for edit-select labeling (#112). */
+export function hasStayLabelFields(
+  review: CampgroundReview,
+): review is CampgroundReview & StayLabelFields {
+  return (
+    typeof review.siteName === "string" &&
+    review.siteName.length > 0 &&
+    typeof review.checkIn === "string" &&
+    review.checkIn.length > 0 &&
+    typeof review.checkOut === "string" &&
+    review.checkOut.length > 0
+  );
+}
+
+export type StayLabelOptions = {
+  /** Omit year when both nights fall in `now`'s UTC year. */
+  compact?: boolean;
+  /** Reference instant for compact year omission (defaults to wall clock). */
+  now?: Date;
+};
+
 /**
  * Shared stay label for create-select and edit-select (#112).
- * `compact`: omit year when both nights fall in the current UTC year
+ * `compact`: omit year when both nights fall in `now`'s UTC year
  * (helps narrow fr-CA edit options).
  */
 export function formatStayLabel(
   stay: StayLabelFields,
   locale: string,
   t: ReviewLabelT,
-  options?: { compact?: boolean },
+  options?: StayLabelOptions,
 ): string {
   const checkIn = new Date(`${stay.checkIn}T00:00:00Z`);
   const lastNight = new Date(`${stay.checkOut}T00:00:00Z`);
   lastNight.setUTCDate(lastNight.getUTCDate() - 1);
 
-  const currentYear = new Date().getUTCFullYear();
+  const referenceYear = (options?.now ?? new Date()).getUTCFullYear();
   const omitYear =
     options?.compact === true &&
-    checkIn.getUTCFullYear() === currentYear &&
-    lastNight.getUTCFullYear() === currentYear;
+    checkIn.getUTCFullYear() === referenceYear &&
+    lastNight.getUTCFullYear() === referenceYear;
 
   const fmt = new Intl.DateTimeFormat(locale, {
     ...(omitYear ? {} : { year: "numeric" as const }),
@@ -52,11 +72,15 @@ export function formatEditReviewOption(
   locale: string,
   createdAtFormatter: Intl.DateTimeFormat,
   t: ReviewLabelT,
+  options?: { now?: Date },
 ): string {
   if (hasStayLabelFields(review)) {
     return t("editReviewOption", {
       rating: review.rating,
-      stay: formatStayLabel(review, locale, t, { compact: true }),
+      stay: formatStayLabel(review, locale, t, {
+        compact: true,
+        now: options?.now,
+      }),
     });
   }
   return t("editReviewOptionFallback", {

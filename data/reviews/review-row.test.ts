@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { hasStayLabelFields } from "@/lib/review-labels";
 import {
-  hasStayLabelFields,
   isEditableOwnReview,
   toReview,
   type ReviewRow,

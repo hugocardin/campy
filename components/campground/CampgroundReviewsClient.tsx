@@ -401,23 +401,25 @@ export default function CampgroundReviewsClient({
     [reviewableBookings, locale, t],
   );
 
-  const editReviewOptions = useMemo(
-    () =>
-      disambiguateEditReviewOptions(
-        editableReviews.map((review) => ({
-          id: review.id,
-          label: formatEditReviewOption(
-            review,
-            locale,
-            createdAtFormatter,
-            t,
-          ),
-          createdAt: review.createdAt,
-        })),
-        createdAtFormatter,
-      ),
-    [editableReviews, locale, createdAtFormatter, t],
-  );
+  const editReviewOptions = useMemo(() => {
+    // One reference instant per memo pass so compact year omit is stable
+    // across options (and injectable in tests via formatStayLabel `now`).
+    const now = new Date();
+    return disambiguateEditReviewOptions(
+      editableReviews.map((review) => ({
+        id: review.id,
+        label: formatEditReviewOption(
+          review,
+          locale,
+          createdAtFormatter,
+          t,
+          { now },
+        ),
+        createdAt: review.createdAt,
+      })),
+      createdAtFormatter,
+    );
+  }, [editableReviews, locale, createdAtFormatter, t]);
 
   const mapActionError = (result: {
     errorCode?: string;

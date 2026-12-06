@@ -5,6 +5,7 @@ import {
   disambiguateEditReviewOptions,
   formatEditReviewOption,
   formatStayLabel,
+  hasStayLabelFields,
 } from "./review-labels";
 
 const createdAtFormatter = new Intl.DateTimeFormat("en-CA", {
@@ -103,10 +104,52 @@ describe("formatStayLabel / formatEditReviewOption (#112)", () => {
       },
       "fr-CA",
       tFr,
-      { compact: true },
+      { compact: true, now: new Date("2026-12-05T12:00:00Z") },
     );
     assert.match(stay, /^Emplacement X · du /);
     assert.match(stay, / au /);
+  });
+
+  it("compact omits year for stays in now's UTC year", () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    const stay = {
+      siteName: "Site A",
+      checkIn: "2026-07-01",
+      checkOut: "2026-07-04",
+    };
+    const compact = formatStayLabel(stay, "en-CA", tEn, { compact: true, now });
+    const full = formatStayLabel(stay, "en-CA", tEn, { compact: false, now });
+    assert.equal(compact.includes("2026"), false);
+    assert.equal(full.includes("2026"), true);
+  });
+
+  it("compact keeps year for stays in a previous UTC year", () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    const stay = formatStayLabel(
+      {
+        siteName: "Site A",
+        checkIn: "2025-07-01",
+        checkOut: "2025-07-04",
+      },
+      "en-CA",
+      tEn,
+      { compact: true, now },
+    );
+    assert.match(stay, /2025/);
+  });
+
+  it("hasStayLabelFields requires site + dates", () => {
+    assert.equal(
+      hasStayLabelFields(
+        baseReview({
+          siteName: "A",
+          checkIn: "2026-07-01",
+          checkOut: "2026-07-04",
+        }),
+      ),
+      true,
+    );
+    assert.equal(hasStayLabelFields(baseReview({})), false);
   });
 });
 

@@ -61,24 +61,6 @@ export function toReview(row: ReviewRow): CampgroundReview {
   };
 }
 
-/** Stay fields present for edit-select labeling (#112). */
-export function hasStayLabelFields(
-  review: CampgroundReview,
-): review is CampgroundReview & {
-  siteName: string;
-  checkIn: string;
-  checkOut: string;
-} {
-  return (
-    typeof review.siteName === "string" &&
-    review.siteName.length > 0 &&
-    typeof review.checkIn === "string" &&
-    review.checkIn.length > 0 &&
-    typeof review.checkOut === "string" &&
-    review.checkOut.length > 0
-  );
-}
-
 /** Guest may edit when booking still confirmed and review is not hidden. */
 export function isEditableOwnReview(review: CampgroundReview): boolean {
   return review.bookingConfirmed === true && review.hiddenAt == null;
