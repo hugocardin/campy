@@ -1,4 +1,4 @@
--- Search RPC sort-key smoke (#107).
+-- Search RPC sort-key smoke (#107 / #129).
 --
 -- Calls public.search_campgrounds (list) and public.search_campgrounds_near once
 -- per CAMPGROUND_SORT_KEYS entry as anon and as authenticated — unfiltered and
@@ -6,6 +6,9 @@
 -- guest_count_norm and related branches actually run.
 -- Catches missing columns / EXECUTE grants / security_invoker RLS regressions
 -- (e.g. the near-RPC guest_count_norm break that shipped without CI signal).
+--
+-- Local fixture (#129): when both seeded parks are present, also assert
+-- name vs name-desc ordering and a non-null average_rating on sort_key=rating.
 --
 -- Keep sort_keys below in sync with lib/campground-search.ts CAMPGROUND_SORT_KEYS.
 -- scripts/search-rpc-sort-smoke.sh (+ lib/search-rpc-sort-smoke-sync.test.ts)
@@ -42,6 +45,7 @@ DECLARE
   near_n_f bigint;
   catalog_n bigint;
   expect_rows boolean;
+  fixture_seeded boolean;
   origin_lat double precision;
   origin_lng double precision;
   -- Match search_campgrounds_near clamp: least(greatest(radius_raw, 0), 200000).
@@ -57,6 +61,39 @@ DECLARE
   err_state text;
   err_msg text;
   err_detail text;
+  assert_sort text;
+  expect_name text;
+  got_name text;
+  got_rating numeric;
+  rpc_kind text;
+  i integer;
+  near_lat double precision;
+  near_lng double precision;
+  near_origin_id uuid;
+  -- Fixed UUIDs from supabase/tests/fixtures/search-rpc-smoke/05_seed.sql
+  seed_park_a uuid := '11111111-1111-4111-8111-111111111111';
+  seed_park_b uuid := '44444444-4444-4444-8444-444444444444';
+  -- (sort_key, expected first name) — Alpha=Banff/90, Smoke Test=Squamish/45 + review
+  order_sorts text[] := ARRAY[
+    'name',
+    'name-desc',
+    'price',
+    'price-desc',
+    'city'
+  ];
+  order_expect text[] := ARRAY[
+    'Alpha Smoke Park',
+    'Smoke Test Park',
+    'Smoke Test Park',
+    'Alpha Smoke Park',
+    'Alpha Smoke Park'
+  ];
+  -- Near asserts run from both seed origins so a distance-tiebreak fallback
+  -- cannot satisfy Smoke Test–first expectations when origin is that park.
+  near_origin_ids uuid[] := ARRAY[
+    '11111111-1111-4111-8111-111111111111'::uuid,
+    '44444444-4444-4444-8444-444444444444'::uuid
+  ];
 BEGIN
   IF cardinality(sort_keys) IS NULL OR cardinality(sort_keys) = 0 THEN
     RAISE EXCEPTION 'sort_keys must be non-empty';
@@ -75,12 +112,32 @@ BEGIN
 
   expect_rows := catalog_n > 0;
 
-  SELECT public.ST_Y(c.location::geometry), public.ST_X(c.location::geometry)
-  INTO origin_lat, origin_lng
-  FROM public.campgrounds AS c
-  WHERE c.active
-    AND c.location IS NOT NULL
-  LIMIT 1;
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.campgrounds AS a
+    JOIN public.campgrounds AS b ON true
+    WHERE a.id = seed_park_a
+      AND b.id = seed_park_b
+      AND a.active
+      AND b.active
+  )
+  INTO fixture_seeded;
+
+  -- Deterministic origin (ORDER BY id). Prefer seed park A when fixture-seeded.
+  IF fixture_seeded THEN
+    SELECT public.ST_Y(c.location::geometry), public.ST_X(c.location::geometry)
+    INTO origin_lat, origin_lng
+    FROM public.campgrounds AS c
+    WHERE c.id = seed_park_a;
+  ELSE
+    SELECT public.ST_Y(c.location::geometry), public.ST_X(c.location::geometry)
+    INTO origin_lat, origin_lng
+    FROM public.campgrounds AS c
+    WHERE c.active
+      AND c.location IS NOT NULL
+    ORDER BY c.id
+    LIMIT 1;
+  END IF;
 
   EXECUTE 'RESET ROLE';
 
@@ -230,6 +287,167 @@ BEGIN
         role_name, sort_key, list_n, near_n, list_n_f, near_n_f,
         origin_lat, origin_lng;
     END LOOP;
+
+    -- #129 fixture hardening: order + rating path (local seed parks only).
+    IF fixture_seeded THEN
+      -- List RPC: one pass (no distance tiebreak).
+      FOR i IN 1 .. cardinality(order_sorts) LOOP
+        assert_sort := order_sorts[i];
+        expect_name := order_expect[i];
+        BEGIN
+          SELECT s.name INTO got_name
+          FROM public.search_campgrounds(
+            sort_key := assert_sort,
+            result_limit := 1
+          ) AS s;
+        EXCEPTION
+          WHEN OTHERS THEN
+            GET STACKED DIAGNOSTICS
+              err_state = RETURNED_SQLSTATE,
+              err_msg = MESSAGE_TEXT,
+              err_detail = PG_EXCEPTION_DETAIL;
+            RAISE EXCEPTION
+              'fixture list order assert failed as % sort_key=% sqlstate=%: % (detail: %)',
+              role_name,
+              assert_sort,
+              err_state,
+              err_msg,
+              coalesce(err_detail, '');
+        END;
+        IF got_name IS DISTINCT FROM expect_name THEN
+          RAISE EXCEPTION
+            'expected list first=% as % sort_key=%, got %',
+            expect_name,
+            role_name,
+            assert_sort,
+            got_name;
+        END IF;
+      END LOOP;
+
+      -- Near RPC: both seed origins so distance fallback cannot hide a broken
+      -- sort CASE (Smoke Test–first expectations fail when origin is Alpha).
+      FOREACH near_origin_id IN ARRAY near_origin_ids LOOP
+        SELECT public.ST_Y(c.location::geometry), public.ST_X(c.location::geometry)
+        INTO near_lat, near_lng
+        FROM public.campgrounds AS c
+        WHERE c.id = near_origin_id;
+
+        FOR i IN 1 .. cardinality(order_sorts) LOOP
+          assert_sort := order_sorts[i];
+          expect_name := order_expect[i];
+          BEGIN
+            SELECT s.name INTO got_name
+            FROM public.search_campgrounds_near(
+              lat := near_lat,
+              lng := near_lng,
+              radius_m := radius_m,
+              sort_key := assert_sort,
+              result_limit := 1
+            ) AS s;
+          EXCEPTION
+            WHEN OTHERS THEN
+              GET STACKED DIAGNOSTICS
+                err_state = RETURNED_SQLSTATE,
+                err_msg = MESSAGE_TEXT,
+                err_detail = PG_EXCEPTION_DETAIL;
+              RAISE EXCEPTION
+                'fixture near order assert failed as % origin=% sort_key=% sqlstate=%: % (detail: %)',
+                role_name,
+                near_origin_id,
+                assert_sort,
+                err_state,
+                err_msg,
+                coalesce(err_detail, '');
+          END;
+          IF got_name IS DISTINCT FROM expect_name THEN
+            RAISE EXCEPTION
+              'expected near first=% as % origin=% sort_key=%, got %',
+              expect_name,
+              role_name,
+              near_origin_id,
+              assert_sort,
+              got_name;
+          END IF;
+        END LOOP;
+
+        BEGIN
+          SELECT s.name, s.average_rating
+          INTO got_name, got_rating
+          FROM public.search_campgrounds_near(
+            lat := near_lat,
+            lng := near_lng,
+            radius_m := radius_m,
+            sort_key := 'rating',
+            result_limit := 1
+          ) AS s;
+        EXCEPTION
+          WHEN OTHERS THEN
+            GET STACKED DIAGNOSTICS
+              err_state = RETURNED_SQLSTATE,
+              err_msg = MESSAGE_TEXT,
+              err_detail = PG_EXCEPTION_DETAIL;
+            RAISE EXCEPTION
+              'fixture near rating assert failed as % origin=% sqlstate=%: % (detail: %)',
+              role_name,
+              near_origin_id,
+              err_state,
+              err_msg,
+              coalesce(err_detail, '');
+        END;
+        IF got_name IS DISTINCT FROM 'Smoke Test Park' OR got_rating IS NULL THEN
+          RAISE EXCEPTION
+            'expected near rating-sort first=Smoke Test Park (non-null) as % origin=%, got name=% rating=%',
+            role_name,
+            near_origin_id,
+            got_name,
+            got_rating;
+        END IF;
+      END LOOP;
+
+      -- List rating: review on Smoke Test (last by name) ≠ name ASC (Alpha).
+      BEGIN
+        SELECT s.name, s.average_rating
+        INTO got_name, got_rating
+        FROM public.search_campgrounds(
+          sort_key := 'rating',
+          result_limit := 1
+        ) AS s;
+      EXCEPTION
+        WHEN OTHERS THEN
+          GET STACKED DIAGNOSTICS
+            err_state = RETURNED_SQLSTATE,
+            err_msg = MESSAGE_TEXT,
+            err_detail = PG_EXCEPTION_DETAIL;
+          RAISE EXCEPTION
+            'fixture list rating assert failed as % sqlstate=%: % (detail: %)',
+            role_name,
+            err_state,
+            err_msg,
+            coalesce(err_detail, '');
+      END;
+
+      IF got_name IS DISTINCT FROM 'Smoke Test Park' THEN
+        RAISE EXCEPTION
+          'expected list rating-sort first=Smoke Test Park as %, got %',
+          role_name,
+          got_name;
+      END IF;
+      IF got_name IS NOT DISTINCT FROM order_expect[1] THEN
+        RAISE EXCEPTION
+          'list rating-sort top must differ from name ASC (%) as %',
+          order_expect[1],
+          role_name;
+      END IF;
+      IF got_rating IS NULL THEN
+        RAISE EXCEPTION
+          'expected non-null average_rating on list sort_key=rating as %',
+          role_name;
+      END IF;
+
+      RAISE NOTICE
+        'ok fixture order/rating role=% (list + near×2 origins)',
+        role_name;
+    END IF;
   END LOOP;
 
   EXECUTE 'RESET ROLE';
