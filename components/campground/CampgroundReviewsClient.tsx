@@ -5,6 +5,7 @@ import {
   flagCampgroundReviewAction,
   loadMoreCampgroundReviewsAction,
   setCampgroundReviewHiddenAction,
+  setCampgroundReviewOwnerReplyAction,
   updateCampgroundReviewAction,
 } from "@/app/actions/reviews";
 import { ErrorAlert } from "@/components/alerts/ErrorAlert";
@@ -20,11 +21,13 @@ import {
   REVIEW_BODY_MAX_LENGTH,
   REVIEW_FLAG_REASON_MAX_LENGTH,
   REVIEW_HIDE_REASON_MAX_LENGTH,
+  REVIEW_OWNER_REPLY_MAX_LENGTH,
   REVIEW_RATING_MAX,
   REVIEW_RATING_MIN,
   parseReviewBody,
   parseReviewFlagReason,
   parseReviewHideReason,
+  parseReviewOwnerReply,
   parseReviewRating,
   type ReviewListCursor,
 } from "@/lib/campground-reviews";
@@ -59,6 +62,11 @@ type Props = {
   signInHref: string;
   /** Park owner / admin / platform_admin — hide/unhide (#103). */
   canModerate: boolean;
+  /**
+   * Park owner only — public owner reply (#103 L2.5). Admin reply-as-park
+   * deferred.
+   */
+  canOwnerReply: boolean;
   /** Review ids the caller has already flagged. */
   flaggedReviewIds: string[];
 };
@@ -76,7 +84,10 @@ function reviewsPageKey(reviews: CampgroundReview[] | null): string {
   if (reviews == null) return "error";
   if (reviews.length === 0) return "empty";
   return reviews
-    .map((r) => `${r.id}:${r.updatedAt}:${r.editedAt ?? ""}`)
+    .map(
+      (r) =>
+        `${r.id}:${r.updatedAt}:${r.editedAt ?? ""}:${r.ownerRepliedAt ?? ""}`,
+    )
     .join(",");
 }
 
@@ -412,6 +423,184 @@ function ModerateReviewControls({
   );
 }
 
+function OwnerReplyControls({
+  review,
+  isPending,
+  startTransition,
+  mapActionError,
+  onChanged,
+}: {
+  review: CampgroundReview;
+  isPending: boolean;
+  startTransition: (fn: () => void) => void;
+  mapActionError: MapActionError;
+  onChanged: () => void;
+}) {
+  const t = useTranslations("campgrounds.CampgroundDetailsPage.reviews");
+  const tc = useTranslations("common");
+  const existing = review.ownerReply?.trim() || "";
+  const hidden = review.hiddenAt != null;
+  const [open, setOpen] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [draft, setDraft] = useState(existing);
+  const [error, setError] = useState<string | null>(null);
+  const [seenReply, setSeenReply] = useState(existing);
+  if (existing !== seenReply) {
+    setSeenReply(existing);
+    if (!open) {
+      setDraft(existing);
+      setConfirmClear(false);
+    }
+  }
+
+  const runSave = (reply: string | null) => {
+    setError(null);
+    startTransition(async () => {
+      const result = await setCampgroundReviewOwnerReplyAction({
+        reviewId: review.id,
+        reply,
+      });
+      if (!result.success) {
+        setError(mapActionError(result));
+        return;
+      }
+      setOpen(false);
+      setConfirmClear(false);
+      onChanged();
+    });
+  };
+
+  if (!open) {
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="h-auto px-0 text-xs text-muted-foreground"
+        disabled={isPending}
+        onClick={() => {
+          setError(null);
+          setConfirmClear(false);
+          setDraft(existing);
+          setOpen(true);
+        }}
+      >
+        {existing ? t("ownerReplyEdit") : t("ownerReplyOpen")}
+      </Button>
+    );
+  }
+
+  return (
+    <form
+      className="space-y-2 max-w-md"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setConfirmClear(false);
+        const parsed = parseReviewOwnerReply(draft);
+        if (!parsed.ok) {
+          setError(
+            parsed.reason === "too_long"
+              ? t("errors.ownerReplyTooLong", {
+                  max: REVIEW_OWNER_REPLY_MAX_LENGTH,
+                })
+              : t("errors.ownerReplyInvalid"),
+          );
+          return;
+        }
+        runSave(parsed.reply);
+      }}
+    >
+      <Label htmlFor={`owner-reply-${review.id}`}>{t("ownerReplyLabel")}</Label>
+      <Textarea
+        id={`owner-reply-${review.id}`}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        maxLength={REVIEW_OWNER_REPLY_MAX_LENGTH}
+        rows={3}
+        placeholder={t("ownerReplyPlaceholder")}
+        disabled={isPending}
+      />
+      <p className="text-xs text-muted-foreground">
+        {t("ownerReplyHint", { max: REVIEW_OWNER_REPLY_MAX_LENGTH })}
+      </p>
+      {hidden ? (
+        <p className="text-xs text-muted-foreground" role="status">
+          {t("ownerReplyHiddenNote")}
+        </p>
+      ) : null}
+      {error ? <ErrorAlert errorMsg={error} /> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" disabled={isPending}>
+          {isPending ? tc("processing") : t("ownerReplySubmit")}
+        </Button>
+        {existing ? (
+          confirmClear ? (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                disabled={isPending}
+                onClick={() => runSave(null)}
+              >
+                {t("ownerReplyClearConfirm")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={isPending}
+                onClick={() => setConfirmClear(false)}
+              >
+                {tc("cancel")}
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={isPending}
+              onClick={() => {
+                setError(null);
+                setConfirmClear(true);
+              }}
+            >
+              {t("ownerReplyClear")}
+            </Button>
+          )
+        ) : null}
+        {!confirmClear ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={isPending}
+            onClick={() => {
+              setOpen(false);
+              setError(null);
+              setConfirmClear(false);
+              setDraft(existing);
+            }}
+          >
+            {tc("cancel")}
+          </Button>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+/** True when guest edited after the park reply was last set (V1 keep reply). */
+function reviewEditedAfterOwnerReply(review: CampgroundReview): boolean {
+  if (!review.editedAt || !review.ownerRepliedAt || !review.ownerReply?.trim()) {
+    return false;
+  }
+  const edited = Date.parse(review.editedAt);
+  const replied = Date.parse(review.ownerRepliedAt);
+  return Number.isFinite(edited) && Number.isFinite(replied) && edited > replied;
+}
+
 function EditReviewForm({
   review,
   isPending,
@@ -569,6 +758,7 @@ export default function CampgroundReviewsClient({
   signedIn,
   signInHref,
   canModerate,
+  canOwnerReply,
   flaggedReviewIds,
 }: Props) {
   const t = useTranslations("campgrounds.CampgroundDetailsPage.reviews");
@@ -954,9 +1144,48 @@ export default function CampgroundReviewsClient({
                       {review.body}
                     </p>
                   ) : null}
+                  {review.ownerReply?.trim() ? (
+                    <div className="mt-2 border-l-2 border-muted-foreground/30 pl-3 space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          {t("ownerReplyHeading")}
+                        </span>
+                        {review.ownerRepliedAt ? (
+                          <time
+                            className="text-xs text-muted-foreground"
+                            dateTime={review.ownerRepliedAt}
+                          >
+                            {createdAtFormatter.format(
+                              new Date(review.ownerRepliedAt),
+                            )}
+                          </time>
+                        ) : null}
+                      </div>
+                      <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                        {review.ownerReply}
+                      </p>
+                      {reviewEditedAfterOwnerReply(review) ? (
+                        <p className="text-xs text-muted-foreground" role="note">
+                          {t("ownerReplyEditedAfter")}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <div className="flex flex-col gap-2 pt-1">
                     {canModerate ? (
                       <ModerateReviewControls
+                        review={review}
+                        isPending={isPending}
+                        startTransition={startTransition}
+                        mapActionError={mapActionError}
+                        onChanged={() => {
+                          clearLoadedExtras();
+                          router.refresh();
+                        }}
+                      />
+                    ) : null}
+                    {canOwnerReply ? (
+                      <OwnerReplyControls
                         review={review}
                         isPending={isPending}
                         startTransition={startTransition}

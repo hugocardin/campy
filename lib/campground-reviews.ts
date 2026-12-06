@@ -3,7 +3,8 @@
  * Keep bounds in sync with
  * `supabase/migrations/20261206011300_campground_reviews.sql` +
  * follow-up review migrations (incl. `edited_at` / #103 edit UI +
- * `list_public_campground_reviews` pagination + flag/hide moderation).
+ * `list_public_campground_reviews` pagination + flag/hide moderation +
+ * owner_reply L2.5).
  */
 
 import { isUuid } from "@/lib/is-uuid";
@@ -15,6 +16,12 @@ export const REVIEW_BODY_MAX_LENGTH = 2000;
 /** Flag / hide reason bounds — keep in sync with SQL CHECKs (#103). */
 export const REVIEW_FLAG_REASON_MAX_LENGTH = 500;
 export const REVIEW_HIDE_REASON_MAX_LENGTH = 500;
+
+/**
+ * Owner reply body max — keep in sync with campground_reviews_owner_reply_chk
+ * (literal 2000 in SQL; not aliased to body max).
+ */
+export const REVIEW_OWNER_REPLY_MAX_LENGTH = 2000;
 
 /** Page size for the guest campground detail review list (#103 pagination). */
 export const CAMPGROUND_REVIEWS_PAGE_LIMIT = 50;
@@ -165,26 +172,57 @@ export function parseReviewRating(value: unknown): ParseReviewRatingResult {
   return { ok: true, rating: n };
 }
 
+export type NormalizeReviewTextOk = { ok: true; text: string | null };
+export type NormalizeReviewTextErr = {
+  ok: false;
+  reason: "too_long" | "invalid";
+};
+export type NormalizeReviewTextResult =
+  | NormalizeReviewTextOk
+  | NormalizeReviewTextErr;
+
+export type NormalizeReviewTextOptions = {
+  /**
+   * Owner-reply path only: fold Unicode Zs / line separators into ASCII space
+   * and strip zero-width / BOM before emptiness / length checks.
+   * Guest body must leave typography intact (no rewrite).
+   */
+  foldUnicodeSpaces?: boolean;
+};
+
 /**
- * Normalize optional review body: keep newlines, strip other controls,
- * collapse runs of spaces/tabs (not newlines), trim, empty → null.
- * Rejects when still over {@link REVIEW_BODY_MAX_LENGTH} after normalize.
+ * Shared text normalize for guest body / owner reply.
+ * CRLF→LF; strip controls (keep LF); collapse runs of ASCII spaces/tabs per
+ * line; trim; empty → null. Each caller passes its own {@link max}
+ * (do not couple body/reply limits).
+ *
+ * Pass `{ foldUnicodeSpaces: true }` for owner reply (matches SQL
+ * `_campy_normalize_owner_reply`). Guest body omits that option so NBSP and
+ * similar stay in stored text; JS `.trim()` still treats them as empty.
  */
-export function parseReviewBody(value: unknown): ParseReviewBodyResult {
+export function normalizeReviewText(
+  value: unknown,
+  max: number,
+  options: NormalizeReviewTextOptions = {},
+): NormalizeReviewTextResult {
   if (value === null || value === undefined) {
-    return { ok: true, body: null };
+    return { ok: true, text: null };
   }
   if (typeof value !== "string") {
     return { ok: false, reason: "invalid" };
   }
 
-  // Normalize CRLF/CR → LF first so length + CHECK stay consistent with SQL.
   let normalized = value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  // Strip controls except LF (\n = U+000A). Keep tabs → space.
   normalized = normalized
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
     .replace(/\t/g, " ");
-  // Collapse horizontal whitespace per line; keep newlines; trim ends.
+  if (options.foldUnicodeSpaces) {
+    // Match SQL _campy_normalize_owner_reply: Unicode-space fold + strip
+    // ZWSP/WJ/BOM only (keep ZWNJ U+200C / ZWJ U+200D for emoji / scripts).
+    normalized = normalized
+      .replace(/[\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/g, " ")
+      .replace(/[\u200B\u2060\uFEFF]/g, "");
+  }
   normalized = normalized
     .split("\n")
     .map((line) => line.replace(/ {2,}/g, " ").trimEnd())
@@ -194,12 +232,35 @@ export function parseReviewBody(value: unknown): ParseReviewBodyResult {
     .trim();
 
   if (!normalized) {
-    return { ok: true, body: null };
+    return { ok: true, text: null };
   }
-  if (normalized.length > REVIEW_BODY_MAX_LENGTH) {
+  // Owner-reply: ZWJ/ZWNJ alone must not become an invisible public reply
+  // (SQL visibility test strips the full ZW range for emptiness only).
+  if (options.foldUnicodeSpaces) {
+    if (normalized.replace(/[\u200B-\u200D\u2060\uFEFF\s]/g, "") === "") {
+      return { ok: true, text: null };
+    }
+  } else if (!/[^\s]/.test(normalized)) {
+    return { ok: true, text: null };
+  }
+  if (normalized.length > max) {
     return { ok: false, reason: "too_long" };
   }
-  return { ok: true, body: normalized };
+  return { ok: true, text: normalized };
+}
+
+/**
+ * Normalize optional review body: keep newlines, strip other controls,
+ * collapse runs of spaces/tabs (not newlines), trim, empty → null.
+ * Does not fold Unicode spaces into ASCII (preserves guest typography).
+ * Rejects when still over {@link REVIEW_BODY_MAX_LENGTH} after normalize.
+ */
+export function parseReviewBody(value: unknown): ParseReviewBodyResult {
+  const normalized = normalizeReviewText(value, REVIEW_BODY_MAX_LENGTH);
+  if (!normalized.ok) {
+    return normalized;
+  }
+  return { ok: true, body: normalized.text };
 }
 
 /** Round average to one decimal; format with locale `Intl.NumberFormat`. */
@@ -364,3 +425,26 @@ export function parseReviewHideReason(value: unknown): ParseReviewReasonResult {
 
 /** Hard cap for support-admin open-flag groups (keep in sync with SQL default). */
 export const OPEN_FLAGGED_REVIEWS_PAGE_LIMIT = 50;
+
+export type ParseReviewOwnerReplyOk = { ok: true; reply: string | null };
+export type ParseReviewOwnerReplyResult =
+  | ParseReviewOwnerReplyOk
+  | ParseReviewBodyErr;
+
+/**
+ * Normalize optional owner reply. Empty / Unicode-space-only / ZW-only → null
+ * (clears). Folds Unicode spaces + strips ZW/BOM (SQL
+ * `_campy_normalize_owner_reply`). Max {@link REVIEW_OWNER_REPLY_MAX_LENGTH}
+ * — keep in sync with SQL CHECK (#103 L2.5 / #118).
+ */
+export function parseReviewOwnerReply(
+  value: unknown,
+): ParseReviewOwnerReplyResult {
+  const normalized = normalizeReviewText(value, REVIEW_OWNER_REPLY_MAX_LENGTH, {
+    foldUnicodeSpaces: true,
+  });
+  if (!normalized.ok) {
+    return normalized;
+  }
+  return { ok: true, reply: normalized.text };
+}

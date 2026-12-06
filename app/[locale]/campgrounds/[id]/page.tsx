@@ -19,6 +19,7 @@ import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-ame
 import { getCampgroundById } from "@/data/campgrounds/get-campground";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { canModerateCampgroundReviews } from "@/data/reviews/can-moderate-campground-reviews";
+import { canOwnerReplyCampgroundReviews } from "@/data/reviews/can-owner-reply-campground-reviews";
 import { getCampgroundReviewStats } from "@/data/reviews/get-campground-review-stats";
 import { getCampgroundReviews } from "@/data/reviews/get-campground-reviews";
 import { getMyCampgroundReviewsForCampground } from "@/data/reviews/get-my-campground-reviews";
@@ -161,21 +162,29 @@ export default async function CampgroundDetailsPage({
         reviewable: null,
         myReviews: null,
         canModerate: false,
+        canOwnerReply: false,
         flaggedReviewIds: [] as string[],
       };
     }
-    const [reviewable, myReviews, moderateResult, flaggedResult] =
-      await Promise.all([
-        getMyReviewableBookingsForCampground(u.id, id),
-        getMyCampgroundReviewsForCampground(id),
-        canModerateCampgroundReviews(id),
-        getMyFlaggedReviewIdsForCampground(id),
-      ]);
+    const [
+      reviewable,
+      myReviews,
+      moderateResult,
+      ownerReplyResult,
+      flaggedResult,
+    ] = await Promise.all([
+      getMyReviewableBookingsForCampground(u.id, id),
+      getMyCampgroundReviewsForCampground(id),
+      canModerateCampgroundReviews(id),
+      canOwnerReplyCampgroundReviews(id),
+      getMyFlaggedReviewIdsForCampground(id),
+    ]);
     return {
       user: u,
       reviewable,
       myReviews,
       canModerate: moderateResult.success ? moderateResult.data : false,
+      canOwnerReply: ownerReplyResult.success ? ownerReplyResult.data : false,
       flaggedReviewIds: flaggedResult.success ? flaggedResult.data : [],
     };
   });
@@ -223,6 +232,7 @@ export default async function CampgroundDetailsPage({
   let reviewableBookings: ReviewableBooking[] = [];
   let myReviews: CampgroundReview[] = [];
   const canModerate = authBundle.canModerate === true;
+  const canOwnerReply = authBundle.canOwnerReply === true;
   const flaggedReviewIds = authBundle.flaggedReviewIds ?? [];
   if (authBundle.reviewable) {
     if (authBundle.reviewable.success) {
@@ -524,6 +534,7 @@ export default async function CampgroundDetailsPage({
                 signedIn={Boolean(user)}
                 signInHref={signInHref}
                 canModerate={canModerate}
+                canOwnerReply={canOwnerReply}
                 flaggedReviewIds={flaggedReviewIds}
               />
             </CardContent>

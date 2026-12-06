@@ -26,6 +26,11 @@ export const DbErrorCode = {
   DB_REVIEW_OWN_PARK: "DB_REVIEW_OWN_PARK",
   /** Review UPDATE refused — booking no longer confirmed (U0005 not_confirmed). */
   DB_REVIEW_EDIT_BLOCKED: "DB_REVIEW_EDIT_BLOCKED",
+  /**
+   * Owner reply refused — booking no longer confirmed (U0005 not_confirmed on
+   * set_campground_review_owner_reply). Owner-facing copy; not guest eligibility.
+   */
+  DB_REVIEW_REPLY_NOT_AVAILABLE: "DB_REVIEW_REPLY_NOT_AVAILABLE",
   /** Review flag refused — self / not public (U0005 self_flag | not_flaggable). */
   DB_REVIEW_FLAG_NOT_ALLOWED: "DB_REVIEW_FLAG_NOT_ALLOWED",
   /** Review flag rate limited (U0006 flag_rate_limited). */

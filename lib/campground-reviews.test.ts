@@ -8,10 +8,12 @@ import {
   parseReviewFlagReason,
   parseReviewHideReason,
   parseReviewListCursor,
+  parseReviewOwnerReply,
   parseReviewRating,
   planCampgroundReviewUpdate,
   REVIEW_BODY_MAX_LENGTH,
   REVIEW_FLAG_REASON_MAX_LENGTH,
+  REVIEW_OWNER_REPLY_MAX_LENGTH,
   REVIEW_RATING_MAX,
   REVIEW_RATING_MIN,
   roundAverageRating,
@@ -67,6 +69,20 @@ describe("parseReviewBody", () => {
     assert.deepEqual(parseReviewBody("  Great  park \n"), {
       ok: true,
       body: "Great park",
+    });
+  });
+
+  it("does not rewrite Unicode spaces in guest body typography", () => {
+    assert.deepEqual(parseReviewBody("Great\u00A0park"), {
+      ok: true,
+      body: "Great\u00A0park",
+    });
+  });
+
+  it("treats NBSP-only body as empty via trim (no stored rewrite)", () => {
+    assert.deepEqual(parseReviewBody("\u00A0\u00A0"), {
+      ok: true,
+      body: null,
     });
   });
 
@@ -276,6 +292,70 @@ describe("takeReviewListPage", () => {
     const page = takeReviewListPage(rows, 2);
     assert.equal(page.hasMore, true);
     assert.deepEqual(page.nextCursor, { createdAt: sameTs, id: idLo });
+  });
+});
+
+describe("parseReviewOwnerReply", () => {
+  it("treats empty / whitespace / NBSP-only / ZWSP-only as null (clear reply)", () => {
+    assert.deepEqual(parseReviewOwnerReply(null), { ok: true, reply: null });
+    assert.deepEqual(parseReviewOwnerReply(""), { ok: true, reply: null });
+    assert.deepEqual(parseReviewOwnerReply("   \n"), { ok: true, reply: null });
+    assert.deepEqual(parseReviewOwnerReply("\u00A0\u00A0"), {
+      ok: true,
+      reply: null,
+    });
+    assert.deepEqual(parseReviewOwnerReply("\u200B\u2060\uFEFF"), {
+      ok: true,
+      reply: null,
+    });
+  });
+
+  it("folds Unicode spaces and strips ZWSP/WJ/BOM; keeps ZWJ/ZWNJ", () => {
+    assert.deepEqual(parseReviewOwnerReply("Thanks\u00A0guest\u200B!"), {
+      ok: true,
+      reply: "Thanks guest!",
+    });
+    // Family emoji uses ZWJ (U+200D) between code points.
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    assert.deepEqual(parseReviewOwnerReply(`${family} Thanks!`), {
+      ok: true,
+      reply: `${family} Thanks!`,
+    });
+    // ZWNJ kept for scripts that need it.
+    assert.deepEqual(parseReviewOwnerReply("a\u200Cb"), {
+      ok: true,
+      reply: "a\u200Cb",
+    });
+  });
+
+  it("treats ZWJ/ZWNJ-only as null (no invisible public reply)", () => {
+    assert.deepEqual(parseReviewOwnerReply("\u200D"), {
+      ok: true,
+      reply: null,
+    });
+    assert.deepEqual(parseReviewOwnerReply("\u200C\u200D"), {
+      ok: true,
+      reply: null,
+    });
+  });
+
+  it("accepts a normalized reply", () => {
+    assert.deepEqual(parseReviewOwnerReply("Thanks for visiting!\nCome again"), {
+      ok: true,
+      reply: "Thanks for visiting!\nCome again",
+    });
+  });
+
+  it("uses its own max (not body alias)", () => {
+    assert.equal(REVIEW_OWNER_REPLY_MAX_LENGTH, 2000);
+    assert.deepEqual(
+      parseReviewOwnerReply("a".repeat(REVIEW_OWNER_REPLY_MAX_LENGTH + 1)),
+      { ok: false, reason: "too_long" },
+    );
+    assert.deepEqual(parseReviewOwnerReply(12), {
+      ok: false,
+      reason: "invalid",
+    });
   });
 });
 

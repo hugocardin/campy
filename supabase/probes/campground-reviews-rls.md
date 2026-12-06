@@ -20,9 +20,14 @@ Migrations:
 - `20261206030453_campground_review_can_unhide.sql` — `campground_reviews_can_unhide` for UI gating
 - `20261206030901_campground_review_can_unhide_moderate_only.sql` — can_unhide returns only moderatable hidden rows
 - `20261206031723_admin_flagged_reviews_queue.sql` — support-admin queue RPCs + owner-hide audit flag (L2.4)
+- `20261206031901_campground_review_owner_reply.sql` — `owner_reply` + `owner_replied_at`, `set_campground_review_owner_reply`, list RPC columns (#103 L2.5)
 - `20261206032647_admin_flagged_reviews_queue_review_fix.sql` — trusted-path can_moderate; required hide reason; list cap + has_more; reopen dismissed flags (#117)
+- `20261206032815_campground_review_owner_reply_review_fix.sql` — `owner_replied_by` (no public grant); park-owner-only write; `booking_confirmed` required; Unicode-space normalize; RPC returns `(id, campground_id)` (#118)
 - `20261206033358_admin_flagged_reviews_queue_review_round2.sql` — final list ORDER BY; my_flagged omits dismissed; reopen dismissed only after edit (#117)
+- `20261206033538_campground_review_owner_reply_review_round2.sql` — pair CHECK reply↔replied_at only (`owner_replied_by` nullable on SET NULL); ZW/BOM strip in normalize (#118)
 - `20261206033831_admin_flagged_reviews_queue_review_round3.sql` — my_flagged omit dismissed only when edited_at > flag.created_at; reopen copies is_owner_flag (#117)
+- `20261206034513_campground_review_owner_reply_zwj_preserve.sql` — strip ZWSP/WJ/BOM only; keep ZWNJ/ZWJ (#118)
+- `20261206034828_campground_review_owner_reply_zwj_empty.sql` — ZWJ/ZWNJ-only → NULL via visibility test (#118)
 
 ## Policy matrix (public list)
 
@@ -44,8 +49,9 @@ WHERE table_schema = 'public'
   AND privilege_type = 'SELECT'
 ORDER BY grantee, column_name;
 -- anon + authenticated: id, campground_id, rating, body, author_display_name,
--- created_at, updated_at, edited_at, hidden_at, booking_confirmed
--- NOT user_id / booking_id
+-- created_at, updated_at, edited_at, hidden_at, booking_confirmed,
+-- owner_reply, owner_replied_at
+-- NOT user_id / booking_id / hidden_by / hidden_reason / owner_replied_by
 
 SELECT has_table_privilege('authenticated', 'public.campground_reviews', 'DELETE');
 -- true (RLS delete_platform_admin still gates who can delete)
@@ -461,3 +467,335 @@ SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
 
 ROLLBACK;
 ```
+
+## 7. Owner public reply (#103 L2.5 / #118)
+
+Migrations: `20261206031901` → `20261206032815` → `20261206033538` → `20261206034513` → `20261206034828`.
+
+| Actor | `set_campground_review_owner_reply` | Direct `UPDATE owner_reply` | Sees reply in `list_public_*` |
+| --- | --- | --- | --- |
+| **anon** | no | no | yes (public cols) |
+| **auth guest / review author** | no (`42501`) | frozen (no GUC) | yes when public |
+| **park owner** | yes (own parks; `booking_confirmed`) | frozen without GUC | yes when public |
+| **admin / platform_admin** | no for V1 (`42501`; reply-as-park deferred) | frozen without GUC | yes when public |
+
+Self-contained fixture (DISABLE TRIGGER → insert → ENABLE → probe → `ROLLBACK`).
+Fill placeholders from a local park/site/owner/guest (do not commit real account IDs).
+
+```sql
+BEGIN;
+
+-- Placeholders (local only — never commit real profile/campground UUIDs):
+-- <campground_id> <park_owner_id> <site_id> <review_author_id> <unrelated_user_id>
+
+ALTER TABLE public.bookings DISABLE TRIGGER USER;
+ALTER TABLE public.campground_reviews DISABLE TRIGGER USER;
+
+INSERT INTO public.bookings (
+  id, user_id, site_id, check_in, check_out, total_price, status_id, guest_count
+) VALUES
+  (
+    'a1111111-1111-4111-8111-111111111111',
+    '<review_author_id>',
+    '<site_id>',
+    '2024-06-01', '2024-06-04', 120, 2, 2
+  ),
+  (
+    'a2222222-2222-4222-8222-222222222222',
+    '<review_author_id>',
+    '<site_id>',
+    '2024-07-01', '2024-07-04', 120, 3, 2
+  );
+
+INSERT INTO public.campground_reviews (
+  id, booking_id, user_id, campground_id, rating, body,
+  author_display_name, booking_confirmed, created_at, updated_at
+) VALUES
+  (
+    'b1111111-1111-4111-8111-111111111111',
+    'a1111111-1111-4111-8111-111111111111',
+    '<review_author_id>',
+    '<campground_id>',
+    5, 'Nice stay', 'Alex', true, now(), now()
+  ),
+  (
+    'b2222222-2222-4222-8222-222222222222',
+    'a2222222-2222-4222-8222-222222222222',
+    '<review_author_id>',
+    '<campground_id>',
+    4, 'Cancelled stay review', 'Alex', false, now(), now()
+  );
+
+ALTER TABLE public.bookings ENABLE TRIGGER USER;
+ALTER TABLE public.campground_reviews ENABLE TRIGGER USER;
+
+-- 7a. Non-owner JWT → 42501
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<unrelated_user_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<unrelated_user_id>', true);
+SELECT set_config('request.jwt.claim.role', 'authenticated', true);
+DO $$
+BEGIN
+  PERFORM public.set_campground_review_owner_reply(
+    'b1111111-1111-4111-8111-111111111111'::uuid,
+    'Nope'
+  );
+  RAISE EXCEPTION 'expected 42501';
+EXCEPTION
+  WHEN insufficient_privilege THEN
+    RAISE NOTICE '7a ok: %', SQLERRM;
+END $$;
+
+-- 7b. Direct UPDATE without GUC freezes reply (author JWT)
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<review_author_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<review_author_id>', true);
+UPDATE public.campground_reviews
+SET owner_reply = 'should not stick', owner_replied_at = now()
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+SELECT owner_reply IS NULL AS frozen_ok
+FROM public.campground_reviews
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+-- expect frozen_ok true
+
+-- 7c. Park-owner JWT: set / clear; pair CHECK; same text keeps replied_at
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<park_owner_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+SELECT * FROM public.set_campground_review_owner_reply(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  'Thanks for staying!'
+);
+-- expect (id, campground_id); owner_reply set; owner_replied_by = owner
+
+SELECT owner_replied_at AS first_at
+FROM public.campground_reviews
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+
+SELECT * FROM public.set_campground_review_owner_reply(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  'Thanks for staying!'
+);
+-- same text → owner_replied_at unchanged (trigger keeps OLD when text equal)
+
+SELECT * FROM public.set_campground_review_owner_reply(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  NULL
+);
+-- owner_reply / owner_replied_at / owner_replied_by NULL
+
+-- 7d. Hide path cannot change owner_reply
+SELECT public.set_campground_review_owner_reply(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  'Park says hi'
+);
+SELECT public.set_campground_review_hidden(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  true,
+  'temp'
+);
+SELECT owner_reply, hidden_at IS NOT NULL AS hidden
+FROM public.campground_reviews
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+-- expect owner_reply still 'Park says hi', hidden true
+
+SELECT public.set_campground_review_hidden(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  false,
+  NULL
+);
+
+-- 7e. Cancelled booking (booking_confirmed=false) → U0005 not_confirmed
+DO $$
+DECLARE
+  v_detail text;
+BEGIN
+  BEGIN
+    PERFORM public.set_campground_review_owner_reply(
+      'b2222222-2222-4222-8222-222222222222'::uuid,
+      'x'
+    );
+    RAISE EXCEPTION 'expected U0005 not_confirmed';
+  EXCEPTION
+    WHEN SQLSTATE 'U0005' THEN
+      GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
+      IF v_detail IS DISTINCT FROM 'not_confirmed' THEN
+        RAISE EXCEPTION '7e unexpected detail: %', v_detail;
+      END IF;
+      RAISE NOTICE '7e ok detail=%', v_detail;
+  END;
+END $$;
+
+-- 7f. NBSP / ZWSP-only → NULL; keep ZWJ emoji; strip ZWSP from mixed text
+SELECT * FROM public.set_campground_review_owner_reply(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  U&'\00A0\00A0'
+);
+SELECT owner_reply IS NULL AS nbsp_cleared
+FROM public.campground_reviews
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+-- expect nbsp_cleared true
+
+SELECT * FROM public.set_campground_review_owner_reply(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  U&'\200B\2060\FEFF'
+);
+SELECT owner_reply IS NULL AS zwsp_cleared
+FROM public.campground_reviews
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+-- expect zwsp_cleared true
+
+SELECT * FROM public.set_campground_review_owner_reply(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  U&'\1F468\200D\1F469\200D\1F467 Thanks!'
+);
+SELECT owner_reply LIKE U&'%\200D%' AS zwj_kept,
+       owner_reply LIKE '%Thanks!' AS text_ok
+FROM public.campground_reviews
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+-- expect zwj_kept true, text_ok true
+
+-- ZWJ/ZWNJ-only → NULL (visibility test; no invisible public reply)
+SELECT * FROM public.set_campground_review_owner_reply(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  U&'\200D'
+);
+SELECT owner_reply IS NULL AS zwj_only_cleared
+FROM public.campground_reviews
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+-- expect zwj_only_cleared true
+
+SELECT * FROM public.set_campground_review_owner_reply(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  U&'Hi\200B guest'
+);
+SELECT owner_reply
+FROM public.campground_reviews
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+-- expect 'Hi guest'
+
+-- 7g. list_public as anon returns reply cols; hidden review not listed
+SELECT public.set_campground_review_hidden(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  true,
+  'hide for list'
+);
+SET LOCAL ROLE anon;
+RESET request.jwt.claims;
+SELECT id, owner_reply, owner_replied_at
+FROM public.list_public_campground_reviews(
+  '<campground_id>'::uuid,
+  50,
+  NULL,
+  NULL
+)
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+-- expect 0 rows (hidden)
+
+RESET ROLE;
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<park_owner_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+SELECT public.set_campground_review_hidden(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  false,
+  NULL
+);
+SET LOCAL ROLE anon;
+RESET request.jwt.claims;
+SELECT id, owner_reply
+FROM public.list_public_campground_reviews(
+  '<campground_id>'::uuid,
+  50,
+  NULL,
+  NULL
+)
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+-- expect one row with owner_reply 'Hi guest'
+
+-- 7h. Author edit still sets edited_at; owner_reply unchanged
+RESET ROLE;
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<review_author_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<review_author_id>', true);
+UPDATE public.campground_reviews
+SET body = 'Nice stay (edited)', rating = 4
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+SELECT
+  body,
+  owner_reply,
+  edited_at IS NOT NULL AS edited,
+  edited_at > owner_replied_at AS edited_after_reply
+FROM public.campground_reviews
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+-- expect body updated, owner_reply still 'Hi guest', edited true, edited_after_reply true
+
+-- 7i. Soft-deleted author: park owner can still reply (U0001 skipped on owner_reply path)
+RESET ROLE;
+UPDATE public.profiles
+SET deleted_at = now()
+WHERE id = '<review_author_id>'::uuid;
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<park_owner_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+SELECT * FROM public.set_campground_review_owner_reply(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  'Still ok after author soft-delete'
+);
+-- expect success
+UPDATE public.profiles
+SET deleted_at = NULL
+WHERE id = '<review_author_id>'::uuid;
+
+-- 7j. owner_replied_by may be NULL while reply set (SET NULL / pair CHECK)
+RESET ROLE;
+UPDATE public.campground_reviews
+SET owner_replied_by = NULL
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+-- expect OK (pair CHECK only couples reply ↔ replied_at)
+
+ROLLBACK;
+```
+
+**Live results (2026-12-05 evening America/Tijuana, project DB):** service-SQL DO block covered RPC paths 7a/7c–7g/7i–7j (`PROBE_ROLLBACK_OK`; fixture rolled back). After `20261206034513`/`20261206034828`: ZWJ kept with visible text; ZWSP-only and ZWJ/ZWNJ-only → NULL.
+
+**Parked on #103 (leave open):** run trigger freeze (7b), author `edited_at` stamp (7h), and soft-deleted-author **edit** (`U0001`) under real PostgREST user JWTs — `session_user=postgres` is always a trusted writer via MCP/`execute_sql`, so those branches cannot be exercised there. Keep placeholders in this doc; fill IDs locally only.
+
+**Also deferred (#103):** notify review author when park replies; admin/platform_admin reply-as-park (show as Campy team vs park).
+

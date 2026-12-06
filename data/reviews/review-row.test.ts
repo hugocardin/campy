@@ -87,6 +87,28 @@ describe("toReview stay metadata (#112)", () => {
   });
 });
 
+describe("toReview owner reply (#103 L2.5)", () => {
+  it("maps owner_reply / owner_replied_at", () => {
+    const review = toReview({
+      ...BASE_ROW,
+      owner_reply: "Thanks for staying!",
+      owner_replied_at: "2026-12-05T18:00:00.000Z",
+    });
+    assert.equal(review.ownerReply, "Thanks for staying!");
+    assert.equal(review.ownerRepliedAt, "2026-12-05T18:00:00.000Z");
+  });
+
+  it("preserves null owner reply (no reply yet)", () => {
+    const review = toReview({
+      ...BASE_ROW,
+      owner_reply: null,
+      owner_replied_at: null,
+    });
+    assert.equal(review.ownerReply, null);
+    assert.equal(review.ownerRepliedAt, null);
+  });
+});
+
 describe("isEditableOwnReview", () => {
   it("requires confirmed booking and non-hidden", () => {
     assert.equal(

@@ -25,6 +25,10 @@ export type CampgroundReview = {
    * Owners: only hides they made; admin/platform_admin: any.
    */
   canUnhide?: boolean;
+  /** One public park response (null = none). Guest-visible (#103 L2.5). */
+  ownerReply?: string | null;
+  /** When ownerReply was last set; null when no reply. */
+  ownerRepliedAt?: string | null;
   /**
    * Own-review loads only — stay site + dates for edit-select labels (#112).
    * Never includes booking_id.

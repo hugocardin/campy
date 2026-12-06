@@ -209,6 +209,17 @@
       "unhideSubmit": "Réafficher l'avis",
       "hiddenLabel": "Masqué pour les visiteurs",
       "hiddenByOtherModerator": "Masqué par un autre modérateur",
+      "ownerReplyHeading": "Réponse du camping",
+      "ownerReplyOpen": "Répondre publiquement",
+      "ownerReplyEdit": "Modifier la réponse du camping",
+      "ownerReplyLabel": "Réponse publique",
+      "ownerReplyPlaceholder": "Remerciez le visiteur ou répondez à ses commentaires",
+      "ownerReplyHint": "Jusqu'à {max} caractères. Les visiteurs voient ceci sous l'avis.",
+      "ownerReplyHiddenNote": "Cet avis est masqué — les visiteurs ne verront pas votre réponse tant qu'il n'est pas réaffiché.",
+      "ownerReplyEditedAfter": "Avis modifié après la réponse du camping",
+      "ownerReplySubmit": "Enregistrer la réponse",
+      "ownerReplyClear": "Supprimer la réponse",
+      "ownerReplyClearConfirm": "Supprimer la réponse définitivement\u00A0?",
       "errors": {
         "ratingRequired": "Choisissez une note de 1 à 5.",
         "bodyTooLong": "Limitez votre avis à {max} caractères.",
@@ -218,7 +229,9 @@
         "flagReasonTooLong": "Limitez le motif à {max} caractères.",
         "hideReasonRequired": "Indiquez un motif de masquage.",
         "hideReasonInvalid": "Ce motif de masquage n'est pas valide. Modifiez-le et réessayez.",
-        "hideReasonTooLong": "Limitez le motif de masquage à {max} caractères."
+        "hideReasonTooLong": "Limitez le motif de masquage à {max} caractères.",
+        "ownerReplyInvalid": "Ce texte de réponse n'est pas valide. Modifiez-le et réessayez.",
+        "ownerReplyTooLong": "Limitez la réponse du camping à {max} caractères."
       }
     },
     "bookmark": {
