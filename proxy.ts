@@ -1,5 +1,5 @@
-import createMiddleware from "next-intl/middleware";
 import { NextRequest, NextResponse } from "next/server";
+import { handleI18nRouting } from "./i18n/middleware";
 import { routing } from "./i18n/routing";
 import { createServerClient } from "@supabase/ssr";
 import { getUserRoleName } from "@/data/users/get-user-role";
@@ -8,8 +8,6 @@ import { isUuid } from "./lib/is-uuid";
 import { stripLocalePrefix } from "./lib/locale-path";
 import { canAccessPlatformAdminPath } from "./lib/platform-admin-access";
 import { routes } from "./lib/routes";
-
-const handleI18nRouting = createMiddleware(routing);
 
 /** Known static asset extensions — not a blanket "any path with a dot". */
 const STATIC_ASSET_EXT =
