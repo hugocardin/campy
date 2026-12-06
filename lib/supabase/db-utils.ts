@@ -177,14 +177,11 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
       return DbErrorCode.DB_REVIEW_FLAG_RATE_LIMITED;
 
     case "42501": // insufficient_privilege
-      if (typeof error.details === "string") {
-        const detail = error.details.trim();
-        if (
-          detail === "cannot_unhide_others_hide" ||
-          detail === "cannot_unhide_platform_admin"
-        ) {
-          return DbErrorCode.DB_REVIEW_CANNOT_UNHIDE;
-        }
+      if (
+        typeof error.details === "string" &&
+        error.details.trim() === "cannot_unhide_others_hide"
+      ) {
+        return DbErrorCode.DB_REVIEW_CANNOT_UNHIDE;
       }
       return DbErrorCode.DB_PERMISSION_DENIED;
 

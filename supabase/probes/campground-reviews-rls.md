@@ -15,6 +15,10 @@ Migrations:
 - `20261206024305_campground_reviews_my_reviews_left_join.sql` — LEFT JOIN bookings/sites so edit list never drops rows
 - `20261206024732_campground_reviews_list_pagination_public_predicate.sql` — explicit public predicate + row-value keyset + RAISE on p_limit (#114 review)
 - `20261206024118_campground_review_flags_moderation.sql` — flags table + hide/unhide RPC (#103)
+- `20261206025204_campground_review_flags_moderation_review_fix.sql` — review-fix (grants, transitions)
+- `20261206025942_campground_review_flags_moderation_owner_unhide.sql` — owner may only unhide own hides
+- `20261206030453_campground_review_can_unhide.sql` — `campground_reviews_can_unhide` for UI gating
+- `20261206030901_campground_review_can_unhide_moderate_only.sql` — can_unhide returns only moderatable hidden rows
 
 ## Policy matrix (public list)
 
@@ -421,9 +425,9 @@ SELECT id FROM public.list_public_campground_reviews(
 ROLLBACK;
 ```
 
-## 6. Flags + moderation (#103 / `20261206024118`)
+## 6. Flags + moderation (#103 / #115)
 
-Migrations tip: `20261206024118` + `campground_review_flags_moderation_review_fix`.
+Migrations tip: `20261206024118` → `25204` → `25942` → `30453` → `30901`.
 
 | Actor | Flag insert (RPC) | Hide/unhide RPC | See hidden reviews | Flags SELECT |
 | --- | --- | --- | --- | --- |

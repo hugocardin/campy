@@ -29,7 +29,7 @@ import { REVIEW_SELECT, toReview, type ReviewRow } from "./review-row";
 export type { CampgroundReviewsPage };
 
 export type GetCampgroundReviewsOptions = {
-  /** When true, first page includes hidden rows visible to moderators via RLS. */
+  /** When true, pages include hidden rows visible to moderators via RLS. */
   includeModeratorHidden?: boolean;
 };
 
@@ -77,12 +77,14 @@ async function fetchPublicReviewsPage(
 }
 
 /**
- * First page for moderators: direct table SELECT (RLS exposes hidden rows).
+ * Moderator pages: direct table SELECT (RLS exposes hidden rows) with the
+ * same (created_at DESC, id DESC) keyset as the public RPC.
  * Always filters `booking_confirmed` so cancelled-booking reviews stay out.
  */
 async function fetchModeratorReviewsPage(
   campgroundId: string,
   limit: number,
+  cursor: ReviewListCursor | null,
 ): Promise<ActionResult<CampgroundReviewsPage & { reviews: CampgroundReview[] }>> {
   if (!isUuid(campgroundId)) {
     return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
@@ -94,16 +96,24 @@ async function fetchModeratorReviewsPage(
   const fetchLimit = Math.min(pageLimit + 1, CAMPGROUND_REVIEWS_RPC_LIMIT_MAX);
 
   const supabase = await createClient();
-  const result = await handleDbResponse(
-    supabase
-      .from("campground_reviews")
-      .select(REVIEW_SELECT)
-      .eq("campground_id", campgroundId)
-      .eq("booking_confirmed", true)
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(fetchLimit),
-  );
+  let query = supabase
+    .from("campground_reviews")
+    .select(REVIEW_SELECT)
+    .eq("campground_id", campgroundId)
+    .eq("booking_confirmed", true)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(fetchLimit);
+
+  if (cursor) {
+    // (created_at, id) < (cursor) in DESC page order. Quote timestamptz for PostgREST.
+    const ts = `"${cursor.createdAt.replaceAll('"', "")}"`;
+    query = query.or(
+      `created_at.lt.${ts},and(created_at.eq.${ts},id.lt.${cursor.id})`,
+    );
+  }
+
+  const result = await handleDbResponse(query);
 
   if (!result.success) {
     return result;
@@ -161,7 +171,7 @@ async function attachCanUnhide(
  * First page of reviews for a park (newest first).
  * Default: public RPC (`hidden_at IS NULL AND booking_confirmed`).
  * With `includeModeratorHidden`: table path so moderators see hidden rows.
- * Use {@link loadMoreCampgroundReviews} for subsequent public keyset pages (#103/#114).
+ * Use {@link loadMoreCampgroundReviews} for subsequent keyset pages (#103/#114).
  */
 export const getCampgroundReviews = cache(
   async (
@@ -173,7 +183,7 @@ export const getCampgroundReviews = cache(
   > => {
     try {
       if (options.includeModeratorHidden) {
-        return await fetchModeratorReviewsPage(campgroundId, limit);
+        return await fetchModeratorReviewsPage(campgroundId, limit, null);
       }
       return await fetchPublicReviewsPage(campgroundId, limit, null);
     } catch (err) {
@@ -182,14 +192,20 @@ export const getCampgroundReviews = cache(
   },
 );
 
+export type LoadMoreCampgroundReviewsOptions = {
+  /** Keep moderator table path + canUnhide on later pages (#115). */
+  includeModeratorHidden?: boolean;
+};
+
 /**
- * Next keyset page after `cursor` (created_at, id). Not cached — load-more
- * clicks must always hit the public RPC (hidden rows excluded).
+ * Next keyset page after `cursor` (created_at, id). Not cached.
+ * Public: RPC (hidden excluded). Moderator: table path + attachCanUnhide.
  */
 export async function loadMoreCampgroundReviews(
   campgroundId: string,
   cursor: { createdAt: unknown; id: unknown },
   limit = CAMPGROUND_REVIEWS_PAGE_LIMIT,
+  options: LoadMoreCampgroundReviewsOptions = {},
 ): Promise<
   ActionResult<CampgroundReviewsPage & { reviews: CampgroundReview[] }>
 > {
@@ -199,6 +215,13 @@ export async function loadMoreCampgroundReviews(
       return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
         field: "cursor",
       });
+    }
+    if (options.includeModeratorHidden) {
+      return await fetchModeratorReviewsPage(
+        campgroundId,
+        limit,
+        parsed.cursor,
+      );
     }
     return await fetchPublicReviewsPage(campgroundId, limit, parsed.cursor);
   } catch (err) {

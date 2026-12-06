@@ -763,6 +763,7 @@ export default function CampgroundReviewsClient({
         campgroundId,
         afterCreatedAt: listNextCursor.createdAt,
         afterId: listNextCursor.id,
+        includeModeratorHidden: canModerate,
       });
 
       if (!result.success) {

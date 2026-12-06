@@ -45,6 +45,8 @@ export type LoadMoreCampgroundReviewsInput = {
   campgroundId: string;
   afterCreatedAt: unknown;
   afterId: unknown;
+  /** Moderators: continue on table path so hidden rows stay reachable (#115). */
+  includeModeratorHidden?: unknown;
 };
 
 function revalidateReviewPages(campgroundId: string) {
@@ -161,8 +163,9 @@ export async function createCampgroundReviewAction(
 }
 
 /**
- * Next page of public reviews for a park (keyset on created_at, id).
+ * Next page of reviews for a park (keyset on created_at, id).
  * Does not revalidate — append-only client list (#103 pagination).
+ * Pass `includeModeratorHidden` so owners/admins keep seeing hidden rows.
  */
 export async function loadMoreCampgroundReviewsAction(
   input: LoadMoreCampgroundReviewsInput,
@@ -184,10 +187,17 @@ export async function loadMoreCampgroundReviewsAction(
       });
     }
 
-    return await loadMoreCampgroundReviews(campgroundId, {
-      createdAt: input.afterCreatedAt,
-      id: input.afterId,
-    });
+    return await loadMoreCampgroundReviews(
+      campgroundId,
+      {
+        createdAt: input.afterCreatedAt,
+        id: input.afterId,
+      },
+      undefined,
+      {
+        includeModeratorHidden: input.includeModeratorHidden === true,
+      },
+    );
   } catch (err) {
     return handleUnexpectedError(err);
   }
