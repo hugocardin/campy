@@ -10,7 +10,9 @@ Migrations:
 - `20261206021116_campground_reviews_edited_at.sql` — `edited_at`, own-review RPC (#103 edit UI); keeps direct `owner_id` EXISTS guard
 - `20261206021206_campground_reviews_edited_at_keep_owner_guard.sql` — live-only repair (no-op on fresh reset; EXISTS + edited_at)
 - `20261206022456_campground_reviews_my_reviews_rpc.sql` — `my_campground_reviews(uuid)` returns own rows
+- `20261206023814_campground_reviews_my_reviews_stay_meta.sql` — same RPC + stay `site_name` / `check_in` / `check_out` (still no `booking_id`)
 - `20261206024019_campground_reviews_list_pagination.sql` — public list keyset RPC + index `(campground_id, created_at DESC, id DESC)` (#103 pagination)
+- `20261206024305_campground_reviews_my_reviews_left_join.sql` — LEFT JOIN bookings/sites so edit list never drops rows
 - `20261206024732_campground_reviews_list_pagination_public_predicate.sql` — explicit public predicate + row-value keyset + RAISE on p_limit (#114 review)
 
 ## Policy matrix (public list)
@@ -173,7 +175,40 @@ VALUES (
 ROLLBACK;
 ```
 
-## 4. `edited_at` rules (#103 / #111)
+## 4. `my_campground_reviews` stay labels (#112)
+
+RPC returns `site_name` / `check_in` / `check_out` (not `booking_id`) for the
+edit-select. Replace `<campground_id>` / `<guest_user_id>`.
+
+```sql
+BEGIN;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<guest_user_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+
+SELECT id, rating, site_name, check_in, check_out, booking_confirmed
+FROM public.my_campground_reviews('<campground_id>'::uuid);
+-- expect stay columns populated when booking/site exist; null stay OK
+-- (LEFT JOIN); no booking_id column
+
+ROLLBACK;
+```
+
+Also confirm definition uses LEFT JOIN:
+
+```sql
+SELECT pg_get_functiondef('public.my_campground_reviews(uuid)'::regprocedure);
+-- expect LEFT JOIN public.bookings / LEFT JOIN public.sites
+```
+
+## 5. `edited_at` rules (#103 / #111)
 
 Trigger bumps `edited_at` only when the **row owner** changes `rating` or
 `body` (after normalize). Admin hide, anonymize, and `booking_confirmed` sync

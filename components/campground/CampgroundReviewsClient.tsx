@@ -26,6 +26,11 @@ import {
   translateErrorCode,
   withErrorReference,
 } from "@/lib/errors";
+import {
+  disambiguateEditReviewOptions,
+  formatEditReviewOption,
+  formatStayLabel,
+} from "@/lib/review-labels";
 import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { Star } from "lucide-react";
@@ -58,27 +63,6 @@ function reviewsPageKey(reviews: CampgroundReview[] | null): string {
   return reviews
     .map((r) => `${r.id}:${r.updatedAt}:${r.editedAt ?? ""}`)
     .join(",");
-}
-
-function formatStayLabel(
-  booking: ReviewableBooking,
-  locale: string,
-  t: (key: string, values?: Record<string, string>) => string,
-): string {
-  const checkIn = new Date(`${booking.checkIn}T00:00:00Z`);
-  const lastNight = new Date(`${booking.checkOut}T00:00:00Z`);
-  lastNight.setUTCDate(lastNight.getUTCDate() - 1);
-  const fmt = new Intl.DateTimeFormat(locale, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-  return t("stayLabel", {
-    site: booking.siteName,
-    checkIn: fmt.format(checkIn),
-    lastNight: fmt.format(lastNight),
-  });
 }
 
 function StarRatingDisplay({ rating }: { rating: number }) {
@@ -417,6 +401,26 @@ export default function CampgroundReviewsClient({
     [reviewableBookings, locale, t],
   );
 
+  const editReviewOptions = useMemo(() => {
+    // One reference instant per memo pass so compact year omit is stable
+    // across options (and injectable in tests via formatStayLabel `now`).
+    const now = new Date();
+    return disambiguateEditReviewOptions(
+      editableReviews.map((review) => ({
+        id: review.id,
+        label: formatEditReviewOption(
+          review,
+          locale,
+          createdAtFormatter,
+          t,
+          { now },
+        ),
+        createdAt: review.createdAt,
+      })),
+      createdAtFormatter,
+    );
+  }, [editableReviews, locale, createdAtFormatter, t]);
+
   const mapActionError = (result: {
     errorCode?: string;
     details?: Record<string, unknown>;
@@ -592,14 +596,9 @@ export default function CampgroundReviewsClient({
                 onChange={(e) => setEditReviewIdDraft(e.target.value)}
                 disabled={isPending}
               >
-                {editableReviews.map((review) => (
-                  <option key={review.id} value={review.id}>
-                    {t("editReviewOption", {
-                      rating: review.rating,
-                      date: createdAtFormatter.format(
-                        new Date(review.createdAt),
-                      ),
-                    })}
+                {editReviewOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
                   </option>
                 ))}
               </select>

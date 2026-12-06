@@ -17,6 +17,13 @@ export type CampgroundReview = {
   bookingConfirmed?: boolean;
   /** Own-review loads only — non-null when admin-hidden. */
   hiddenAt?: string | null;
+  /**
+   * Own-review loads only — stay site + dates for edit-select labels (#112).
+   * Never includes booking_id.
+   */
+  siteName?: string;
+  checkIn?: string;
+  checkOut?: string;
 };
 
 /** Aggregate for a park (from `v_campground_review_stats`). */
