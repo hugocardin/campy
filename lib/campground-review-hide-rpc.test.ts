@@ -22,19 +22,61 @@ function latestMigrationMatching(pattern: RegExp): string {
 }
 
 describe("canonical set_campground_review_hidden migration", () => {
-  it("keeps hide_rate_limited, role unhide gate, scoped reopen, elevated dismiss", () => {
+  it("keeps hide_rate_limited, role unhide gate, L2.4a rehide gate, scoped reopen, elevated dismiss", () => {
     const sql = latestMigrationMatching(
-      /FUNCTION public\.set_campground_review_hidden\(/,
+      /CREATE OR REPLACE FUNCTION public\.set_campground_review_hidden\(/,
     );
 
     assert.match(sql, /DETAIL = 'hide_rate_limited'/);
     assert.match(sql, /DETAIL = 'cannot_unhide_elevated_hide'/);
     assert.match(sql, /DETAIL = 'cannot_unhide_others_hide'/);
+    assert.match(sql, /DETAIL = 'cannot_hide_elevated_unhide'/);
     assert.match(sql, /v_hidden_by_role IS DISTINCT FROM 'owner'/);
+    // L2.4a: stamp on elevated unhide; clear stamp on hide; gate non-elevated.
+    assert.match(sql, /WHEN v_caller_elevated THEN now\(\)/);
+    assert.match(
+      sql,
+      /NOT v_caller_elevated\s+AND v_elevated_unhide_at IS NOT NULL/,
+    );
+    assert.match(
+      sql,
+      /hidden_by_role = CASE[\s\S]*?END,\s*(--[^\n]*\n\s*)*elevated_unhide_at = NULL,\s*updated_at = now\(\)\s*WHERE r\.id = p_review_id\s*AND r\.hidden_at IS NULL/,
+    );
     assert.match(sql, /f\.created_at <= v_hidden_at/);
     assert.match(
       sql,
       /IF v_caller_elevated THEN[\s\S]*?status = 'dismissed'[\s\S]*?source = 'report'/,
+    );
+  });
+});
+
+describe("canonical dismiss_campground_review_flags migration", () => {
+  it("stamps elevated_unhide_at only when review is visible", () => {
+    const sql = latestMigrationMatching(
+      /CREATE OR REPLACE FUNCTION public\.dismiss_campground_review_flags\(/,
+    );
+
+    assert.match(sql, /is_support_admin\(\)/);
+    assert.match(sql, /FOR UPDATE/);
+    assert.match(sql, /elevated_unhide_at = now\(\)/);
+    assert.match(sql, /campy\.review_moderate/);
+    assert.match(
+      sql,
+      /WHERE r\.id = p_review_id\s+AND r\.hidden_at IS NULL/,
+    );
+  });
+});
+
+describe("canonical campground_reviews_before_write migration", () => {
+  it("clears elevated_unhide_at only on guest content edit", () => {
+    // Require CREATE OR REPLACE (not COMMENT ON FUNCTION in a later stamp).
+    const sql = latestMigrationMatching(
+      /CREATE OR REPLACE FUNCTION public\.campground_reviews_before_write\(/,
+    );
+
+    assert.match(
+      sql,
+      /v_uid IS NOT DISTINCT FROM OLD\.user_id[\s\S]*?NEW\.edited_at := now\(\);\s*(--[^\n]*\n\s*)?NEW\.elevated_unhide_at := NULL;\s*END IF;/,
     );
   });
 });
