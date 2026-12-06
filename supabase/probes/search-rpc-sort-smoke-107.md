@@ -42,9 +42,11 @@ snapshot under `supabase/tests/fixtures/search-rpc-smoke/`, seeds one active
 park, **applies every `supabase/migrations/*.sql` newer than
 `MIGRATION_WATERMARK`** (watermark from live `schema_migrations`, preferring
 `max(version)` that has a matching file in the repo), proves the
-`extensions.*` apply path, then runs the smoke SQL. Bootstrap installs
-`pg_trgm` / `unaccent` into schema `extensions` (prod layout) and stubs
-`cron.schedule` / `cron.unschedule`. Refresh dumps with
+`extensions.*` layout with a read-only SELECT (`unaccent` /
+`word_similarity` / `OPERATOR(extensions.<%)` — no CREATE OR REPLACE),
+then runs the smoke SQL. Bootstrap installs `pg_trgm` / `unaccent` into
+schema `extensions` (prod layout) and stubs `cron.schedule` /
+`cron.unschedule`. Refresh dumps with
 `scripts/refresh-search-rpc-smoke-fixture.sh` when live schema drifts.
 
 ## Dedicated smoke login (live Campy, optional)

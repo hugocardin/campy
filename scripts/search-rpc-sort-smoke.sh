@@ -230,21 +230,17 @@ apply_migrations_after_watermark() {
   fi
 }
 
-# Prove raw migrations that call extensions.* can run on this fixture
-# (CREATE OR REPLACE — idempotent against the dump).
-prove_extensions_apply_path() {
+# Prove extensions.* layout matches prod (no CREATE OR REPLACE — do not
+# mutate campground_text_matches / leave a stale body for the smoke).
+prove_extensions_layout() {
   local db_url="$1"
-  local proof_mig="$MIG_DIR/20261116041259_campground_text_matches_word_similarity.sql"
-  if [[ ! -f "$proof_mig" ]]; then
-    echo "missing proof migration $proof_mig" >&2
-    exit 1
-  fi
-  echo "Proving extensions.* apply path via $(basename "$proof_mig")…"
+  echo "Proving extensions.* layout (unaccent, word_similarity, OPERATOR(<%))…"
   psql "$db_url" -v ON_ERROR_STOP=1 -c \
-    "SELECT extensions.unaccent('Café') AS u, extensions.word_similarity('ab','abc') AS w;" \
+    "SELECT extensions.unaccent('Café') AS u,
+            extensions.word_similarity('ab','abc') AS w,
+            ('a' OPERATOR(extensions.<%) 'ab') AS op;" \
     >/dev/null
-  psql "$db_url" -v ON_ERROR_STOP=1 -f "$proof_mig" >/dev/null
-  echo "extensions.* apply path OK."
+  echo "extensions.* layout OK."
 }
 
 load_local_fixture() {
@@ -267,7 +263,7 @@ load_local_fixture() {
     psql "$db_url" -v ON_ERROR_STOP=1 -f "$FIXTURE_DIR/$f" >/dev/null
   done
   apply_migrations_after_watermark "$db_url"
-  prove_extensions_apply_path "$db_url"
+  prove_extensions_layout "$db_url"
 }
 
 docker_bin() {

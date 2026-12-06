@@ -21,9 +21,9 @@ intentional for #107). Hand-maintained: `00_bootstrap.sql`, `05_seed.sql`.
 | `05_seed.sql` | One active park + RV site (plain list/near `> 0`) |
 | `MIGRATION_WATERMARK` | From live `schema_migrations` (max version with a repo file); `--local` applies newer files on top |
 
-`--local` also re-applies `20261116041259_campground_text_matches_word_similarity.sql`
-after the watermark step to prove raw `extensions.unaccent` / `word_similarity`
-migrations load on this fixture.
+`--local` proves the prod `extensions.*` layout with a read-only SELECT
+(`unaccent`, `word_similarity`, `OPERATOR(extensions.<%)`) after the watermark
+step — no CREATE OR REPLACE that would leave a stale `campground_text_matches`.
 
 Refresh dumps (maintainer, read-only):
 
