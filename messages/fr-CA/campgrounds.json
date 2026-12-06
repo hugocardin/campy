@@ -208,7 +208,7 @@
       "hideSubmit": "Masquer du public",
       "unhideSubmit": "Réafficher l'avis",
       "hiddenLabel": "Masqué pour les visiteurs",
-      "hiddenByPlatformModerator": "Masqué par un modérateur de la plateforme",
+      "hiddenByOtherModerator": "Masqué par un autre modérateur",
       "errors": {
         "ratingRequired": "Choisissez une note de 1 à 5.",
         "bodyTooLong": "Limitez votre avis à {max} caractères.",

@@ -321,7 +321,7 @@ function ModerateReviewControls({
         <p className="text-xs text-muted-foreground">{t("hiddenLabel")}</p>
         {canUnhide ? null : (
           <p className="text-xs text-muted-foreground">
-            {t("hiddenByPlatformModerator")}
+            {t("hiddenByOtherModerator")}
           </p>
         )}
         {error ? <ErrorAlert errorMsg={error} /> : null}

@@ -208,7 +208,7 @@
       "hideSubmit": "Hide from public",
       "unhideSubmit": "Unhide review",
       "hiddenLabel": "Hidden from guests",
-      "hiddenByPlatformModerator": "Hidden by a platform moderator",
+      "hiddenByOtherModerator": "Hidden by another moderator",
       "errors": {
         "ratingRequired": "Choose a rating from 1 to 5.",
         "bodyTooLong": "Keep your review under {max} characters.",

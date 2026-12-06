@@ -180,12 +180,17 @@ export default async function CampgroundDetailsPage({
     };
   });
 
-  // Reviews wait on canModerate so owners/admins get the hidden-row path.
-  const reviewsPromise = reviewablePromise.then((bundle) =>
-    getCampgroundReviews(id, undefined, {
-      includeModeratorHidden: bundle.canModerate === true,
-    }),
-  );
+  // Only wait on canModerate (cache-shared with the auth bundle) — not the
+  // full reviewable/myReviews/flagged fan-out — so anon list stays fast.
+  const reviewsPromise = userPromise.then(async ({ data: { user: u } }) => {
+    let includeModeratorHidden = false;
+    if (u) {
+      const moderateResult = await canModerateCampgroundReviews(id);
+      includeModeratorHidden =
+        moderateResult.success && moderateResult.data === true;
+    }
+    return getCampgroundReviews(id, undefined, { includeModeratorHidden });
+  });
 
   const [
     campgroundResult,
