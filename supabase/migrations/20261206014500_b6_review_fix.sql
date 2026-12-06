@@ -14,6 +14,9 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS email_booking_updates boolean;
 
 -- Backfill from legacy jsonb key when present; else true (opt-out model).
+-- Applied live: this UPDATE touched every NULL row and bumped updated_at via
+-- trg_profiles_set_updated_at. Prefer ADD COLUMN ... NOT NULL DEFAULT true
+-- (metadata-only) + sparse UPDATE for future backfills — see 20261206020000_*.
 UPDATE public.profiles AS p
 SET email_booking_updates = CASE
   WHEN p.notification_preferences ? 'email_booking_updates'

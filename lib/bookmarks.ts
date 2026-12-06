@@ -1,10 +1,55 @@
 /**
- * Pure helpers for campground bookmark intent (B6 / #100 review).
+ * Pure helpers for campground bookmark write planning (B6 / #100 review).
  */
 
-/** Normalize client intent: only exact boolean true means "save". */
+/** Normalize client intent: only exact boolean true/false. */
 export function parseBookmarkIntent(bookmarked: unknown): boolean | null {
   if (bookmarked === true) return true;
   if (bookmarked === false) return false;
   return null;
+}
+
+export type BookmarkWriteRejectReason =
+  | "invalid_id"
+  | "invalid_intent"
+  | "unauthenticated"
+  | "park_inactive";
+
+export type BookmarkWritePlan =
+  | { kind: "delete" }
+  | { kind: "upsert" }
+  | { kind: "reject"; reason: BookmarkWriteRejectReason };
+
+/**
+ * Decide the bookmark write after auth + intent are known.
+ * - Unsave (`intent: false`): always `delete` (no active-park gate).
+ * - Save (`intent: true`): `upsert` only when `parkActive`; else `park_inactive`.
+ */
+export function planBookmarkWrite(input: {
+  campgroundIdValid: boolean;
+  /** From `parseBookmarkIntent` — null rejects. */
+  intent: boolean | null;
+  authenticated: boolean;
+  /**
+   * Whether the campground is guest-visible (`v_campgrounds`).
+   * Ignored on unsave; required for save.
+   */
+  parkActive: boolean;
+}): BookmarkWritePlan {
+  if (!input.campgroundIdValid) {
+    return { kind: "reject", reason: "invalid_id" };
+  }
+  if (input.intent == null) {
+    return { kind: "reject", reason: "invalid_intent" };
+  }
+  if (!input.authenticated) {
+    return { kind: "reject", reason: "unauthenticated" };
+  }
+  if (!input.intent) {
+    return { kind: "delete" };
+  }
+  if (!input.parkActive) {
+    return { kind: "reject", reason: "park_inactive" };
+  }
+  return { kind: "upsert" };
 }

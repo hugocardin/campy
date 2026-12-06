@@ -1,6 +1,6 @@
 "use server";
 
-import { parseBookmarkIntent } from "@/lib/bookmarks";
+import { parseBookmarkIntent, planBookmarkWrite } from "@/lib/bookmarks";
 import {
   ActionResult,
   CommonErrorCode,
@@ -25,39 +25,65 @@ export type SetBookmarkResult = ActionResult<{ bookmarked: boolean }>;
  * Idempotent save/unsave for the signed-in guest (B6 #100).
  * Intent is explicit (`bookmarked`); add requires an active park
  * (`v_campgrounds` + RLS); remove works even if the park is inactive.
+ * Branching lives in `planBookmarkWrite` (unit-tested).
  */
 export async function setCampgroundBookmarkAction(
   campgroundId: string,
   bookmarked: boolean,
 ): Promise<SetBookmarkResult> {
   try {
-    if (!isUuid(campgroundId)) {
-      return resultError(DbErrorCode.DB_NOT_FOUND);
-    }
-
     const intent = parseBookmarkIntent(bookmarked);
-    if (intent == null) {
-      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-        field: "bookmarked",
-      });
-    }
+    const idValid = isUuid(campgroundId);
 
     const supabase = await createClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (!user) {
-      return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+    // Unsave does not need a park lookup — pass parkActive=false.
+    // Save looks up activity first, then plans.
+    let parkActive = false;
+    let parkLookup: ActionResult<{ id: string }> | null = null;
+    if (idValid && intent === true && user) {
+      parkLookup = await handleDbSingle(
+        supabase
+          .from("v_campgrounds")
+          .select("id")
+          .eq("id", campgroundId)
+          .single(),
+      );
+      parkActive = parkLookup.success;
     }
 
-    if (!intent) {
-      // Unsave: no active-park gate — inactive bookmarks must be removable.
+    const plan = planBookmarkWrite({
+      campgroundIdValid: idValid,
+      intent,
+      authenticated: user != null,
+      parkActive,
+    });
+
+    if (plan.kind === "reject") {
+      switch (plan.reason) {
+        case "invalid_id":
+        case "park_inactive":
+          return parkLookup && !parkLookup.success
+            ? parkLookup
+            : resultError(DbErrorCode.DB_NOT_FOUND);
+        case "invalid_intent":
+          return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+            field: "bookmarked",
+          });
+        case "unauthenticated":
+          return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+      }
+    }
+
+    if (plan.kind === "delete") {
       const del = await handleDbResponse(
         supabase
           .from("campground_bookmarks")
           .delete()
-          .eq("user_id", user.id)
+          .eq("user_id", user!.id)
           .eq("campground_id", campgroundId)
           .select("campground_id"),
       );
@@ -68,16 +94,9 @@ export async function setCampgroundBookmarkAction(
       return resultSuccess({ bookmarked: false });
     }
 
-    // Save: only parks the guest can see (active via view). RLS also enforces.
-    const park = await handleDbSingle(
-      supabase.from("v_campgrounds").select("id").eq("id", campgroundId).single(),
-    );
-    if (!park.success) {
-      return park;
-    }
-
+    // upsert — idempotent via ignoreDuplicates
     const { error } = await supabase.from("campground_bookmarks").upsert(
-      { user_id: user.id, campground_id: campgroundId },
+      { user_id: user!.id, campground_id: campgroundId },
       { onConflict: "user_id,campground_id", ignoreDuplicates: true },
     );
     if (error) {
