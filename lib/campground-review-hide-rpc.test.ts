@@ -40,7 +40,7 @@ describe("canonical set_campground_review_hidden migration", () => {
     );
     assert.match(
       sql,
-      /IF p_hide THEN[\s\S]*?elevated_unhide_at = NULL[\s\S]*?ELSE/,
+      /hidden_by_role = CASE[\s\S]*?END,\s*(--[^\n]*\n\s*)*elevated_unhide_at = NULL,\s*updated_at = now\(\)\s*WHERE r\.id = p_review_id\s*AND r\.hidden_at IS NULL/,
     );
     assert.match(sql, /f\.created_at <= v_hidden_at/);
     assert.match(
@@ -51,14 +51,19 @@ describe("canonical set_campground_review_hidden migration", () => {
 });
 
 describe("canonical dismiss_campground_review_flags migration", () => {
-  it("stamps elevated_unhide_at on support dismiss (keep visible)", () => {
+  it("stamps elevated_unhide_at only when review is visible", () => {
     const sql = latestMigrationMatching(
       /CREATE OR REPLACE FUNCTION public\.dismiss_campground_review_flags\(/,
     );
 
     assert.match(sql, /is_support_admin\(\)/);
+    assert.match(sql, /FOR UPDATE/);
     assert.match(sql, /elevated_unhide_at = now\(\)/);
     assert.match(sql, /campy\.review_moderate/);
+    assert.match(
+      sql,
+      /WHERE r\.id = p_review_id\s+AND r\.hidden_at IS NULL/,
+    );
   });
 });
 
