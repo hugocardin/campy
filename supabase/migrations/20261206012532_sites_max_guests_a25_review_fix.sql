@@ -1,6 +1,9 @@
 -- A25 review fix: reject out-of-range p_guests on create_booking;
 -- over_capacity HINT carries live max_guests; CHECK uses literals;
 -- document omit-guests book behaviour (matches search: no capacity filter).
+--
+-- Owns the CHECK change away from guest_count_min/max() that was in the
+-- already-applied 20261206011324_sites_max_guests_a25 (do not edit that file).
 
 BEGIN;
 
