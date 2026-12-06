@@ -10,6 +10,7 @@ Migrations:
 - `20261206021116_campground_reviews_edited_at.sql` — `edited_at`, own-review RPC (#103 edit UI); keeps direct `owner_id` EXISTS guard
 - `20261206021206_campground_reviews_edited_at_keep_owner_guard.sql` — live-only repair (no-op on fresh reset; EXISTS + edited_at)
 - `20261206022456_campground_reviews_my_reviews_rpc.sql` — `my_campground_reviews(uuid)` returns own rows
+- `20261206024019_campground_reviews_list_pagination.sql` — public list keyset RPC + index `(campground_id, created_at DESC, id DESC)` (#103 pagination)
 
 ## Policy matrix (public list)
 
@@ -269,6 +270,57 @@ FROM public.campground_reviews AS r
 CROSS JOIN edited_at_probe AS p
 WHERE r.id = '<review_id>'::uuid AND p.step = 'after_4a';
 -- expect true
+
+ROLLBACK;
+```
+
+## 5. Public list keyset pagination (#103)
+
+Index + RPC from `20261206024019_campground_reviews_list_pagination.sql`.
+Replace `<campground_id>` (and optionally a real cursor from the first page).
+
+```sql
+BEGIN;
+
+SET LOCAL ROLE anon;
+RESET request.jwt.claims;
+
+-- Index includes id for keyset
+SELECT indexdef
+FROM pg_indexes
+WHERE schemaname = 'public'
+  AND indexname = 'campground_reviews_campground_public_idx';
+-- expect: (campground_id, created_at DESC, id DESC) WHERE …
+
+-- First page (limit+1 detects hasMore in app)
+SELECT id, created_at, rating
+FROM public.list_public_campground_reviews(
+  '<campground_id>'::uuid,
+  51,   -- page_size + 1
+  NULL,
+  NULL
+);
+-- expect up to 51 rows, newest first
+
+-- Cursor page: both after_* required together
+SELECT id, created_at
+FROM public.list_public_campground_reviews(
+  '<campground_id>'::uuid,
+  50,
+  '<after_created_at>'::timestamptz,
+  '<after_id>'::uuid
+);
+-- expect rows strictly after the cursor (created_at, id) DESC order
+
+-- Mismatched cursor halves fail
+SELECT *
+FROM public.list_public_campground_reviews(
+  '<campground_id>'::uuid,
+  10,
+  now(),
+  NULL
+);
+-- expect error 22023 (both after_* null or both set)
 
 ROLLBACK;
 ```

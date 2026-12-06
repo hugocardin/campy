@@ -190,6 +190,7 @@
       "bodyHint": "Up to {max} characters.",
       "submit": "Submit review",
       "listHeading": "Guest reviews",
+      "seeMore": "See more reviews",
       "empty": "No reviews yet.",
       "anonymousAuthor": "Guest",
       "noEligibleStay": "Reviews are available after a confirmed stay that has ended.",
