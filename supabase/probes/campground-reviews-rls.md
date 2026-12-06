@@ -40,10 +40,10 @@ Migrations:
 - `20261206041814_owner_hide_flag_history_review_round5.sql` — owner-unhide reopen only reports filed after last edit and at/before this hide (edit-between-hides) (#119)
 - `20261206041901_admin_flagged_reviews_guest_context_review_fix.sql` — context behind open `owner_hide_audit`; cap 20 actioned `source=report`; `context_flag_count` (#103/#122; now on #119 tip)
 - `20261206041908_owner_hide_flag_history_review_round6.sql` — elevated unhide **dismisses** actioned `source=report` — **canonical hide RPC tip** (#119 owns fn; #120 probe-only)
-- `20261206042231_admin_flagged_reviews_guest_context_rank_fix.sql` — rank context only within actioned `source=report` rows (open flags no longer take ranks); **queue tip after #122** (on #119 tip)
-- Queue tip after #122: [#123](https://github.com/hugocardin/campy/pull/123) / live `20261206043719_role_at_hide_column` (`hidden_by_role`) — file lives on that PR; do not invent the mig here
+- `20261206042231_admin_flagged_reviews_guest_context_rank_fix.sql` — rank context only within actioned `source=report` rows; #122 queue body (superseded live by `043719`, #123)
+- **Queue RPC tip (live):** `20261206043719_role_at_hide_column` (`hidden_by_role`), file on [#123](https://github.com/hugocardin/campy/pull/123); not in this repo until #123 merges
 
-**Merge order:** [#119](https://github.com/hugocardin/campy/pull/119) (includes #122; merged) → [#120](https://github.com/hugocardin/campy/pull/120) (probe). Leave [#103](https://github.com/hugocardin/campy/issues/103) open. Queue tip after #122: #123.
+**Merge order:** [#119](https://github.com/hugocardin/campy/pull/119) (includes #122; merged) → [#120](https://github.com/hugocardin/campy/pull/120) (probe). Leave [#103](https://github.com/hugocardin/campy/issues/103) open.
 
 ## Policy matrix (public list)
 
