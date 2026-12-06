@@ -1,3 +1,4 @@
+import type { NotificationPreferences } from "@/lib/notification-preferences";
 import type { RigLengthUnit } from "@/lib/site-rig-length";
 
 export interface UserProfile {
@@ -15,6 +16,8 @@ export interface UserProfile {
    * fallback in the profile form / search default.
    */
   preferred_rig_unit: RigLengthUnit | null;
+  /** Guest notification prefs (B6); missing keys use safe defaults. */
+  notification_preferences: NotificationPreferences;
 }
 
 export interface UserProfileNoRole {

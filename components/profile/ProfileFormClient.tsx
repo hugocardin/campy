@@ -7,6 +7,7 @@ import { ErrorAlert } from "@/components/alerts/ErrorAlert";
 import RigLengthInput from "@/components/rig-length/RigLengthInput";
 import { useRigLengthInput } from "@/components/rig-length/useRigLengthInput";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ProfileUpdateInput } from "@/entities/profile_update_input";
@@ -36,6 +37,9 @@ export default function ProfileFormClient({ profile, onSubmit }: Props) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [fullName, setFullName] = useState(profile.full_name);
+  const [emailBookingUpdates, setEmailBookingUpdates] = useState(
+    profile.notification_preferences.email_booking_updates,
+  );
   const {
     draft: rigDraft,
     setDraft: setRigDraft,
@@ -89,6 +93,7 @@ export default function ProfileFormClient({ profile, onSubmit }: Props) {
       ...(unitTouched || profile.preferred_rig_unit != null
         ? { preferred_rig_unit: rigUnit }
         : {}),
+      email_booking_updates: emailBookingUpdates,
     };
 
     startTransition(async () => {
@@ -103,10 +108,13 @@ export default function ProfileFormClient({ profile, onSubmit }: Props) {
               tc("error"),
               result.details,
               {
-                fieldMessages: {
+                  fieldMessages: {
                   full_name: t_profile("errors.nameRequired"),
                   default_rig_length: invalidRigLengthMessage,
                   preferred_rig_unit: t_profile("errors.invalidRigUnit"),
+                  email_booking_updates: t_profile(
+                    "errors.invalidNotificationPref",
+                  ),
                 },
                 fieldTooLongMessages: {
                   full_name: t_profile("errors.nameTooLong", {
@@ -199,6 +207,34 @@ export default function ProfileFormClient({ profile, onSubmit }: Props) {
               }
             />
           </div>
+
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-medium leading-none">
+              {t_profile("form.notificationsLegend")}
+            </legend>
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="email_booking_updates"
+                checked={emailBookingUpdates}
+                onCheckedChange={(checked) => {
+                  setEmailBookingUpdates(checked === true);
+                  setError(null);
+                }}
+                className="mt-0.5"
+              />
+              <div className="space-y-1">
+                <Label
+                  htmlFor="email_booking_updates"
+                  className="font-normal cursor-pointer"
+                >
+                  {t_profile("form.emailBookingUpdatesLabel")}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {t_profile("form.emailBookingUpdatesHint")}
+                </p>
+              </div>
+            </div>
+          </fieldset>
 
           <div className="flex justify-end pt-2">
             <Button

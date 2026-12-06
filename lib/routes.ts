@@ -90,6 +90,8 @@ export const routes = {
   profileEdit: () => "/profile/edit",
   /** Guest “My bookings” shell (empty state until Phase D writes). RLS: #55. */
   profileBookings: () => "/profile/bookings",
+  /** Guest saved campgrounds (B6 bookmarks). */
+  profileBookmarks: () => "/profile/bookmarks",
   platformAdmin: {
     root: () => "/platformAdmin",
     amenities: () => "/platformAdmin/amenities",

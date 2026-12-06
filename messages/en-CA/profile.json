@@ -15,14 +15,18 @@
     "rigLengthPlaceholderFt": "e.g. 35",
     "rigLengthPlaceholderM": "e.g. 11",
     "rigLengthUnitGroupLabel": "Length unit",
-    "rigLengthStoredHint": "Saved in feet."
+    "rigLengthStoredHint": "Saved in feet.",
+    "notificationsLegend": "Notifications",
+    "emailBookingUpdatesLabel": "Email me about booking updates",
+    "emailBookingUpdatesHint": "Confirmation and status emails for your reservations. Preference is saved here; delivery depends on mail setup."
   },
 
   "errors": {
     "nameRequired": "Please enter your name",
     "nameTooLong": "Name is too long ({max, number} characters max)",
     "invalidRigLength": "Enter a positive length up to {max, number} {unit}, or leave blank",
-    "invalidRigUnit": "Choose a valid length unit (ft or m)"
+    "invalidRigUnit": "Choose a valid length unit (ft or m)",
+    "invalidNotificationPref": "Choose a valid notification preference"
   },
 
   "accountLinks": {
@@ -43,12 +47,33 @@
   "ProfileEditPage": {
     "pageHeader": {
       "title": "Edit profile",
-      "description": "Update your name and default rig length"
+      "description": "Update your name, rig length, and notification preferences"
     },
     "meta": {
       "title": "Edit profile | Campy",
-      "description": "Edit your Campy profile name and default rig length."
+      "description": "Edit your Campy profile name, rig length, and notification preferences."
     }
+  },
+
+  "BookmarksPage": {
+    "pageHeader": {
+      "title": "Saved campgrounds",
+      "description": "Parks you bookmarked on Campy"
+    },
+    "meta": {
+      "title": "Saved campgrounds | Campy",
+      "description": "View campgrounds you saved on Campy."
+    },
+    "browseCta": "Browse campgrounds",
+    "empty": {
+      "title": "No saved parks yet",
+      "description": "Bookmark a campground from its detail page to find it here later."
+    },
+    "unavailable": {
+      "title": "Couldn't load saved parks",
+      "description": "Something went wrong while loading your bookmarks. Try again in a moment, or browse campgrounds in the meantime."
+    },
+    "navLink": "Saved"
   },
 
   "BookingsPage": {

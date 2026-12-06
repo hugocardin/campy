@@ -196,6 +196,12 @@
         "bookingRequired": "Choisissez le séjour que vous évaluez."
       }
     },
+    "bookmark": {
+      "save": "Ajouter aux favoris",
+      "saved": "Dans vos favoris",
+      "signInToSave": "Connectez-vous pour ajouter aux favoris",
+      "unavailable": "Favoris indisponibles"
+    },
     "meta": {
       "title": "{name} sur Campy",
       "description": "Consultez les détails et les emplacements de {name}.",

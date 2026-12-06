@@ -1,3 +1,4 @@
+import BookmarkToggle from "@/components/bookmarks/BookmarkToggle";
 import CampgroundReviewsClient from "@/components/campground/CampgroundReviewsClient";
 import { BackHeader } from "@/components/layout/back-header";
 import FormattedRigLength from "@/components/rig-length/FormattedRigLength";
@@ -12,6 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { isCampgroundBookmarked } from "@/data/bookmarks/is-campground-bookmarked";
 import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-amenities";
 import { getCampgroundById } from "@/data/campgrounds/get-campground";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
@@ -26,6 +28,7 @@ import type {
 import { Link } from "@/i18n/navigation";
 import { authRedirectTarget } from "@/lib/auth-redirect";
 import { DbErrorCode } from "@/lib/errors";
+import { createClient } from "@/lib/supabase/server";
 import {
   ELECTRICITY_AMP_MESSAGE_KEYS,
   ELECTRICITY_AMP_SUMMARY_JOINER,
@@ -46,7 +49,6 @@ import { routes } from "@/lib/routes";
 import { toSafeHttpUrl } from "@/lib/safe-http-url";
 import { siteEffectiveNightlyPrice } from "@/lib/site-effective-price";
 import { parseRigLengthUnit } from "@/lib/site-rig-length";
-import { createClient } from "@/lib/supabase/server";
 import { translateCode } from "@/lib/translate-code";
 import { MapPin, Star } from "lucide-react";
 import { getTranslations } from "next-intl/server";
@@ -195,6 +197,7 @@ export default async function CampgroundDetailsPage({
       );
     }
   }
+  const bookmarked = user ? await isCampgroundBookmarked(id) : null;
 
   const t = await getTranslations(PAGE_NAMESPACE);
   const tc = await getTranslations("common");
@@ -313,6 +316,12 @@ export default async function CampgroundDetailsPage({
                 </div>
               ) : null}
             </div>
+          }
+          rightContent={
+            <BookmarkToggle
+              campgroundId={campground.id}
+              initialBookmarked={bookmarked}
+            />
           }
         />
 

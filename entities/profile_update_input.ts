@@ -5,9 +5,12 @@ import type { RigLengthUnit } from "@/lib/site-rig-length";
  * `default_rig_length` is canonical feet; null clears the preference.
  * `preferred_rig_unit` is optional: omit / undefined → leave column unchanged
  * (older clients / untouched locale default); `ft`|`m` → persist.
+ * `email_booking_updates` optional: omit → leave notification_preferences
+ * unchanged; boolean → merge into jsonb (B6).
  */
 export type ProfileUpdateInput = {
   full_name: string;
   default_rig_length: number | null;
   preferred_rig_unit?: RigLengthUnit;
+  email_booking_updates?: boolean;
 };
