@@ -296,6 +296,16 @@ describe("mapPostgrestError", () => {
     assertSafeFailure(result, DbErrorCode.DB_DATES_UNAVAILABLE);
   });
 
+  it("maps U0005 review-not-eligible to DB_REVIEW_NOT_ELIGIBLE", () => {
+    const result = mapPostgrestError({
+      code: "U0005",
+      message: "campground_reviews booking not confirmed",
+      details: "not_confirmed",
+      hint: null,
+    } as unknown as PostgrestError);
+    assertSafeFailure(result, DbErrorCode.DB_REVIEW_NOT_ELIGIBLE);
+  });
+
   it("maps pending hold cap U0002 to DB_TOO_MANY_PENDING_HOLDS", () => {
     const result = mapPostgrestError(
       new PostgrestError({

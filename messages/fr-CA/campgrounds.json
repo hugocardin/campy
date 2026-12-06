@@ -169,6 +169,32 @@
     "sitesFilteredEmptyClear": "Effacer le filtre voyageurs",
     "sitesFilteredShowing": "Affichage de {shown} sur {total} {total, plural, one {emplacement} many {emplacements} other {emplacements}} (filtrés pour {guests, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}).",
     "amenitiesLoadError": "Impossible de charger les commodités de ce camping. Veuillez réessayer.",
+    "reviewsLoadError": "Impossible de charger les avis pour ce camping. Veuillez réessayer.",
+    "averageRating": "{average} · {count, plural, one {# avis} many {# avis} other {# avis}}",
+    "averageRatingNone": "Aucun avis pour l'instant",
+    "reviewsHeading": "Avis",
+    "reviews": {
+      "formTitle": "Laisser un avis",
+      "formHint": "Après un séjour confirmé terminé, vous pouvez évaluer ce camping.",
+      "stayLabelField": "Séjour",
+      "stayLabel": "{site} · du {checkIn} au {lastNight}",
+      "ratingLabel": "Note",
+      "ratingOption": "{rating} sur 5 étoiles",
+      "bodyLabel": "Avis (facultatif)",
+      "bodyPlaceholder": "Qu'est-ce qui vous a marqué pendant votre séjour\u00A0?",
+      "bodyHint": "Jusqu'à {max} caractères.",
+      "submit": "Envoyer l'avis",
+      "listHeading": "Avis des visiteurs",
+      "empty": "Aucun avis pour l'instant.",
+      "noEligibleStay": "Les avis sont disponibles après un séjour confirmé terminé.",
+      "signInToReview": "Connectez-vous pour laisser un avis",
+      "errors": {
+        "ratingRequired": "Choisissez une note de 1 à 5.",
+        "bodyTooLong": "Limitez votre avis à {max} caractères.",
+        "bodyInvalid": "Ce texte d'avis n'est pas valide. Modifiez-le et réessayez.",
+        "bookingRequired": "Choisissez le séjour que vous évaluez."
+      }
+    },
     "meta": {
       "title": "{name} sur Campy",
       "description": "Consultez les détails et les emplacements de {name}.",

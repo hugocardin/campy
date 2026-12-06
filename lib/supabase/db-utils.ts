@@ -161,6 +161,9 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
     case "U0004": // booking overlaps availability block
       return DbErrorCode.DB_DATES_UNAVAILABLE;
 
+    case "U0005": // campground review not eligible (L2)
+      return DbErrorCode.DB_REVIEW_NOT_ELIGIBLE;
+
     case "42501": // insufficient_privilege
       return DbErrorCode.DB_PERMISSION_DENIED;
 

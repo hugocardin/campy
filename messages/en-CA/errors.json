@@ -26,6 +26,7 @@
   "DB_AVAILABILITY_BLOCK_HAS_BOOKINGS": "Those nights already have a pending or confirmed booking. Cancel or adjust those bookings before blocking the dates.",
   "DB_ACCOUNT_DELETED": "This account has been deleted.",
   "DB_TOO_MANY_PENDING_HOLDS": "You already have the maximum number of open booking holds. Finish or cancel one before starting another.",
+  "DB_REVIEW_NOT_ELIGIBLE": "You can only review a campground after a confirmed stay that has ended.",
   "DB_UNHANDLED_DATABASE_ERROR": "A database error occurred. Please try again.",
   "DB_CONNECTION_ERROR": "Unable to connect to the server. Please check your internet connection.",
 

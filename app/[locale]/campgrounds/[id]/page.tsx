@@ -1,3 +1,4 @@
+import CampgroundReviewsClient from "@/components/campground/CampgroundReviewsClient";
 import { BackHeader } from "@/components/layout/back-header";
 import FormattedRigLength from "@/components/rig-length/FormattedRigLength";
 import { Badge } from "@/components/ui/badge";
@@ -14,8 +15,16 @@ import {
 import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-amenities";
 import { getCampgroundById } from "@/data/campgrounds/get-campground";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
+import { getCampgroundReviewStats } from "@/data/reviews/get-campground-review-stats";
+import { getCampgroundReviews } from "@/data/reviews/get-campground-reviews";
+import { getMyReviewableBookingsForCampground } from "@/data/reviews/get-my-reviewable-bookings";
 import { Amenity } from "@/entities/amenity";
+import type {
+  CampgroundReview,
+  ReviewableBooking,
+} from "@/entities/campground-review";
 import { Link } from "@/i18n/navigation";
+import { authRedirectTarget } from "@/lib/auth-redirect";
 import { DbErrorCode } from "@/lib/errors";
 import {
   ELECTRICITY_AMP_MESSAGE_KEYS,
@@ -27,6 +36,7 @@ import {
 import { parseBookStayQuery } from "@/lib/bookings/book-query";
 import { bookingEarliestCheckInUtcDate } from "@/lib/bookings/create";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
+import { formatAverageRating } from "@/lib/campground-reviews";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import { parseSearchStayDates } from "@/lib/campground-search";
 import { formatCampgroundLocation } from "@/lib/format-campground-location";
@@ -36,8 +46,9 @@ import { routes } from "@/lib/routes";
 import { toSafeHttpUrl } from "@/lib/safe-http-url";
 import { siteEffectiveNightlyPrice } from "@/lib/site-effective-price";
 import { parseRigLengthUnit } from "@/lib/site-rig-length";
+import { createClient } from "@/lib/supabase/server";
 import { translateCode } from "@/lib/translate-code";
-import { MapPin } from "lucide-react";
+import { MapPin, Star } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -134,10 +145,23 @@ export default async function CampgroundDetailsPage({
     notFound();
   }
 
-  const [campgroundResult, sitesResult, amenitiesResult] = await Promise.all([
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const [
+    campgroundResult,
+    sitesResult,
+    amenitiesResult,
+    statsResult,
+    reviewsResult,
+  ] = await Promise.all([
     getCampgroundById(id),
     getSitesOfCampground(id),
     getAmenitiesForCampground(id),
+    getCampgroundReviewStats(id),
+    getCampgroundReviews(id),
   ]);
 
   if (!campgroundResult.success) {
@@ -150,6 +174,23 @@ export default async function CampgroundDetailsPage({
   const campground = campgroundResult.data;
   const safeWebsite = toSafeHttpUrl(campground.website);
   const websiteLabel = campground.website?.trim() || safeWebsite;
+
+  let reviewableBookings: ReviewableBooking[] = [];
+  if (user) {
+    const reviewableResult = await getMyReviewableBookingsForCampground(
+      user.id,
+      id,
+    );
+    if (reviewableResult.success) {
+      reviewableBookings = reviewableResult.data;
+    } else {
+      console.error(
+        "reviewable bookings load failed",
+        reviewableResult.errorCode,
+        reviewableResult.details,
+      );
+    }
+  }
 
   const t = await getTranslations(PAGE_NAMESPACE);
   const tc = await getTranslations("common");
@@ -168,6 +209,20 @@ export default async function CampgroundDetailsPage({
       amenitiesResult.details,
     );
   }
+  if (!statsResult.success) {
+    console.error(
+      "review stats load failed",
+      statsResult.errorCode,
+      statsResult.details,
+    );
+  }
+  if (!reviewsResult.success) {
+    console.error(
+      "reviews load failed",
+      reviewsResult.errorCode,
+      reviewsResult.details,
+    );
+  }
 
   const allSites = sitesResult.success ? sitesResult.data : null;
   const guestsFilter = stayQuery.guests;
@@ -184,6 +239,14 @@ export default async function CampgroundDetailsPage({
     sites != null &&
     sites.length < allSites.length;
   const amenities = amenitiesResult.success ? amenitiesResult.data : null;
+  const reviewStats = statsResult.success ? statsResult.data : null;
+  const reviews: CampgroundReview[] | null = reviewsResult.success
+    ? reviewsResult.data
+    : null;
+  const averageLabel = formatAverageRating(reviewStats?.averageRating);
+  const signInHref = routes.auth({
+    redirect: authRedirectTarget(routes.campgroundDetail(id), ""),
+  });
   const groupedAmenities =
     amenities != null
       ? groupAmenitiesForLocale(amenities, tAmenities, locale)
@@ -213,13 +276,31 @@ export default async function CampgroundDetailsPage({
           description={locationLine}
           backTo={routes.home()}
           leftContent={
-            <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <MapPin className="h-4 w-4 shrink-0" />
-              <span>
-                {campground.address
-                  ? `${campground.address}, ${locationLine}`
-                  : locationLine}
-              </span>
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                <MapPin className="h-4 w-4 shrink-0" />
+                <span>
+                  {campground.address
+                    ? `${campground.address}, ${locationLine}`
+                    : locationLine}
+                </span>
+              </div>
+              {statsResult.success ? (
+                <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <Star
+                    className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
+                    aria-hidden
+                  />
+                  <span>
+                    {averageLabel != null && reviewStats
+                      ? t("averageRating", {
+                          average: averageLabel,
+                          count: reviewStats.reviewCount,
+                        })
+                      : t("averageRatingNone")}
+                  </span>
+                </div>
+              ) : null}
             </div>
           }
         />
@@ -359,6 +440,25 @@ export default async function CampgroundDetailsPage({
                     </div>
                   ))}
                 </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("reviewsHeading")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {reviews == null ? (
+                <p className="text-sm text-destructive">{t("reviewsLoadError")}</p>
+              ) : (
+                <CampgroundReviewsClient
+                  campgroundId={campground.id}
+                  reviews={reviews}
+                  reviewableBookings={reviewableBookings}
+                  signedIn={Boolean(user)}
+                  signInHref={signInHref}
+                />
               )}
             </CardContent>
           </Card>
