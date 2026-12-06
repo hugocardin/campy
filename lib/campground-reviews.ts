@@ -17,10 +17,18 @@ export const CAMPGROUND_REVIEWS_PAGE_LIMIT = 50;
 
 /**
  * Max rows the list RPC may return (page size + 1 for hasMore detection).
- * Keep in sync with `list_public_campground_reviews` LIMIT cap.
+ * Keep in sync with `list_public_campground_reviews` p_limit upper bound
+ * (raises 22023 above this — no silent clamp).
  */
 export const CAMPGROUND_REVIEWS_RPC_LIMIT_MAX =
   CAMPGROUND_REVIEWS_PAGE_LIMIT + 1;
+
+/**
+ * ISO-8601 timestamptz as returned by PostgREST (preserves µs; do not round).
+ * Examples: `2026-12-06T02:00:00.123456Z`, `...+00:00`, `...-08:00`.
+ */
+const REVIEW_LIST_CURSOR_CREATED_AT_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:?\d{2})$/;
 
 /** Keyset cursor for public review list (created_at DESC, id DESC). */
 export type ReviewListCursor = {
@@ -46,8 +54,29 @@ export type ParseReviewListCursorResult =
   | { ok: false; reason: "invalid" };
 
 /**
- * Validate a keyset cursor. Both createdAt (non-empty string) and id (uuid)
- * required together.
+ * Clamp a requested page size to 1..{@link CAMPGROUND_REVIEWS_PAGE_LIMIT}.
+ * Non-finite → default page size.
+ */
+export function clampReviewPageLimit(limit: unknown): number {
+  const n =
+    typeof limit === "number"
+      ? limit
+      : typeof limit === "string" && limit.trim() !== ""
+        ? Number(limit)
+        : Number.NaN;
+  if (!Number.isFinite(n)) {
+    return CAMPGROUND_REVIEWS_PAGE_LIMIT;
+  }
+  const floored = Math.floor(n);
+  if (floored < 1) {
+    return 1;
+  }
+  return Math.min(floored, CAMPGROUND_REVIEWS_PAGE_LIMIT);
+}
+
+/**
+ * Validate a keyset cursor. Both createdAt (ISO timestamptz string) and id
+ * (uuid) required together. Passes fractional seconds through unchanged.
  */
 export function parseReviewListCursor(input: {
   createdAt: unknown;
@@ -59,8 +88,7 @@ export function parseReviewListCursor(input: {
   if (!createdAt || !isUuid(id)) {
     return { ok: false, reason: "invalid" };
   }
-  // Reject obviously non-timestamptz strings (PostgREST / RPC still validate).
-  if (Number.isNaN(Date.parse(createdAt))) {
+  if (!REVIEW_LIST_CURSOR_CREATED_AT_RE.test(createdAt)) {
     return { ok: false, reason: "invalid" };
   }
   return { ok: true, cursor: { createdAt, id } };
@@ -74,10 +102,7 @@ export function takeReviewListPage<T extends CampgroundReviewLike>(
   rows: T[],
   pageLimit = CAMPGROUND_REVIEWS_PAGE_LIMIT,
 ): CampgroundReviewsPage & { reviews: T[] } {
-  const limit = Math.min(
-    Math.max(1, Math.floor(pageLimit) || CAMPGROUND_REVIEWS_PAGE_LIMIT),
-    CAMPGROUND_REVIEWS_PAGE_LIMIT,
-  );
+  const limit = clampReviewPageLimit(pageLimit);
   const hasMore = rows.length > limit;
   const reviews = hasMore ? rows.slice(0, limit) : rows;
   const last = reviews[reviews.length - 1];

@@ -20,6 +20,7 @@ import {
   REVIEW_RATING_MIN,
   parseReviewBody,
   parseReviewRating,
+  type ReviewListCursor,
 } from "@/lib/campground-reviews";
 import {
   translateErrorCode,
@@ -37,6 +38,8 @@ type Props = {
   reviews: CampgroundReview[] | null;
   /** True when more public reviews exist after the first page (#103). */
   reviewsHasMore: boolean;
+  /** Server next-page cursor for the first page (null when !hasMore). */
+  reviewsNextCursor: ReviewListCursor | null;
   reviewsLoadError: boolean;
   reviewableBookings: ReviewableBooking[];
   /** Caller's own reviews for this park (edit form; select_own). */
@@ -45,11 +48,16 @@ type Props = {
   signInHref: string;
 };
 
-/** Fingerprint first-page ids so refresh resets load-more extras. */
+/**
+ * Fingerprint first-page ids + updatedAt/editedAt so an edit refresh drops
+ * stale load-more extras (content can change without id churn).
+ */
 function reviewsPageKey(reviews: CampgroundReview[] | null): string {
   if (reviews == null) return "error";
   if (reviews.length === 0) return "empty";
-  return reviews.map((r) => r.id).join(",");
+  return reviews
+    .map((r) => `${r.id}:${r.updatedAt}:${r.editedAt ?? ""}`)
+    .join(",");
 }
 
 function formatStayLabel(
@@ -315,6 +323,7 @@ export default function CampgroundReviewsClient({
   campgroundId,
   reviews,
   reviewsHasMore,
+  reviewsNextCursor,
   reviewsLoadError,
   reviewableBookings,
   myReviews,
@@ -348,16 +357,18 @@ export default function CampgroundReviewsClient({
   const [isLoadingMore, startLoadMore] = useTransition();
   const [createError, setCreateError] = useState<string | null>(null);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [loadMoreAnnounce, setLoadMoreAnnounce] = useState("");
   const [rating, setRating] = useState<number | null>(null);
   const [body, setBody] = useState("");
   const [bookingIdDraft, setBookingIdDraft] = useState<string | null>(null);
 
-  // Append-only pages keyed by the first-page fingerprint (refresh resets).
+  // Append-only pages keyed by first-page fingerprint (refresh / edit resets).
   const firstPageKey = reviewsPageKey(reviews);
   const [moreState, setMoreState] = useState<{
     pageKey: string;
     extras: CampgroundReview[];
     hasMore: boolean;
+    nextCursor: ReviewListCursor | null;
   } | null>(null);
   const activeMore =
     moreState && moreState.pageKey === firstPageKey ? moreState : null;
@@ -367,6 +378,7 @@ export default function CampgroundReviewsClient({
     return [...reviews, ...activeMore.extras];
   }, [reviews, activeMore]);
   const listHasMore = activeMore?.hasMore ?? reviewsHasMore;
+  const listNextCursor = activeMore?.nextCursor ?? reviewsNextCursor;
   const bookingId = useMemo(() => {
     const ids = reviewableBookings.map((b) => b.bookingId);
     if (bookingIdDraft && ids.includes(bookingIdDraft)) return bookingIdDraft;
@@ -456,22 +468,29 @@ export default function CampgroundReviewsClient({
 
       setBody("");
       setRating(null);
+      setMoreState(null);
+      setLoadMoreAnnounce("");
       router.refresh();
     });
   };
 
+  const clearLoadedExtras = () => {
+    setMoreState(null);
+    setLoadMoreAnnounce("");
+  };
+
   const handleLoadMore = () => {
-    if (!displayedReviews || displayedReviews.length === 0 || !listHasMore) {
+    if (!listHasMore || !listNextCursor) {
       return;
     }
-    const last = displayedReviews[displayedReviews.length - 1]!;
     setLoadMoreError(null);
+    setLoadMoreAnnounce("");
 
     startLoadMore(async () => {
       const result = await loadMoreCampgroundReviewsAction({
         campgroundId,
-        afterCreatedAt: last.createdAt,
-        afterId: last.id,
+        afterCreatedAt: listNextCursor.createdAt,
+        afterId: listNextCursor.id,
       });
 
       if (!result.success) {
@@ -479,11 +498,16 @@ export default function CampgroundReviewsClient({
         return;
       }
 
+      const added = result.data.reviews.length;
       setMoreState({
         pageKey: firstPageKey,
         extras: [...(activeMore?.extras ?? []), ...result.data.reviews],
         hasMore: result.data.hasMore,
+        nextCursor: result.data.nextCursor,
       });
+      setLoadMoreAnnounce(
+        added > 0 ? t("loadedMore", { count: added }) : "",
+      );
     });
   };
 
@@ -586,7 +610,11 @@ export default function CampgroundReviewsClient({
               review={selectedOwnReview}
               isPending={isPending}
               startTransition={startTransition}
-              onSaved={() => router.refresh()}
+              onSaved={() => {
+                // Drop extras so an edited page-2+ row isn't shown stale.
+                clearLoadedExtras();
+                router.refresh();
+              }}
               onDirty={() => setEditReviewIdDraft(selectedOwnReview.id)}
               mapActionError={mapActionError}
             />
@@ -614,7 +642,10 @@ export default function CampgroundReviewsClient({
           <p className="text-sm text-muted-foreground italic">{t("empty")}</p>
         ) : (
           <>
-            <ul className="space-y-5 divide-y divide-border">
+            <ul
+              className="space-y-5 divide-y divide-border"
+              aria-busy={isLoadingMore || undefined}
+            >
               {displayedReviews.map((review) => (
                 <li key={review.id} className="pt-5 first:pt-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -657,14 +688,19 @@ export default function CampgroundReviewsClient({
                 </li>
               ))}
             </ul>
+            <p className="sr-only" aria-live="polite">
+              {loadMoreAnnounce}
+            </p>
             {listHasMore ? (
               <div className="space-y-2 pt-1">
+                {/* ErrorAlert → Alert already uses role="alert". */}
                 {loadMoreError ? <ErrorAlert errorMsg={loadMoreError} /> : null}
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   disabled={isLoadingMore || isPending}
+                  aria-busy={isLoadingMore || undefined}
                   onClick={handleLoadMore}
                 >
                   {isLoadingMore ? tc("processing") : t("seeMore")}

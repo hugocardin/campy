@@ -191,6 +191,7 @@
       "submit": "Submit review",
       "listHeading": "Guest reviews",
       "seeMore": "See more reviews",
+      "loadedMore": "{count, plural, one {# more review loaded.} other {# more reviews loaded.}}",
       "empty": "No reviews yet.",
       "anonymousAuthor": "Guest",
       "noEligibleStay": "Reviews are available after a confirmed stay that has ended.",

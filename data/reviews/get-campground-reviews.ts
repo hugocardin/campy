@@ -4,6 +4,7 @@ import type { CampgroundReview } from "@/entities/campground-review";
 import {
   CAMPGROUND_REVIEWS_PAGE_LIMIT,
   CAMPGROUND_REVIEWS_RPC_LIMIT_MAX,
+  clampReviewPageLimit,
   parseReviewListCursor,
   takeReviewListPage,
   type CampgroundReviewsPage,
@@ -44,10 +45,7 @@ async function fetchPublicReviewsPage(
     });
   }
 
-  const pageLimit = Math.min(
-    Math.max(1, Math.floor(limit) || CAMPGROUND_REVIEWS_PAGE_LIMIT),
-    CAMPGROUND_REVIEWS_PAGE_LIMIT,
-  );
+  const pageLimit = clampReviewPageLimit(limit);
   const fetchLimit = Math.min(pageLimit + 1, CAMPGROUND_REVIEWS_RPC_LIMIT_MAX);
 
   const supabase = await createClient();
@@ -74,8 +72,8 @@ async function fetchPublicReviewsPage(
 
 /**
  * First page of public reviews for a park (newest first).
- * RLS + RPC hide non-confirmed / hidden. Use {@link loadMoreCampgroundReviews}
- * for subsequent keyset pages (#103).
+ * RPC filters `hidden_at IS NULL AND booking_confirmed` (not RLS alone).
+ * Use {@link loadMoreCampgroundReviews} for subsequent keyset pages (#103/#114).
  */
 export const getCampgroundReviews = cache(
   async (

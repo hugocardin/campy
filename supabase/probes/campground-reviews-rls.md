@@ -11,6 +11,7 @@ Migrations:
 - `20261206021206_campground_reviews_edited_at_keep_owner_guard.sql` — live-only repair (no-op on fresh reset; EXISTS + edited_at)
 - `20261206022456_campground_reviews_my_reviews_rpc.sql` — `my_campground_reviews(uuid)` returns own rows
 - `20261206024019_campground_reviews_list_pagination.sql` — public list keyset RPC + index `(campground_id, created_at DESC, id DESC)` (#103 pagination)
+- `20261206024732_campground_reviews_list_pagination_public_predicate.sql` — explicit public predicate + row-value keyset + RAISE on p_limit (#114 review)
 
 ## Policy matrix (public list)
 
@@ -274,10 +275,16 @@ WHERE r.id = '<review_id>'::uuid AND p.step = 'after_4a';
 ROLLBACK;
 ```
 
-## 5. Public list keyset pagination (#103)
+## 5. Public list keyset pagination (#103 / #114)
 
-Index + RPC from `20261206024019_campground_reviews_list_pagination.sql`.
-Replace `<campground_id>` (and optionally a real cursor from the first page).
+Index from `20261206024019`; RPC body from
+`20261206024732_campground_reviews_list_pagination_public_predicate.sql`
+(explicit `hidden_at IS NULL AND booking_confirmed`, row-value keyset,
+`p_limit` 1..51 raises `22023`).
+
+Replace placeholders. For 5c use a review the author owns that is hidden
+(`hidden_at` set) — expect **0** rows from the public list RPC even though
+`select_own` would see it via direct table SELECT.
 
 ```sql
 BEGIN;
@@ -300,7 +307,7 @@ FROM public.list_public_campground_reviews(
   NULL,
   NULL
 );
--- expect up to 51 rows, newest first
+-- expect up to 51 rows, newest first (public only)
 
 -- Cursor page: both after_* required together
 SELECT id, created_at
@@ -310,7 +317,7 @@ FROM public.list_public_campground_reviews(
   '<after_created_at>'::timestamptz,
   '<after_id>'::uuid
 );
--- expect rows strictly after the cursor (created_at, id) DESC order
+-- expect rows with (created_at, id) < cursor (DESC page order)
 
 -- Mismatched cursor halves fail
 SELECT *
@@ -321,6 +328,59 @@ FROM public.list_public_campground_reviews(
   NULL
 );
 -- expect error 22023 (both after_* null or both set)
+
+-- p_limit above page_size+1 fails loud (no silent clamp)
+SELECT *
+FROM public.list_public_campground_reviews(
+  '<campground_id>'::uuid,
+  52,
+  NULL,
+  NULL
+);
+-- expect error 22023
+
+RESET ROLE;
+
+-- 5c. Author of a hidden review must still get 0 from the public list RPC
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<hidden_review_author_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+
+SELECT count(*)::int AS public_list_as_author
+FROM public.list_public_campground_reviews(
+  '<campground_id>'::uuid,
+  50,
+  NULL,
+  NULL
+)
+WHERE id = '<hidden_review_id>'::uuid;
+-- expect 0
+
+-- Direct SELECT may still see own hidden row via select_own (control)
+SELECT count(*)::int AS own_select_hidden
+FROM public.campground_reviews
+WHERE id = '<hidden_review_id>'::uuid;
+-- expect 1 when author JWT is correct
+
+RESET ROLE;
+
+-- 5d. Tie-break: same created_at, page by id DESC (ROLLBACK fixture)
+-- Requires a writable session (service_role / postgres). Skip if no fixture park.
+/*
+INSERT INTO public.campground_reviews (...minimal eligible cols...)
+  — prefer three rows with identical created_at; then:
+SELECT id FROM public.list_public_campground_reviews(park, 1, NULL, NULL);
+-- page1 id = max(id) among the trio
+SELECT id FROM public.list_public_campground_reviews(
+  park, 1, same_ts, page1_id);
+-- page2 id = middle
+*/
 
 ROLLBACK;
 ```
