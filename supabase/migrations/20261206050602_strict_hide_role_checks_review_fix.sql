@@ -6,10 +6,12 @@
 
 BEGIN;
 
--- Fail-closed backfill before reaffirming the strict CHECK. Prefer elevated
--- so only support admin can unhide an unknown-era hide. No-op on live (0
--- rows with NULL role after 45926 / #103d). Helps restore/local DBs that
--- still carry pre-#103d NULL roles under a looser prior CHECK.
+-- 045926 requires 0 NULL-role hidden rows at ADD CONSTRAINT time (live had
+-- 0). DBs that still have pre-#103d NULL roles fail on 045926 and never
+-- reach this stamp — do not treat this UPDATE as recovery for that case.
+-- Here the UPDATE is only for DBs that already passed 045926 (no-op when
+-- none) or future additive paths that somehow leave a NULL before we
+-- reaffirm the CHECK. Prefer elevated: only support admin can unhide.
 UPDATE public.campground_reviews
 SET hidden_by_role = 'elevated'
 WHERE hidden_at IS NOT NULL
