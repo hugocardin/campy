@@ -20,12 +20,12 @@ Migrations:
 - `20261206030453_campground_review_can_unhide.sql` — `campground_reviews_can_unhide` for UI gating
 - `20261206030901_campground_review_can_unhide_moderate_only.sql` — can_unhide returns only moderatable hidden rows
 - `20261206031723_admin_flagged_reviews_queue.sql` — support-admin queue RPCs + owner-hide audit flag (L2.4)
-- `20261206032647_admin_flagged_reviews_queue_review_fix.sql` — trusted-path can_moderate; required hide reason; list cap + has_more; reopen dismissed flags (#117)
-- `20261206033358_admin_flagged_reviews_queue_review_round2.sql` — final list ORDER BY; my_flagged omits dismissed; reopen dismissed only after edit (#117)
-- `20261206033831_admin_flagged_reviews_queue_review_round3.sql` — my_flagged omit dismissed only when edited_at > flag.created_at; reopen copies is_owner_flag (#117)
 - `20261206031901_campground_review_owner_reply.sql` — `owner_reply` + `owner_replied_at`, `set_campground_review_owner_reply`, list RPC columns (#103 L2.5)
+- `20261206032647_admin_flagged_reviews_queue_review_fix.sql` — trusted-path can_moderate; required hide reason; list cap + has_more; reopen dismissed flags (#117)
 - `20261206032815_campground_review_owner_reply_review_fix.sql` — `owner_replied_by` (no public grant); park-owner-only write; `booking_confirmed` required; Unicode-space normalize; RPC returns `(id, campground_id)` (#118)
+- `20261206033358_admin_flagged_reviews_queue_review_round2.sql` — final list ORDER BY; my_flagged omits dismissed; reopen dismissed only after edit (#117)
 - `20261206033538_campground_review_owner_reply_review_round2.sql` — pair CHECK reply↔replied_at only (`owner_replied_by` nullable on SET NULL); ZW/BOM strip in normalize (#118)
+- `20261206033831_admin_flagged_reviews_queue_review_round3.sql` — my_flagged omit dismissed only when edited_at > flag.created_at; reopen copies is_owner_flag (#117)
 - `20261206034513_campground_review_owner_reply_zwj_preserve.sql` — strip ZWSP/WJ/BOM only; keep ZWNJ/ZWJ (#118)
 - `20261206034828_campground_review_owner_reply_zwj_empty.sql` — ZWJ/ZWNJ-only → NULL via visibility test (#118)
 
