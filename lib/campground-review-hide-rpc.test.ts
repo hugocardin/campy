@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { CAMPGROUND_REVIEWS_RPC_LIMIT_MAX } from "@/lib/campground-reviews";
 
 const MIGRATIONS_DIR = join(process.cwd(), "supabase/migrations");
 
@@ -92,5 +93,34 @@ describe("canonical campground_reviews_can_unhide migration", () => {
       /hidden_by_role IS NOT DISTINCT FROM 'owner'/,
     );
     assert.match(sql, /is_support_admin\(\)/);
+  });
+});
+
+describe("canonical campground_reviews_can_hide migration", () => {
+  it("gates elevated-approval stamp with DEFINER security attrs", () => {
+    // Prefer tip (grants + body); review_fix may only refresh COMMENT/body.
+    const tip = readFileSync(
+      join(
+        MIGRATIONS_DIR,
+        "20261206055950_campground_review_can_hide.sql",
+      ),
+      "utf8",
+    );
+    const sql = latestMigrationMatching(
+      /CREATE OR REPLACE FUNCTION public\.campground_reviews_can_hide\(/,
+    );
+
+    assert.match(sql, /SECURITY DEFINER/);
+    assert.match(sql, /SET search_path = ''/);
+    assert.match(tip, /REVOKE ALL ON FUNCTION public\.campground_reviews_can_hide\(uuid\[\]\) FROM anon/);
+    assert.match(tip, /GRANT EXECUTE ON FUNCTION public\.campground_reviews_can_hide\(uuid\[\]\)/);
+    assert.match(sql, /is_support_admin\(\)/);
+    assert.match(sql, /v_elevated\s+OR r\.elevated_unhide_at IS NULL/);
+    assert.match(sql, /AND r\.hidden_at IS NULL/);
+    assert.match(sql, /can_moderate_campground_reviews/);
+    assert.match(sql, /CAMPGROUND_REVIEWS_RPC_LIMIT_MAX/);
+    assert.match(sql, /cardinality\(p_review_ids\) > 51/);
+    assert.equal(CAMPGROUND_REVIEWS_RPC_LIMIT_MAX, 51);
+    assert.match(sql, /Does not check hide_rate_limited/);
   });
 });

@@ -351,6 +351,22 @@ function ModerateReviewControls({
     );
   }
 
+  // UI contract: undefined = unknown → show Hide; false = elevated-approval
+  // gate (keep-visible stamp). Submit still uses DB_REVIEW_CANNOT_HIDE_*.
+  // title for mouse hover; sr-only once for screen readers (no tabIndex /
+  // aria-describedby — avoids useless Tab stop + double announcement).
+  const canHide = review.canHide !== false;
+  if (!canHide) {
+    return (
+      <span className="inline-flex" title={t("keptVisibleByCampyDetail")}>
+        <span className="text-xs text-muted-foreground">
+          {t("keptVisibleByCampy")}
+        </span>
+        <span className="sr-only">{t("keptVisibleByCampyDetail")}</span>
+      </span>
+    );
+  }
+
   if (!open) {
     return (
       <Button

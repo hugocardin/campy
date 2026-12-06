@@ -24,6 +24,7 @@ import {
 } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 import { cache } from "react";
+import { applyCanHideRpcResult } from "./can-hide-map";
 import { REVIEW_SELECT, toReview, type ReviewRow } from "./review-row";
 
 export type { CampgroundReviewsPage };
@@ -119,11 +120,29 @@ async function fetchModeratorReviewsPage(
     return result;
   }
 
-  const reviews = await attachCanUnhide(
+  const reviews = await attachModerationCaps(
     supabase,
     (result.data as ReviewRow[]).map(toReview),
   );
   return resultSuccess(takeReviewListPage(reviews, pageLimit));
+}
+
+/**
+ * Batch-fill `canUnhide` / `canHide` via DEFINER RPCs (no `hidden_by` /
+ * `elevated_unhide_at` column grants). Parallel: disjoint id sets.
+ */
+async function attachModerationCaps(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  reviews: CampgroundReview[],
+): Promise<CampgroundReview[]> {
+  const [withUnhide, withHide] = await Promise.all([
+    attachCanUnhide(supabase, reviews),
+    attachCanHide(supabase, reviews),
+  ]);
+  return withUnhide.map((r, i) => ({
+    ...r,
+    canHide: withHide[i]!.canHide,
+  }));
 }
 
 /**
@@ -149,6 +168,10 @@ async function attachCanUnhide(
     // Fail soft: leave canUnhide undefined so UI can still show Unhide;
     // RPC refusal maps to DB_REVIEW_CANNOT_UNHIDE /
     // DB_REVIEW_CANNOT_UNHIDE_ELEVATED (generic t_errors).
+    console.warn("[reviews] campground_reviews_can_unhide failed", {
+      code: error.code,
+      message: error.message,
+    });
     return reviews;
   }
 
@@ -166,6 +189,39 @@ async function attachCanUnhide(
     }
     return { ...r, canUnhide: byId.get(r.id) === true };
   });
+}
+
+/**
+ * Batch-fill `canHide` via DEFINER RPC (no `elevated_unhide_at` grant).
+ */
+async function attachCanHide(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  reviews: CampgroundReview[],
+): Promise<CampgroundReview[]> {
+  const visibleIds = reviews
+    .filter((r) => r.hiddenAt == null)
+    .map((r) => r.id);
+  if (visibleIds.length === 0) {
+    return applyCanHideRpcResult(reviews, []);
+  }
+
+  const { data, error } = await supabase.rpc("campground_reviews_can_hide", {
+    p_review_ids: visibleIds,
+  });
+  if (error) {
+    // Fail soft: leave canHide undefined so UI can still show Hide;
+    // RPC refusal still maps at submit via cannot_hide_elevated_unhide.
+    console.warn("[reviews] campground_reviews_can_hide failed", {
+      code: error.code,
+      message: error.message,
+    });
+    return applyCanHideRpcResult(reviews, null);
+  }
+
+  return applyCanHideRpcResult(
+    reviews,
+    (data ?? []) as { review_id: string; can_hide: boolean }[],
+  );
 }
 
 /**
@@ -194,13 +250,13 @@ export const getCampgroundReviews = cache(
 );
 
 export type LoadMoreCampgroundReviewsOptions = {
-  /** Keep moderator table path + canUnhide on later pages (#115). */
+  /** Keep moderator table path + canUnhide/canHide on later pages (#115/#126). */
   includeModeratorHidden?: boolean;
 };
 
 /**
  * Next keyset page after `cursor` (created_at, id). Not cached.
- * Public: RPC (hidden excluded). Moderator: table path + attachCanUnhide.
+ * Public: RPC (hidden excluded). Moderator: table path + attachModerationCaps.
  */
 export async function loadMoreCampgroundReviews(
   campgroundId: string,
