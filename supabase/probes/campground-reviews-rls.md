@@ -1287,8 +1287,9 @@ Operator script: `scripts/probe-owner-reply-jwt.py`
 #   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY,
 #   SUPABASE_SERVICE_ROLE_KEY, DATABASE_URL,
 #   PROBE_CAMPGROUND_ID, PROBE_SITE_ID
-# Optional stay (default far past: 1990-01-01 / 1990-01-04):
-#   PROBE_CHECK_IN, PROBE_CHECK_OUT
+# Optional stay YYYY-MM-DD (default far past: 1990-01-01 / 1990-01-04):
+#   PROBE_CHECK_IN, PROBE_CHECK_OUT  # must satisfy check_out > check_in and
+#                                   # check_out <= today (validated before mutations)
 pip install 'psycopg[binary]'
 python3 scripts/probe-owner-reply-jwt.py
 # Optional DDL (localhost / 127.0.0.1 only, or PROBE_I_KNOW_THIS_IS_DISPOSABLE=1):

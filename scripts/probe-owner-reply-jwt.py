@@ -16,7 +16,8 @@ Requires env (fail before any Auth/DB mutation):
   PROBE_SITE_ID
 
 Optional:
-  PROBE_CHECK_IN / PROBE_CHECK_OUT   # fixture stay (default 1990-01-01 / 1990-01-04)
+  PROBE_CHECK_IN / PROBE_CHECK_OUT   # YYYY-MM-DD; check_out > check_in and
+                                     # check_out <= today (default 1990-01-01/04)
   PROBE_TEMP_GRANT_OWNER_REPLY=1     # temp UPDATE (owner_reply*) for freeze probe
   PROBE_ALLOW_DISABLE_TRIGGER=1      # 7h-disabled control (skips write trigger)
   PROBE_I_KNOW_THIS_IS_DISPOSABLE=1  # allow DDL flags against non-localhost hosts
@@ -35,7 +36,7 @@ import sys
 import uuid
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from urllib.parse import urlparse
 
@@ -47,8 +48,8 @@ except ImportError as e:  # pragma: no cover
 BOOKING_ID = "a1111111-1111-4111-8111-111111111111"
 REVIEW_ID = "b1111111-1111-4111-8111-111111111111"
 # Far-past defaults: prefer free range over colliding with live stays.
-DEFAULT_CHECK_IN = "1990-01-01"
-DEFAULT_CHECK_OUT = "1990-01-04"
+DEFAULT_CHECK_IN = date(1990, 1, 1)
+DEFAULT_CHECK_OUT = date(1990, 1, 4)
 
 # Populated by require_env() before any Auth/DB mutation.
 URL = ""
@@ -81,8 +82,21 @@ class MissingEnv(Exception):
         super().__init__(name)
 
 
+class ProbeConfigError(Exception):
+    """Invalid probe config (exit 2) — fail before Auth/owner mutations."""
+
+
 class ProbeError(RuntimeError):
     pass
+
+
+def _parse_stay_date(raw: str, env_name: str) -> date:
+    try:
+        return date.fromisoformat(raw)
+    except ValueError as e:
+        raise ProbeConfigError(
+            f"{env_name}={raw!r} is not a valid YYYY-MM-DD date"
+        ) from e
 
 
 def require_env() -> None:
@@ -102,10 +116,31 @@ def require_env() -> None:
     DB_URL = need("DATABASE_URL")
     CAMPGROUND_ID = need("PROBE_CAMPGROUND_ID")
     SITE_ID = need("PROBE_SITE_ID")
-    CHECK_IN = os.environ.get("PROBE_CHECK_IN", DEFAULT_CHECK_IN).strip() or DEFAULT_CHECK_IN
-    CHECK_OUT = (
-        os.environ.get("PROBE_CHECK_OUT", DEFAULT_CHECK_OUT).strip() or DEFAULT_CHECK_OUT
+
+    check_in_raw = os.environ.get("PROBE_CHECK_IN", "").strip()
+    check_out_raw = os.environ.get("PROBE_CHECK_OUT", "").strip()
+    CHECK_IN = (
+        _parse_stay_date(check_in_raw, "PROBE_CHECK_IN")
+        if check_in_raw
+        else DEFAULT_CHECK_IN
     )
+    CHECK_OUT = (
+        _parse_stay_date(check_out_raw, "PROBE_CHECK_OUT")
+        if check_out_raw
+        else DEFAULT_CHECK_OUT
+    )
+    today = date.today()
+    if not (CHECK_OUT > CHECK_IN):
+        raise ProbeConfigError(
+            f"PROBE_CHECK_OUT ({CHECK_OUT.isoformat()}) must be > "
+            f"PROBE_CHECK_IN ({CHECK_IN.isoformat()})"
+        )
+    if CHECK_OUT > today:
+        raise ProbeConfigError(
+            f"PROBE_CHECK_OUT ({CHECK_OUT.isoformat()}) must be <= today "
+            f"({today.isoformat()}) — fixture stay must be completed"
+        )
+
     TEMP_GRANT = os.environ.get("PROBE_TEMP_GRANT_OWNER_REPLY", "").strip().lower() in {
         "1",
         "true",
@@ -168,9 +203,9 @@ def rest(
         return e.code, parsed
 
 
-def exec_sql(query: str) -> None:
+def exec_sql(query: str, params: dict[str, Any] | tuple[Any, ...] | None = None) -> None:
     with psycopg.connect(DB_URL) as conn:
-        conn.execute(query)
+        conn.execute(query, params)
         conn.commit()
 
 
@@ -235,17 +270,21 @@ def restore_owner_rest(campground_id: str, owner_id: str) -> bool:
     return True
 
 
-def assert_no_booking_overlap(site_id: str, check_in: str, check_out: str) -> None:
+def assert_no_booking_overlap(
+    site_id: str, check_in: date, check_out: date
+) -> None:
     """Fail early if a pending/confirmed booking overlaps the fixture stay.
 
     Half-open [check_in, check_out) matches bookings_no_overlap.
     """
+    cin = check_in.isoformat()
+    cout = check_out.isoformat()
     # status_id 1=pending, 2=confirmed (seed ids used by bookings_no_overlap)
     path = (
         f"/rest/v1/bookings?site_id=eq.{site_id}"
         f"&status_id=in.(1,2)"
-        f"&check_in=lt.{check_out}"
-        f"&check_out=gt.{check_in}"
+        f"&check_in=lt.{cout}"
+        f"&check_out=gt.{cin}"
         f"&id=neq.{BOOKING_ID}"
         f"&select=id,check_in,check_out,status_id"
     )
@@ -253,7 +292,7 @@ def assert_no_booking_overlap(site_id: str, check_in: str, check_out: str) -> No
     if rows:
         raise ProbeError(
             f"PROBE_SITE_ID={site_id} has overlapping booking(s) for "
-            f"[{check_in}, {check_out}): {rows}. "
+            f"[{cin}, {cout}): {rows}. "
             "Pick a free range via PROBE_CHECK_IN / PROBE_CHECK_OUT "
             "(defaults are far past: 1990-01-01 / 1990-01-04)."
         )
@@ -304,7 +343,7 @@ def main() -> int:
     print("== owner-reply JWT probe ==")
     print(
         f"campground={CAMPGROUND_ID} site={SITE_ID} "
-        f"stay=[{CHECK_IN},{CHECK_OUT}) "
+        f"stay=[{CHECK_IN.isoformat()},{CHECK_OUT.isoformat()}) "
         f"local={local} disposable_ack={DISPOSABLE_ACK} "
         f"temp_grant={TEMP_GRANT} allow_disable_trigger={ALLOW_DISABLE_TRIGGER}"
     )
@@ -345,27 +384,38 @@ def main() -> int:
         # Fixture insert: session_replication_role=replica skips *user and FK*
         # triggers for this txn only (avoids ACCESS EXCLUSIVE DISABLE TRIGGER USER).
         # Exclusion/CHECK constraints still apply; overlap was checked above.
+        # Stay dates / UUIDs are bound params (validated in require_env).
         exec_sql(
-            f"""
+            """
 SET LOCAL session_replication_role = replica;
-DELETE FROM public.campground_reviews WHERE id = '{REVIEW_ID}'::uuid;
-DELETE FROM public.bookings WHERE id = '{BOOKING_ID}'::uuid;
+DELETE FROM public.campground_reviews WHERE id = %(review_id)s::uuid;
+DELETE FROM public.bookings WHERE id = %(booking_id)s::uuid;
 INSERT INTO public.bookings (
   id, user_id, site_id, check_in, check_out, total_price, status_id, guest_count
 ) VALUES (
-  '{BOOKING_ID}'::uuid, '{author_id}'::uuid, '{SITE_ID}'::uuid,
-  '{CHECK_IN}', '{CHECK_OUT}', 120, 2, 2
+  %(booking_id)s::uuid, %(author_id)s::uuid, %(site_id)s::uuid,
+  %(check_in)s, %(check_out)s, 120, 2, 2
 );
 INSERT INTO public.campground_reviews (
   id, booking_id, user_id, campground_id, rating, body,
   author_display_name, booking_confirmed, created_at, updated_at,
   owner_reply, owner_replied_at, owner_replied_by, edited_at
 ) VALUES (
-  '{REVIEW_ID}'::uuid, '{BOOKING_ID}'::uuid, '{author_id}'::uuid,
-  '{CAMPGROUND_ID}'::uuid, 5, 'Nice stay', 'Alex', true, now(), now(),
-  'Park says hi', now(), '{owner_id}'::uuid, NULL
+  %(review_id)s::uuid, %(booking_id)s::uuid, %(author_id)s::uuid,
+  %(campground_id)s::uuid, 5, 'Nice stay', 'Alex', true, now(), now(),
+  'Park says hi', now(), %(owner_id)s::uuid, NULL
 );
-"""
+""",
+            {
+                "review_id": REVIEW_ID,
+                "booking_id": BOOKING_ID,
+                "author_id": author_id,
+                "owner_id": owner_id,
+                "site_id": SITE_ID,
+                "campground_id": CAMPGROUND_ID,
+                "check_in": CHECK_IN,
+                "check_out": CHECK_OUT,
+            },
         )
         fixtures_inserted = True
         print(
@@ -671,6 +721,9 @@ if __name__ == "__main__":
             "PROBE_CAMPGROUND_ID, PROBE_SITE_ID.",
             file=sys.stderr,
         )
+        raise SystemExit(2) from e
+    except ProbeConfigError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
         raise SystemExit(2) from e
     except ProbeError as e:
         print(f"ERROR: {e}", file=sys.stderr)
