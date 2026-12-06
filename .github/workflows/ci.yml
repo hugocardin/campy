@@ -70,15 +70,33 @@ jobs:
         run: npm run build
 
   # #107: anon/auth × CAMPGROUND_SORT_KEYS × search_campgrounds / _near.
-  # Opt-in live SQL smoke (intentional): secret SEARCH_RPC_SMOKE_DATABASE_URL =
-  # session-pooler URL for search_smoke LOGIN (NOINHERIT + guest SET ROLE only;
-  # NOT postgres owner / service-role). See
-  # supabase/probes/search-rpc-sort-smoke-107.md. Empty-DB --reset out of scope.
-  # Key drift always covered by npm test (lib/search-rpc-sort-smoke-sync.test.ts).
-  # Unset secret → skip live steps (job green) unless vars.SEARCH_RPC_SMOKE_REQUIRED
-  # is 'true' on a non-fork run (then fail loudly).
+  # Default gate: local PostGIS + committed schema fixture (no live secret).
+  # Key drift also covered by npm test (lib/search-rpc-sort-smoke-sync.test.ts).
   search-rpc-smoke:
     name: Search RPC sort-key smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+
+      - name: Run local search RPC sort-key smoke
+        run: ./scripts/search-rpc-sort-smoke.sh --local
+
+  # Opt-in live SQL smoke: secret SEARCH_RPC_SMOKE_DATABASE_URL =
+  # session-pooler URL for search_smoke LOGIN (NOINHERIT + guest SET ROLE only;
+  # NOT postgres owner / service-role). See
+  # supabase/probes/search-rpc-sort-smoke-107.md.
+  # Unset secret → skip live steps (job green) unless vars.SEARCH_RPC_SMOKE_REQUIRED
+  # is 'true' on a non-fork run (then fail loudly).
+  search-rpc-smoke-live:
+    name: Search RPC sort-key smoke (live opt-in)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -95,9 +113,9 @@ jobs:
         if: env.DATABASE_URL != ''
         run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
 
-      - name: Run search RPC sort-key smoke
+      - name: Run live search RPC sort-key smoke
         if: env.DATABASE_URL != ''
-        run: ./scripts/search-rpc-sort-smoke.sh
+        run: ./scripts/search-rpc-sort-smoke.sh --live
 
       - name: Live smoke secret not configured
         if: env.DATABASE_URL == ''
@@ -108,8 +126,8 @@ jobs:
           REPO: ${{ github.repository }}
           ACTOR: ${{ github.actor }}
         run: |
-          echo "::notice::SEARCH_RPC_SMOKE_DATABASE_URL unset — live SQL smoke steps skipped (opt-in)."
-          echo "Harness sync still covered by lib/search-rpc-sort-smoke-sync.test.ts (npm test)."
+          echo "::notice::SEARCH_RPC_SMOKE_DATABASE_URL unset — live SQL smoke skipped (opt-in)."
+          echo "Default gate is local PostGIS fixture (job Search RPC sort-key smoke)."
           echo "Maintainer: set search_smoke password + SEARCH_RPC_SMOKE_DATABASE_URL — see supabase/probes/search-rpc-sort-smoke-107.md"
           # After live smoke is confirmed, set repo variable SEARCH_RPC_SMOKE_REQUIRED=true
           # so a deleted/renamed secret fails loudly. Forks and Dependabot never get

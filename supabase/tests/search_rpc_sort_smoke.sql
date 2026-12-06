@@ -11,11 +11,11 @@
 -- scripts/search-rpc-sort-smoke.sh (+ lib/search-rpc-sort-smoke-sync.test.ts)
 -- enforce that before / without a DB.
 --
--- Run via: npm run test:search-rpc-smoke
--- (or: scripts/search-rpc-sort-smoke.sh — needs DATABASE_URL or local supabase).
+-- Run via: npm run test:search-rpc-smoke  (= --local PostGIS fixture)
+-- Live opt-in: DATABASE_URL=… ./scripts/search-rpc-sort-smoke.sh --live
 -- Prefer a transaction so SET LOCAL ROLE does not stick.
 --
--- Credential: prefer dedicated LOGIN search_smoke with
+-- Live credential: prefer dedicated LOGIN search_smoke with
 -- GRANT anon, authenticated … WITH INHERIT FALSE (see probe) — not postgres.
 
 BEGIN;
