@@ -16,7 +16,8 @@ COMMENT ON COLUMN public.campground_reviews.elevated_unhide_at IS
   'While non-NULL, park owners cannot hide again. Cleared when the guest '
   'successfully edits rating/body. NULL = no elevated-unhide gate (#103 L2.4a).';
 
--- No client grants (DEFINER RPCs / trigger only), matching hidden_by_role.
+-- No client grants (DEFINER RPCs / trigger only). Review_fix strengthens to
+-- REVOKE ALL (PUBLIC|anon|authenticated) like hidden_by_role 044307.
 REVOKE SELECT (elevated_unhide_at)
   ON TABLE public.campground_reviews FROM authenticated;
 REVOKE SELECT (elevated_unhide_at)

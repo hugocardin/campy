@@ -24,7 +24,7 @@ function latestMigrationMatching(pattern: RegExp): string {
 describe("canonical set_campground_review_hidden migration", () => {
   it("keeps hide_rate_limited, role unhide gate, L2.4a rehide gate, scoped reopen, elevated dismiss", () => {
     const sql = latestMigrationMatching(
-      /FUNCTION public\.set_campground_review_hidden\(/,
+      /CREATE OR REPLACE FUNCTION public\.set_campground_review_hidden\(/,
     );
 
     assert.match(sql, /DETAIL = 'hide_rate_limited'/);
@@ -32,7 +32,12 @@ describe("canonical set_campground_review_hidden migration", () => {
     assert.match(sql, /DETAIL = 'cannot_unhide_others_hide'/);
     assert.match(sql, /DETAIL = 'cannot_hide_elevated_unhide'/);
     assert.match(sql, /v_hidden_by_role IS DISTINCT FROM 'owner'/);
-    assert.match(sql, /elevated_unhide_at/);
+    // L2.4a: stamp only on elevated unhide; gate only for non-elevated.
+    assert.match(sql, /WHEN v_caller_elevated THEN now\(\)/);
+    assert.match(
+      sql,
+      /NOT v_caller_elevated\s+AND v_elevated_unhide_at IS NOT NULL/,
+    );
     assert.match(sql, /f\.created_at <= v_hidden_at/);
     assert.match(
       sql,
@@ -42,15 +47,15 @@ describe("canonical set_campground_review_hidden migration", () => {
 });
 
 describe("canonical campground_reviews_before_write migration", () => {
-  it("clears elevated_unhide_at on guest content edit", () => {
+  it("clears elevated_unhide_at only on guest content edit", () => {
+    // Require CREATE OR REPLACE (not COMMENT ON FUNCTION in a later stamp).
     const sql = latestMigrationMatching(
-      /FUNCTION public\.campground_reviews_before_write\(/,
+      /CREATE OR REPLACE FUNCTION public\.campground_reviews_before_write\(/,
     );
 
-    assert.match(sql, /NEW\.elevated_unhide_at := NULL/);
     assert.match(
       sql,
-      /NEW\.edited_at := now\(\);[\s\S]*?NEW\.elevated_unhide_at := NULL/,
+      /v_uid IS NOT DISTINCT FROM OLD\.user_id[\s\S]*?NEW\.edited_at := now\(\);\s*(--[^\n]*\n\s*)?NEW\.elevated_unhide_at := NULL;\s*END IF;/,
     );
   });
 });
