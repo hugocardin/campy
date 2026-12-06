@@ -29,14 +29,19 @@ Migrations:
 - `20261206034513_campground_review_owner_reply_zwj_preserve.sql` — strip ZWSP/WJ/BOM only; keep ZWNJ/ZWJ (#118)
 - `20261206034828_campground_review_owner_reply_zwj_empty.sql` — ZWJ/ZWNJ-only → NULL via visibility test (#118)
 - `20261206040854_owner_hide_flag_history.sql` — `source` (`report` | `owner_hide_audit`); partial unique on reports; owner hide appends audits (no upsert overwrite) (#103 from #117)
+- `20261206040924_reopen_actioned_guest_flags_on_unhide.sql` — #120 race stamp (upsert body; not executable vs #119 partial unique; **keep for live stamp parity**)
+- `20261206040945_admin_flagged_reviews_guest_context_behind_hide.sql` — initial queue guest-context list (superseded by 41901; #122 merged into #119)
+- `20261206041031_reopen_actioned_report_flags_on_unhide.sql` — #120 race stamp (superseded; stamp parity)
 - `20261206041144_owner_hide_flag_history_review_fix.sql` — trusted-path trigger forces `source=owner_hide_audit` (DEFAULT `'report'` runs before BEFORE INSERT) (#119)
 - `20261206041236_owner_hide_flag_history_review_round2.sql` — owner_hide_audit append rate-cap (5/hour/review+owner); document open-only backfill count=0 (#119)
-- `20261206041546_owner_hide_flag_history_review_round3.sql` — hide-cap DETAIL `hide_rate_limited`; scoped unhide reopen of actioned `source=report` (created_at ≤ hide; no edit after hide) — canonical hide RPC (#119; sync #120)
+- `20261206041546_owner_hide_flag_history_review_round3.sql` — hide-cap DETAIL `hide_rate_limited`; scoped unhide reopen of actioned `source=report` (created_at ≤ hide; no edit after hide) (#119)
+- `20261206041558_unhide_reopen_report_flags_semantics.sql` — #120 live stamp that briefly clobbered the fn (**keep exactly as applied**; not canonical)
 - `20261206041730_owner_hide_flag_history_review_round4.sql` — restore canonical hide RPC after #120 `41558` clobber; fold elevated-unhide leave-actioned + owner dismiss-own-report; keep `hide_rate_limited` + scoped reopen (#119 owns fn; #120 probe-only)
 - `20261206041814_owner_hide_flag_history_review_round5.sql` — owner-unhide reopen only reports filed after last edit and at/before this hide (edit-between-hides) (#119)
-- `20261206041908_owner_hide_flag_history_review_round6.sql` — elevated unhide dismisses actioned `source=report` (no later owner reopen) (#119)
-- `20261206040945_admin_flagged_reviews_guest_context_behind_hide.sql` — initial queue guest-context list (superseded by 41901)
-- `20261206041901_admin_flagged_reviews_guest_context_review_fix.sql` — context behind open `owner_hide_audit`; cap 20 actioned `source=report`; `context_flag_count` (#103/#122; merge #119→#120 probe→#122)
+- `20261206041901_admin_flagged_reviews_guest_context_review_fix.sql` — context behind open `owner_hide_audit`; cap 20 actioned `source=report`; `context_flag_count` (#103/#122; now on #119 tip)
+- `20261206041908_owner_hide_flag_history_review_round6.sql` — elevated unhide **dismisses** actioned `source=report` — **canonical hide RPC tip** (#119 owns fn; #120 probe-only)
+
+**Merge order:** [#119](https://github.com/hugocardin/campy/pull/119) (includes #122 guest-behind-hide) → [#120](https://github.com/hugocardin/campy/pull/120) (probe). Leave [#103](https://github.com/hugocardin/campy/issues/103) open.
 
 ## Policy matrix (public list)
 
@@ -470,20 +475,55 @@ SELECT public.flag_campground_review('<review_id>'::uuid, 'Inappropriate content
 -- Hide (as owner/admin JWT):
 SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'Spam');
 -- hidden_at/by set; open flags → actioned; public SELECT drops the row
+-- non-elevated owner: APPENDS source=owner_hide_audit (open); DETAIL hide_rate_limited at cap
 
 SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
--- clears hidden_at/by/reason
+-- clears hidden_at/by/reason; open owner_hide_audit → dismissed
+-- see §6a–6e for reopen / dismiss rules (canonical tip 20261206041908)
+
+ROLLBACK;
+```
+
+### 6a. Guest report → owner hide → owner unhide (happy path) (#120 probe / #119 body)
+
+```sql
+BEGIN;
+
+-- Placeholders: <review_id> <guest_reporter_id> <park_owner_id>
+-- Preconditions: guest source=report open; no edited_at (or edited_at < report.created_at).
+
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<park_owner_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'Spam');
+
+SELECT f.source, f.status
+FROM public.campground_review_flags AS f
+WHERE f.review_id = '<review_id>'::uuid
+ORDER BY f.source, f.created_at;
+-- expect: guest source=report → actioned; owner_hide_audit → open
+
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+
+SELECT f.source, f.status, f.reporter_id = '<park_owner_id>'::uuid AS is_owner_row
+FROM public.campground_review_flags AS f
+WHERE f.review_id = '<review_id>'::uuid
+ORDER BY f.source, f.created_at;
+-- expect: guest source=report → open (reopened); owner_hide_audit → dismissed
 
 ROLLBACK;
 ```
 
 ### 6b. Owner-unhide reopen scope — edit between hides (#119)
 
-Canonical `set_campground_review_hidden` (tip `20261206041814`): owner unhide reopens
+Canonical `set_campground_review_hidden` (tip `20261206041908` / round5+): owner unhide reopens
 other reporters’ actioned `source=report` only when
 `created_at <= v_hidden_at` **and**
 `(edited_at IS NULL OR (edited_at <= v_hidden_at AND created_at > edited_at))`.
-Elevated unhide leaves actioned reports alone. Fill placeholders locally; `ROLLBACK`.
+Elevated unhide dismisses actioned reports (§6c). Fill placeholders locally; `ROLLBACK`.
 
 ```sql
 BEGIN;
@@ -602,6 +642,71 @@ WHERE review_id = '<review_id>'::uuid
   AND reporter_id = '<guest_reporter_id>'::uuid
   AND source = 'report';
 -- expect still dismissed (not open)
+
+ROLLBACK;
+```
+
+### 6d. Owner’s own `source=report` → hide → unhide (#120 probe / #119 body)
+
+```sql
+BEGIN;
+
+-- Placeholders: <review_id> <park_owner_id> <guest_reporter_id>
+-- Preconditions: owner filed source=report (is_owner_flag true); guest also reported.
+
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<park_owner_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'Spam');
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+
+SELECT f.reporter_id, f.source, f.status
+FROM public.campground_review_flags AS f
+WHERE f.review_id = '<review_id>'::uuid
+  AND f.source = 'report'
+ORDER BY f.reporter_id;
+-- expect: park_owner_id report → dismissed (own report not reopened)
+-- expect: guest_reporter_id report → open (when post-edit scope allows; else actioned)
+
+SELECT f.source, f.status
+FROM public.campground_review_flags AS f
+WHERE f.review_id = '<review_id>'::uuid
+  AND f.source = 'owner_hide_audit'
+ORDER BY f.created_at DESC
+LIMIT 1;
+-- expect: dismissed
+
+ROLLBACK;
+```
+
+### 6e. Second hide → unhide cycle (append audits; one report row) (#120 probe / #119 body)
+
+```sql
+BEGIN;
+
+-- Placeholders: <review_id> <guest_reporter_id> <park_owner_id>
+-- Preconditions: guest source=report exists (partial unique).
+
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<park_owner_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'cycle 1');
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'cycle 2');
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+
+SELECT COUNT(*) FILTER (WHERE source = 'report' AND reporter_id = '<guest_reporter_id>'::uuid) AS report_rows,
+       COUNT(*) FILTER (WHERE source = 'owner_hide_audit') AS audit_rows
+FROM public.campground_review_flags
+WHERE review_id = '<review_id>'::uuid;
+-- expect: report_rows = 1 (partial unique); audit_rows >= 2 (append across cycles)
 
 ROLLBACK;
 ```
