@@ -2,6 +2,7 @@
 
 import {
   createCampgroundReviewAction,
+  loadMoreCampgroundReviewsAction,
   updateCampgroundReviewAction,
 } from "@/app/actions/reviews";
 import { ErrorAlert } from "@/components/alerts/ErrorAlert";
@@ -19,6 +20,7 @@ import {
   REVIEW_RATING_MIN,
   parseReviewBody,
   parseReviewRating,
+  type ReviewListCursor,
 } from "@/lib/campground-reviews";
 import {
   translateErrorCode,
@@ -34,6 +36,10 @@ type Props = {
   campgroundId: string;
   /** null = list failed to load; still show the submit form. */
   reviews: CampgroundReview[] | null;
+  /** True when more public reviews exist after the first page (#103). */
+  reviewsHasMore: boolean;
+  /** Server next-page cursor for the first page (null when !hasMore). */
+  reviewsNextCursor: ReviewListCursor | null;
   reviewsLoadError: boolean;
   reviewableBookings: ReviewableBooking[];
   /** Caller's own reviews for this park (edit form; select_own). */
@@ -41,6 +47,18 @@ type Props = {
   signedIn: boolean;
   signInHref: string;
 };
+
+/**
+ * Fingerprint first-page ids + updatedAt/editedAt so an edit refresh drops
+ * stale load-more extras (content can change without id churn).
+ */
+function reviewsPageKey(reviews: CampgroundReview[] | null): string {
+  if (reviews == null) return "error";
+  if (reviews.length === 0) return "empty";
+  return reviews
+    .map((r) => `${r.id}:${r.updatedAt}:${r.editedAt ?? ""}`)
+    .join(",");
+}
 
 function formatStayLabel(
   booking: ReviewableBooking,
@@ -304,6 +322,8 @@ function EditReviewForm({
 export default function CampgroundReviewsClient({
   campgroundId,
   reviews,
+  reviewsHasMore,
+  reviewsNextCursor,
   reviewsLoadError,
   reviewableBookings,
   myReviews,
@@ -334,10 +354,33 @@ export default function CampgroundReviewsClient({
   );
 
   const [isPending, startTransition] = useTransition();
+  const [isLoadingMore, startLoadMore] = useTransition();
   const [createError, setCreateError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [loadMoreAnnounce, setLoadMoreAnnounce] = useState("");
   const [rating, setRating] = useState<number | null>(null);
   const [body, setBody] = useState("");
   const [bookingIdDraft, setBookingIdDraft] = useState<string | null>(null);
+
+  // Append-only pages keyed by first-page fingerprint (refresh / edit resets).
+  const firstPageKey = reviewsPageKey(reviews);
+  const [moreState, setMoreState] = useState<{
+    pageKey: string;
+    extras: CampgroundReview[];
+    hasMore: boolean;
+    nextCursor: ReviewListCursor | null;
+  } | null>(null);
+  const activeMore =
+    moreState && moreState.pageKey === firstPageKey ? moreState : null;
+  const displayedReviews = useMemo(() => {
+    if (reviews == null) return null;
+    if (!activeMore || activeMore.extras.length === 0) return reviews;
+    return [...reviews, ...activeMore.extras];
+  }, [reviews, activeMore]);
+  // Prefer activeMore when present (even if nextCursor is null after the
+  // last page) so ?? doesn't fall back to the first-page cursor.
+  const listHasMore = activeMore ? activeMore.hasMore : reviewsHasMore;
+  const listNextCursor = activeMore ? activeMore.nextCursor : reviewsNextCursor;
   const bookingId = useMemo(() => {
     const ids = reviewableBookings.map((b) => b.bookingId);
     if (bookingIdDraft && ids.includes(bookingIdDraft)) return bookingIdDraft;
@@ -427,7 +470,46 @@ export default function CampgroundReviewsClient({
 
       setBody("");
       setRating(null);
+      setMoreState(null);
+      setLoadMoreAnnounce("");
       router.refresh();
+    });
+  };
+
+  const clearLoadedExtras = () => {
+    setMoreState(null);
+    setLoadMoreAnnounce("");
+  };
+
+  const handleLoadMore = () => {
+    if (!listHasMore || !listNextCursor) {
+      return;
+    }
+    setLoadMoreError(null);
+    setLoadMoreAnnounce("");
+
+    startLoadMore(async () => {
+      const result = await loadMoreCampgroundReviewsAction({
+        campgroundId,
+        afterCreatedAt: listNextCursor.createdAt,
+        afterId: listNextCursor.id,
+      });
+
+      if (!result.success) {
+        setLoadMoreError(mapActionError(result));
+        return;
+      }
+
+      const added = result.data.reviews.length;
+      setMoreState({
+        pageKey: firstPageKey,
+        extras: [...(activeMore?.extras ?? []), ...result.data.reviews],
+        hasMore: result.data.hasMore,
+        nextCursor: result.data.nextCursor,
+      });
+      setLoadMoreAnnounce(
+        added > 0 ? t("loadedMore", { count: added }) : "",
+      );
     });
   };
 
@@ -530,7 +612,11 @@ export default function CampgroundReviewsClient({
               review={selectedOwnReview}
               isPending={isPending}
               startTransition={startTransition}
-              onSaved={() => router.refresh()}
+              onSaved={() => {
+                // Drop extras so an edited page-2+ row isn't shown stale.
+                clearLoadedExtras();
+                router.refresh();
+              }}
               onDirty={() => setEditReviewIdDraft(selectedOwnReview.id)}
               mapActionError={mapActionError}
             />
@@ -552,52 +638,78 @@ export default function CampgroundReviewsClient({
 
       <div className="space-y-4">
         <h3 className="text-base font-medium">{t("listHeading")}</h3>
-        {reviewsLoadError || reviews == null ? (
+        {reviewsLoadError || displayedReviews == null ? (
           <p className="text-sm text-destructive">{tPage("reviewsLoadError")}</p>
-        ) : reviews.length === 0 ? (
+        ) : displayedReviews.length === 0 ? (
           <p className="text-sm text-muted-foreground italic">{t("empty")}</p>
         ) : (
-          <ul className="space-y-5 divide-y divide-border">
-            {reviews.map((review) => (
-              <li key={review.id} className="pt-5 first:pt-0 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="font-medium text-sm">
-                    {review.authorDisplayName?.trim() || t("anonymousAuthor")}
-                  </span>
-                  <StarRatingDisplay rating={review.rating} />
-                  <span className="sr-only">
-                    {t("ratingOption", { rating: review.rating })}
-                  </span>
-                  <time
-                    className="text-xs text-muted-foreground"
-                    dateTime={review.createdAt}
-                  >
-                    {createdAtFormatter.format(new Date(review.createdAt))}
-                  </time>
-                  {review.editedAt ? (
+          <>
+            <ul
+              className="space-y-5 divide-y divide-border"
+              aria-busy={isLoadingMore || undefined}
+            >
+              {displayedReviews.map((review) => (
+                <li key={review.id} className="pt-5 first:pt-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-medium text-sm">
+                      {review.authorDisplayName?.trim() || t("anonymousAuthor")}
+                    </span>
+                    <StarRatingDisplay rating={review.rating} />
+                    <span className="sr-only">
+                      {t("ratingOption", { rating: review.rating })}
+                    </span>
                     <time
                       className="text-xs text-muted-foreground"
-                      dateTime={review.editedAt}
-                      title={createdAtFormatter.format(
-                        new Date(review.editedAt),
-                      )}
+                      dateTime={review.createdAt}
                     >
-                      {t("editedLabel")}
-                      <span className="sr-only">
-                        {" "}
-                        {createdAtFormatter.format(new Date(review.editedAt))}
-                      </span>
+                      {createdAtFormatter.format(new Date(review.createdAt))}
                     </time>
+                    {review.editedAt ? (
+                      <time
+                        className="text-xs text-muted-foreground"
+                        dateTime={review.editedAt}
+                        title={createdAtFormatter.format(
+                          new Date(review.editedAt),
+                        )}
+                      >
+                        {t("editedLabel")}
+                        <span className="sr-only">
+                          {" "}
+                          {createdAtFormatter.format(
+                            new Date(review.editedAt),
+                          )}
+                        </span>
+                      </time>
+                    ) : null}
+                  </div>
+                  {review.body ? (
+                    <p className="text-sm leading-relaxed whitespace-pre-wrap">
+                      {review.body}
+                    </p>
                   ) : null}
-                </div>
-                {review.body ? (
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap">
-                    {review.body}
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+            <p className="sr-only" aria-live="polite">
+              {loadMoreAnnounce}
+            </p>
+            {listHasMore ? (
+              <div className="space-y-2 pt-1">
+                {/* ErrorAlert → Alert already uses role="alert". */}
+                {loadMoreError ? <ErrorAlert errorMsg={loadMoreError} /> : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isLoadingMore || isPending}
+                  aria-busy={isLoadingMore || undefined}
+                  onClick={handleLoadMore}
+                >
+                  {isLoadingMore ? tc("processing") : t("seeMore")}
+                </Button>
+              </div>
+            ) : null}
+          </>
         )}
       </div>
     </div>

@@ -190,6 +190,8 @@
       "bodyHint": "Jusqu'à {max} caractères.",
       "submit": "Envoyer l'avis",
       "listHeading": "Avis des visiteurs",
+      "seeMore": "Voir plus d'avis",
+      "loadedMore": "{count, plural, one {# avis supplémentaire chargé.} many {# avis supplémentaires chargés.} other {# avis supplémentaires chargés.}}",
       "empty": "Aucun avis pour l'instant.",
       "anonymousAuthor": "Visiteur",
       "noEligibleStay": "Les avis sont disponibles après un séjour confirmé terminé.",

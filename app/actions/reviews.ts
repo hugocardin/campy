@@ -1,10 +1,13 @@
 "use server";
 
+import { loadMoreCampgroundReviews } from "@/data/reviews/get-campground-reviews";
+import type { CampgroundReview } from "@/entities/campground-review";
 import { redirectIfAccountDeleted } from "@/lib/bookings/account-deleted";
 import {
   parseReviewBody,
   parseReviewRating,
   planCampgroundReviewUpdate,
+  type CampgroundReviewsPage,
 } from "@/lib/campground-reviews";
 import {
   ActionResult,
@@ -34,6 +37,12 @@ export type UpdateCampgroundReviewInput = {
   reviewId: string;
   rating: unknown;
   body?: unknown;
+};
+
+export type LoadMoreCampgroundReviewsInput = {
+  campgroundId: string;
+  afterCreatedAt: unknown;
+  afterId: unknown;
 };
 
 function revalidateReviewPages(campgroundId: string) {
@@ -144,6 +153,39 @@ export async function createCampgroundReviewAction(
     // revalidate the wrong page.
     revalidateReviewPages(row.campground_id || campgroundId);
     return resultSuccess({ id: row.id });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+/**
+ * Next page of public reviews for a park (keyset on created_at, id).
+ * Does not revalidate — append-only client list (#103 pagination).
+ */
+export async function loadMoreCampgroundReviewsAction(
+  input: LoadMoreCampgroundReviewsInput,
+): Promise<
+  ActionResult<CampgroundReviewsPage & { reviews: CampgroundReview[] }>
+> {
+  try {
+    if (!input || typeof input !== "object") {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "campground_id",
+      });
+    }
+
+    const campgroundId =
+      typeof input.campgroundId === "string" ? input.campgroundId.trim() : "";
+    if (!isUuid(campgroundId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "campground_id",
+      });
+    }
+
+    return await loadMoreCampgroundReviews(campgroundId, {
+      createdAt: input.afterCreatedAt,
+      id: input.afterId,
+    });
   } catch (err) {
     return handleUnexpectedError(err);
   }

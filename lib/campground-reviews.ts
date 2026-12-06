@@ -2,7 +2,8 @@
  * Guest campground review helpers (L2).
  * Keep bounds in sync with
  * `supabase/migrations/20261206011300_campground_reviews.sql` +
- * follow-up review migrations (incl. `edited_at` / #103 edit UI).
+ * follow-up review migrations (incl. `edited_at` / #103 edit UI +
+ * `list_public_campground_reviews` pagination).
  */
 
 import { isUuid } from "@/lib/is-uuid";
@@ -11,8 +12,109 @@ export const REVIEW_RATING_MIN = 1;
 export const REVIEW_RATING_MAX = 5;
 export const REVIEW_BODY_MAX_LENGTH = 2000;
 
-/** Max reviews listed on the guest campground detail page. */
+/** Page size for the guest campground detail review list (#103 pagination). */
 export const CAMPGROUND_REVIEWS_PAGE_LIMIT = 50;
+
+/**
+ * Max rows the list RPC may return (page size + 1 for hasMore detection).
+ * Keep in sync with `list_public_campground_reviews` p_limit upper bound
+ * (raises 22023 above this — no silent clamp).
+ */
+export const CAMPGROUND_REVIEWS_RPC_LIMIT_MAX =
+  CAMPGROUND_REVIEWS_PAGE_LIMIT + 1;
+
+/**
+ * ISO-8601 timestamptz as returned by PostgREST (preserves µs; do not round).
+ * Examples: `2026-12-06T02:00:00.123456Z`, `...+00:00`, `...-08:00`.
+ */
+const REVIEW_LIST_CURSOR_CREATED_AT_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:?\d{2})$/;
+
+/** Keyset cursor for public review list (created_at DESC, id DESC). */
+export type ReviewListCursor = {
+  createdAt: string;
+  id: string;
+};
+
+export type CampgroundReviewsPage = {
+  reviews: CampgroundReviewLike[];
+  hasMore: boolean;
+  /** Cursor for the next page (last row of this page), when hasMore. */
+  nextCursor: ReviewListCursor | null;
+};
+
+/** Minimal row shape for pagination helpers (avoids entity import cycles). */
+export type CampgroundReviewLike = {
+  id: string;
+  createdAt: string;
+};
+
+export type ParseReviewListCursorResult =
+  | { ok: true; cursor: ReviewListCursor }
+  | { ok: false; reason: "invalid" };
+
+/**
+ * Clamp a requested page size to 1..{@link CAMPGROUND_REVIEWS_PAGE_LIMIT}.
+ * Non-finite → default page size.
+ */
+export function clampReviewPageLimit(limit: unknown): number {
+  const n =
+    typeof limit === "number"
+      ? limit
+      : typeof limit === "string" && limit.trim() !== ""
+        ? Number(limit)
+        : Number.NaN;
+  if (!Number.isFinite(n)) {
+    return CAMPGROUND_REVIEWS_PAGE_LIMIT;
+  }
+  const floored = Math.floor(n);
+  if (floored < 1) {
+    return 1;
+  }
+  return Math.min(floored, CAMPGROUND_REVIEWS_PAGE_LIMIT);
+}
+
+/**
+ * Validate a keyset cursor. Both createdAt (ISO timestamptz string) and id
+ * (uuid) required together. Passes fractional seconds through unchanged.
+ */
+export function parseReviewListCursor(input: {
+  createdAt: unknown;
+  id: unknown;
+}): ParseReviewListCursorResult {
+  const createdAt =
+    typeof input.createdAt === "string" ? input.createdAt.trim() : "";
+  const id = typeof input.id === "string" ? input.id.trim() : "";
+  if (!createdAt || !isUuid(id)) {
+    return { ok: false, reason: "invalid" };
+  }
+  if (!REVIEW_LIST_CURSOR_CREATED_AT_RE.test(createdAt)) {
+    return { ok: false, reason: "invalid" };
+  }
+  return { ok: true, cursor: { createdAt, id } };
+}
+
+/**
+ * Slice a limit+1 fetch into a page + hasMore + next cursor.
+ * Expects rows already ordered newest-first (created_at DESC, id DESC).
+ */
+export function takeReviewListPage<T extends CampgroundReviewLike>(
+  rows: T[],
+  pageLimit = CAMPGROUND_REVIEWS_PAGE_LIMIT,
+): CampgroundReviewsPage & { reviews: T[] } {
+  const limit = clampReviewPageLimit(pageLimit);
+  const hasMore = rows.length > limit;
+  const reviews = hasMore ? rows.slice(0, limit) : rows;
+  const last = reviews[reviews.length - 1];
+  return {
+    reviews,
+    hasMore,
+    nextCursor:
+      hasMore && last
+        ? { createdAt: last.createdAt, id: last.id }
+        : null,
+  };
+}
 
 export type ParseReviewRatingOk = { ok: true; rating: number };
 export type ParseReviewRatingErr = {
