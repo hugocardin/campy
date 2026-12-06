@@ -70,55 +70,58 @@ export default function BookmarkToggle({
     );
   }
 
-  // Stable accessible name via aria-label; aria-pressed carries state.
-  // Visible label may say `saved` when pressed — not the accessible name.
-  const accessibleName = t("save");
-  const visibleLabel = bookmarked ? t("saved") : accessibleName;
+  // Stable button name (always "Save") + aria-pressed for state.
+  // Status text sits beside the control so Label in Name (WCAG 2.5.3) holds.
+  const buttonLabel = t("save");
 
   return (
     <div className={cn("flex flex-col items-start gap-1", className)}>
-      <Button
-        type="button"
-        variant={bookmarked ? "secondary" : "outline"}
-        size="sm"
-        disabled={isPending}
-        aria-label={accessibleName}
-        aria-pressed={bookmarked}
-        onClick={() => {
-          setError(null);
-          const next = !bookmarked;
-          startTransition(async () => {
-            const result = await setCampgroundBookmarkAction(
-              campgroundId,
-              next,
-            );
-            if (!result.success) {
-              setError(
-                withErrorReference(
-                  translateErrorCode(
-                    result.errorCode,
-                    tErrors,
-                    tc("error"),
-                    result.details,
-                  ),
-                  result.details,
-                  (errorId) => tc("errorReference", { errorId }),
-                ),
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          variant={bookmarked ? "secondary" : "outline"}
+          size="sm"
+          disabled={isPending}
+          aria-pressed={bookmarked}
+          onClick={() => {
+            setError(null);
+            const next = !bookmarked;
+            startTransition(async () => {
+              const result = await setCampgroundBookmarkAction(
+                campgroundId,
+                next,
               );
-              return;
-            }
-            setBookmarked(result.data.bookmarked);
-            // No router.refresh() — local state + bookmarks list revalidation
-            // is enough (#100 review).
-          });
-        }}
-      >
-        <Bookmark
-          className={cn("mr-2 h-4 w-4", bookmarked && "fill-current")}
-          aria-hidden
-        />
-        {isPending ? tc("processing") : visibleLabel}
-      </Button>
+              if (!result.success) {
+                setError(
+                  withErrorReference(
+                    translateErrorCode(
+                      result.errorCode,
+                      tErrors,
+                      tc("error"),
+                      result.details,
+                    ),
+                    result.details,
+                    (errorId) => tc("errorReference", { errorId }),
+                  ),
+                );
+                return;
+              }
+              setBookmarked(result.data.bookmarked);
+              // No router.refresh() — local state + bookmarks list revalidation
+              // is enough (#100 review).
+            });
+          }}
+        >
+          <Bookmark
+            className={cn("mr-2 h-4 w-4", bookmarked && "fill-current")}
+            aria-hidden
+          />
+          {isPending ? tc("processing") : buttonLabel}
+        </Button>
+        {bookmarked && !isPending ? (
+          <span className="text-xs text-muted-foreground">{t("saved")}</span>
+        ) : null}
+      </div>
       {error ? (
         <p className="text-xs text-destructive" role="alert">
           {error}
