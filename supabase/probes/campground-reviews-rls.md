@@ -1429,11 +1429,13 @@ for that txn only** — not table-level DISABLE); never `DISABLE TRIGGER USER` o
 overlapping pending/confirmed bookings for `PROBE_SITE_ID` (defaults to a far-past
 stay; override with `PROBE_CHECK_IN` / `PROBE_CHECK_OUT`). Refuses parks with
 NULL `owner_id`. Park `owner_id` is restored via REST first; cleanup is per-step
-with recovery SQL on failure. Author JWT `PATCH` uses `Prefer: return=minimal`
-(not `return=representation`): column grants omit `user_id` / `booking_id` /
-`owner_replied_by` / etc., so PostgREST `RETURNING *` under representation fails
-with `42501` even when `UPDATE (rating, body)` is allowed. Row checks use
-service-role `GET` on granted columns.
+with recovery SQL on failure. Author JWT `PATCH` uses
+`Prefer: return=minimal,count=exact` (not bare `return=representation`):
+`authenticated` lacks column **SELECT** on `user_id` / `booking_id` /
+`owner_replied_by` / `hidden_by_role` / etc., so PostgREST `RETURNING *` fails
+with `42501`. Freeze / disabled-trigger / 7h-enabled steps require HTTP 204 and
+`Content-Range` total `/1` so a zero-row RLS miss cannot PASS. Row checks use a
+service-role `GET` (bypasses grants/RLS).
 
 Operator script: `scripts/probe-owner-reply-jwt.py`
 
@@ -1455,9 +1457,9 @@ python3 scripts/probe-owner-reply-jwt.py
 | Step | Call (author JWT unless noted) | Expect |
 | --- | --- | --- |
 | **7b grant** | `PATCH /campground_reviews?id=eq.<id>` `{owner_reply:"…"}` (`return=minimal`) | **42501** (no UPDATE grant); reply unchanged |
-| **7b freeze** | Same after temp `GRANT UPDATE (owner_reply, owner_replied_at)` (local/disposable only) | **200**/minimal; reply unchanged (trigger freeze); then `REVOKE` |
-| **7h disabled** | `DISABLE TRIGGER trg_campground_reviews_before_write` then `PATCH` `{body,rating}` (local/disposable only; **SKIPPED** on shared live) | body changes; `edited_at` stays NULL; reply unchanged; `ENABLE` after |
-| **7h enabled** | `PATCH` `{body,rating}` with trigger on (`return=minimal`) | body/rating update; `edited_at` set; reply unchanged |
+| **7b freeze** | Same after temp `GRANT UPDATE (owner_reply, owner_replied_at)` (local/disposable only); `return=minimal,count=exact` | **204**; `Content-Range` `/1`; reply unchanged (trigger freeze); then `REVOKE` |
+| **7h disabled** | `DISABLE TRIGGER trg_campground_reviews_before_write` then `PATCH` `{body,rating}` (local/disposable only; **SKIPPED** on shared live); `count=exact` | **204** + `/1`; body changes; `edited_at` stays NULL; reply unchanged; `ENABLE` after |
+| **7h enabled** | `PATCH` `{body,rating}` with trigger on (`return=minimal,count=exact`) | **204** + `/1`; body/rating update; `edited_at` set; reply unchanged |
 | **U0001 edit** | Soft-delete author profile; author `PATCH` body | **U0001**; clear `deleted_at` after |
 | **RPC control** | Owner JWT `set_campground_review_owner_reply` | reply becomes expected text; `owner_replied_at` set |
 
