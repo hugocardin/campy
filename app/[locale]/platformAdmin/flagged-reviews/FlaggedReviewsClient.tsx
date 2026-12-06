@@ -308,7 +308,11 @@ export default function FlaggedReviewsClient({ groups, hasMore }: Props) {
                     key={flag.id}
                     className="text-sm text-muted-foreground"
                   >
-                    {flag.isOwnerFlag ? (
+                    {flag.source === "owner_hide_audit" ? (
+                      <span className="font-medium text-foreground">
+                        {t("ownerHideAudit")}:{" "}
+                      </span>
+                    ) : flag.isOwnerFlag ? (
                       <span className="font-medium text-foreground">
                         {t("ownerPriority")}:{" "}
                       </span>

@@ -4,6 +4,8 @@ export type OpenReviewFlag = {
   reason: string;
   isOwnerFlag: boolean;
   createdAt: string;
+  /** report = flag RPC; owner_hide_audit = append-only hide audit (#119). */
+  source: "report" | "owner_hide_audit";
 };
 
 /** Open flags grouped by review for the support admin queue. */

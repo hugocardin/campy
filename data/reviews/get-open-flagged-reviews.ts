@@ -20,6 +20,7 @@ type FlagJson = {
   reason?: unknown;
   isOwnerFlag?: unknown;
   createdAt?: unknown;
+  source?: unknown;
 };
 
 type ListRow = {
@@ -51,6 +52,8 @@ function toOpenFlag(raw: FlagJson): OpenReviewFlag | null {
     reason,
     isOwnerFlag: raw.isOwnerFlag === true,
     createdAt,
+    source:
+      raw.source === "owner_hide_audit" ? "owner_hide_audit" : "report",
   };
 }
 
