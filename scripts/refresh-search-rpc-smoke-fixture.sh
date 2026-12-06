@@ -5,8 +5,12 @@
 # and DATABASE_URL (postgres owner / schema-read URL — not search_smoke).
 #
 # Does NOT write secrets. Does NOT touch live schema (read-only dumps).
-# Writes MIGRATION_WATERMARK = newest supabase/migrations/*.sql version at
-# refresh time so --local can apply newer branch migrations on top.
+# Writes MIGRATION_WATERMARK from live supabase_migrations.schema_migrations
+# (prefer max(version) that has a matching file under supabase/migrations/)
+# so --local can apply newer branch migrations on top.
+#
+# Keeps extensions.* qualified names (prod layout). Bootstrap installs
+# pg_trgm/unaccent into schema extensions — do not rewrite to public.
 #
 # Usage:
 #   DATABASE_URL='postgresql://…' ./scripts/refresh-search-rpc-smoke-fixture.sh
@@ -31,6 +35,11 @@ if ! command -v pg_dump >/dev/null 2>&1; then
   exit 1
 fi
 
+if ! command -v psql >/dev/null 2>&1; then
+  echo "psql is required (to read schema_migrations watermark)." >&2
+  exit 1
+fi
+
 mkdir -p "$OUT"
 
 echo "Dumping private / search_private / public schemas…"
@@ -43,6 +52,11 @@ pg_dump "$DATABASE_URL" --schema-only --no-owner --no-acl --schema=public \
 pg_dump "$DATABASE_URL" --schema-only --no-owner --schema=public \
   -f "$TMP/public_with_acl.sql"
 
+echo "Reading live schema_migrations versions…"
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc \
+  "SELECT version FROM supabase_migrations.schema_migrations ORDER BY version" \
+  > "$TMP/live_versions.txt"
+
 python3 - "$TMP" "$OUT" "$MIG_DIR" <<'PY'
 import re, sys
 from pathlib import Path
@@ -53,15 +67,8 @@ def adapt(src: Path, dst: Path) -> None:
     text = src.read_text()
     text = re.sub(r"^\\restrict .*$", "", text, flags=re.M)
     text = re.sub(r"^\\unrestrict .*$", "", text, flags=re.M)
-    # Stock PostGIS CI image installs extensions into public (not extensions.).
-    text = re.sub(r"\bOPERATOR\(extensions\.", "OPERATOR(public.", text)
-    text = re.sub(r"\bextensions\.", "public.", text)
+    # Keep extensions.* as in prod — bootstrap installs trgm/unaccent there.
     text = text.replace("CREATE SCHEMA public;\n", "CREATE SCHEMA IF NOT EXISTS public;\n")
-    leftovers = sorted(set(re.findall(r"\bextensions\.\w+", text)))
-    if leftovers:
-        raise SystemExit(
-            f"{src.name}: leftover extensions.* refs after rewrite: {leftovers}"
-        )
     dst.write_text(text)
 
 adapt(tmp / "private.sql", out / "01_private.sql")
@@ -76,15 +83,14 @@ skip_role = re.compile(
     r"\b(?:TO|FROM|FOR ROLE)\s+(?:supabase_admin|dashboard_user|"
     r"supabase_auth_admin|supabase_storage_admin|authenticator)\b"
 )
-# Parked: overload present in live ACL dump but absent from schema-only dump.
-# Prefer a cleanup migration later rather than silent ON_ERROR_STOP=0.
+# Parked (#129): overload present in live ACL dump but absent from schema dump.
 skip_objects = re.compile(r"\bcampground_reviews_can_hide\b")
 
 lines = [
     "-- Filtered ACLs from live public schema (+ search_private).",
     "-- Loader requires ON_ERROR_STOP=1 (no silent grant failures).",
     "-- skip campground_reviews_can_hide: ACL overload absent from schema dump",
-    "-- (parked; prefer cleanup migration over loader tolerance).",
+    "-- (parked in #129; prefer cleanup migration over loader tolerance).",
 ]
 for line in acl.splitlines():
     if not (
@@ -108,19 +114,44 @@ lines += [
 ]
 (out / "04_grants.sql").write_text("\n".join(lines) + "\n")
 
-# Watermark = newest migration *filename* version in this repo at refresh time.
-versions = []
+# Watermark from live schema_migrations (not checkout filename max).
+live_versions = [
+    ln.strip()
+    for ln in (tmp / "live_versions.txt").read_text().splitlines()
+    if ln.strip()
+]
+if not live_versions:
+    raise SystemExit("live schema_migrations returned no versions")
+
+file_versions = set()
 for p in mig_dir.glob("*.sql"):
     m = re.match(r"^(\d{14})_", p.name)
     if m:
-        versions.append(m.group(1))
-if not versions:
+        file_versions.add(m.group(1))
+if not file_versions:
     raise SystemExit(f"no migration files under {mig_dir}")
-watermark = max(versions)
+
+live_max = max(live_versions)
+if live_max in file_versions:
+    watermark = live_max
+else:
+    inter = sorted(set(live_versions) & file_versions)
+    if not inter:
+        raise SystemExit(
+            f"live tip {live_max} has no matching supabase/migrations file "
+            "and no live∩repo intersection — sync migration history first"
+        )
+    watermark = inter[-1]
+    print(
+        f"NOTICE: live tip {live_max} has no matching migration file "
+        f"(rename drift); watermark={watermark} (max live∩repo).",
+        file=sys.stderr,
+    )
+
 (out / "MIGRATION_WATERMARK").write_text(watermark + "\n")
 print(
     f"Wrote {out}/01_private.sql, 02_search_private.sql, 03_public.sql, "
-    f"04_grants.sql, MIGRATION_WATERMARK={watermark}"
+    f"04_grants.sql, MIGRATION_WATERMARK={watermark} (live_max={live_max})"
 )
 PY
 

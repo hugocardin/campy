@@ -173,7 +173,9 @@ run_smoke_sql() {
 apply_migrations_after_watermark() {
   local db_url="$1"
   local watermark_file="$FIXTURE_DIR/MIGRATION_WATERMARK"
-  local watermark mig count
+  local watermark count=0
+  local -a migs=()
+  local mig base ver
 
   if [[ ! -f "$watermark_file" ]]; then
     echo "missing $watermark_file — refresh fixture or set watermark." >&2
@@ -185,33 +187,64 @@ apply_migrations_after_watermark() {
     exit 1
   fi
 
-  count=0
-  # Filename order = version order for Campy YYYYMMDDHHMMSS_*.sql.
-  while IFS= read -r mig; do
+  if [[ ! -d "$MIG_DIR" ]]; then
+    echo "missing migrations dir $MIG_DIR" >&2
+    exit 1
+  fi
+
+  # Pure bash — no process-sub / python fail-soft. Empty only when none newer.
+  shopt -s nullglob
+  for mig in "$MIG_DIR"/*.sql; do
+    base="$(basename "$mig")"
+    ver="${base:0:14}"
+    if [[ ! "$ver" =~ ^[0-9]{14}$ ]]; then
+      echo "skipping oddly named migration: $base" >&2
+      continue
+    fi
+    # Lexicographic compare is safe for fixed-width YYYYMMDDHHMMSS.
+    if [[ "$ver" > "$watermark" ]]; then
+      migs+=("$mig")
+    fi
+  done
+  shopt -u nullglob
+
+  # Sort by basename (version order).
+  if ((${#migs[@]} > 0)); then
+    local sorted
+    sorted="$(printf '%s\n' "${migs[@]}" | LC_ALL=C sort)"
+    # Command substitution honors set -e if sort fails.
+    mapfile -t migs <<< "$sorted"
+  fi
+
+  for mig in "${migs[@]+"${migs[@]}"}"; do
     [[ -z "$mig" ]] && continue
     echo "Applying migration newer than watermark $watermark: $(basename "$mig")…"
     psql "$db_url" -v ON_ERROR_STOP=1 -f "$mig" >/dev/null
     count=$((count + 1))
-  done < <(
-    python3 - "$MIG_DIR" "$watermark" <<'PY'
-import re, sys
-from pathlib import Path
-mig_dir, watermark = Path(sys.argv[1]), sys.argv[2]
-files = []
-for p in mig_dir.glob("*.sql"):
-    m = re.match(r"^(\d{14})_", p.name)
-    if m and m.group(1) > watermark:
-        files.append(p)
-for p in sorted(files, key=lambda x: x.name):
-    print(p)
-PY
-  )
+  done
 
   if (( count == 0 )); then
     echo "No migrations newer than watermark $watermark."
   else
     echo "Applied $count migration(s) after watermark $watermark."
   fi
+}
+
+# Prove raw migrations that call extensions.* can run on this fixture
+# (CREATE OR REPLACE — idempotent against the dump).
+prove_extensions_apply_path() {
+  local db_url="$1"
+  local proof_mig="$MIG_DIR/20261116041259_campground_text_matches_word_similarity.sql"
+  if [[ ! -f "$proof_mig" ]]; then
+    echo "missing proof migration $proof_mig" >&2
+    exit 1
+  fi
+  echo "Proving extensions.* apply path via $(basename "$proof_mig")…"
+  psql "$db_url" -v ON_ERROR_STOP=1 -c \
+    "SELECT extensions.unaccent('Café') AS u, extensions.word_similarity('ab','abc') AS w;" \
+    >/dev/null
+  psql "$db_url" -v ON_ERROR_STOP=1 -f "$proof_mig" >/dev/null
+  echo "extensions.* apply path OK."
 }
 
 load_local_fixture() {
@@ -234,6 +267,7 @@ load_local_fixture() {
     psql "$db_url" -v ON_ERROR_STOP=1 -f "$FIXTURE_DIR/$f" >/dev/null
   done
   apply_migrations_after_watermark "$db_url"
+  prove_extensions_apply_path "$db_url"
 }
 
 docker_bin() {

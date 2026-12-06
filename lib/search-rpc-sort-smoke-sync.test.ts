@@ -54,10 +54,24 @@ describe("search RPC sort-key smoke sync", () => {
       })
       .filter((v): v is string => v !== null);
     assert.ok(versions.length > 0, "supabase/migrations must contain SQL files");
-    // Watermark must correspond to a real migration file (refresh writes newest).
+    // Refresh writes live schema_migrations max that has a matching file.
     assert.ok(
       versions.includes(raw),
       `MIGRATION_WATERMARK ${raw} missing from supabase/migrations — re-run refresh-search-rpc-smoke-fixture.sh`,
+    );
+  });
+
+  it("keeps extensions.* in the public dump (prod layout; no rewrite to public)", () => {
+    const sql = readFileSync(path.join(fixtureDir, "03_public.sql"), "utf8");
+    assert.match(
+      sql,
+      /\bextensions\.(unaccent|gin_trgm_ops|word_similarity)/,
+      "public dump should retain extensions.* qualifiers for raw migration apply",
+    );
+    assert.doesNotMatch(
+      sql,
+      /\bpublic\.gin_trgm_ops\b/,
+      "do not rewrite gin_trgm_ops into public — bootstrap installs it in extensions",
     );
   });
 });

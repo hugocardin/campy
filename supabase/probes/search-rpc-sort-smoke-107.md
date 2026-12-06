@@ -40,10 +40,12 @@ Migrations assume a pre-existing hosted catalog (`CREATE TABLE` for parks/sites
 is absent). Local CI therefore boots `postgis/postgis:17-3.5`, loads a schema
 snapshot under `supabase/tests/fixtures/search-rpc-smoke/`, seeds one active
 park, **applies every `supabase/migrations/*.sql` newer than
-`MIGRATION_WATERMARK`**, then runs the smoke SQL. That way a PR that breaks
-search RPC DDL fails this gate even before the fixture is refreshed. Refresh
-dumps with `scripts/refresh-search-rpc-smoke-fixture.sh` when live schema drifts
-(also rewrites the watermark to the newest migration filename in the repo).
+`MIGRATION_WATERMARK`** (watermark from live `schema_migrations`, preferring
+`max(version)` that has a matching file in the repo), proves the
+`extensions.*` apply path, then runs the smoke SQL. Bootstrap installs
+`pg_trgm` / `unaccent` into schema `extensions` (prod layout) and stubs
+`cron.schedule` / `cron.unschedule`. Refresh dumps with
+`scripts/refresh-search-rpc-smoke-fixture.sh` when live schema drifts.
 
 ## Dedicated smoke login (live Campy, optional)
 

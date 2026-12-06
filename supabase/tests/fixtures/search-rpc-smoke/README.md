@@ -8,18 +8,22 @@ Campy migrations are not an empty-DB bootstrap (no `CREATE TABLE` for parks /
 sites), so this fixture replaces `supabase db reset` for the smoke gate.
 
 **Generated files** (`01`–`04`, `MIGRATION_WATERMARK`) must only be updated via
-`scripts/refresh-search-rpc-smoke-fixture.sh` (schema-only dumps; no row data).
-Hand-maintained: `00_bootstrap.sql`, `05_seed.sql`.
+`scripts/refresh-search-rpc-smoke-fixture.sh` (schema-only dumps; no row data —
+intentional for #107). Hand-maintained: `00_bootstrap.sql`, `05_seed.sql`.
 
 | File | Role |
 | --- | --- |
-| `00_bootstrap.sql` | PostGIS extensions, `anon`/`authenticated`, `auth.uid` stubs |
-| `01_private.sql` | `private` schema dump (adapted) |
-| `02_search_private.sql` | `search_private` schema dump (adapted) |
-| `03_public.sql` | `public` schema dump (adapted; stock PostGIS `public.*` extensions) |
+| `00_bootstrap.sql` | Prod-like `extensions` schema (pg_trgm/unaccent/…), cron stubs, auth roles |
+| `01_private.sql` | `private` schema dump |
+| `02_search_private.sql` | `search_private` schema dump |
+| `03_public.sql` | `public` schema dump (keeps `extensions.*` qualifiers) |
 | `04_grants.sql` | Filtered live ACLs + `search_private` EXECUTE |
 | `05_seed.sql` | One active park + RV site (plain list/near `> 0`) |
-| `MIGRATION_WATERMARK` | Newest `supabase/migrations` version at refresh; `--local` applies newer files on top |
+| `MIGRATION_WATERMARK` | From live `schema_migrations` (max version with a repo file); `--local` applies newer files on top |
+
+`--local` also re-applies `20261116041259_campground_text_matches_word_similarity.sql`
+after the watermark step to prove raw `extensions.unaccent` / `word_similarity`
+migrations load on this fixture.
 
 Refresh dumps (maintainer, read-only):
 

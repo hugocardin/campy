@@ -1,7 +1,7 @@
 -- Filtered ACLs from live public schema (+ search_private).
 -- Loader requires ON_ERROR_STOP=1 (no silent grant failures).
 -- skip campground_reviews_can_hide: ACL overload absent from schema dump
--- (parked; prefer cleanup migration over loader tolerance).
+-- (parked in #129; prefer cleanup migration over loader tolerance).
 GRANT USAGE ON SCHEMA public TO postgres;
 GRANT USAGE ON SCHEMA public TO anon;
 GRANT USAGE ON SCHEMA public TO authenticated;

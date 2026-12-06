@@ -1535,11 +1535,11 @@ CREATE FUNCTION public.campground_text_matches(p_name text, p_city text, p_provi
       AND char_length(p_q_raw) >= 4
       AND (
         public.immutable_unaccent(p_q_raw)
-          OPERATOR(public.<%) public.immutable_unaccent(p_name)
+          OPERATOR(extensions.<%) public.immutable_unaccent(p_name)
         OR (
           p_city IS NOT NULL
           AND public.immutable_unaccent(p_q_raw)
-            OPERATOR(public.<%) public.immutable_unaccent(p_city)
+            OPERATOR(extensions.<%) public.immutable_unaccent(p_city)
         )
       )
     );
@@ -2636,7 +2636,7 @@ CREATE FUNCTION public.immutable_unaccent(input text) RETURNS text
     LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
     SET search_path TO ''
     AS $$
-  SELECT public.unaccent(input);
+  SELECT extensions.unaccent(input);
 $$;
 
 
@@ -2644,7 +2644,7 @@ $$;
 -- Name: FUNCTION immutable_unaccent(input text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.immutable_unaccent(input text) IS 'IMMUTABLE unaccent for indexes + guest search (#24). Uses public.unaccent.';
+COMMENT ON FUNCTION public.immutable_unaccent(input text) IS 'IMMUTABLE unaccent for indexes + guest search (#24). Uses extensions.unaccent.';
 
 
 --
@@ -5984,7 +5984,7 @@ BEGIN
     AND char_length(p.q_raw) >= 3
     AND public.campground_text_matches(c.name, c.city, c.province, p.q_pat, p.q_raw)
   ORDER BY
-    public.word_similarity(
+    extensions.word_similarity(
       public.immutable_unaccent(p.q_raw),
       public.immutable_unaccent(c.name)
     ) DESC,
@@ -7314,7 +7314,7 @@ COMMENT ON INDEX public.campground_reviews_user_campground_idx IS 'Guest own rev
 -- Name: campgrounds_city_unaccent_trgm_idx; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX campgrounds_city_unaccent_trgm_idx ON public.campgrounds USING gin (public.immutable_unaccent(city) public.gin_trgm_ops) WHERE (city IS NOT NULL);
+CREATE INDEX campgrounds_city_unaccent_trgm_idx ON public.campgrounds USING gin (public.immutable_unaccent(city) extensions.gin_trgm_ops) WHERE (city IS NOT NULL);
 
 
 --
@@ -7328,7 +7328,7 @@ CREATE INDEX campgrounds_location_idx ON public.campgrounds USING gist (location
 -- Name: campgrounds_name_unaccent_trgm_idx; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX campgrounds_name_unaccent_trgm_idx ON public.campgrounds USING gin (public.immutable_unaccent(name) public.gin_trgm_ops);
+CREATE INDEX campgrounds_name_unaccent_trgm_idx ON public.campgrounds USING gin (public.immutable_unaccent(name) extensions.gin_trgm_ops);
 
 
 --
@@ -7342,7 +7342,7 @@ CREATE INDEX campgrounds_owner_idx ON public.campgrounds USING btree (owner_id);
 -- Name: campgrounds_province_unaccent_trgm_idx; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX campgrounds_province_unaccent_trgm_idx ON public.campgrounds USING gin (public.immutable_unaccent(province) public.gin_trgm_ops) WHERE (province IS NOT NULL);
+CREATE INDEX campgrounds_province_unaccent_trgm_idx ON public.campgrounds USING gin (public.immutable_unaccent(province) extensions.gin_trgm_ops) WHERE (province IS NOT NULL);
 
 
 --
