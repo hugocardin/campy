@@ -26,9 +26,11 @@ export type CampgroundReview = {
    */
   canUnhide?: boolean;
   /**
-   * Moderators only — whether the caller may hide this visible review
-   * (#103/#126). Owners: false when elevated_unhide_at is set; support
-   * admin: always. Hidden rows leave this undefined/false.
+   * Moderators only — elevated-approval / keep-visible gate for Hide
+   * (#103/#126). UI contract (`!== false`): `undefined` = unknown → show
+   * Hide (fail soft / public path); `false` = blocked by stamp; `true` =
+   * not blocked by stamp (submit may still hit hide_rate_limited). Hidden
+   * rows are set `false` on the moderator path.
    */
   canHide?: boolean;
   /** One public park response (null = none). Guest-visible (#103 L2.5). */

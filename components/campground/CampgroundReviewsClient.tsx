@@ -302,7 +302,6 @@ function ModerateReviewControls({
 }) {
   const t = useTranslations("campgrounds.CampgroundDetailsPage.reviews");
   const tc = useTranslations("common");
-  const tErrors = useTranslations("errors");
   const hidden = review.hiddenAt != null;
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -352,14 +351,21 @@ function ModerateReviewControls({
     );
   }
 
-  // Match canUnhide: do not invite a reason when elevated_unhide_at blocks
-  // owner hide (DB_REVIEW_CANNOT_HIDE_ELEVATED_UNHIDE).
+  // UI contract: undefined = unknown → show Hide; false = elevated-approval
+  // gate (keep-visible stamp). Submit still uses DB_REVIEW_CANNOT_HIDE_*.
   const canHide = review.canHide !== false;
   if (!canHide) {
     return (
-      <p className="text-xs text-muted-foreground">
-        {tErrors("DB_REVIEW_CANNOT_HIDE_ELEVATED_UNHIDE")}
-      </p>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="h-auto px-0 text-xs text-muted-foreground"
+        disabled
+        title={t("keptVisibleByCampyDetail")}
+      >
+        {t("keptVisibleByCampy")}
+      </Button>
     );
   }
 

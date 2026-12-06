@@ -209,6 +209,8 @@
       "unhideSubmit": "Réafficher l'avis",
       "hiddenLabel": "Masqué pour les visiteurs",
       "hiddenByOtherModerator": "Masqué par un autre modérateur",
+      "keptVisibleByCampy": "Gardé visible par Campy",
+      "keptVisibleByCampyDetail": "Un admin de Campy a examiné cet avis et l'a gardé visible. Vous pourrez le masquer de nouveau une fois que le voyageur l'aura modifié.",
       "ownerReplyHeading": "Réponse du camping",
       "ownerReplyOpen": "Répondre publiquement",
       "ownerReplyEdit": "Modifier la réponse du camping",

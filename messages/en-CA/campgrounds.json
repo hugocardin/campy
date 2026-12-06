@@ -209,6 +209,8 @@
       "unhideSubmit": "Unhide review",
       "hiddenLabel": "Hidden from guests",
       "hiddenByOtherModerator": "Hidden by another moderator",
+      "keptVisibleByCampy": "Kept visible by Campy",
+      "keptVisibleByCampyDetail": "A Campy admin reviewed this and kept it visible. You can hide it again once the guest edits it.",
       "ownerReplyHeading": "Park response",
       "ownerReplyOpen": "Reply publicly",
       "ownerReplyEdit": "Edit park response",

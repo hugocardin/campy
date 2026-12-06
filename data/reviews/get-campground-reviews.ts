@@ -24,6 +24,7 @@ import {
 } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 import { cache } from "react";
+import { applyCanHideRpcResult } from "./can-hide-map";
 import { REVIEW_SELECT, toReview, type ReviewRow } from "./review-row";
 
 export type { CampgroundReviewsPage };
@@ -128,14 +129,20 @@ async function fetchModeratorReviewsPage(
 
 /**
  * Batch-fill `canUnhide` / `canHide` via DEFINER RPCs (no `hidden_by` /
- * `elevated_unhide_at` column grants).
+ * `elevated_unhide_at` column grants). Parallel: disjoint id sets.
  */
 async function attachModerationCaps(
   supabase: Awaited<ReturnType<typeof createClient>>,
   reviews: CampgroundReview[],
 ): Promise<CampgroundReview[]> {
-  const withUnhide = await attachCanUnhide(supabase, reviews);
-  return attachCanHide(supabase, withUnhide);
+  const [withUnhide, withHide] = await Promise.all([
+    attachCanUnhide(supabase, reviews),
+    attachCanHide(supabase, reviews),
+  ]);
+  return withUnhide.map((r, i) => ({
+    ...r,
+    canHide: withHide[i]!.canHide,
+  }));
 }
 
 /**
@@ -161,6 +168,10 @@ async function attachCanUnhide(
     // Fail soft: leave canUnhide undefined so UI can still show Unhide;
     // RPC refusal maps to DB_REVIEW_CANNOT_UNHIDE /
     // DB_REVIEW_CANNOT_UNHIDE_ELEVATED (generic t_errors).
+    console.warn("[reviews] campground_reviews_can_unhide failed", {
+      code: error.code,
+      message: error.message,
+    });
     return reviews;
   }
 
@@ -191,7 +202,7 @@ async function attachCanHide(
     .filter((r) => r.hiddenAt == null)
     .map((r) => r.id);
   if (visibleIds.length === 0) {
-    return reviews.map((r) => ({ ...r, canHide: false }));
+    return applyCanHideRpcResult(reviews, []);
   }
 
   const { data, error } = await supabase.rpc("campground_reviews_can_hide", {
@@ -200,23 +211,17 @@ async function attachCanHide(
   if (error) {
     // Fail soft: leave canHide undefined so UI can still show Hide;
     // RPC refusal still maps at submit via cannot_hide_elevated_unhide.
-    return reviews;
+    console.warn("[reviews] campground_reviews_can_hide failed", {
+      code: error.code,
+      message: error.message,
+    });
+    return applyCanHideRpcResult(reviews, null);
   }
 
-  const byId = new Map<string, boolean>();
-  for (const row of (data ?? []) as {
-    review_id: string;
-    can_hide: boolean;
-  }[]) {
-    byId.set(row.review_id, row.can_hide === true);
-  }
-
-  return reviews.map((r) => {
-    if (r.hiddenAt != null) {
-      return { ...r, canHide: false };
-    }
-    return { ...r, canHide: byId.get(r.id) === true };
-  });
+  return applyCanHideRpcResult(
+    reviews,
+    (data ?? []) as { review_id: string; can_hide: boolean }[],
+  );
 }
 
 /**
