@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { CAMPGROUND_SORT_KEYS } from "./campground-search.ts";
+import { CAMPGROUND_SORT_KEYS } from "./campground-search";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const smokeSqlPath = path.join(
@@ -15,7 +15,8 @@ const smokeSqlPath = path.join(
 describe("search RPC sort-key smoke sync", () => {
   it("keeps SQL sort_keys aligned with CAMPGROUND_SORT_KEYS", () => {
     const sql = readFileSync(smokeSqlPath, "utf8");
-    const match = sql.match(/sort_keys\s+text\[\]\s*:=\s*ARRAY\[(.*?)\]/s);
+    // [\s\S] instead of /s — tsconfig target is ES2017.
+    const match = sql.match(/sort_keys\s+text\[\]\s*:=\s*ARRAY\[([\s\S]*?)\]/);
     assert.ok(match, "sort_keys ARRAY literal missing from smoke SQL");
     const sqlKeys = [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
     assert.deepEqual(
