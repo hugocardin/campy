@@ -18,6 +18,7 @@ export type SiteFormData = {
   max_rig_length: string;
   price_per_night: string;
   min_stay_nights: string;
+  max_guests: string;
   electricity_amps: ElectricityAmp[];
   driveway_type: DrivewayType | "";
   /** Pretty-printed JSON object text for the pricing_rules editor. */
@@ -132,6 +133,7 @@ export function toSiteFormData(site: Site): SiteFormData | undefined {
     max_rig_length: String(site.max_rig_length ?? ""),
     price_per_night: String(site.price_per_night ?? ""),
     min_stay_nights: String(site.min_stay_nights ?? ""),
+    max_guests: String(site.max_guests ?? ""),
     electricity_amps: normalizeElectricityAmps(site.electricity_amps ?? []),
     driveway_type: site.driveway_type ?? "",
     pricing_rules: site.pricing_rules_unexpected

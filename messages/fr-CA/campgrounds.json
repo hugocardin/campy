@@ -165,6 +165,9 @@
     "loadErrorRetry": "Réessayer",
     "loadErrorBackHome": "Retour à la recherche",
     "sitesLoadError": "Impossible de charger les emplacements de ce camping. Veuillez réessayer.",
+    "sitesFilteredEmpty": "Aucun emplacement n’accueille {guests, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}. Effacez le filtre voyageurs pour tout afficher.",
+    "sitesFilteredEmptyClear": "Effacer le filtre voyageurs",
+    "sitesFilteredShowing": "Affichage de {shown} sur {total} {total, plural, one {emplacement} many {emplacements} other {emplacements}} (filtrés pour {guests, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}).",
     "amenitiesLoadError": "Impossible de charger les commodités de ce camping. Veuillez réessayer.",
     "meta": {
       "title": "{name} sur Campy",
@@ -199,8 +202,8 @@
     "guestsLabel": "Voyageurs",
     "guestsLabelRequired": "Voyageurs (obligatoire)",
     "guestsPlaceholder": "ex. 2",
-    "guestsHint": "Facultatif ({min}–{max}). Certains campings facturent par personne supplémentaire; indiquez la taille du groupe pour voir le bon prix.",
-    "guestsHintRequired": "Obligatoire ({min}–{max}). Cet emplacement facture par personne — indiquez la taille du groupe avant de réserver les dates.",
+    "guestsHint": "Facultatif ({min}–{max}). Cet emplacement accueille jusqu’à {siteMax, plural, one {# personne} many {# personnes} other {# personnes}}. Certains campings facturent par personne supplémentaire; indiquez la taille du groupe pour le bon prix.",
+    "guestsHintRequired": "Obligatoire ({min}–{max}). Cet emplacement accueille jusqu’à {siteMax, plural, one {# personne} many {# personnes} other {# personnes}} et facture par personne — indiquez la taille du groupe avant de réserver.",
     "estimate": "{nights, plural, one {# nuit} many {# nuits} other {# nuits}} · environ {total}",
     "holdCta": "Réserver les dates",
     "holding": "Réservation…",
@@ -224,7 +227,9 @@
       "tooLong": "Les séjours peuvent durer au plus {max} nuits.",
       "inPast": "L'arrivée doit être aujourd'hui ou plus tard.",
       "belowMinStay": "Cet emplacement exige au moins {min, plural, one {# nuit} many {# nuits} other {# nuits}}.",
-      "guestsRequired": "Indiquez le nombre de voyageurs. Cet emplacement facture par personne."
+      "guestsRequired": "Indiquez le nombre de voyageurs. Cet emplacement facture par personne.",
+      "invalidGuests": "Entrez un nombre de voyageurs entre {min} et {max}.",
+      "overCapacity": "Cet emplacement accueille au plus {max, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}."
     }
   }
 }

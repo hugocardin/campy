@@ -88,3 +88,25 @@ WHERE (c.name, a.code) IN (
   ('Gold Creek Campground – Golden Ears', 'SOCCER')
 )
 ON CONFLICT (campground_id, amenity_id) DO NOTHING;
+
+-- A25 guest capacity demo (sites.max_guests; default 6 from migration).
+UPDATE public.sites AS s
+SET max_guests = v.max_guests,
+    updated_at = now()
+FROM (
+  VALUES
+    ('Alice Lake Provincial Park', 'AL-1', 6),
+    ('Alice Lake Provincial Park', 'AL-12', 6),
+    ('Emerald Lake Campground', 'E-2', 4),
+    ('Emerald Lake Campground', 'Lac3', 8),
+    ('Gold Creek Campground – Golden Ears', 'A1', 6),
+    ('Gold Creek Campground – Golden Ears', 'A2', 2),
+    ('Gold Creek Campground – Golden Ears', 'A3', 4),
+    ('Green Point Campground – Pacific Rim', 'GP-21', 6),
+    ('Green Point Campground – Pacific Rim', 'GP-8', 5),
+    ('Moraine Lake Rockpile Campground', 'B1', 4),
+    ('SMOKE-Test Campground', 'SMOKE-S1', 6)
+) AS v(park, site, max_guests)
+JOIN public.campgrounds AS c ON c.name = v.park
+WHERE s.campground_id = c.id
+  AND s.name = v.site;
