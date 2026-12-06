@@ -276,14 +276,15 @@ ROLLBACK;
 
 ## 5. Flags + moderation (#103 / `20261206024118`)
 
-Migrations tip: `20261206024118_campground_review_flags_moderation.sql`.
+Migrations tip: `20261206024118` + `campground_review_flags_moderation_review_fix`.
 
-| Actor | Flag insert | Hide/unhide RPC | See hidden reviews |
-| --- | --- | --- | --- |
-| **anon** | no | no | no |
-| **auth guest** | own flag rows; not own review; public only; 10/hour | no | no |
-| **park owner** | yes (+ `is_owner_flag`) | yes (own parks) | yes (own parks) |
-| **admin / platform_admin** | yes | yes (any park) | yes (any park) |
+| Actor | Flag insert (RPC) | Hide/unhide RPC | See hidden reviews | Flags SELECT |
+| --- | --- | --- | --- | --- |
+| **anon** | no | no | no | no |
+| **auth guest** | own; not own review; public only; 10/hour | no | no | own rows |
+| **park owner** | yes (+ `is_owner_flag`) | yes (own parks; cannot unhide platform_admin hide) | yes (confirmed only) | own flags only |
+| **admin** | yes | yes (any park; global role) | yes (confirmed only) | own flags only |
+| **platform_admin** | yes | yes (any park) | yes (confirmed only) | all flags |
 
 ```sql
 BEGIN;

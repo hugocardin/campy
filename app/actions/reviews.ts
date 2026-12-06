@@ -289,8 +289,9 @@ export async function flagCampgroundReviewAction(
     });
 
     if (error) {
+      // Already flagged (unique) → treat as success so UI shows flagged state.
       if (error.code === "23505") {
-        return mapPostgrestError(error, { field: "review_id" });
+        return resultSuccess({ id: reviewId });
       }
       const mapped = mapPostgrestError(error);
       return redirectIfAccountDeleted(mapped);
@@ -300,18 +301,7 @@ export async function flagCampgroundReviewAction(
       return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
     }
 
-    // Revalidate via review → campground lookup (RPC returns flag id only).
-    const { data: reviewRow } = await supabase
-      .from("campground_reviews")
-      .select("campground_id")
-      .eq("id", reviewId)
-      .maybeSingle();
-    const campgroundId = (reviewRow as { campground_id?: string } | null)
-      ?.campground_id;
-    if (campgroundId && isUuid(campgroundId)) {
-      revalidateReviewPages(campgroundId);
-    }
-
+    // No revalidate — flag is not publicly visible; client updates local state.
     return resultSuccess({ id: data });
   } catch (err) {
     return handleUnexpectedError(err);

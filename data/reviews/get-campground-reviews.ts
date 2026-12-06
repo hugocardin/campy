@@ -11,7 +11,12 @@ import { createClient } from "@/lib/supabase/server";
 import { cache } from "react";
 import { REVIEW_SELECT, toReview, type ReviewRow } from "./review-row";
 
-/** Recent public reviews for a park (newest first). RLS hides non-confirmed / hidden. */
+/**
+ * Recent reviews for a park (newest first).
+ * Always filters `booking_confirmed` so moderators (who can see hidden rows via
+ * RLS) do not mix cancelled-booking reviews into the guest list (#115 review).
+ * Hidden rows still appear for moderators only.
+ */
 export const getCampgroundReviews = cache(
   async (
     campgroundId: string,
@@ -29,6 +34,7 @@ export const getCampgroundReviews = cache(
           .from("campground_reviews")
           .select(REVIEW_SELECT)
           .eq("campground_id", campgroundId)
+          .eq("booking_confirmed", true)
           .order("created_at", { ascending: false })
           .limit(capped),
       );
