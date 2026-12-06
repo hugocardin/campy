@@ -1007,12 +1007,23 @@ WHERE id = '<review_id>'::uuid;
 SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
 -- elevated unhide stamps again
 
--- Dismiss stamps only while visible (after elevated unhide above)
+-- Prove dismiss stamps while visible: clear first (trusted writer +
+-- moderate GUC inside ROLLBACK), then dismiss must set a new stamp.
+SELECT set_config('campy.review_moderate', '1', true);
+UPDATE public.campground_reviews
+SET elevated_unhide_at = NULL
+WHERE id = '<review_id>'::uuid;
+SELECT set_config('campy.review_moderate', '', true);
+SELECT elevated_unhide_at IS NULL AS cleared_before_dismiss
+FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect true
+
 SELECT public.dismiss_campground_review_flags('<review_id>'::uuid);
 SELECT elevated_unhide_at IS NOT NULL AS dismiss_stamped
 FROM public.campground_reviews
 WHERE id = '<review_id>'::uuid;
--- expect true
+-- expect true (dismiss wrote the stamp; not leftover from unhide)
 
 -- Dismiss on a hidden row: flags dismissed, stamp NOT set
 SELECT public.set_campground_review_hidden(
