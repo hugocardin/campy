@@ -28,57 +28,100 @@ plain `list_n` / `near_n` must be **> 0**.
 List + `sort_key='distance'` falls back to `'name'` inside the list RPC (by
 design; app maps geo-off distance → name before calling).
 
+Smoke SQL is a single `BEGIN`…`ROLLBACK` transaction (no durable writes), so the
+login may use `default_transaction_read_only = on`.
+
 ## Dedicated smoke login (live Campy)
 
 Do **not** put the `postgres` owner URL (or the app service-role key) in
 `SEARCH_RPC_SMOKE_DATABASE_URL`.
 
-**Status (2026-12-05 America/Tijuana):** live Campy already has LOGIN
-`search_smoke` with:
+Live Campy is expected to have LOGIN `search_smoke` with:
 
 - `NOINHERIT` on the role
 - `GRANT anon, authenticated TO search_smoke WITH INHERIT FALSE`
 - no direct `public` table grants on `search_smoke` itself
+- `CONNECTION LIMIT 2`
+- `statement_timeout = 30s`, `idle_in_transaction_session_timeout = 30s`
+- `default_transaction_read_only = on`
 
 Session starts privilege-less; smoke SQL uses `SET LOCAL ROLE` into
 `anon` / `authenticated`. Catalog/origin counts run under anon so
 `expect_rows` matches guest visibility.
 
-Password was **not** set by the agent (nothing to leak in chat/PR). Hugo
-must set one before CI can connect:
+Re-verify (do not trust a dated snapshot):
 
 ```sql
--- Dashboard SQL / postgres — choose a strong password; do not commit it.
-ALTER ROLE search_smoke PASSWORD '<rotate-me>';
+SELECT r.rolcanlogin, r.rolinherit, r.rolconnlimit,
+       g.rolname AS member_of, m.inherit_option, m.set_option
+FROM pg_roles r
+JOIN pg_auth_members m ON m.member = r.oid
+JOIN pg_roles g ON g.oid = m.roleid
+WHERE r.rolname = 'search_smoke'
+ORDER BY g.rolname;
+
+SELECT unnest(setconfig) AS setting
+FROM pg_db_role_setting
+WHERE setrole = (SELECT oid FROM pg_roles WHERE rolname = 'search_smoke');
 ```
 
-If recreating from scratch (only if the role is missing):
+### Password (maintainer)
+
+Password is **not** stored in git/chat. Prefer client-side SCRAM so cleartext
+never hits the SQL editor history / statement logs:
+
+```bash
+# As postgres against Campy (pooler session mode or direct):
+psql "$DATABASE_URL" -c '\password search_smoke'
+```
+
+Avoid `ALTER ROLE … PASSWORD '<plaintext>'` in the Dashboard SQL editor when
+possible. If you must use SQL, pass a precomputed `SCRAM-SHA-256$…` verifier
+instead of cleartext.
+
+Pick a long **alphanumeric** password (or percent-encode `@ : / ? # %` in the
+URL). The value sits inside a connection URL; unencoded specials break `psql`
+parsing with confusing errors.
+
+### Recreate (only if the role is missing)
 
 ```sql
 -- Run once as postgres / dashboard SQL (not a migration).
 -- Campy is on Postgres 17: WITH INHERIT FALSE + NOINHERIT.
-CREATE ROLE search_smoke LOGIN NOINHERIT PASSWORD '<rotate-me>';
+CREATE ROLE search_smoke LOGIN NOINHERIT;  -- then: psql \password search_smoke
 GRANT anon, authenticated TO search_smoke WITH INHERIT FALSE;
+ALTER ROLE search_smoke CONNECTION LIMIT 2;
+ALTER ROLE search_smoke SET statement_timeout = '30s';
+ALTER ROLE search_smoke SET idle_in_transaction_session_timeout = '30s';
+ALTER ROLE search_smoke SET default_transaction_read_only = on;
 -- No table grants on search_smoke itself.
 ```
 
 ### Connection string (for the GitHub secret)
 
-Use the **direct** DB host (not the pooler) so `SET ROLE` works reliably:
+Prefer the **session pooler** (port **5432**) so GitHub-hosted runners can
+reach the DB over IPv4. Supabase’s direct `db.<ref>.supabase.co` host is
+IPv6-only without the paid IPv4 add-on; `ubuntu-latest` has no IPv6 egress.
+Session mode keeps one backend for the connection, so `SET LOCAL ROLE` in the
+smoke transaction works (transaction-mode pooler is also fine for this script).
+
+Username form is `search_smoke.<project-ref>`:
 
 ```text
-postgresql://search_smoke:<password>@db.ccitrcywfpsowdzgovkt.supabase.co:5432/postgres
+postgresql://search_smoke.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
 ```
+
+Campy today: region `us-west-2`, project ref from `NEXT_PUBLIC_SUPABASE_URL`.
 
 Repo → **Settings → Secrets and variables → Actions** → create
 `SEARCH_RPC_SMOKE_DATABASE_URL` with that URL. Agents cannot set Actions
-secrets (integration 403); this step is Hugo-only.
+secrets (integration 403); this step is maintainer-only.
 
 ## How to run
 
 ```bash
 # Against the dedicated smoke login (after password + secret, or local env)
-DATABASE_URL='postgresql://search_smoke:…@db.…supabase.co:5432/postgres' \
+DATABASE_URL='postgresql://search_smoke.<ref>:…@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require' \
   npm run test:search-rpc-smoke
 
 # Or call the script directly (no npm)
@@ -101,15 +144,19 @@ Job `Search RPC sort-key smoke` in `.github/workflows/ci.yml`:
 
 - Secret present → checkout + `psql` + `./scripts/search-rpc-sort-smoke.sh` (no `npm ci`).
 - Secret absent → live steps **skipped** cleanly (`::notice`); job still
-  succeeds. Sync coverage remains in the main `npm test` job.
+  succeeds. **Opt-in is intentional** until a maintainer sets the secret and
+  confirms a green live run (forks never receive the secret).
+- Optional later: set repo variable `SEARCH_RPC_SMOKE_REQUIRED=true` so a
+  missing secret fails loudly on non-fork runs (wired in the workflow; default
+  unset keeps skip-green behavior).
 
 Always-on without a DB: `lib/search-rpc-sort-smoke-sync.test.ts` in `npm test`.
 
 ## Issue status
 
-Leave [#107](https://github.com/hugocardin/campy/issues/107) open until Hugo
-sets `SEARCH_RPC_SMOKE_DATABASE_URL` (and confirms one green live smoke run).
-Empty-DB `supabase db reset` bootstrap is explicitly out of scope.
+Leave [#107](https://github.com/hugocardin/campy/issues/107) open until a
+maintainer sets `SEARCH_RPC_SMOKE_DATABASE_URL` (and confirms one green live
+smoke run). Empty-DB `supabase db reset` bootstrap is explicitly out of scope.
 
 ## Why not pgTAP yet
 

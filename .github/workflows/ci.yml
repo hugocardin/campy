@@ -70,13 +70,13 @@ jobs:
         run: npm run build
 
   # #107: anon/auth × CAMPGROUND_SORT_KEYS × search_campgrounds / _near.
-  # Opt-in live SQL smoke: set repo secret SEARCH_RPC_SMOKE_DATABASE_URL to the
-  # dedicated search_smoke LOGIN URL (NOINHERIT + GRANT anon/authenticated
-  # WITH INHERIT FALSE — NOT postgres owner, NOT service-role). Role exists on
-  # live Campy; Hugo sets password + secret. See
+  # Opt-in live SQL smoke (intentional): secret SEARCH_RPC_SMOKE_DATABASE_URL =
+  # session-pooler URL for search_smoke LOGIN (NOINHERIT + guest SET ROLE only;
+  # NOT postgres owner / service-role). See
   # supabase/probes/search-rpc-sort-smoke-107.md. Empty-DB --reset out of scope.
   # Key drift always covered by npm test (lib/search-rpc-sort-smoke-sync.test.ts).
-  # Unset secret → skip live steps cleanly (job still green).
+  # Unset secret → skip live steps (job green) unless vars.SEARCH_RPC_SMOKE_REQUIRED
+  # is 'true' on a non-fork run (then fail loudly).
   search-rpc-smoke:
     name: Search RPC sort-key smoke
     runs-on: ubuntu-latest
@@ -101,7 +101,23 @@ jobs:
 
       - name: Live smoke secret not configured
         if: env.DATABASE_URL == ''
+        env:
+          SEARCH_RPC_SMOKE_REQUIRED: ${{ vars.SEARCH_RPC_SMOKE_REQUIRED }}
         run: |
           echo "::notice::SEARCH_RPC_SMOKE_DATABASE_URL unset — live SQL smoke steps skipped (opt-in)."
           echo "Harness sync still covered by lib/search-rpc-sort-smoke-sync.test.ts (npm test)."
-          echo "Hugo: ALTER ROLE search_smoke PASSWORD … then set the secret — see supabase/probes/search-rpc-sort-smoke-107.md"
+          echo "Maintainer: set search_smoke password + SEARCH_RPC_SMOKE_DATABASE_URL — see supabase/probes/search-rpc-sort-smoke-107.md"
+          # After live smoke is confirmed, set repo variable SEARCH_RPC_SMOKE_REQUIRED=true
+          # so a deleted/renamed secret fails loudly. Forks never get the secret.
+          if [ "${SEARCH_RPC_SMOKE_REQUIRED}" = "true" ]; then
+            is_fork="false"
+            if [ "${{ github.event_name }}" = "pull_request" ] && \
+               [ "${{ github.event.pull_request.head.repo.full_name }}" != "${{ github.repository }}" ]; then
+              is_fork="true"
+            fi
+            if [ "$is_fork" != "true" ]; then
+              echo "::error::SEARCH_RPC_SMOKE_REQUIRED=true but SEARCH_RPC_SMOKE_DATABASE_URL is unset."
+              exit 1
+            fi
+            echo "::notice::Fork PR — skipping required live smoke (no secrets)."
+          fi
