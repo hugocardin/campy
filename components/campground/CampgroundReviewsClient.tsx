@@ -377,8 +377,10 @@ export default function CampgroundReviewsClient({
     if (!activeMore || activeMore.extras.length === 0) return reviews;
     return [...reviews, ...activeMore.extras];
   }, [reviews, activeMore]);
-  const listHasMore = activeMore?.hasMore ?? reviewsHasMore;
-  const listNextCursor = activeMore?.nextCursor ?? reviewsNextCursor;
+  // Prefer activeMore when present (even if nextCursor is null after the
+  // last page) so ?? doesn't fall back to the first-page cursor.
+  const listHasMore = activeMore ? activeMore.hasMore : reviewsHasMore;
+  const listNextCursor = activeMore ? activeMore.nextCursor : reviewsNextCursor;
   const bookingId = useMemo(() => {
     const ids = reviewableBookings.map((b) => b.bookingId);
     if (bookingIdDraft && ids.includes(bookingIdDraft)) return bookingIdDraft;
