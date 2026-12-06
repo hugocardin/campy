@@ -191,6 +191,9 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
         if (detail === "cannot_unhide_others_hide") {
           return DbErrorCode.DB_REVIEW_CANNOT_UNHIDE;
         }
+        if (detail === "cannot_hide_elevated_unhide") {
+          return DbErrorCode.DB_REVIEW_CANNOT_HIDE_ELEVATED_UNHIDE;
+        }
       }
       return DbErrorCode.DB_PERMISSION_DENIED;
 

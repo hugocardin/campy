@@ -45,10 +45,11 @@ Migrations:
 - `20261206044307_role_at_hide_column_review_fix.sql` — REVOKE ALL + comments; elevated via `is_support_admin` (no backfill) (#103d)
 - `20261206045926_strict_hide_role_checks.sql` — strict CHECK (role required when hidden); non-elevated unhide requires `hidden_by_role = owner`; `can_unhide` aligned (#103 leftovers from #123)
 - `20261206050602_strict_hide_role_checks_review_fix.sql` — fail-closed NULL-role backfill; DROP redundant `hidden_by_role_chk`; DETAIL `cannot_unhide_elevated_hide` for demoted-admin; uid-based owner unhide kept (V1) (#124 review_fix)
+- `20261206053851_owner_rehide_after_elevated_unhide.sql` — `elevated_unhide_at`; owner hide blocked after elevated unhide until guest edit (DETAIL `cannot_hide_elevated_unhide`) (#103 L2.4a)
 
-**Queue / hide tip (live):** hide RPC tip `20261206050602` (strict role CHECK + unhide via `hidden_by_role`; preserves `hide_rate_limited` / scoped reopen / elevated dismiss). Role column from `#103d` `043719`/`044307`.
+**Queue / hide tip (live):** hide RPC tip `20261206053851` (L2.4a elevated-unhide rehide gate + prior strict role CHECK / `hidden_by_role`; preserves `hide_rate_limited` / scoped reopen / elevated dismiss / `cannot_unhide_*`). Role column from `#103d` `043719`/`044307`.
 
-**Merge order:** [#119](https://github.com/hugocardin/campy/pull/119) (includes #122; merged) → [#120](https://github.com/hugocardin/campy/pull/120) (probe; merged) → [#123](https://github.com/hugocardin/campy/pull/123) (role-at-hide) → [#124](https://github.com/hugocardin/campy/pull/124) (strict role CHECK). Leave [#103](https://github.com/hugocardin/campy/issues/103) open.
+**Merge order:** [#119](https://github.com/hugocardin/campy/pull/119) (includes #122; merged) → [#120](https://github.com/hugocardin/campy/pull/120) (probe; merged) → [#123](https://github.com/hugocardin/campy/pull/123) (role-at-hide) → [#124](https://github.com/hugocardin/campy/pull/124) (strict role CHECK) → L2.4a owner re-hide after elevated unhide. Leave [#103](https://github.com/hugocardin/campy/issues/103) open.
 
 ## Policy matrix (public list)
 
@@ -922,6 +923,108 @@ SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
 SELECT hidden_at, hidden_by_role FROM public.campground_reviews
 WHERE id = '<review_id>'::uuid;
 -- expect NULL, NULL
+
+ROLLBACK;
+```
+
+### 6h. Owner re-hide after elevated unhide (Hugo L2.4a / #103)
+
+Tip: `20261206053851`. Support-admin unhide stamps `elevated_unhide_at`. While
+that column is non-NULL, park-owner hide raises `42501` with DETAIL
+`cannot_hide_elevated_unhide` (app → `DB_REVIEW_CANNOT_HIDE_ELEVATED_UNHIDE`).
+Guest content edit (rating/body) clears the stamp so owners may hide again.
+Support admin may still hide/unhide. Column has no anon/authenticated SELECT
+(or UPDATE). Dual-role owner+admin is out of product scope.
+
+```sql
+BEGIN;
+
+-- Placeholders: <review_id> <park_owner_id> <support_admin_id> <guest_author_id>
+
+-- Owner hide → elevated unhide stamps elevated_unhide_at
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<park_owner_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'owner hide');
+
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<support_admin_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<support_admin_id>', true);
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+
+SELECT elevated_unhide_at IS NOT NULL AS stamped
+FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect true
+
+-- Owner re-hide blocked while stamp in force
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<park_owner_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+
+SAVEPOINT owner_rehide_blocked;
+SELECT public.set_campground_review_hidden(
+  '<review_id>'::uuid, true, 'try again'
+);
+-- expect ERROR 42501 DETAIL cannot_hide_elevated_unhide
+ROLLBACK TO SAVEPOINT owner_rehide_blocked;
+
+-- Support admin may still hide
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<support_admin_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<support_admin_id>', true);
+SELECT public.set_campground_review_hidden(
+  '<review_id>'::uuid, true, 'admin hide'
+);
+SELECT hidden_by_role, elevated_unhide_at IS NOT NULL AS stamp_kept
+FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect elevated, true (stamp kept across admin hide)
+
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+-- elevated unhide refreshes stamp
+
+-- Guest content edit clears the gate (author JWT; trigger bumps edited_at)
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<guest_author_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<guest_author_id>', true);
+UPDATE public.campground_reviews
+SET body = body || ' (edited after admin restore)'
+WHERE id = '<review_id>'::uuid;
+
+SELECT elevated_unhide_at IS NULL AS cleared, edited_at IS NOT NULL AS edited
+FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect true, true
+
+-- Owner may hide again after guest edit
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<park_owner_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+SELECT public.set_campground_review_hidden(
+  '<review_id>'::uuid, true, 'after guest edit'
+);
+SELECT hidden_by_role FROM public.campground_reviews
+WHERE id = '<review_id>'::uuid;
+-- expect owner
 
 ROLLBACK;
 ```

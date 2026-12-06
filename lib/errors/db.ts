@@ -41,6 +41,11 @@ export const DbErrorCode = {
   DB_REVIEW_CANNOT_UNHIDE: "DB_REVIEW_CANNOT_UNHIDE",
   /** Non-elevated tried to unhide an elevated / demoted-admin hide (42501). */
   DB_REVIEW_CANNOT_UNHIDE_ELEVATED: "DB_REVIEW_CANNOT_UNHIDE_ELEVATED",
+  /**
+   * Owner tried to hide after an elevated unhide while the guest has not
+   * edited the review content (42501 cannot_hide_elevated_unhide, L2.4a).
+   */
+  DB_REVIEW_CANNOT_HIDE_ELEVATED_UNHIDE: "DB_REVIEW_CANNOT_HIDE_ELEVATED_UNHIDE",
 
   // Fallbacks — values must match messages/*/errors.json keys (used by t_errors)
   DB_UNHANDLED_DATABASE_ERROR: "DB_UNHANDLED_DATABASE_ERROR",

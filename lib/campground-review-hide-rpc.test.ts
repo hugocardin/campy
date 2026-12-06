@@ -22,7 +22,7 @@ function latestMigrationMatching(pattern: RegExp): string {
 }
 
 describe("canonical set_campground_review_hidden migration", () => {
-  it("keeps hide_rate_limited, role unhide gate, scoped reopen, elevated dismiss", () => {
+  it("keeps hide_rate_limited, role unhide gate, L2.4a rehide gate, scoped reopen, elevated dismiss", () => {
     const sql = latestMigrationMatching(
       /FUNCTION public\.set_campground_review_hidden\(/,
     );
@@ -30,11 +30,27 @@ describe("canonical set_campground_review_hidden migration", () => {
     assert.match(sql, /DETAIL = 'hide_rate_limited'/);
     assert.match(sql, /DETAIL = 'cannot_unhide_elevated_hide'/);
     assert.match(sql, /DETAIL = 'cannot_unhide_others_hide'/);
+    assert.match(sql, /DETAIL = 'cannot_hide_elevated_unhide'/);
     assert.match(sql, /v_hidden_by_role IS DISTINCT FROM 'owner'/);
+    assert.match(sql, /elevated_unhide_at/);
     assert.match(sql, /f\.created_at <= v_hidden_at/);
     assert.match(
       sql,
       /IF v_caller_elevated THEN[\s\S]*?status = 'dismissed'[\s\S]*?source = 'report'/,
+    );
+  });
+});
+
+describe("canonical campground_reviews_before_write migration", () => {
+  it("clears elevated_unhide_at on guest content edit", () => {
+    const sql = latestMigrationMatching(
+      /FUNCTION public\.campground_reviews_before_write\(/,
+    );
+
+    assert.match(sql, /NEW\.elevated_unhide_at := NULL/);
+    assert.match(
+      sql,
+      /NEW\.edited_at := now\(\);[\s\S]*?NEW\.elevated_unhide_at := NULL/,
     );
   });
 });
