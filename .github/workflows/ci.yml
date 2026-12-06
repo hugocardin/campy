@@ -71,8 +71,8 @@ jobs:
 
   # #107: anon/auth × CAMPGROUND_SORT_KEYS × search_campgrounds / _near.
   # Live SQL smoke needs a Campy Postgres URL for a *dedicated smoke LOGIN*
-  # role (membership in anon + authenticated only — NOT the postgres owner
-  # URL, NOT the app service-role key). See
+  # role (GRANT anon, authenticated WITH INHERIT FALSE — NOT the postgres
+  # owner URL, NOT the app service-role key). See
   # supabase/probes/search-rpc-sort-smoke-107.md.
   # Prefer local `./scripts/search-rpc-sort-smoke.sh --reset` once empty-DB
   # bootstrap exists. Key drift is always covered by npm test

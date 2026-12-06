@@ -16,9 +16,9 @@
 #   2. `supabase status -o env` DB URL when `supabase` is already on PATH
 #      (never `npx supabase` — unpinned registry install)
 #
-# Prefer DATABASE_URL for a dedicated smoke LOGIN role (GRANT anon,
-# authenticated) — not the postgres owner URL. See
-# supabase/probes/search-rpc-sort-smoke-107.md.
+# Prefer DATABASE_URL for dedicated smoke LOGIN search_smoke
+# (GRANT anon, authenticated WITH INHERIT FALSE) — not the postgres owner URL.
+# See supabase/probes/search-rpc-sort-smoke-107.md.
 #
 # Note: Campy migrations are not yet a full empty-DB bootstrap (no CREATE TABLE
 # for campgrounds/sites/…). `--reset` only works once a baseline schema exists
@@ -58,18 +58,6 @@ if [[ ! -f "$TS_FILE" || ! -f "$SQL_FILE" ]]; then
   echo "missing $TS_FILE or $SQL_FILE" >&2
   exit 1
 fi
-
-run_ts_sync() {
-  if [[ -x "./node_modules/.bin/tsx" ]]; then
-    ./node_modules/.bin/tsx --test "$SYNC_TEST"
-    return 0
-  fi
-  if command -v tsx >/dev/null 2>&1; then
-    tsx --test "$SYNC_TEST"
-    return 0
-  fi
-  return 1
-}
 
 run_python_drift_guard() {
   if ! command -v python3 >/dev/null 2>&1; then
@@ -133,7 +121,17 @@ PY
 }
 
 echo "Checking CAMPGROUND_SORT_KEYS ↔ SQL sync…"
-if run_ts_sync; then
+# Availability check only inside `if` — run the test outside so set -e
+# makes a drift failure fatal (calling a failing command in `if` would swallow it).
+tsx_bin=""
+if [[ -x "./node_modules/.bin/tsx" ]]; then
+  tsx_bin="./node_modules/.bin/tsx"
+elif command -v tsx >/dev/null 2>&1; then
+  tsx_bin="tsx"
+fi
+
+if [[ -n "$tsx_bin" ]]; then
+  "$tsx_bin" --test "$SYNC_TEST"
   echo "TS sync test passed."
 else
   echo "tsx unavailable — falling back to python drift guard."

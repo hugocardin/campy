@@ -29,14 +29,21 @@ design; app maps geo-off distance → name before calling).
 
 Do **not** put the `postgres` owner URL (or the app service-role key) in
 `SEARCH_RPC_SMOKE_DATABASE_URL`. Create a login that can only `SET ROLE` into
-guest roles:
+guest roles, **without inheriting** their privileges as the session role:
 
 ```sql
 -- Run once as postgres / dashboard SQL (not a migration).
+-- Campy is on Postgres 17: WITH INHERIT FALSE keeps search_smoke itself
+-- privilege-less until SET ROLE; RESET ROLE returns to that no-op login.
+-- (PG15 equivalent: CREATE ROLE search_smoke LOGIN NOINHERIT …)
 CREATE ROLE search_smoke LOGIN PASSWORD '<rotate-me>';
-GRANT anon, authenticated TO search_smoke;
--- No table grants on search_smoke itself: RESET ROLE returns to a no-op login.
+GRANT anon, authenticated TO search_smoke WITH INHERIT FALSE;
+-- No table grants on search_smoke itself.
 ```
+
+Default `INHERIT` would let the session role use anon+authenticated privileges
+without `SET ROLE` — avoid that. The smoke SQL computes catalog/origin under
+`SET LOCAL ROLE anon` so `expect_rows` matches guest visibility.
 
 Then set `SEARCH_RPC_SMOKE_DATABASE_URL` to that role’s connection string.
 

@@ -15,8 +15,8 @@
 -- (or: scripts/search-rpc-sort-smoke.sh — needs DATABASE_URL or local supabase).
 -- Prefer a transaction so SET LOCAL ROLE does not stick.
 --
--- Credential: prefer a dedicated LOGIN role that can SET ROLE anon/authenticated
--- (see supabase/probes/search-rpc-sort-smoke-107.md) — not the postgres owner URL.
+-- Credential: prefer dedicated LOGIN search_smoke with
+-- GRANT anon, authenticated … WITH INHERIT FALSE (see probe) — not postgres.
 
 BEGIN;
 
@@ -62,7 +62,12 @@ BEGIN
     RAISE EXCEPTION 'sort_keys must be non-empty';
   END IF;
 
-  -- Origin from live data while still session role (before SET LOCAL ROLE).
+  -- Catalog/origin as anon (+ claims) so expect_rows matches guest visibility
+  -- regardless of login (postgres owner vs NOINHERIT search_smoke).
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE anon';
+  PERFORM set_config('request.jwt.claims', anon_jwt, true);
+
   SELECT count(*) INTO catalog_n
   FROM public.campgrounds
   WHERE active
@@ -76,6 +81,8 @@ BEGIN
   WHERE c.active
     AND c.location IS NOT NULL
   LIMIT 1;
+
+  EXECUTE 'RESET ROLE';
 
   IF origin_lat IS NULL OR origin_lng IS NULL THEN
     origin_lat := 49.28;
