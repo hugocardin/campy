@@ -53,3 +53,25 @@ describe("toCampgroundDomain cover_photo", () => {
     assert.equal(cg.coverPhoto, null);
   });
 });
+
+describe("toCampgroundDomain review stats", () => {
+  it("maps average_rating and review_count", () => {
+    const cg = toCampgroundDomain({
+      ...baseRow,
+      average_rating: "4.50",
+      review_count: 3,
+    });
+    assert.equal(cg.averageRating, 4.5);
+    assert.equal(cg.reviewCount, 3);
+  });
+
+  it("omits stats when RPC columns are null", () => {
+    const cg = toCampgroundDomain({
+      ...baseRow,
+      average_rating: null,
+      review_count: null,
+    });
+    assert.equal(cg.averageRating, undefined);
+    assert.equal(cg.reviewCount, undefined);
+  });
+});

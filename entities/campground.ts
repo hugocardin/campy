@@ -34,4 +34,14 @@ export interface Campground {
    * From `v_campgrounds.cover_photo` / search RPC `cover_photo` (#57).
    */
   coverPhoto: string | null;
+  /**
+   * From search RPC `average_rating` / `v_campground_review_stats`.
+   * Undefined when the RPC omitted stats or the park has no public reviews.
+   */
+  averageRating?: number | null;
+  /**
+   * From search RPC `review_count` / `v_campground_review_stats`.
+   * Undefined when omitted; 0 / null when the park has no public reviews.
+   */
+  reviewCount?: number | null;
 }

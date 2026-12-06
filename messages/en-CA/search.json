@@ -30,6 +30,7 @@
     "sortProvince": "Province (A–Z)",
     "distanceKm": "{km} km away",
     "fromPrice": "From {price}/night",
+    "averageRating": "{average} · {count, plural, one {# review} other {# reviews}}",
     "provinceLabel": "Filter by province",
     "provinceAll": "All provinces",
     "stayKindLabel": "Stay type",
