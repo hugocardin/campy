@@ -10,6 +10,10 @@ Migrations:
 - `20261206021116_campground_reviews_edited_at.sql` — `edited_at`, own-review RPC (#103 edit UI); keeps direct `owner_id` EXISTS guard
 - `20261206021206_campground_reviews_edited_at_keep_owner_guard.sql` — live-only repair (no-op on fresh reset; EXISTS + edited_at)
 - `20261206022456_campground_reviews_my_reviews_rpc.sql` — `my_campground_reviews(uuid)` returns own rows
+- `20261206023814_campground_reviews_my_reviews_stay_meta.sql` — same RPC + stay `site_name` / `check_in` / `check_out` (still no `booking_id`)
+- `20261206024019_campground_reviews_list_pagination.sql` — public list keyset RPC + index `(campground_id, created_at DESC, id DESC)` (#103 pagination)
+- `20261206024305_campground_reviews_my_reviews_left_join.sql` — LEFT JOIN bookings/sites so edit list never drops rows
+- `20261206024732_campground_reviews_list_pagination_public_predicate.sql` — explicit public predicate + row-value keyset + RAISE on p_limit (#114 review)
 - `20261206024118_campground_review_flags_moderation.sql` — flags table + hide/unhide RPC (#103)
 
 ## Policy matrix (public list)
@@ -172,7 +176,40 @@ VALUES (
 ROLLBACK;
 ```
 
-## 4. `edited_at` rules (#103 / #111)
+## 4. `my_campground_reviews` stay labels (#112)
+
+RPC returns `site_name` / `check_in` / `check_out` (not `booking_id`) for the
+edit-select. Replace `<campground_id>` / `<guest_user_id>`.
+
+```sql
+BEGIN;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<guest_user_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+
+SELECT id, rating, site_name, check_in, check_out, booking_confirmed
+FROM public.my_campground_reviews('<campground_id>'::uuid);
+-- expect stay columns populated when booking/site exist; null stay OK
+-- (LEFT JOIN); no booking_id column
+
+ROLLBACK;
+```
+
+Also confirm definition uses LEFT JOIN:
+
+```sql
+SELECT pg_get_functiondef('public.my_campground_reviews(uuid)'::regprocedure);
+-- expect LEFT JOIN public.bookings / LEFT JOIN public.sites
+```
+
+## 7. `edited_at` rules (#103 / #111)
 
 Trigger bumps `edited_at` only when the **row owner** changes `rating` or
 `body` (after normalize). Admin hide, anonymize, and `booking_confirmed` sync
@@ -274,7 +311,117 @@ WHERE r.id = '<review_id>'::uuid AND p.step = 'after_4a';
 ROLLBACK;
 ```
 
-## 5. Flags + moderation (#103 / `20261206024118`)
+## 5. Public list keyset pagination (#103 / #114)
+
+Index from `20261206024019`; RPC body from
+`20261206024732_campground_reviews_list_pagination_public_predicate.sql`
+(explicit `hidden_at IS NULL AND booking_confirmed`, row-value keyset,
+`p_limit` 1..51 raises `22023`).
+
+Replace placeholders. For 5c use a review the author owns that is hidden
+(`hidden_at` set) — expect **0** rows from the public list RPC even though
+`select_own` would see it via direct table SELECT.
+
+```sql
+BEGIN;
+
+SET LOCAL ROLE anon;
+RESET request.jwt.claims;
+
+-- Index includes id for keyset
+SELECT indexdef
+FROM pg_indexes
+WHERE schemaname = 'public'
+  AND indexname = 'campground_reviews_campground_public_idx';
+-- expect: (campground_id, created_at DESC, id DESC) WHERE …
+
+-- First page (limit+1 detects hasMore in app)
+SELECT id, created_at, rating
+FROM public.list_public_campground_reviews(
+  '<campground_id>'::uuid,
+  51,   -- page_size + 1
+  NULL,
+  NULL
+);
+-- expect up to 51 rows, newest first (public only)
+
+-- Cursor page: both after_* required together
+SELECT id, created_at
+FROM public.list_public_campground_reviews(
+  '<campground_id>'::uuid,
+  50,
+  '<after_created_at>'::timestamptz,
+  '<after_id>'::uuid
+);
+-- expect rows with (created_at, id) < cursor (DESC page order)
+
+-- Mismatched cursor halves fail
+SELECT *
+FROM public.list_public_campground_reviews(
+  '<campground_id>'::uuid,
+  10,
+  now(),
+  NULL
+);
+-- expect error 22023 (both after_* null or both set)
+
+-- p_limit above page_size+1 fails loud (no silent clamp)
+SELECT *
+FROM public.list_public_campground_reviews(
+  '<campground_id>'::uuid,
+  52,
+  NULL,
+  NULL
+);
+-- expect error 22023
+
+RESET ROLE;
+
+-- 5c. Author of a hidden review must still get 0 from the public list RPC
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<hidden_review_author_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+
+SELECT count(*)::int AS public_list_as_author
+FROM public.list_public_campground_reviews(
+  '<campground_id>'::uuid,
+  50,
+  NULL,
+  NULL
+)
+WHERE id = '<hidden_review_id>'::uuid;
+-- expect 0
+
+-- Direct SELECT may still see own hidden row via select_own (control)
+SELECT count(*)::int AS own_select_hidden
+FROM public.campground_reviews
+WHERE id = '<hidden_review_id>'::uuid;
+-- expect 1 when author JWT is correct
+
+RESET ROLE;
+
+-- 5d. Tie-break: same created_at, page by id DESC (ROLLBACK fixture)
+-- Requires a writable session (service_role / postgres). Skip if no fixture park.
+/*
+INSERT INTO public.campground_reviews (...minimal eligible cols...)
+  — prefer three rows with identical created_at; then:
+SELECT id FROM public.list_public_campground_reviews(park, 1, NULL, NULL);
+-- page1 id = max(id) among the trio
+SELECT id FROM public.list_public_campground_reviews(
+  park, 1, same_ts, page1_id);
+-- page2 id = middle
+*/
+
+ROLLBACK;
+```
+
+## 6. Flags + moderation (#103 / `20261206024118`)
 
 Migrations tip: `20261206024118` + `campground_review_flags_moderation_review_fix`.
 

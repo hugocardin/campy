@@ -292,9 +292,10 @@ export default async function CampgroundDetailsPage({
     sites.length < allSites.length;
   const amenities = amenitiesResult.success ? amenitiesResult.data : null;
   const reviewStats = statsResult.success ? statsResult.data : null;
-  const reviews: CampgroundReview[] | null = reviewsResult.success
-    ? reviewsResult.data
-    : null;
+  const reviewsPage = reviewsResult.success ? reviewsResult.data : null;
+  const reviews: CampgroundReview[] | null = reviewsPage?.reviews ?? null;
+  const reviewsHasMore = reviewsPage?.hasMore ?? false;
+  const reviewsNextCursor = reviewsPage?.nextCursor ?? null;
   const signInHref = routes.auth({
     redirect: authRedirectTarget(routes.campgroundDetail(id), ""),
   });
@@ -503,6 +504,8 @@ export default async function CampgroundDetailsPage({
               <CampgroundReviewsClient
                 campgroundId={campground.id}
                 reviews={reviews}
+                reviewsHasMore={reviewsHasMore}
+                reviewsNextCursor={reviewsNextCursor}
                 reviewsLoadError={!reviewsResult.success}
                 reviewableBookings={reviewableBookings}
                 myReviews={myReviews}

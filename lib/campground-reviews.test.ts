@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  CAMPGROUND_REVIEWS_PAGE_LIMIT,
+  clampReviewPageLimit,
   formatAverageRating,
   parseReviewBody,
   parseReviewFlagReason,
   parseReviewHideReason,
+  parseReviewListCursor,
   parseReviewRating,
   planCampgroundReviewUpdate,
   REVIEW_BODY_MAX_LENGTH,
@@ -13,10 +16,12 @@ import {
   REVIEW_RATING_MIN,
   roundAverageRating,
   shouldShowReviewSummary,
+  takeReviewListPage,
 } from "./campground-reviews";
 
 const SAMPLE_REVIEW_ID = "11111111-1111-4111-8111-111111111111";
 const SAMPLE_USER_ID = "22222222-2222-4222-8222-222222222222";
+const SAMPLE_REVIEW_ID_2 = "33333333-3333-4333-8333-333333333333";
 
 describe("parseReviewRating", () => {
   it("accepts integers in range", () => {
@@ -149,6 +154,128 @@ describe("shouldShowReviewSummary", () => {
     assert.equal(shouldShowReviewSummary(null, 3), false);
     assert.equal(shouldShowReviewSummary(4.5, null), false);
     assert.equal(shouldShowReviewSummary(Number.NaN, 2), false);
+  });
+});
+
+describe("clampReviewPageLimit", () => {
+  it("clamps to 1..PAGE_LIMIT and defaults non-finite", () => {
+    assert.equal(clampReviewPageLimit(10), 10);
+    assert.equal(clampReviewPageLimit(0), 1);
+    assert.equal(clampReviewPageLimit(-1), 1);
+    assert.equal(clampReviewPageLimit(Number.NaN), CAMPGROUND_REVIEWS_PAGE_LIMIT);
+    assert.equal(clampReviewPageLimit(999), CAMPGROUND_REVIEWS_PAGE_LIMIT);
+    assert.equal(clampReviewPageLimit("12"), 12);
+    assert.equal(clampReviewPageLimit(undefined), CAMPGROUND_REVIEWS_PAGE_LIMIT);
+  });
+});
+
+describe("parseReviewListCursor", () => {
+  it("accepts a createdAt + uuid pair", () => {
+    assert.deepEqual(
+      parseReviewListCursor({
+        createdAt: "2026-12-06T02:00:00.000Z",
+        id: SAMPLE_REVIEW_ID,
+      }),
+      {
+        ok: true,
+        cursor: {
+          createdAt: "2026-12-06T02:00:00.000Z",
+          id: SAMPLE_REVIEW_ID,
+        },
+      },
+    );
+  });
+
+  it("round-trips microsecond precision unchanged", () => {
+    const createdAt = "2026-12-06T02:00:00.123456+00:00";
+    assert.deepEqual(
+      parseReviewListCursor({ createdAt, id: SAMPLE_REVIEW_ID }),
+      { ok: true, cursor: { createdAt, id: SAMPLE_REVIEW_ID } },
+    );
+  });
+
+  it("rejects missing / invalid halves and loose Date.parse values", () => {
+    assert.deepEqual(
+      parseReviewListCursor({ createdAt: "", id: SAMPLE_REVIEW_ID }),
+      { ok: false, reason: "invalid" },
+    );
+    assert.deepEqual(
+      parseReviewListCursor({
+        createdAt: "2026-12-06T02:00:00.000Z",
+        id: "not-a-uuid",
+      }),
+      { ok: false, reason: "invalid" },
+    );
+    assert.deepEqual(
+      parseReviewListCursor({
+        createdAt: "not-a-date",
+        id: SAMPLE_REVIEW_ID,
+      }),
+      { ok: false, reason: "invalid" },
+    );
+    assert.deepEqual(
+      parseReviewListCursor({ createdAt: "2026", id: SAMPLE_REVIEW_ID }),
+      { ok: false, reason: "invalid" },
+    );
+    assert.deepEqual(
+      parseReviewListCursor({ createdAt: "Dec 5", id: SAMPLE_REVIEW_ID }),
+      { ok: false, reason: "invalid" },
+    );
+  });
+});
+
+describe("takeReviewListPage", () => {
+  it("detects hasMore from a limit+1 fetch and builds nextCursor", () => {
+    const rows = Array.from({ length: CAMPGROUND_REVIEWS_PAGE_LIMIT + 1 }, (_, i) => ({
+      id: i === CAMPGROUND_REVIEWS_PAGE_LIMIT
+        ? SAMPLE_REVIEW_ID_2
+        : `aaaaaaaa-aaaa-4aaa-8aaa-${String(i).padStart(12, "0")}`,
+      createdAt: `2026-12-06T02:00:${String(59 - (i % 60)).padStart(2, "0")}.000Z`,
+    }));
+    const page = takeReviewListPage(rows);
+    assert.equal(page.reviews.length, CAMPGROUND_REVIEWS_PAGE_LIMIT);
+    assert.equal(page.hasMore, true);
+    assert.deepEqual(page.nextCursor, {
+      createdAt: page.reviews[CAMPGROUND_REVIEWS_PAGE_LIMIT - 1]!.createdAt,
+      id: page.reviews[CAMPGROUND_REVIEWS_PAGE_LIMIT - 1]!.id,
+    });
+  });
+
+  it("returns hasMore false at exactly the page limit", () => {
+    const rows = Array.from({ length: CAMPGROUND_REVIEWS_PAGE_LIMIT }, (_, i) => ({
+      id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(i).padStart(12, "0")}`,
+      createdAt: `2026-12-06T01:00:${String(i % 60).padStart(2, "0")}.000Z`,
+    }));
+    const page = takeReviewListPage(rows);
+    assert.equal(page.reviews.length, CAMPGROUND_REVIEWS_PAGE_LIMIT);
+    assert.equal(page.hasMore, false);
+    assert.equal(page.nextCursor, null);
+  });
+
+  it("returns hasMore false when under the page limit", () => {
+    const rows = [
+      { id: SAMPLE_REVIEW_ID, createdAt: "2026-12-06T02:00:00.000Z" },
+      { id: SAMPLE_REVIEW_ID_2, createdAt: "2026-12-05T02:00:00.000Z" },
+    ];
+    const page = takeReviewListPage(rows, 50);
+    assert.equal(page.hasMore, false);
+    assert.equal(page.nextCursor, null);
+    assert.equal(page.reviews.length, 2);
+  });
+
+  it("builds nextCursor from the last id when createdAt ties", () => {
+    const sameTs = "2026-12-06T02:00:00.123456Z";
+    const idHi = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const idLo = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    // Newest-first: higher id first when created_at ties (id DESC).
+    const rows = [
+      { id: idHi, createdAt: sameTs },
+      { id: idLo, createdAt: sameTs },
+      { id: SAMPLE_REVIEW_ID, createdAt: sameTs },
+    ];
+    const page = takeReviewListPage(rows, 2);
+    assert.equal(page.hasMore, true);
+    assert.deepEqual(page.nextCursor, { createdAt: sameTs, id: idLo });
   });
 });
 

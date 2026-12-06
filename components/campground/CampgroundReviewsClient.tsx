@@ -3,6 +3,7 @@
 import {
   createCampgroundReviewAction,
   flagCampgroundReviewAction,
+  loadMoreCampgroundReviewsAction,
   setCampgroundReviewHiddenAction,
   updateCampgroundReviewAction,
 } from "@/app/actions/reviews";
@@ -25,11 +26,17 @@ import {
   parseReviewFlagReason,
   parseReviewHideReason,
   parseReviewRating,
+  type ReviewListCursor,
 } from "@/lib/campground-reviews";
 import {
   translateErrorCode,
   withErrorReference,
 } from "@/lib/errors";
+import {
+  disambiguateEditReviewOptions,
+  formatEditReviewOption,
+  formatStayLabel,
+} from "@/lib/review-labels";
 import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { Star } from "lucide-react";
@@ -40,6 +47,10 @@ type Props = {
   campgroundId: string;
   /** null = list failed to load; still show the submit form. */
   reviews: CampgroundReview[] | null;
+  /** True when more public reviews exist after the first page (#103). */
+  reviewsHasMore: boolean;
+  /** Server next-page cursor for the first page (null when !hasMore). */
+  reviewsNextCursor: ReviewListCursor | null;
   reviewsLoadError: boolean;
   reviewableBookings: ReviewableBooking[];
   /** Caller's own reviews for this park (edit form; select_own). */
@@ -57,25 +68,16 @@ type MapActionError = (result: {
   details?: Record<string, unknown>;
 }) => string;
 
-function formatStayLabel(
-  booking: ReviewableBooking,
-  locale: string,
-  t: (key: string, values?: Record<string, string>) => string,
-): string {
-  const checkIn = new Date(`${booking.checkIn}T00:00:00Z`);
-  const lastNight = new Date(`${booking.checkOut}T00:00:00Z`);
-  lastNight.setUTCDate(lastNight.getUTCDate() - 1);
-  const fmt = new Intl.DateTimeFormat(locale, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-  return t("stayLabel", {
-    site: booking.siteName,
-    checkIn: fmt.format(checkIn),
-    lastNight: fmt.format(lastNight),
-  });
+/**
+ * Fingerprint first-page ids + updatedAt/editedAt so an edit refresh drops
+ * stale load-more extras (content can change without id churn).
+ */
+function reviewsPageKey(reviews: CampgroundReview[] | null): string {
+  if (reviews == null) return "error";
+  if (reviews.length === 0) return "empty";
+  return reviews
+    .map((r) => `${r.id}:${r.updatedAt}:${r.editedAt ?? ""}`)
+    .join(",");
 }
 
 function StarRatingDisplay({ rating }: { rating: number }) {
@@ -419,15 +421,11 @@ function EditReviewForm({
   const t = useTranslations("campgrounds.CampgroundDetailsPage.reviews");
   const tc = useTranslations("common");
 
-  // Draft keyed by the props updatedAt it was based on. After save, keep the
-  // draft until refreshed props carry a new updatedAt (avoids snapback flash).
   const [draft, setDraft] = useState<{
     baseUpdatedAt: string;
     rating: number;
     body: string;
   } | null>(null);
-  // Baseline after a successful save (same fingerprint) so Save disables
-  // until the user edits again or refresh lands new props.
   const [saved, setSaved] = useState<{
     baseUpdatedAt: string;
     rating: number;
@@ -498,7 +496,6 @@ function EditReviewForm({
         return;
       }
 
-      // Keep draft until refresh lands a new updatedAt (no flash to old props).
       const next = {
         baseUpdatedAt: review.updatedAt,
         rating: ratingParsed.rating,
@@ -554,6 +551,8 @@ function EditReviewForm({
 export default function CampgroundReviewsClient({
   campgroundId,
   reviews,
+  reviewsHasMore,
+  reviewsNextCursor,
   reviewsLoadError,
   reviewableBookings,
   myReviews,
@@ -586,10 +585,14 @@ export default function CampgroundReviewsClient({
   );
 
   const [isPending, startTransition] = useTransition();
+  const [isLoadingMore, startLoadMore] = useTransition();
   const [createError, setCreateError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [loadMoreAnnounce, setLoadMoreAnnounce] = useState("");
   const [rating, setRating] = useState<number | null>(null);
   const [body, setBody] = useState("");
   const [bookingIdDraft, setBookingIdDraft] = useState<string | null>(null);
+
   const flaggedKey = useMemo(
     () => [...flaggedReviewIds].sort().join(","),
     [flaggedReviewIds],
@@ -606,14 +609,30 @@ export default function CampgroundReviewsClient({
     () => new Set(myReviews.map((r) => r.id)),
     [myReviews],
   );
+
+  const firstPageKey = reviewsPageKey(reviews);
+  const [moreState, setMoreState] = useState<{
+    pageKey: string;
+    extras: CampgroundReview[];
+    hasMore: boolean;
+    nextCursor: ReviewListCursor | null;
+  } | null>(null);
+  const activeMore =
+    moreState && moreState.pageKey === firstPageKey ? moreState : null;
+  const displayedReviews = useMemo(() => {
+    if (reviews == null) return null;
+    if (!activeMore || activeMore.extras.length === 0) return reviews;
+    return [...reviews, ...activeMore.extras];
+  }, [reviews, activeMore]);
+  const listHasMore = activeMore ? activeMore.hasMore : reviewsHasMore;
+  const listNextCursor = activeMore ? activeMore.nextCursor : reviewsNextCursor;
+
   const bookingId = useMemo(() => {
     const ids = reviewableBookings.map((b) => b.bookingId);
     if (bookingIdDraft && ids.includes(bookingIdDraft)) return bookingIdDraft;
     return ids[0] ?? "";
   }, [reviewableBookings, bookingIdDraft]);
 
-  // Pin selection on first interaction so refresh / create doesn't jump.
-  // Default to oldest (RPC is created_at DESC) so a new create doesn't steal.
   const [editReviewIdDraft, setEditReviewIdDraft] = useState<string | null>(
     null,
   );
@@ -641,6 +660,24 @@ export default function CampgroundReviewsClient({
       })),
     [reviewableBookings, locale, t],
   );
+
+  const editReviewOptions = useMemo(() => {
+    const now = new Date();
+    return disambiguateEditReviewOptions(
+      editableReviews.map((review) => ({
+        id: review.id,
+        label: formatEditReviewOption(
+          review,
+          locale,
+          createdAtFormatter,
+          t,
+          { now },
+        ),
+        createdAt: review.createdAt,
+      })),
+      createdAtFormatter,
+    );
+  }, [editableReviews, locale, createdAtFormatter, t]);
 
   const mapActionError = (result: {
     errorCode?: string;
@@ -695,7 +732,46 @@ export default function CampgroundReviewsClient({
 
       setBody("");
       setRating(null);
+      setMoreState(null);
+      setLoadMoreAnnounce("");
       router.refresh();
+    });
+  };
+
+  const clearLoadedExtras = () => {
+    setMoreState(null);
+    setLoadMoreAnnounce("");
+  };
+
+  const handleLoadMore = () => {
+    if (!listHasMore || !listNextCursor) {
+      return;
+    }
+    setLoadMoreError(null);
+    setLoadMoreAnnounce("");
+
+    startLoadMore(async () => {
+      const result = await loadMoreCampgroundReviewsAction({
+        campgroundId,
+        afterCreatedAt: listNextCursor.createdAt,
+        afterId: listNextCursor.id,
+      });
+
+      if (!result.success) {
+        setLoadMoreError(mapActionError(result));
+        return;
+      }
+
+      const added = result.data.reviews.length;
+      setMoreState({
+        pageKey: firstPageKey,
+        extras: [...(activeMore?.extras ?? []), ...result.data.reviews],
+        hasMore: result.data.hasMore,
+        nextCursor: result.data.nextCursor,
+      });
+      setLoadMoreAnnounce(
+        added > 0 ? t("loadedMore", { count: added }) : "",
+      );
     });
   };
 
@@ -778,14 +854,9 @@ export default function CampgroundReviewsClient({
                 onChange={(e) => setEditReviewIdDraft(e.target.value)}
                 disabled={isPending}
               >
-                {editableReviews.map((review) => (
-                  <option key={review.id} value={review.id}>
-                    {t("editReviewOption", {
-                      rating: review.rating,
-                      date: createdAtFormatter.format(
-                        new Date(review.createdAt),
-                      ),
-                    })}
+                {editReviewOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
                   </option>
                 ))}
               </select>
@@ -798,7 +869,10 @@ export default function CampgroundReviewsClient({
               review={selectedOwnReview}
               isPending={isPending}
               startTransition={startTransition}
-              onSaved={() => router.refresh()}
+              onSaved={() => {
+                clearLoadedExtras();
+                router.refresh();
+              }}
               onDirty={() => setEditReviewIdDraft(selectedOwnReview.id)}
               mapActionError={mapActionError}
             />
@@ -820,81 +894,109 @@ export default function CampgroundReviewsClient({
 
       <div className="space-y-4">
         <h3 className="text-base font-medium">{t("listHeading")}</h3>
-        {reviewsLoadError || reviews == null ? (
+        {reviewsLoadError || displayedReviews == null ? (
           <p className="text-sm text-destructive">{tPage("reviewsLoadError")}</p>
-        ) : reviews.length === 0 ? (
+        ) : displayedReviews.length === 0 ? (
           <p className="text-sm text-muted-foreground italic">{t("empty")}</p>
         ) : (
-          <ul className="space-y-5 divide-y divide-border">
-            {reviews.map((review) => (
-              <li key={review.id} className="pt-5 first:pt-0 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="font-medium text-sm">
-                    {review.authorDisplayName?.trim() || t("anonymousAuthor")}
-                  </span>
-                  <StarRatingDisplay rating={review.rating} />
-                  <span className="sr-only">
-                    {t("ratingOption", { rating: review.rating })}
-                  </span>
-                  <time
-                    className="text-xs text-muted-foreground"
-                    dateTime={review.createdAt}
-                  >
-                    {createdAtFormatter.format(new Date(review.createdAt))}
-                  </time>
-                  {review.editedAt ? (
+          <>
+            <ul
+              className="space-y-5 divide-y divide-border"
+              aria-busy={isLoadingMore || undefined}
+            >
+              {displayedReviews.map((review) => (
+                <li key={review.id} className="pt-5 first:pt-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-medium text-sm">
+                      {review.authorDisplayName?.trim() || t("anonymousAuthor")}
+                    </span>
+                    <StarRatingDisplay rating={review.rating} />
+                    <span className="sr-only">
+                      {t("ratingOption", { rating: review.rating })}
+                    </span>
                     <time
                       className="text-xs text-muted-foreground"
-                      dateTime={review.editedAt}
-                      title={createdAtFormatter.format(
-                        new Date(review.editedAt),
-                      )}
+                      dateTime={review.createdAt}
                     >
-                      {t("editedLabel")}
-                      <span className="sr-only">
-                        {" "}
-                        {createdAtFormatter.format(new Date(review.editedAt))}
-                      </span>
+                      {createdAtFormatter.format(new Date(review.createdAt))}
                     </time>
+                    {review.editedAt ? (
+                      <time
+                        className="text-xs text-muted-foreground"
+                        dateTime={review.editedAt}
+                        title={createdAtFormatter.format(
+                          new Date(review.editedAt),
+                        )}
+                      >
+                        {t("editedLabel")}
+                        <span className="sr-only">
+                          {" "}
+                          {createdAtFormatter.format(
+                            new Date(review.editedAt),
+                          )}
+                        </span>
+                      </time>
+                    ) : null}
+                  </div>
+                  {review.body ? (
+                    <p className="text-sm leading-relaxed whitespace-pre-wrap">
+                      {review.body}
+                    </p>
                   ) : null}
-                </div>
-                {review.body ? (
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap">
-                    {review.body}
-                  </p>
-                ) : null}
-                <div className="flex flex-col gap-2 pt-1">
-                  {canModerate ? (
-                    <ModerateReviewControls
-                      review={review}
-                      isPending={isPending}
-                      startTransition={startTransition}
-                      mapActionError={mapActionError}
-                      onChanged={() => router.refresh()}
-                    />
-                  ) : null}
-                  {signedIn &&
-                  !myReviewIds.has(review.id) &&
-                  review.hiddenAt == null ? (
-                    <FlagReviewControls
-                      reviewId={review.id}
-                      alreadyFlagged={flaggedIds.has(review.id)}
-                      isPending={isPending}
-                      startTransition={startTransition}
-                      mapActionError={mapActionError}
-                      onFlagged={() => {
-                        setFlaggedIds((prev) => {
-                          const next = new Set(prev);
-                          next.add(review.id);
-                          return next;
-                        });
-                      }}
-                    />
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
+                  <div className="flex flex-col gap-2 pt-1">
+                    {canModerate ? (
+                      <ModerateReviewControls
+                        review={review}
+                        isPending={isPending}
+                        startTransition={startTransition}
+                        mapActionError={mapActionError}
+                        onChanged={() => {
+                          clearLoadedExtras();
+                          router.refresh();
+                        }}
+                      />
+                    ) : null}
+                    {signedIn &&
+                    !myReviewIds.has(review.id) &&
+                    review.hiddenAt == null ? (
+                      <FlagReviewControls
+                        reviewId={review.id}
+                        alreadyFlagged={flaggedIds.has(review.id)}
+                        isPending={isPending}
+                        startTransition={startTransition}
+                        mapActionError={mapActionError}
+                        onFlagged={() => {
+                          setFlaggedIds((prev) => {
+                            const next = new Set(prev);
+                            next.add(review.id);
+                            return next;
+                          });
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="sr-only" aria-live="polite">
+              {loadMoreAnnounce}
+            </p>
+            {listHasMore ? (
+              <div className="space-y-2 pt-1">
+                {loadMoreError ? <ErrorAlert errorMsg={loadMoreError} /> : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isLoadingMore || isPending}
+                  aria-busy={isLoadingMore || undefined}
+                  onClick={handleLoadMore}
+                >
+                  {isLoadingMore ? tc("processing") : t("seeMore")}
+                </Button>
+              </div>
+            ) : null}
+          </>
         )}
       </div>
     </div>
