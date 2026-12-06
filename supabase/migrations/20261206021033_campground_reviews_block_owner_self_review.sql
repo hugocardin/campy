@@ -1,0 +1,220 @@
+-- #103 follow-up from #102: block park owners from reviewing their own park.
+-- Reuses my_owned_site_ids() from bookings RLS (#55). Idempotent.
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.campground_reviews_before_write()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_uid uuid;
+  v_confirmed_id integer;
+  v_booking public.bookings%ROWTYPE;
+  v_site_campground uuid;
+  v_profile_name text;
+  v_first text;
+  v_today date := (timezone('utc', now()))::date;
+  v_trusted boolean := public._campy_is_trusted_profile_writer();
+  v_admin boolean := public.is_platform_admin();
+BEGIN
+  v_uid := (SELECT auth.uid());
+  v_confirmed_id := public._campy_booking_status_id('confirmed');
+
+  IF TG_OP = 'INSERT' THEN
+    IF v_uid IS NULL THEN
+      RAISE EXCEPTION 'campground_reviews require authenticated user'
+        USING ERRCODE = '42501';
+    END IF;
+
+    NEW.user_id := v_uid;
+    NEW.created_at := now();
+    NEW.updated_at := now();
+    NEW.hidden_at := NULL;
+    NEW.booking_confirmed := true;
+
+    SELECT *
+      INTO v_booking
+    FROM public.bookings AS b
+    WHERE b.id = NEW.booking_id;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'campground_reviews booking not found'
+        USING ERRCODE = 'U0005',
+              DETAIL = 'booking_missing';
+    END IF;
+
+    IF v_booking.user_id IS DISTINCT FROM v_uid THEN
+      RAISE EXCEPTION 'campground_reviews booking not owned'
+        USING ERRCODE = 'U0005',
+              DETAIL = 'not_owner';
+    END IF;
+
+    IF EXISTS (
+      SELECT 1
+      FROM public.profiles AS p
+      WHERE p.id = v_uid
+        AND p.deleted_at IS NOT NULL
+    ) THEN
+      RAISE EXCEPTION 'campground_reviews account deleted'
+        USING ERRCODE = 'U0001';
+    END IF;
+
+    IF v_booking.status_id IS DISTINCT FROM v_confirmed_id THEN
+      RAISE EXCEPTION 'campground_reviews booking not confirmed'
+        USING ERRCODE = 'U0005',
+              DETAIL = 'not_confirmed';
+    END IF;
+
+    IF v_booking.check_out >= v_today THEN
+      RAISE EXCEPTION 'campground_reviews stay not ended'
+        USING ERRCODE = 'U0005',
+              DETAIL = 'stay_not_ended';
+    END IF;
+
+    SELECT s.campground_id
+      INTO v_site_campground
+    FROM public.sites AS s
+    WHERE s.id = v_booking.site_id;
+
+    IF v_site_campground IS NULL THEN
+      RAISE EXCEPTION 'campground_reviews site missing'
+        USING ERRCODE = 'U0005',
+              DETAIL = 'site_missing';
+    END IF;
+
+    -- Park owners cannot review their own park (#103 / #102 follow-up).
+    -- my_owned_site_ids() is the park-owner helper from bookings RLS.
+    IF v_booking.site_id IN (SELECT public.my_owned_site_ids()) THEN
+      RAISE EXCEPTION 'campground_reviews owner cannot review own park'
+        USING ERRCODE = 'U0005',
+              DETAIL = 'owner_self_review';
+    END IF;
+
+    NEW.campground_id := v_site_campground;
+
+    SELECT NULLIF(btrim(p.full_name), '')
+      INTO v_profile_name
+    FROM public.profiles AS p
+    WHERE p.id = v_uid;
+
+    IF v_profile_name IS NULL THEN
+      NEW.author_display_name := NULL;
+    ELSE
+      v_first := split_part(v_profile_name, ' ', 1);
+      IF char_length(v_first) > 120 THEN
+        v_first := left(v_first, 120);
+      END IF;
+      NEW.author_display_name := NULLIF(btrim(v_first), '');
+    END IF;
+
+    IF NEW.body IS NOT NULL THEN
+      NEW.body := replace(NEW.body, E'\r\n', E'\n');
+      NEW.body := replace(NEW.body, E'\r', E'\n');
+      NEW.body := NULLIF(btrim(NEW.body, E' \n\t'), '');
+    END IF;
+
+    RETURN NEW;
+  END IF;
+
+  -- UPDATE: lock identity; refresh updated_at
+  NEW.id := OLD.id;
+  NEW.booking_id := OLD.booking_id;
+  NEW.user_id := OLD.user_id;
+  NEW.campground_id := OLD.campground_id;
+  NEW.created_at := OLD.created_at;
+  NEW.updated_at := now();
+
+  -- Sync path from bookings status trigger: only booking_confirmed (+ updated_at)
+  -- changes. Guests have no UPDATE grant on booking_confirmed, so a differing
+  -- flag with frozen content is the SECURITY DEFINER sync (or trusted writer).
+  IF NEW.rating IS DISTINCT FROM OLD.rating
+     OR NEW.body IS DISTINCT FROM OLD.body
+     OR NEW.hidden_at IS DISTINCT FROM OLD.hidden_at
+     OR NEW.author_display_name IS DISTINCT FROM OLD.author_display_name THEN
+    -- Content/moderation path: freeze confirmed flag (bookings trigger owns it).
+    NEW.booking_confirmed := OLD.booking_confirmed;
+  END IF;
+
+  -- Anonymize (trusted writer) may clear author_display_name; guests cannot.
+  IF NOT v_trusted AND NOT v_admin THEN
+    NEW.author_display_name := OLD.author_display_name;
+  END IF;
+
+  -- Guests cannot toggle hidden_at; platform_admin / trusted writer may.
+  IF NOT v_trusted AND NOT v_admin THEN
+    NEW.hidden_at := OLD.hidden_at;
+  END IF;
+
+  -- Admin who is not the row owner may only toggle hidden_at (not rewrite
+  -- guest rating/body while the name stays).
+  IF v_admin
+     AND NOT v_trusted
+     AND (v_uid IS DISTINCT FROM OLD.user_id) THEN
+    NEW.rating := OLD.rating;
+    NEW.body := OLD.body;
+  END IF;
+
+  -- Soft-deleted guests cannot edit (anonymize is service_role / trusted).
+  -- Skip when this is a booking_confirmed-only sync.
+  IF NOT v_trusted
+     AND NOT (
+       NEW.rating IS NOT DISTINCT FROM OLD.rating
+       AND NEW.body IS NOT DISTINCT FROM OLD.body
+       AND NEW.hidden_at IS NOT DISTINCT FROM OLD.hidden_at
+       AND NEW.author_display_name IS NOT DISTINCT FROM OLD.author_display_name
+     )
+     AND EXISTS (
+       SELECT 1
+       FROM public.profiles AS p
+       WHERE p.id = OLD.user_id
+         AND p.deleted_at IS NOT NULL
+     )
+     AND NOT v_admin THEN
+    RAISE EXCEPTION 'campground_reviews account deleted'
+      USING ERRCODE = 'U0001';
+  END IF;
+
+  -- After cancel/refund, guests cannot edit content; admin may still hide.
+  -- Skip confirmed re-check for booking_confirmed-only sync updates.
+  IF NOT v_trusted
+     AND NOT v_admin
+     AND (
+       NEW.rating IS DISTINCT FROM OLD.rating
+       OR NEW.body IS DISTINCT FROM OLD.body
+       OR NEW.hidden_at IS DISTINCT FROM OLD.hidden_at
+       OR NEW.author_display_name IS DISTINCT FROM OLD.author_display_name
+     ) THEN
+    SELECT *
+      INTO v_booking
+    FROM public.bookings AS b
+    WHERE b.id = OLD.booking_id;
+
+    IF NOT FOUND OR v_booking.status_id IS DISTINCT FROM v_confirmed_id THEN
+      RAISE EXCEPTION 'campground_reviews booking not confirmed'
+        USING ERRCODE = 'U0005',
+              DETAIL = 'not_confirmed';
+    END IF;
+  END IF;
+
+  IF NEW.body IS NOT NULL THEN
+    NEW.body := replace(NEW.body, E'\r\n', E'\n');
+    NEW.body := replace(NEW.body, E'\r', E'\n');
+    NEW.body := NULLIF(btrim(NEW.body, E' \n\t'), '');
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+COMMENT ON FUNCTION public.campground_reviews_before_write() IS
+  'BEFORE INSERT/UPDATE campground_reviews (L2/#102 + #103): force user_id, '
+  'derive campground_id, first-name or NULL, check_out < UTC today, set '
+  'booking_confirmed, block park owners via my_owned_site_ids() '
+  '(DETAIL owner_self_review), freeze admin non-owner rating/body, '
+  'trusted-writer anonymize bypass (no GUC). U0005 = not eligible; '
+  'U0001 = soft-deleted.';
+
+COMMIT;

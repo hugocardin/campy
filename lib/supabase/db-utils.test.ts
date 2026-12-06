@@ -306,6 +306,16 @@ describe("mapPostgrestError", () => {
     assertSafeFailure(result, DbErrorCode.DB_REVIEW_NOT_ELIGIBLE);
   });
 
+  it("maps U0005 owner_self_review to DB_REVIEW_OWN_PARK", () => {
+    const result = mapPostgrestError({
+      code: "U0005",
+      message: "campground_reviews owner cannot review own park",
+      details: "owner_self_review",
+      hint: null,
+    } as unknown as PostgrestError);
+    assertSafeFailure(result, DbErrorCode.DB_REVIEW_OWN_PARK);
+  });
+
   it("maps pending hold cap U0002 to DB_TOO_MANY_PENDING_HOLDS", () => {
     const result = mapPostgrestError(
       new PostgrestError({

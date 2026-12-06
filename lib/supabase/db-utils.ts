@@ -162,6 +162,12 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
       return DbErrorCode.DB_DATES_UNAVAILABLE;
 
     case "U0005": // campground review not eligible (L2)
+      if (
+        typeof error.details === "string" &&
+        error.details.trim() === "owner_self_review"
+      ) {
+        return DbErrorCode.DB_REVIEW_OWN_PARK;
+      }
       return DbErrorCode.DB_REVIEW_NOT_ELIGIBLE;
 
     case "42501": // insufficient_privilege

@@ -37,7 +37,8 @@ function mapReviewWriteError(error: PostgrestError): ActionResult<never> {
   if (error.code === "23505") {
     return mapPostgrestError(error, { field: "booking_id" });
   }
-  // U0005 → DB_REVIEW_NOT_ELIGIBLE via postgrestErrorCode in db-utils.
+  // U0005 → DB_REVIEW_NOT_ELIGIBLE, or DB_REVIEW_OWN_PARK when
+  // details = owner_self_review (postgrestErrorCode in db-utils).
   return mapPostgrestError(error);
 }
 

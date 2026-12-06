@@ -5,6 +5,8 @@ Migrations:
 - `20261206011300_campground_reviews.sql`
 - `20261206012731_campground_reviews_review_fix.sql`
 - `20261206013948_campground_reviews_review_round2.sql` — `booking_confirmed` denorm, matched column grants, `my_reviewed_booking_ids`
+- `20261206021033_campground_reviews_block_owner_self_review.sql` — INSERT refuses park owners (`U0005` / `DETAIL = owner_self_review`)
+- `20261206021100_campground_reviews_owner_self_review_direct.sql` — same guard via direct `campgrounds.owner_id` (insert-only by design)
 
 ## Policy matrix (public list)
 
@@ -88,4 +90,80 @@ ROLLBACK;
 -- After UPDATE bookings SET status_id = cancelled WHERE id = <booking_id>:
 -- campground_reviews.booking_confirmed = false for that booking
 -- anon SELECT no longer returns the row; stats exclude it
+```
+
+## 3. Park owner cannot review own park (#103)
+
+Needs fixtures: (a) a confirmed past booking whose `campgrounds.owner_id` is the
+guest, and (b) a confirmed past booking at a park the guest does **not** own.
+`campground_id` in the INSERT is ignored — the trigger overwrites it from the
+booking's site. Prefer creating fixtures inside the same `BEGIN … ROLLBACK`.
+
+```sql
+BEGIN;
+
+-- --- Fixture setup (service / migration role) ---
+-- Replace ids or insert temporary bookings with far-past check_out dates.
+-- v_owner_booking: user_id = campground.owner_id, status confirmed, check_out < UTC today
+-- v_guest_booking: user_id != that park's owner_id, same eligibility
+
+-- 3a. Owner INSERT → U0005 / DETAIL = owner_self_review
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<owner_user_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+
+-- Expect U0005 / DETAIL = owner_self_review
+INSERT INTO public.campground_reviews (booking_id, campground_id, rating, body)
+VALUES (
+  '<owner_booking_id>'::uuid,
+  '<campground_id>'::uuid, -- ignored; trigger derives from booking site
+  5,
+  'should fail'
+);
+
+-- 3b. Other user on the owner's booking → U0005 / DETAIL = not_owner
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '00000000-0000-4000-8000-000000000099',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+
+-- Expect U0005 / DETAIL = not_owner
+INSERT INTO public.campground_reviews (booking_id, campground_id, rating, body)
+VALUES (
+  '<owner_booking_id>'::uuid,
+  '<campground_id>'::uuid,
+  5,
+  'other user should fail'
+);
+
+-- 3c. Non-owner guest INSERT still succeeds (guard must not be over-broad)
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<guest_user_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+
+INSERT INTO public.campground_reviews (booking_id, campground_id, rating, body)
+VALUES (
+  '<guest_booking_id>'::uuid,
+  '<other_campground_id>'::uuid,
+  4,
+  'non-owner guest ok'
+);
+-- expect 1 row inserted (will roll back)
+
+ROLLBACK;
 ```
