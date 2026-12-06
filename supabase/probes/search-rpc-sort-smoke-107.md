@@ -14,21 +14,43 @@ missing columns, EXECUTE grants, or `security_invoker` RLS regressions (near
 
 For each `CAMPGROUND_SORT_KEYS` entry, as **anon** and **authenticated**:
 
-1. `search_campgrounds(sort_key := …, result_limit := 1)` (list)
-2. `search_campgrounds_near(lat/lng/radius, sort_key := …, result_limit := 1)`
+1. `search_campgrounds` / `search_campgrounds_near` (plain)
+2. Same RPCs with filters: `guest_count=2`, `check_in`/`check_out` (+7/+9 days),
+   `require_amps={30}`, `max_price=1000` (exercises `guest_count_norm` path)
 
-Empty result sets are fine; any SQL error fails the run.
+Near origin is taken from an active `campgrounds.location` when present;
+`radius_m` is **200000** (RPC clamp max). When an active catalog exists,
+plain `list_n` / `near_n` must be **> 0**.
+
+List + `sort_key='distance'` falls back to `'name'` inside the list RPC (by
+design; app maps geo-off distance → name before calling).
+
+## Dedicated smoke login (CI secret)
+
+Do **not** put the `postgres` owner URL (or the app service-role key) in
+`SEARCH_RPC_SMOKE_DATABASE_URL`. Create a login that can only `SET ROLE` into
+guest roles:
+
+```sql
+-- Run once as postgres / dashboard SQL (not a migration).
+CREATE ROLE search_smoke LOGIN PASSWORD '<rotate-me>';
+GRANT anon, authenticated TO search_smoke;
+-- No table grants on search_smoke itself: RESET ROLE returns to a no-op login.
+```
+
+Then set `SEARCH_RPC_SMOKE_DATABASE_URL` to that role’s connection string.
 
 ## How to run
 
 ```bash
-# Against hosted / any Campy Postgres URL
-DATABASE_URL='postgresql://…' npm run test:search-rpc-smoke
+# Against the dedicated smoke login (or any Campy Postgres URL that can SET ROLE)
+DATABASE_URL='postgresql://search_smoke:…@…/postgres' npm run test:search-rpc-smoke
 
-# Or with URL already exported
-npm run test:search-rpc-smoke
+# Or call the script directly (no npm)
+DATABASE_URL='…' ./scripts/search-rpc-sort-smoke.sh
 
 # Local stack (once migrations bootstrap an empty DB — not yet true for Campy)
+# Requires `supabase` on PATH (pinned); never uses unpinned `npx supabase`.
 ./scripts/search-rpc-sort-smoke.sh --reset
 ```
 
@@ -40,14 +62,12 @@ npx tsx --test lib/search-rpc-sort-smoke-sync.test.ts
 
 ## CI
 
-Job `Search RPC sort-key smoke` in `.github/workflows/ci.yml` runs the script
-when repository secret `SEARCH_RPC_SMOKE_DATABASE_URL` is set (Postgres URL —
-not the app service-role key). Without it the job no-ops with a notice.
+Job `Search RPC sort-key smoke` in `.github/workflows/ci.yml`:
+
+- Secret present → checkout + `psql` + `./scripts/search-rpc-sort-smoke.sh` (no `npm ci`).
+- Secret absent → run steps **skipped** (notice explains this is not coverage).
 
 Always-on without a DB: `lib/search-rpc-sort-smoke-sync.test.ts` in `npm test`.
-
-Local reset path (when empty-DB bootstrap exists):
-`./scripts/search-rpc-sort-smoke.sh --reset`.
 
 ## Why not pgTAP yet
 

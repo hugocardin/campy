@@ -19,6 +19,14 @@ describe("search RPC sort-key smoke sync", () => {
     const match = sql.match(/sort_keys\s+text\[\]\s*:=\s*ARRAY\[([\s\S]*?)\]/);
     assert.ok(match, "sort_keys ARRAY literal missing from smoke SQL");
     const sqlKeys = [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    assert.ok(
+      sqlKeys.length > 0,
+      "SQL sort_keys parsed empty — check ARRAY literal in smoke SQL",
+    );
+    assert.ok(
+      CAMPGROUND_SORT_KEYS.length > 0,
+      "CAMPGROUND_SORT_KEYS must be non-empty",
+    );
     assert.deepEqual(
       [...sqlKeys].sort(),
       [...CAMPGROUND_SORT_KEYS].sort(),
