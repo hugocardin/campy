@@ -2,7 +2,7 @@
 -- Additive after #119 tip (41908) + #122 list (42231). Extends canonical
 -- set_campground_review_hidden without dropping hide_rate_limited / scoped
 -- reopen / elevated dismiss. Leave #103 open.
--- Apply via MCP first; rename file to live schema_migrations stamp.
+-- Live stamp: 20261206043719 (MCP apply_migration). Do not rename.
 
 BEGIN;
 

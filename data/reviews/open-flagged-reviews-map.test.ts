@@ -193,6 +193,8 @@ describe("toGroup (#122)", () => {
   });
 
   it("OPEN_FLAGGED_CONTEXT_LIMIT matches SQL v_context_cap", () => {
+    // Pin list RPC contract in the role-at-hide mig (tip until a later
+    // list rewrite). Tighter than /hidden_by_role/ so ALTER-only drift fails.
     const sql = readFileSync(
       join(
         process.cwd(),
@@ -204,6 +206,6 @@ describe("toGroup (#122)", () => {
       sql,
       new RegExp(`v_context_cap integer := ${OPEN_FLAGGED_CONTEXT_LIMIT};`),
     );
-    assert.match(sql, /hidden_by_role/);
+    assert.match(sql, /hidden_at timestamptz,\s*hidden_by_role text,/);
   });
 });

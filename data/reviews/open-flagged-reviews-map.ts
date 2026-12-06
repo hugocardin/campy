@@ -23,7 +23,8 @@ export type ListRow = {
   author_display_name: string | null;
   review_created_at: string;
   hidden_at: string | null;
-  hidden_by_role?: string | null;
+  /** owner | elevated | null (public or pre-#103d). Required from list RPC tip. */
+  hidden_by_role: string | null;
   flag_count: number;
   has_owner_flag: boolean;
   latest_flag_at: string;

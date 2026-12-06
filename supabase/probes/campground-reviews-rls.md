@@ -42,7 +42,7 @@ Migrations:
 - `20261206041908_owner_hide_flag_history_review_round6.sql` — elevated unhide **dismisses** actioned `source=report` — **canonical hide RPC tip** (#119 owns fn; #120 probe-only)
 - `20261206042231_admin_flagged_reviews_guest_context_rank_fix.sql` — rank context only within actioned `source=report` rows (#122)
 - `20261206043719_role_at_hide_column.sql` — `hidden_by_role` (`owner` | `elevated`) stamped at hide; queue returns it (#103d). Live stamp applied.
-- `20261206044307_role_at_hide_column_review_fix.sql` — REVOKE ALL + comments (dual-role elevated; no backfill) (#103d)
+- `20261206044307_role_at_hide_column_review_fix.sql` — REVOKE ALL + comments; elevated via `is_support_admin` (no backfill) (#103d)
 
 **Queue / hide tip (live):** hide RPC `20261206041908` (+ `#103d` additive `043719`/`044307` for `hidden_by_role`).
 
@@ -527,9 +527,10 @@ ROLLBACK;
 ### 6d. Role-at-hide column (#103d)
 
 Tip: `20261206043719` (+ `20261206044307` review_fix). `hidden_by_role` is `owner`
-(non-elevated park-owner path) or `elevated` (`is_support_admin`). Dual-role callers
-stamp `elevated` (same as `v_caller_elevated`). Durable vs demotion/delete of
-`hidden_by`. Pre-#103d hides stay NULL (no backfill).
+(non-elevated park-owner path) or `elevated` (`is_support_admin` / `v_caller_elevated`).
+Durable vs demotion/delete of `hidden_by`. Pre-#103d hides stay NULL (no backfill).
+Dual-role (admin + park owner) is out of product scope; stamp remains via
+`is_support_admin` as-is.
 
 **Open queue:** only owner hide appends `owner_hide_audit`, so the open queue can
 show `hidden_by_role=owner`. Elevated hide actions open flags and does **not** open
@@ -592,11 +593,11 @@ ROLLBACK;
 
 ### 6b. Owner-unhide reopen scope — edit between hides (#119)
 
-Canonical `set_campground_review_hidden` (tip `20261206041908` / round5+): owner unhide reopens
-other reporters’ actioned `source=report` only when
+Canonical `set_campground_review_hidden` (tip `20261206041908` + `#103d` additive):
+owner unhide reopens other reporters’ actioned `source=report` only when
 `created_at <= v_hidden_at` **and**
 `(edited_at IS NULL OR (edited_at <= v_hidden_at AND created_at > edited_at))`.
-Elevated unhide dismisses actioned reports (§6c). Fill placeholders locally; `ROLLBACK`.
+Elevated unhide **dismisses** actioned reports (§6c). Fill placeholders locally; `ROLLBACK`.
 
 ```sql
 BEGIN;
