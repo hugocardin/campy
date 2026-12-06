@@ -147,7 +147,8 @@ async function attachCanUnhide(
   });
   if (error) {
     // Fail soft: leave canUnhide undefined so UI can still show Unhide;
-    // RPC refusal still maps to DB_REVIEW_CANNOT_UNHIDE.
+    // RPC refusal maps to DB_REVIEW_CANNOT_UNHIDE /
+    // DB_REVIEW_CANNOT_UNHIDE_ELEVATED (generic t_errors).
     return reviews;
   }
 

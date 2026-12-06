@@ -34,6 +34,7 @@
   "DB_REVIEW_FLAG_RATE_LIMITED": "Vous avez signalé trop d'avis récemment. Veuillez patienter et réessayer.",
   "DB_REVIEW_HIDE_RATE_LIMITED": "Vous avez masqué cet avis trop de fois au cours de la dernière heure. Réessayez plus tard.",
   "DB_REVIEW_CANNOT_UNHIDE": "Seul le modérateur qui a masqué cet avis ou un admin de Campy peut le réafficher.",
+  "DB_REVIEW_CANNOT_UNHIDE_ELEVATED": "Seul un admin de Campy peut lever ce masquage.",
   "DB_UNHANDLED_DATABASE_ERROR": "Une erreur de base de données s'est produite. Veuillez réessayer.",
   "DB_CONNECTION_ERROR": "Impossible de se connecter au serveur. Vérifiez votre connexion Internet.",
 

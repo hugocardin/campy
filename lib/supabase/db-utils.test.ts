@@ -364,6 +364,16 @@ describe("mapPostgrestError", () => {
     assertSafeFailure(others, DbErrorCode.DB_REVIEW_CANNOT_UNHIDE);
   });
 
+  it("maps 42501 cannot_unhide_elevated_hide to DB_REVIEW_CANNOT_UNHIDE_ELEVATED", () => {
+    const elevated = mapPostgrestError({
+      code: "42501",
+      message: "set_campground_review_hidden cannot unhide elevated hide",
+      details: "cannot_unhide_elevated_hide",
+      hint: null,
+    } as unknown as PostgrestError);
+    assertSafeFailure(elevated, DbErrorCode.DB_REVIEW_CANNOT_UNHIDE_ELEVATED);
+  });
+
   it("maps pending hold cap U0002 to DB_TOO_MANY_PENDING_HOLDS", () => {
     const result = mapPostgrestError(
       new PostgrestError({

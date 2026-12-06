@@ -39,6 +39,8 @@ export const DbErrorCode = {
   DB_REVIEW_HIDE_RATE_LIMITED: "DB_REVIEW_HIDE_RATE_LIMITED",
   /** Owner tried to unhide a hide made by another moderator (42501). */
   DB_REVIEW_CANNOT_UNHIDE: "DB_REVIEW_CANNOT_UNHIDE",
+  /** Non-elevated tried to unhide an elevated / demoted-admin hide (42501). */
+  DB_REVIEW_CANNOT_UNHIDE_ELEVATED: "DB_REVIEW_CANNOT_UNHIDE_ELEVATED",
 
   // Fallbacks — values must match messages/*/errors.json keys (used by t_errors)
   DB_UNHANDLED_DATABASE_ERROR: "DB_UNHANDLED_DATABASE_ERROR",
