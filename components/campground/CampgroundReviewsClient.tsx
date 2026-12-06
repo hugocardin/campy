@@ -353,19 +353,27 @@ function ModerateReviewControls({
 
   // UI contract: undefined = unknown → show Hide; false = elevated-approval
   // gate (keep-visible stamp). Submit still uses DB_REVIEW_CANNOT_HIDE_*.
+  // Detail on a focusable wrapper — Button's disabled:pointer-events-none
+  // would swallow title hover/tap.
   const canHide = review.canHide !== false;
   if (!canHide) {
+    const detailId = `kept-visible-detail-${review.id}`;
     return (
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="h-auto px-0 text-xs text-muted-foreground"
-        disabled
+      <span
+        className="inline-flex"
         title={t("keptVisibleByCampyDetail")}
+        tabIndex={0}
       >
-        {t("keptVisibleByCampy")}
-      </Button>
+        <span
+          className="h-auto px-0 text-xs text-muted-foreground"
+          aria-describedby={detailId}
+        >
+          {t("keptVisibleByCampy")}
+        </span>
+        <span id={detailId} className="sr-only">
+          {t("keptVisibleByCampyDetail")}
+        </span>
+      </span>
     );
   }
 
