@@ -73,3 +73,12 @@ describe("routes.profileBookmarks", () => {
     assert.equal(routes.profileBookmarks(), "/profile/bookmarks");
   });
 });
+
+describe("routes.platformAdmin.flaggedReviews", () => {
+  it("is the support admin flagged-reviews queue (L2.4)", () => {
+    assert.equal(
+      routes.platformAdmin.flaggedReviews(),
+      "/platformAdmin/flagged-reviews",
+    );
+  });
+});

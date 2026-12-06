@@ -3,6 +3,7 @@
   "amenityCategoriesDescription": "Organiser les commodités en groupes (Services, Installations, etc.)",
   "campgroundDescription": "Organiser les campings",
   "siteTypesDescription": "Gérer les codes de type d'emplacement (TENT, RV, LODGING, etc.)",
+  "flaggedReviewsDescription": "Examiner les signalements ouverts des clients et des propriétaires, puis masquer, réafficher ou rejeter",
 
   "parkMediaSweep": {
     "title": "Nettoyage des médias park-media",

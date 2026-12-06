@@ -29,6 +29,7 @@
   "header": {
     "profile": "Profile",
     "myBookings": "My bookings",
-    "plateformAdminDashboard": "Plateform Admin Dashboard"
+    "plateformAdminDashboard": "Plateform Admin Dashboard",
+    "flaggedReviews": "Flagged reviews"
   }
 }

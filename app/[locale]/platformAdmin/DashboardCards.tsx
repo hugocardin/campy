@@ -1,4 +1,4 @@
-import { Leaf, MapPinned, Tags, Tent } from "lucide-react";
+import { Flag, Leaf, MapPinned, Tags, Tent } from "lucide-react";
 
 import { routes } from "@/lib/routes";
 import { useTranslations } from "next-intl";
@@ -9,6 +9,7 @@ export function DashboardCards() {
   const t_amenityCategories = useTranslations("amenityCategories");
   const t_amenities = useTranslations("amenities");
   const t_campgrounds = useTranslations("campgrounds");
+  const t_flaggedReviews = useTranslations("flaggedReviews");
   const t_siteTypes = useTranslations("siteTypes");
 
   return (
@@ -18,6 +19,13 @@ export function DashboardCards() {
         icon={Tent}
         title={t_campgrounds("plural")}
         description={t_adminDashboard("campgroundDescription")}
+      />
+
+      <DashboardCard
+        href={routes.platformAdmin.flaggedReviews()}
+        icon={Flag}
+        title={t_flaggedReviews("plural")}
+        description={t_adminDashboard("flaggedReviewsDescription")}
       />
 
       <DashboardCard

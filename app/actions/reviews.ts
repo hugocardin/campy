@@ -455,6 +455,67 @@ export async function setCampgroundReviewHiddenAction(
       revalidateReviewPages(campgroundId);
     }
 
+    revalidateLocalizedPath(routes.platformAdmin.flaggedReviews());
+
+    return resultSuccess({ id: data });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export type DismissCampgroundReviewFlagsInput = {
+  reviewId: string;
+};
+
+/**
+ * Dismiss open flags for a review (admin / platform_admin queue — L2.4).
+ * Does not change hidden_at.
+ */
+export async function dismissCampgroundReviewFlagsAction(
+  input: DismissCampgroundReviewFlagsInput,
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+    }
+
+    if (!input || typeof input !== "object") {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "review_id",
+      });
+    }
+
+    const reviewId =
+      typeof input.reviewId === "string" ? input.reviewId.trim() : "";
+    if (!isUuid(reviewId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "review_id",
+      });
+    }
+
+    const { data, error } = await supabase.rpc(
+      "dismiss_campground_review_flags",
+      { p_review_id: reviewId },
+    );
+
+    if (error) {
+      if (error.code === "P0002") {
+        return resultError(DbErrorCode.DB_NOT_FOUND);
+      }
+      const mapped = mapPostgrestError(error);
+      return redirectIfAccountDeleted(mapped);
+    }
+
+    if (typeof data !== "string" || !isUuid(data)) {
+      return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
+    }
+
+    revalidateLocalizedPath(routes.platformAdmin.flaggedReviews());
     return resultSuccess({ id: data });
   } catch (err) {
     return handleUnexpectedError(err);
