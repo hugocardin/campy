@@ -9,10 +9,7 @@ import { ErrorAlert } from "@/components/alerts/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  hasStayLabelFields,
-  isEditableOwnReview,
-} from "@/data/reviews/review-row";
+import { isEditableOwnReview } from "@/data/reviews/review-row";
 import type {
   CampgroundReview,
   ReviewableBooking,
@@ -29,6 +26,11 @@ import {
   translateErrorCode,
   withErrorReference,
 } from "@/lib/errors";
+import {
+  disambiguateEditReviewOptions,
+  formatEditReviewOption,
+  formatStayLabel,
+} from "@/lib/review-labels";
 import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { Star } from "lucide-react";
@@ -61,51 +63,6 @@ function reviewsPageKey(reviews: CampgroundReview[] | null): string {
   return reviews
     .map((r) => `${r.id}:${r.updatedAt}:${r.editedAt ?? ""}`)
     .join(",");
-}
-
-type ReviewsT = (
-  key: string,
-  values?: Record<string, string | number>,
-) => string;
-
-/** Shared stay label for create-select and edit-select (#112). */
-function formatStayLabel(
-  stay: { siteName: string; checkIn: string; checkOut: string },
-  locale: string,
-  t: ReviewsT,
-): string {
-  const checkIn = new Date(`${stay.checkIn}T00:00:00Z`);
-  const lastNight = new Date(`${stay.checkOut}T00:00:00Z`);
-  lastNight.setUTCDate(lastNight.getUTCDate() - 1);
-  const fmt = new Intl.DateTimeFormat(locale, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-  return t("stayLabel", {
-    site: stay.siteName,
-    checkIn: fmt.format(checkIn),
-    lastNight: fmt.format(lastNight),
-  });
-}
-
-function formatEditReviewOption(
-  review: CampgroundReview,
-  locale: string,
-  createdAtFormatter: Intl.DateTimeFormat,
-  t: ReviewsT,
-): string {
-  if (hasStayLabelFields(review)) {
-    return t("editReviewOption", {
-      rating: review.rating,
-      stay: formatStayLabel(review, locale, t),
-    });
-  }
-  return t("editReviewOptionFallback", {
-    rating: review.rating,
-    date: createdAtFormatter.format(new Date(review.createdAt)),
-  });
 }
 
 function StarRatingDisplay({ rating }: { rating: number }) {
@@ -444,6 +401,24 @@ export default function CampgroundReviewsClient({
     [reviewableBookings, locale, t],
   );
 
+  const editReviewOptions = useMemo(
+    () =>
+      disambiguateEditReviewOptions(
+        editableReviews.map((review) => ({
+          id: review.id,
+          label: formatEditReviewOption(
+            review,
+            locale,
+            createdAtFormatter,
+            t,
+          ),
+          createdAt: review.createdAt,
+        })),
+        createdAtFormatter,
+      ),
+    [editableReviews, locale, createdAtFormatter, t],
+  );
+
   const mapActionError = (result: {
     errorCode?: string;
     details?: Record<string, unknown>;
@@ -619,14 +594,9 @@ export default function CampgroundReviewsClient({
                 onChange={(e) => setEditReviewIdDraft(e.target.value)}
                 disabled={isPending}
               >
-                {editableReviews.map((review) => (
-                  <option key={review.id} value={review.id}>
-                    {formatEditReviewOption(
-                      review,
-                      locale,
-                      createdAtFormatter,
-                      t,
-                    )}
+                {editReviewOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
                   </option>
                 ))}
               </select>

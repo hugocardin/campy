@@ -1,4 +1,5 @@
 import type { CampgroundReview } from "@/entities/campground-review";
+import { isIsoDateString } from "@/lib/site-availability-blocks";
 
 /** Public columns — no user_id / booking_id (#102 privacy). */
 export const REVIEW_SELECT =
@@ -7,8 +8,9 @@ export const REVIEW_SELECT =
 /**
  * Row shape for public SELECT and `my_campground_reviews` RPC.
  * Keep in sync with RPC RETURNS TABLE in
- * `20261206023814_campground_reviews_my_reviews_stay_meta.sql` (plus optional
- * booking_confirmed / hidden_at / stay fields for the edit-form RPC only).
+ * `20261206023814_campground_reviews_my_reviews_stay_meta.sql` + left-join
+ * follow-up (plus optional booking_confirmed / hidden_at / stay fields for
+ * the edit-form RPC only).
  */
 export type ReviewRow = {
   id: string;
@@ -27,17 +29,17 @@ export type ReviewRow = {
   check_out?: string | null;
 };
 
+/** Only strict calendar YYYY-MM-DD — avoids RangeError in stay label format. */
+function asStayIsoDate(value: unknown): string | undefined {
+  return isIsoDateString(value) ? value : undefined;
+}
+
 export function toReview(row: ReviewRow): CampgroundReview {
-  const siteName =
-    typeof row.site_name === "string" && row.site_name.trim()
-      ? row.site_name
-      : undefined;
-  const checkIn =
-    typeof row.check_in === "string" && row.check_in ? row.check_in : undefined;
-  const checkOut =
-    typeof row.check_out === "string" && row.check_out
-      ? row.check_out
-      : undefined;
+  const trimmedSite =
+    typeof row.site_name === "string" ? row.site_name.trim() : "";
+  const siteName = trimmedSite.length > 0 ? trimmedSite : undefined;
+  const checkIn = asStayIsoDate(row.check_in);
+  const checkOut = asStayIsoDate(row.check_out);
 
   return {
     id: row.id,

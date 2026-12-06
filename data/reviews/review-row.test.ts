@@ -51,38 +51,72 @@ describe("toReview stay metadata (#112)", () => {
     });
     assert.equal(hasStayLabelFields(review), false);
   });
+
+  it("trims site_name", () => {
+    const review = toReview({
+      ...BASE_ROW,
+      site_name: " Site 1 ",
+      check_in: "2026-07-01",
+      check_out: "2026-07-04",
+    });
+    assert.equal(review.siteName, "Site 1");
+    assert.equal(hasStayLabelFields(review), true);
+  });
+
+  it("rejects non YYYY-MM-DD stay dates (avoids RangeError)", () => {
+    const review = toReview({
+      ...BASE_ROW,
+      site_name: "Site A",
+      check_in: "2026-07-01T00:00:00Z",
+      check_out: "not-a-date",
+    });
+    assert.equal(review.checkIn, undefined);
+    assert.equal(review.checkOut, undefined);
+    assert.equal(hasStayLabelFields(review), false);
+  });
+
+  it("rejects impossible calendar dates", () => {
+    const review = toReview({
+      ...BASE_ROW,
+      site_name: "Site A",
+      check_in: "2026-02-31",
+      check_out: "2026-07-04",
+    });
+    assert.equal(review.checkIn, undefined);
+    assert.equal(hasStayLabelFields(review), false);
+  });
 });
 
 describe("isEditableOwnReview", () => {
   it("requires confirmed booking and non-hidden", () => {
     assert.equal(
-      isEditableOwnReview({
-        ...toReview({
+      isEditableOwnReview(
+        toReview({
           ...BASE_ROW,
           booking_confirmed: true,
           hidden_at: null,
         }),
-      }),
+      ),
       true,
     );
     assert.equal(
-      isEditableOwnReview({
-        ...toReview({
+      isEditableOwnReview(
+        toReview({
           ...BASE_ROW,
           booking_confirmed: false,
           hidden_at: null,
         }),
-      }),
+      ),
       false,
     );
     assert.equal(
-      isEditableOwnReview({
-        ...toReview({
+      isEditableOwnReview(
+        toReview({
           ...BASE_ROW,
           booking_confirmed: true,
           hidden_at: "2026-12-02T00:00:00.000Z",
         }),
-      }),
+      ),
       false,
     );
   });

@@ -177,7 +177,7 @@
       "editFormTitle": "Edit my review",
       "editFormHint": "You can update your rating or comments.",
       "editReviewField": "Your review",
-      "editReviewOption": "{rating, plural, one {# star} other {# stars}} · {stay}",
+      "editReviewOption": "{stay} · {rating, plural, one {# star} other {# stars}}",
       "editReviewOptionFallback": "{rating, plural, one {# star} other {# stars}} · {date}",
       "editSubmit": "Save changes",
       "editSuccess": "Review updated.",
