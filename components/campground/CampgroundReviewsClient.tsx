@@ -9,7 +9,10 @@ import { ErrorAlert } from "@/components/alerts/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { isEditableOwnReview } from "@/data/reviews/review-row";
+import {
+  hasStayLabelFields,
+  isEditableOwnReview,
+} from "@/data/reviews/review-row";
 import type {
   CampgroundReview,
   ReviewableBooking,
@@ -60,13 +63,19 @@ function reviewsPageKey(reviews: CampgroundReview[] | null): string {
     .join(",");
 }
 
+type ReviewsT = (
+  key: string,
+  values?: Record<string, string | number>,
+) => string;
+
+/** Shared stay label for create-select and edit-select (#112). */
 function formatStayLabel(
-  booking: ReviewableBooking,
+  stay: { siteName: string; checkIn: string; checkOut: string },
   locale: string,
-  t: (key: string, values?: Record<string, string>) => string,
+  t: ReviewsT,
 ): string {
-  const checkIn = new Date(`${booking.checkIn}T00:00:00Z`);
-  const lastNight = new Date(`${booking.checkOut}T00:00:00Z`);
+  const checkIn = new Date(`${stay.checkIn}T00:00:00Z`);
+  const lastNight = new Date(`${stay.checkOut}T00:00:00Z`);
   lastNight.setUTCDate(lastNight.getUTCDate() - 1);
   const fmt = new Intl.DateTimeFormat(locale, {
     year: "numeric",
@@ -75,9 +84,27 @@ function formatStayLabel(
     timeZone: "UTC",
   });
   return t("stayLabel", {
-    site: booking.siteName,
+    site: stay.siteName,
     checkIn: fmt.format(checkIn),
     lastNight: fmt.format(lastNight),
+  });
+}
+
+function formatEditReviewOption(
+  review: CampgroundReview,
+  locale: string,
+  createdAtFormatter: Intl.DateTimeFormat,
+  t: ReviewsT,
+): string {
+  if (hasStayLabelFields(review)) {
+    return t("editReviewOption", {
+      rating: review.rating,
+      stay: formatStayLabel(review, locale, t),
+    });
+  }
+  return t("editReviewOptionFallback", {
+    rating: review.rating,
+    date: createdAtFormatter.format(new Date(review.createdAt)),
   });
 }
 
@@ -594,12 +621,12 @@ export default function CampgroundReviewsClient({
               >
                 {editableReviews.map((review) => (
                   <option key={review.id} value={review.id}>
-                    {t("editReviewOption", {
-                      rating: review.rating,
-                      date: createdAtFormatter.format(
-                        new Date(review.createdAt),
-                      ),
-                    })}
+                    {formatEditReviewOption(
+                      review,
+                      locale,
+                      createdAtFormatter,
+                      t,
+                    )}
                   </option>
                 ))}
               </select>
