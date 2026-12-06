@@ -29,6 +29,20 @@ export async function getMyReviewableBookingsForCampground(
     const supabase = await createClient();
     const todayUtc = bookingTodayUtcDate();
 
+    // Park owners cannot review their own park (#103) — hide the form.
+    // Matches campground_reviews_before_write (campgrounds.owner_id = auth.uid()).
+    const { data: park, error: parkError } = await supabase
+      .from("campgrounds")
+      .select("owner_id")
+      .eq("id", campgroundId)
+      .maybeSingle();
+    if (parkError) {
+      return mapPostgrestError(parkError);
+    }
+    if (park?.owner_id === userId) {
+      return resultSuccess([]);
+    }
+
     // Filter confirmed via embed (one round-trip vs status lookup + bookings).
     const { data, error } = await supabase
       .from("bookings")
