@@ -15,14 +15,16 @@ Requires env (fail before any Auth/DB mutation):
   PROBE_CAMPGROUND_ID
   PROBE_SITE_ID
 
-Optional (local / disposable only):
-  PROBE_TEMP_GRANT_OWNER_REPLY=1   # temp UPDATE (owner_reply*) for freeze probe
-  PROBE_ALLOW_DISABLE_TRIGGER=1    # 7h-disabled control (skips write trigger)
-  PROBE_I_KNOW_THIS_IS_DISPOSABLE=1  # allow the above against non-localhost hosts
+Optional:
+  PROBE_CHECK_IN / PROBE_CHECK_OUT   # fixture stay (default 1990-01-01 / 1990-01-04)
+  PROBE_TEMP_GRANT_OWNER_REPLY=1     # temp UPDATE (owner_reply*) for freeze probe
+  PROBE_ALLOW_DISABLE_TRIGGER=1      # 7h-disabled control (skips write trigger)
+  PROBE_I_KNOW_THIS_IS_DISPOSABLE=1  # allow DDL flags against non-localhost hosts
 
 Never GRANT … ON ALL TABLES. Prefer local supabase for any DDL (temp grant /
-DISABLE TRIGGER). Live runs only use existing grants + session_replication_role
-for fixture insert (no table-level DISABLE TRIGGER USER).
+DISABLE TRIGGER). Live fixture insert may use session_replication_role=replica
+(skips user + FK triggers for that txn only — not the same as leaving table
+triggers enabled for concurrent traffic); never DISABLE TRIGGER USER on live.
 """
 
 from __future__ import annotations
@@ -32,7 +34,6 @@ import os
 import sys
 import uuid
 import urllib.error
-import urllib.parse
 import urllib.request
 from datetime import datetime
 from typing import Any
@@ -45,6 +46,9 @@ except ImportError as e:  # pragma: no cover
 
 BOOKING_ID = "a1111111-1111-4111-8111-111111111111"
 REVIEW_ID = "b1111111-1111-4111-8111-111111111111"
+# Far-past defaults: prefer free range over colliding with live stays.
+DEFAULT_CHECK_IN = "1990-01-01"
+DEFAULT_CHECK_OUT = "1990-01-04"
 
 # Populated by require_env() before any Auth/DB mutation.
 URL = ""
@@ -53,32 +57,11 @@ SERVICE = ""
 DB_URL = ""
 CAMPGROUND_ID = ""
 SITE_ID = ""
+CHECK_IN = DEFAULT_CHECK_IN
+CHECK_OUT = DEFAULT_CHECK_OUT
 TEMP_GRANT = False
 ALLOW_DISABLE_TRIGGER = False
 DISPOSABLE_ACK = False
-
-
-def require_env() -> None:
-    """Fail closed: all required env must exist before Auth users / owner_id changes."""
-    global URL, ANON, SERVICE, DB_URL, CAMPGROUND_ID, SITE_ID
-    global TEMP_GRANT, ALLOW_DISABLE_TRIGGER, DISPOSABLE_ACK
-    URL = os.environ["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")
-    ANON = os.environ["NEXT_PUBLIC_SUPABASE_ANON_KEY"]
-    SERVICE = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-    DB_URL = os.environ["DATABASE_URL"]
-    CAMPGROUND_ID = os.environ["PROBE_CAMPGROUND_ID"]
-    SITE_ID = os.environ["PROBE_SITE_ID"]
-    TEMP_GRANT = os.environ.get("PROBE_TEMP_GRANT_OWNER_REPLY", "").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-    }
-    ALLOW_DISABLE_TRIGGER = os.environ.get(
-        "PROBE_ALLOW_DISABLE_TRIGGER", ""
-    ).strip().lower() in {"1", "true", "yes"}
-    DISPOSABLE_ACK = os.environ.get(
-        "PROBE_I_KNOW_THIS_IS_DISPOSABLE", ""
-    ).strip().lower() in {"1", "true", "yes"}
 
 REVOKE_OWNER_REPLY_SQL = (
     "REVOKE UPDATE (owner_reply, owner_replied_at) "
@@ -90,8 +73,50 @@ ENABLE_WRITE_TRIGGER_SQL = (
 )
 
 
+class MissingEnv(Exception):
+    """Required environment variable missing (exit 2)."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        super().__init__(name)
+
+
 class ProbeError(RuntimeError):
     pass
+
+
+def require_env() -> None:
+    """Fail closed: all required env must exist before Auth users / owner_id changes."""
+    global URL, ANON, SERVICE, DB_URL, CAMPGROUND_ID, SITE_ID, CHECK_IN, CHECK_OUT
+    global TEMP_GRANT, ALLOW_DISABLE_TRIGGER, DISPOSABLE_ACK
+
+    def need(key: str) -> str:
+        try:
+            return os.environ[key]
+        except KeyError as e:
+            raise MissingEnv(key) from e
+
+    URL = need("NEXT_PUBLIC_SUPABASE_URL").rstrip("/")
+    ANON = need("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+    SERVICE = need("SUPABASE_SERVICE_ROLE_KEY")
+    DB_URL = need("DATABASE_URL")
+    CAMPGROUND_ID = need("PROBE_CAMPGROUND_ID")
+    SITE_ID = need("PROBE_SITE_ID")
+    CHECK_IN = os.environ.get("PROBE_CHECK_IN", DEFAULT_CHECK_IN).strip() or DEFAULT_CHECK_IN
+    CHECK_OUT = (
+        os.environ.get("PROBE_CHECK_OUT", DEFAULT_CHECK_OUT).strip() or DEFAULT_CHECK_OUT
+    )
+    TEMP_GRANT = os.environ.get("PROBE_TEMP_GRANT_OWNER_REPLY", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+    ALLOW_DISABLE_TRIGGER = os.environ.get(
+        "PROBE_ALLOW_DISABLE_TRIGGER", ""
+    ).strip().lower() in {"1", "true", "yes"}
+    DISPOSABLE_ACK = os.environ.get(
+        "PROBE_I_KNOW_THIS_IS_DISPOSABLE", ""
+    ).strip().lower() in {"1", "true", "yes"}
 
 
 def _host_is_local(url: str) -> bool:
@@ -161,7 +186,7 @@ def create_user(email: str, password: str) -> str:
             "user_metadata": {"full_name": "Probe JWT User"},
         },
     )
-    if status >= 400 or not isinstance(body, dict):
+    if status >= 400 or not isinstance(body, dict) or "id" not in body:
         raise ProbeError(f"create user {email}: {status} {body}")
     return str(body["id"])
 
@@ -210,6 +235,30 @@ def restore_owner_rest(campground_id: str, owner_id: str) -> bool:
     return True
 
 
+def assert_no_booking_overlap(site_id: str, check_in: str, check_out: str) -> None:
+    """Fail early if a pending/confirmed booking overlaps the fixture stay.
+
+    Half-open [check_in, check_out) matches bookings_no_overlap.
+    """
+    # status_id 1=pending, 2=confirmed (seed ids used by bookings_no_overlap)
+    path = (
+        f"/rest/v1/bookings?site_id=eq.{site_id}"
+        f"&status_id=in.(1,2)"
+        f"&check_in=lt.{check_out}"
+        f"&check_out=gt.{check_in}"
+        f"&id=neq.{BOOKING_ID}"
+        f"&select=id,check_in,check_out,status_id"
+    )
+    rows = service_get(path)
+    if rows:
+        raise ProbeError(
+            f"PROBE_SITE_ID={site_id} has overlapping booking(s) for "
+            f"[{check_in}, {check_out}): {rows}. "
+            "Pick a free range via PROBE_CHECK_IN / PROBE_CHECK_OUT "
+            "(defaults are far past: 1990-01-01 / 1990-01-04)."
+        )
+
+
 def is_42501(status: int, body: Any) -> bool:
     if status < 400:
         return False
@@ -243,6 +292,7 @@ def main() -> int:
     author_jwt = ""
     owner_jwt = ""
     original_owner_id: str | None = None
+    owner_reassigned = False
     granted_owner_reply = False
     trigger_disabled = False
     fixtures_inserted = False
@@ -254,6 +304,7 @@ def main() -> int:
     print("== owner-reply JWT probe ==")
     print(
         f"campground={CAMPGROUND_ID} site={SITE_ID} "
+        f"stay=[{CHECK_IN},{CHECK_OUT}) "
         f"local={local} disposable_ack={DISPOSABLE_ACK} "
         f"temp_grant={TEMP_GRANT} allow_disable_trigger={ALLOW_DISABLE_TRIGGER}"
     )
@@ -271,7 +322,15 @@ def main() -> int:
         )
         if not parks:
             raise ProbeError(f"campground {CAMPGROUND_ID} not found")
-        original_owner_id = parks[0]["owner_id"]
+        original_owner_id = parks[0].get("owner_id")
+        if not original_owner_id:
+            raise ProbeError(
+                f"campground {CAMPGROUND_ID} has NULL owner_id — refuse reassignment "
+                "(probe needs a real owner to restore). Pick a park with an owner."
+            )
+
+        assert_no_booking_overlap(SITE_ID, CHECK_IN, CHECK_OUT)
+
         status, body = rest(
             "PATCH",
             f"/rest/v1/campgrounds?id=eq.{CAMPGROUND_ID}",
@@ -281,9 +340,11 @@ def main() -> int:
         )
         if status >= 400:
             raise ProbeError(f"reassign owner: {status} {body}")
+        owner_reassigned = True
 
-        # Fixture insert: session_replication_role=replica skips user triggers
-        # without ACCESS EXCLUSIVE DISABLE TRIGGER USER on bookings.
+        # Fixture insert: session_replication_role=replica skips *user and FK*
+        # triggers for this txn only (avoids ACCESS EXCLUSIVE DISABLE TRIGGER USER).
+        # Exclusion/CHECK constraints still apply; overlap was checked above.
         exec_sql(
             f"""
 SET LOCAL session_replication_role = replica;
@@ -293,7 +354,7 @@ INSERT INTO public.bookings (
   id, user_id, site_id, check_in, check_out, total_price, status_id, guest_count
 ) VALUES (
   '{BOOKING_ID}'::uuid, '{author_id}'::uuid, '{SITE_ID}'::uuid,
-  '2024-06-01', '2024-06-04', 120, 2, 2
+  '{CHECK_IN}', '{CHECK_OUT}', 120, 2, 2
 );
 INSERT INTO public.campground_reviews (
   id, booking_id, user_id, campground_id, rating, body,
@@ -307,7 +368,11 @@ INSERT INTO public.campground_reviews (
 """
         )
         fixtures_inserted = True
-        print("fixtures inserted (session_replication_role=replica; triggers stay enabled)")
+        print(
+            "fixtures inserted "
+            "(session_replication_role=replica: user+FK triggers skipped for "
+            "fixture insert only)"
+        )
 
         # 7b grant denial — existing privileges only
         status, body = rest(
@@ -543,7 +608,7 @@ INSERT INTO public.campground_reviews (
             )
             fixtures_inserted = False
 
-        if original_owner_id:
+        if owner_reassigned and original_owner_id:
             recovery.append(
                 f"-- REST or SQL: restore campgrounds.owner_id = '{original_owner_id}' "
                 f"WHERE id = '{CAMPGROUND_ID}'"
@@ -567,7 +632,7 @@ INSERT INTO public.campground_reviews (
         if author_id:
             delete_user(author_id)
         if owner_id:
-            if original_owner_id and not owner_restored:
+            if owner_reassigned and not owner_restored:
                 print(
                     "SKIP delete probe owner: park owner restore failed — "
                     f"keep Auth user {owner_id} until owner_id is restored",
@@ -598,9 +663,9 @@ INSERT INTO public.campground_reviews (
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except KeyError as e:
+    except MissingEnv as e:
         print(
-            f"ERROR: missing required env {e}. "
+            f"ERROR: missing required env {e.name}. "
             "Need NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, "
             "SUPABASE_SERVICE_ROLE_KEY, DATABASE_URL, "
             "PROBE_CAMPGROUND_ID, PROBE_SITE_ID.",

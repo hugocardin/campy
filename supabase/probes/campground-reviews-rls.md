@@ -1272,9 +1272,13 @@ PostgREST with fixture Auth JWTs.
 `DISABLE TRIGGER`). Against a shared/live URL the script refuses those unless
 `PROBE_I_KNOW_THIS_IS_DISPOSABLE=1`. Default live runs use existing column
 privileges only (7b grant denial, 7h with trigger on, soft-delete edit). Fixture
-insert uses `session_replication_role=replica` — never `DISABLE TRIGGER USER` on
-`bookings` / write triggers on live. Park `owner_id` is restored via REST first;
-cleanup is per-step with recovery SQL on failure.
+insert may use `session_replication_role=replica` (**user + FK triggers skipped
+for that txn only** — not table-level DISABLE); never `DISABLE TRIGGER USER` on
+`bookings` / write triggers on live. Before insert, the script fails early on
+overlapping pending/confirmed bookings for `PROBE_SITE_ID` (defaults to a far-past
+stay; override with `PROBE_CHECK_IN` / `PROBE_CHECK_OUT`). Refuses parks with
+NULL `owner_id`. Park `owner_id` is restored via REST first; cleanup is per-step
+with recovery SQL on failure.
 
 Operator script: `scripts/probe-owner-reply-jwt.py`
 
@@ -1283,6 +1287,8 @@ Operator script: `scripts/probe-owner-reply-jwt.py`
 #   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY,
 #   SUPABASE_SERVICE_ROLE_KEY, DATABASE_URL,
 #   PROBE_CAMPGROUND_ID, PROBE_SITE_ID
+# Optional stay (default far past: 1990-01-01 / 1990-01-04):
+#   PROBE_CHECK_IN, PROBE_CHECK_OUT
 pip install 'psycopg[binary]'
 python3 scripts/probe-owner-reply-jwt.py
 # Optional DDL (localhost / 127.0.0.1 only, or PROBE_I_KNOW_THIS_IS_DISPOSABLE=1):
