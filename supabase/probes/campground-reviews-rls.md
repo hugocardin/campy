@@ -5,6 +5,7 @@ Migrations:
 - `20261206011300_campground_reviews.sql`
 - `20261206012731_campground_reviews_review_fix.sql`
 - `20261206013948_campground_reviews_review_round2.sql` — `booking_confirmed` denorm, matched column grants, `my_reviewed_booking_ids`
+- `20261206021033_campground_reviews_block_owner_self_review.sql` — INSERT refuses park owners (`U0005` / `DETAIL = owner_self_review`) via `my_owned_site_ids()`
 
 ## Policy matrix (public list)
 
@@ -88,4 +89,34 @@ ROLLBACK;
 -- After UPDATE bookings SET status_id = cancelled WHERE id = <booking_id>:
 -- campground_reviews.booking_confirmed = false for that booking
 -- anon SELECT no longer returns the row; stats exclude it
+```
+
+## 3. Park owner cannot review own park (#103)
+
+Needs a confirmed booking for a site whose campground.owner_id = the guest,
+with `check_out` before UTC today and no existing review. Replace placeholders.
+
+```sql
+BEGIN;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<owner_user_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+
+-- Expect U0005 / DETAIL = owner_self_review
+INSERT INTO public.campground_reviews (booking_id, campground_id, rating, body)
+VALUES (
+  '<owner_booking_id>'::uuid,
+  '<campground_id>'::uuid,
+  5,
+  'should fail'
+);
+
+ROLLBACK;
 ```
