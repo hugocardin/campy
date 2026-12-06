@@ -27,6 +27,7 @@ Migrations:
 - `20261206032815_campground_review_owner_reply_review_fix.sql` — `owner_replied_by` (no public grant); park-owner-only write; `booking_confirmed` required; Unicode-space normalize; RPC returns `(id, campground_id)` (#118)
 - `20261206033538_campground_review_owner_reply_review_round2.sql` — pair CHECK reply↔replied_at only (`owner_replied_by` nullable on SET NULL); ZW/BOM strip in normalize (#118)
 - `20261206034513_campground_review_owner_reply_zwj_preserve.sql` — strip ZWSP/WJ/BOM only; keep ZWNJ/ZWJ (#118)
+- `20261206034828_campground_review_owner_reply_zwj_empty.sql` — ZWJ/ZWNJ-only → NULL via visibility test (#118)
 
 ## Policy matrix (public list)
 
@@ -469,7 +470,7 @@ ROLLBACK;
 
 ## 7. Owner public reply (#103 L2.5 / #118)
 
-Migrations: `20261206031901` → `20261206032815` → `20261206033538` → `20261206034513`.
+Migrations: `20261206031901` → `20261206032815` → `20261206033538` → `20261206034513` → `20261206034828`.
 
 | Actor | `set_campground_review_owner_reply` | Direct `UPDATE owner_reply` | Sees reply in `list_public_*` |
 | --- | --- | --- | --- |
@@ -672,6 +673,16 @@ FROM public.campground_reviews
 WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
 -- expect zwj_kept true, text_ok true
 
+-- ZWJ/ZWNJ-only → NULL (visibility test; no invisible public reply)
+SELECT * FROM public.set_campground_review_owner_reply(
+  'b1111111-1111-4111-8111-111111111111'::uuid,
+  U&'\200D'
+);
+SELECT owner_reply IS NULL AS zwj_only_cleared
+FROM public.campground_reviews
+WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
+-- expect zwj_only_cleared true
+
 SELECT * FROM public.set_campground_review_owner_reply(
   'b1111111-1111-4111-8111-111111111111'::uuid,
   U&'Hi\200B guest'
@@ -782,7 +793,7 @@ WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
 ROLLBACK;
 ```
 
-**Live results (2026-12-05 evening America/Tijuana, project DB):** service-SQL DO block covered RPC paths 7a/7c–7g/7i–7j (`PROBE_ROLLBACK_OK`; fixture rolled back). ZWJ preserve re-checked after `20261206034513` (`zwj_kept=true`, ZWSP-only → NULL).
+**Live results (2026-12-05 evening America/Tijuana, project DB):** service-SQL DO block covered RPC paths 7a/7c–7g/7i–7j (`PROBE_ROLLBACK_OK`; fixture rolled back). After `20261206034513`/`20261206034828`: ZWJ kept with visible text; ZWSP-only and ZWJ/ZWNJ-only → NULL.
 
 **Parked on #103 (leave open):** run trigger freeze (7b), author `edited_at` stamp (7h), and soft-deleted-author **edit** (`U0001`) under real PostgREST user JWTs — `session_user=postgres` is always a trusted writer via MCP/`execute_sql`, so those branches cannot be exercised there. Keep placeholders in this doc; fill IDs locally only.
 

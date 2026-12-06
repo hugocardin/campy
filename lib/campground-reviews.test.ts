@@ -328,6 +328,17 @@ describe("parseReviewOwnerReply", () => {
     });
   });
 
+  it("treats ZWJ/ZWNJ-only as null (no invisible public reply)", () => {
+    assert.deepEqual(parseReviewOwnerReply("\u200D"), {
+      ok: true,
+      reply: null,
+    });
+    assert.deepEqual(parseReviewOwnerReply("\u200C\u200D"), {
+      ok: true,
+      reply: null,
+    });
+  });
+
   it("accepts a normalized reply", () => {
     assert.deepEqual(parseReviewOwnerReply("Thanks for visiting!\nCome again"), {
       ok: true,

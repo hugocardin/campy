@@ -231,7 +231,16 @@ export function normalizeReviewText(
     .replace(/\n+$/, "")
     .trim();
 
-  if (!normalized || !/[^\s]/.test(normalized)) {
+  if (!normalized) {
+    return { ok: true, text: null };
+  }
+  // Owner-reply: ZWJ/ZWNJ alone must not become an invisible public reply
+  // (SQL visibility test strips the full ZW range for emptiness only).
+  if (options.foldUnicodeSpaces) {
+    if (normalized.replace(/[\u200B-\u200D\u2060\uFEFF\s]/g, "") === "") {
+      return { ok: true, text: null };
+    }
+  } else if (!/[^\s]/.test(normalized)) {
     return { ok: true, text: null };
   }
   if (normalized.length > max) {
