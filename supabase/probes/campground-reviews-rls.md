@@ -1429,7 +1429,11 @@ for that txn only** — not table-level DISABLE); never `DISABLE TRIGGER USER` o
 overlapping pending/confirmed bookings for `PROBE_SITE_ID` (defaults to a far-past
 stay; override with `PROBE_CHECK_IN` / `PROBE_CHECK_OUT`). Refuses parks with
 NULL `owner_id`. Park `owner_id` is restored via REST first; cleanup is per-step
-with recovery SQL on failure.
+with recovery SQL on failure. Author JWT `PATCH` uses `Prefer: return=minimal`
+(not `return=representation`): column grants omit `user_id` / `booking_id` /
+`owner_replied_by` / etc., so PostgREST `RETURNING *` under representation fails
+with `42501` even when `UPDATE (rating, body)` is allowed. Row checks use
+service-role `GET` on granted columns.
 
 Operator script: `scripts/probe-owner-reply-jwt.py`
 
@@ -1450,22 +1454,27 @@ python3 scripts/probe-owner-reply-jwt.py
 
 | Step | Call (author JWT unless noted) | Expect |
 | --- | --- | --- |
-| **7b grant** | `PATCH /campground_reviews?id=eq.<id>` `{owner_reply:"…"}` | **42501** (no UPDATE grant); reply unchanged |
-| **7b freeze** | Same after temp `GRANT UPDATE (owner_reply, owner_replied_at)` (local/disposable only) | **200**; reply unchanged (trigger freeze); then `REVOKE` |
+| **7b grant** | `PATCH /campground_reviews?id=eq.<id>` `{owner_reply:"…"}` (`return=minimal`) | **42501** (no UPDATE grant); reply unchanged |
+| **7b freeze** | Same after temp `GRANT UPDATE (owner_reply, owner_replied_at)` (local/disposable only) | **200**/minimal; reply unchanged (trigger freeze); then `REVOKE` |
 | **7h disabled** | `DISABLE TRIGGER trg_campground_reviews_before_write` then `PATCH` `{body,rating}` (local/disposable only; **SKIPPED** on shared live) | body changes; `edited_at` stays NULL; reply unchanged; `ENABLE` after |
-| **7h enabled** | `PATCH` `{body,rating}` with trigger on | body/rating update; `edited_at` set; reply unchanged |
+| **7h enabled** | `PATCH` `{body,rating}` with trigger on (`return=minimal`) | body/rating update; `edited_at` set; reply unchanged |
 | **U0001 edit** | Soft-delete author profile; author `PATCH` body | **U0001**; clear `deleted_at` after |
 | **RPC control** | Owner JWT `set_campground_review_owner_reply` | reply becomes expected text; `owner_replied_at` set |
 
-**JWT live results (2026-12-05 evening America/Tijuana):**
+**JWT live results (2026-12-05 evening America/Tijuana, operator re-run):**
+
+Fixture: `SMOKE-Test Campground` + `SMOKE-S1`, stay `[1990-01-01, 1990-01-04)`.
+No temp GRANT / DISABLE TRIGGER (shared live). Script Prefer fix applied before
+PASS (representation → minimal).
 
 | Expectation | Status |
 | --- | --- |
-| 7b grant denial (`42501`) via author JWT | **Verified** |
-| 7b trigger freeze (temp UPDATE grant) | **Pending** (local/`PROBE_TEMP_GRANT_OWNER_REPLY` + disposable ack only) |
+| 7b grant denial (`42501`) via author JWT | **Verified** (PASS) |
+| 7b trigger freeze (temp UPDATE grant) | **Pending** — not safe on shared live (needs localhost or `PROBE_TEMP_GRANT_OWNER_REPLY` + `PROBE_I_KNOW_THIS_IS_DISPOSABLE`; never `GRANT ALL ON ALL TABLES`) |
 | 7h with write trigger disabled | **SKIPPED** on shared live (`PROBE_ALLOW_DISABLE_TRIGGER` local/disposable only) |
-| 7h `edited_at` stamp under real JWT | **Pending** operator re-run |
-| Soft-deleted author edit → `U0001` | **Pending** operator re-run |
+| 7h `edited_at` stamp under real JWT | **Verified** (PASS) |
+| Soft-deleted author edit → `U0001` | **Verified** (PASS) |
+| Owner reply RPC control (owner JWT) | **Verified** (PASS) |
 
-**Also deferred (#103):** notify review author when park replies; admin/platform_admin reply-as-park (show as Campy team vs park).
+**Also deferred (#103):** notify review author when park replies; admin/platform_admin reply-as-park (show as Campy team vs park). 7b trigger freeze remains local/disposable-only.
 

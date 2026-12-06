@@ -26,6 +26,11 @@ Never GRANT … ON ALL TABLES. Prefer local supabase for any DDL (temp grant /
 DISABLE TRIGGER). Live fixture insert may use session_replication_role=replica
 (skips user + FK triggers for that txn only — not the same as leaving table
 triggers enabled for concurrent traffic); never DISABLE TRIGGER USER on live.
+
+Author PATCH uses Prefer: return=minimal (not return=representation). Column
+grants omit user_id / booking_id / owner_replied_by / etc.; PostgREST
+RETURNING * under representation fails with 42501 even when UPDATE (rating,
+body) is allowed. Verification reads granted columns via service_role GET.
 """
 
 from __future__ import annotations
@@ -460,7 +465,7 @@ INSERT INTO public.campground_reviews (
             key=author_jwt,
             apikey=ANON,
             body={"owner_reply": "should not stick"},
-            prefer="return=representation",
+            prefer="return=minimal",
         )
         results["7b_grant_denial"] = (
             "PASS" if is_42501(status, body) else f"FAIL status={status} body={body}"
@@ -497,7 +502,7 @@ INSERT INTO public.campground_reviews (
                         "owner_reply": "should not stick",
                         "owner_replied_at": "2099-01-01T00:00:00Z",
                     },
-                    prefer="return=representation",
+                    prefer="return=minimal",
                 )
                 rows = service_get(
                     f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}"
@@ -533,7 +538,7 @@ INSERT INTO public.campground_reviews (
                 key=author_jwt,
                 apikey=ANON,
                 body={"body": "Nice stay (no trigger)", "rating": 3},
-                prefer="return=representation",
+                prefer="return=minimal",
             )
             rows = service_get(
                 f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}"
@@ -566,7 +571,7 @@ INSERT INTO public.campground_reviews (
             key=author_jwt,
             apikey=ANON,
             body={"body": "Nice stay (edited)", "rating": 4},
-            prefer="return=representation",
+            prefer="return=minimal",
         )
         rows = service_get(
             f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}"
@@ -601,7 +606,7 @@ INSERT INTO public.campground_reviews (
             key=author_jwt,
             apikey=ANON,
             body={"body": "should fail soft-deleted"},
-            prefer="return=representation",
+            prefer="return=minimal",
         )
         results["soft_deleted_author_edit"] = (
             "PASS" if is_u0001(status, body) else f"FAIL status={status} body={body}"
