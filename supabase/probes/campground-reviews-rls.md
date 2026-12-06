@@ -28,6 +28,15 @@ Migrations:
 - `20261206033831_admin_flagged_reviews_queue_review_round3.sql` — my_flagged omit dismissed only when edited_at > flag.created_at; reopen copies is_owner_flag (#117)
 - `20261206034513_campground_review_owner_reply_zwj_preserve.sql` — strip ZWSP/WJ/BOM only; keep ZWNJ/ZWJ (#118)
 - `20261206034828_campground_review_owner_reply_zwj_empty.sql` — ZWJ/ZWNJ-only → NULL via visibility test (#118)
+- `20261206040854_owner_hide_flag_history.sql` — `source` (`report` | `owner_hide_audit`); partial unique on reports; owner hide appends audits (no upsert overwrite) (#103 from #117)
+- `20261206041144_owner_hide_flag_history_review_fix.sql` — trusted-path trigger forces `source=owner_hide_audit` (DEFAULT `'report'` runs before BEFORE INSERT) (#119)
+- `20261206041236_owner_hide_flag_history_review_round2.sql` — owner_hide_audit append rate-cap (5/hour/review+owner); document open-only backfill count=0 (#119)
+- `20261206041546_owner_hide_flag_history_review_round3.sql` — hide-cap DETAIL `hide_rate_limited`; scoped unhide reopen of actioned `source=report` (created_at ≤ hide; no edit after hide) — canonical hide RPC (#119; sync #120)
+- `20261206041730_owner_hide_flag_history_review_round4.sql` — restore canonical hide RPC after #120 `41558` clobber; fold elevated-unhide leave-actioned + owner dismiss-own-report; keep `hide_rate_limited` + scoped reopen (#119 owns fn; #120 probe-only)
+- `20261206041814_owner_hide_flag_history_review_round5.sql` — owner-unhide reopen only reports filed after last edit and at/before this hide (edit-between-hides) (#119)
+- `20261206041908_owner_hide_flag_history_review_round6.sql` — elevated unhide dismisses actioned `source=report` (no later owner reopen) (#119)
+- `20261206040945_admin_flagged_reviews_guest_context_behind_hide.sql` — initial queue guest-context list (superseded by 41901)
+- `20261206041901_admin_flagged_reviews_guest_context_review_fix.sql` — context behind open `owner_hide_audit`; cap 20 actioned `source=report`; `context_flag_count` (#103/#122; merge #119→#120 probe→#122)
 
 ## Policy matrix (public list)
 
@@ -464,6 +473,135 @@ SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'Spam');
 
 SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
 -- clears hidden_at/by/reason
+
+ROLLBACK;
+```
+
+### 6b. Owner-unhide reopen scope — edit between hides (#119)
+
+Canonical `set_campground_review_hidden` (tip `20261206041814`): owner unhide reopens
+other reporters’ actioned `source=report` only when
+`created_at <= v_hidden_at` **and**
+`(edited_at IS NULL OR (edited_at <= v_hidden_at AND created_at > edited_at))`.
+Elevated unhide leaves actioned reports alone. Fill placeholders locally; `ROLLBACK`.
+
+```sql
+BEGIN;
+
+-- Placeholders: <review_id> <guest_reporter_id> <park_owner_id>
+-- Preconditions: guest report R exists (source=report); park owner can hide.
+
+-- t0: guest report already open (or insert via flag_campground_review as guest JWT).
+-- t1: owner hide → R becomes actioned
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<park_owner_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'temp hide 1');
+
+SELECT status FROM public.campground_review_flags
+WHERE review_id = '<review_id>'::uuid
+  AND reporter_id = '<guest_reporter_id>'::uuid
+  AND source = 'report';
+-- expect actioned
+
+-- Unhide (main-era / first cycle): leave R actioned if testing legacy path;
+-- under tip, owner unhide would reopen only if report is post-edit — skip if
+-- you need R to stay actioned for the edit-between-hides case:
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+UPDATE public.campground_review_flags
+SET status = 'actioned'
+WHERE review_id = '<review_id>'::uuid
+  AND reporter_id = '<guest_reporter_id>'::uuid
+  AND source = 'report'
+  AND status = 'open';
+-- force R back to actioned (simulates main unhide that did not reopen)
+
+-- t2: guest edits body → edited_at set (author JWT or trusted UPDATE in probe)
+RESET ROLE;
+UPDATE public.campground_reviews
+SET body = 'edited after first hide',
+    edited_at = now(),
+    updated_at = now()
+WHERE id = '<review_id>'::uuid;
+
+-- t3: owner hide again, then unhide
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<park_owner_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'temp hide 2');
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+
+SELECT status FROM public.campground_review_flags
+WHERE review_id = '<review_id>'::uuid
+  AND reporter_id = '<guest_reporter_id>'::uuid
+  AND source = 'report';
+-- expect still actioned (stale pre-edit report must NOT reopen)
+
+ROLLBACK;
+```
+
+### 6c. Elevated unhide dismisses reports — no later owner reopen (#119)
+
+Tip `20261206041908`: support-admin unhide sets actioned `source=report` →
+`dismissed`. A later owner hide→unhide must not reopen those rows.
+
+```sql
+BEGIN;
+
+-- Placeholders: <review_id> <guest_reporter_id> <park_owner_id> <support_admin_id>
+-- Preconditions: guest report open; park owner can hide; admin is support_admin.
+
+-- Owner (or admin) hide → guest report actioned
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<park_owner_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'owner hide');
+
+SELECT status FROM public.campground_review_flags
+WHERE review_id = '<review_id>'::uuid
+  AND reporter_id = '<guest_reporter_id>'::uuid
+  AND source = 'report';
+-- expect actioned
+
+-- Support-admin unhide → report dismissed (not left actioned)
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<support_admin_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<support_admin_id>', true);
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+
+SELECT status FROM public.campground_review_flags
+WHERE review_id = '<review_id>'::uuid
+  AND reporter_id = '<guest_reporter_id>'::uuid
+  AND source = 'report';
+-- expect dismissed
+
+-- Later owner hide → unhide must NOT reopen the admin-judged report
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '<park_owner_id>', 'role', 'authenticated')::text,
+  true
+);
+SELECT set_config('request.jwt.claim.sub', '<park_owner_id>', true);
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'owner hide again');
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+
+SELECT status FROM public.campground_review_flags
+WHERE review_id = '<review_id>'::uuid
+  AND reporter_id = '<guest_reporter_id>'::uuid
+  AND source = 'report';
+-- expect still dismissed (not open)
 
 ROLLBACK;
 ```

@@ -35,6 +35,8 @@ export const DbErrorCode = {
   DB_REVIEW_FLAG_NOT_ALLOWED: "DB_REVIEW_FLAG_NOT_ALLOWED",
   /** Review flag rate limited (U0006 flag_rate_limited). */
   DB_REVIEW_FLAG_RATE_LIMITED: "DB_REVIEW_FLAG_RATE_LIMITED",
+  /** Owner-hide audit append rate limited (U0006 hide_rate_limited). */
+  DB_REVIEW_HIDE_RATE_LIMITED: "DB_REVIEW_HIDE_RATE_LIMITED",
   /** Owner tried to unhide a hide made by another moderator (42501). */
   DB_REVIEW_CANNOT_UNHIDE: "DB_REVIEW_CANNOT_UNHIDE",
 

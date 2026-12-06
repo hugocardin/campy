@@ -19,7 +19,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { FlaggedReviewGroup } from "@/entities/flagged-review";
+import type {
+  FlaggedReviewGroup,
+  OpenReviewFlag,
+} from "@/entities/flagged-review";
 import {
   OPEN_FLAGGED_REVIEWS_PAGE_LIMIT,
   parseReviewHideReason,
@@ -38,6 +41,44 @@ type Props = {
   groups: FlaggedReviewGroup[];
   hasMore: boolean;
 };
+
+type FlagLabelMode = "open" | "context";
+
+function FlagList({
+  flags,
+  labelMode,
+  t,
+}: {
+  flags: OpenReviewFlag[];
+  labelMode: FlagLabelMode;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <ul className="space-y-2">
+      {flags.map((flag) => {
+        let label: string | null = null;
+        if (labelMode === "open") {
+          if (flag.source === "owner_hide_audit") {
+            label = t("ownerHideAudit");
+          } else if (flag.isOwnerFlag) {
+            label = t("ownerPriority");
+          }
+        } else if (flag.isOwnerFlag) {
+          label = t("ownerReport");
+        }
+
+        return (
+          <li key={flag.id} className="text-sm text-muted-foreground">
+            {label ? (
+              <span className="font-medium text-foreground">{label}: </span>
+            ) : null}
+            {flag.reason}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 export default function FlaggedReviewsClient({ groups, hasMore }: Props) {
   const t = useTranslations("flaggedReviews.AdminFlaggedReviewsPage");
@@ -157,6 +198,12 @@ export default function FlaggedReviewsClient({ groups, hasMore }: Props) {
         const isHidden = Boolean(group.hiddenAt);
         const author =
           group.authorDisplayName?.trim() || t("guestAuthor");
+        const openFlags = group.flags.filter(
+          (flag) => flag.status === "open",
+        );
+        const contextFlags = group.flags.filter(
+          (flag) => flag.status === "actioned",
+        );
 
         return (
           <article
@@ -199,15 +246,50 @@ export default function FlaggedReviewsClient({ groups, hasMore }: Props) {
 
               <div className="flex flex-wrap gap-2 shrink-0">
                 {isHidden ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={actionsBusy}
-                    onClick={() => handleUnhide(group.reviewId)}
-                  >
-                    {busy ? t("working") : t("unhide")}
-                  </Button>
+                  group.contextFlagCount > 0 ? (
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={actionsBusy}
+                        >
+                          {busy ? t("working") : t("unhide")}
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>
+                            {t("unhideConfirmTitle")}
+                          </AlertDialogTitle>
+                          <AlertDialogDescription>
+                            {t("unhideConfirm", {
+                              count: group.contextFlagCount,
+                            })}
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>{tc("cancel")}</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => handleUnhide(group.reviewId)}
+                          >
+                            {t("unhide")}
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={actionsBusy}
+                      onClick={() => handleUnhide(group.reviewId)}
+                    >
+                      {busy ? t("working") : t("unhide")}
+                    </Button>
+                  )
                 ) : (
                   <Button
                     type="button"
@@ -300,23 +382,35 @@ export default function FlaggedReviewsClient({ groups, hasMore }: Props) {
               </div>
             ) : null}
 
-            <div className="space-y-2">
-              <h3 className="text-sm font-medium">{t("flagsHeading")}</h3>
-              <ul className="space-y-2">
-                {group.flags.map((flag) => (
-                  <li
-                    key={flag.id}
-                    className="text-sm text-muted-foreground"
-                  >
-                    {flag.isOwnerFlag ? (
-                      <span className="font-medium text-foreground">
-                        {t("ownerPriority")}:{" "}
-                      </span>
-                    ) : null}
-                    {flag.reason}
-                  </li>
-                ))}
-              </ul>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <h3 className="text-sm font-medium">{t("flagsHeading")}</h3>
+                <FlagList flags={openFlags} labelMode="open" t={t} />
+              </div>
+
+              {contextFlags.length > 0 ? (
+                <div className="space-y-2">
+                  <h3 className="text-sm font-medium">
+                    {t("contextFlagsHeading")}
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    {t("contextFlagsNote")}
+                  </p>
+                  {group.contextFlagCount > contextFlags.length ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t("contextFlagsCapped", {
+                        shown: contextFlags.length,
+                        total: group.contextFlagCount,
+                      })}
+                    </p>
+                  ) : null}
+                  <FlagList
+                    flags={contextFlags}
+                    labelMode="context"
+                    t={t}
+                  />
+                </div>
+              ) : null}
             </div>
           </article>
         );

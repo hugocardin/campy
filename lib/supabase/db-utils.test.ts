@@ -344,6 +344,16 @@ describe("mapPostgrestError", () => {
     assertSafeFailure(result, DbErrorCode.DB_REVIEW_FLAG_RATE_LIMITED);
   });
 
+  it("maps U0006 hide_rate_limited to DB_REVIEW_HIDE_RATE_LIMITED", () => {
+    const result = mapPostgrestError({
+      code: "U0006",
+      message: "set_campground_review_hidden owner hide rate limited",
+      details: "hide_rate_limited",
+      hint: null,
+    } as unknown as PostgrestError);
+    assertSafeFailure(result, DbErrorCode.DB_REVIEW_HIDE_RATE_LIMITED);
+  });
+
   it("maps 42501 cannot_unhide_others_hide to DB_REVIEW_CANNOT_UNHIDE", () => {
     const others = mapPostgrestError({
       code: "42501",
