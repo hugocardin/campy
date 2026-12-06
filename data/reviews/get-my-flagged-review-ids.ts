@@ -7,6 +7,8 @@ import { cache } from "react";
 
 /**
  * Review ids the caller has already flagged at this park (#103).
+ * Omits dismissed flags so the guest UI can offer re-flag after dismiss
+ * (reopen requires a later content edit — see `flag_campground_review`).
  */
 export const getMyFlaggedReviewIdsForCampground = cache(
   async (campgroundId: string): Promise<ActionResult<string[]>> => {

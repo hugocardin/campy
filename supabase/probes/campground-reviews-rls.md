@@ -21,6 +21,7 @@ Migrations:
 - `20261206030901_campground_review_can_unhide_moderate_only.sql` — can_unhide returns only moderatable hidden rows
 - `20261206031723_admin_flagged_reviews_queue.sql` — support-admin queue RPCs + owner-hide audit flag (L2.4)
 - `20261206032647_admin_flagged_reviews_queue_review_fix.sql` — trusted-path can_moderate; required hide reason; list cap + has_more; reopen dismissed flags (#117)
+- `20261206033358_admin_flagged_reviews_queue_review_round2.sql` — final list ORDER BY; my_flagged omits dismissed; reopen dismissed only after edit (#117)
 
 ## Policy matrix (public list)
 
