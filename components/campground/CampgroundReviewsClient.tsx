@@ -27,7 +27,7 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { Star } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 
 type Props = {
   campgroundId: string;
@@ -202,19 +202,44 @@ export default function CampgroundReviewsClient({
     [myReviews, editReviewId],
   );
 
-  const [editRating, setEditRating] = useState<number | null>(null);
-  const [editBody, setEditBody] = useState("");
+  // Local draft only while editing the selected review; fall back to props
+  // (no setState-in-effect when selection / refresh changes).
+  const [editDraft, setEditDraft] = useState<{
+    reviewId: string;
+    rating: number | null;
+    body: string;
+  } | null>(null);
 
-  useEffect(() => {
-    if (!selectedOwnReview) {
-      setEditRating(null);
-      setEditBody("");
-      return;
-    }
-    setEditRating(selectedOwnReview.rating);
-    setEditBody(selectedOwnReview.body ?? "");
-    setEditError(null);
-  }, [selectedOwnReview]);
+  const editRating =
+    editDraft?.reviewId === editReviewId
+      ? editDraft.rating
+      : (selectedOwnReview?.rating ?? null);
+  const editBody =
+    editDraft?.reviewId === editReviewId
+      ? editDraft.body
+      : (selectedOwnReview?.body ?? "");
+
+  const setEditRating = (rating: number) => {
+    setEditDraft({
+      reviewId: editReviewId,
+      rating,
+      body:
+        editDraft?.reviewId === editReviewId
+          ? editDraft.body
+          : (selectedOwnReview?.body ?? ""),
+    });
+  };
+
+  const setEditBody = (body: string) => {
+    setEditDraft({
+      reviewId: editReviewId,
+      rating:
+        editDraft?.reviewId === editReviewId
+          ? editDraft.rating
+          : (selectedOwnReview?.rating ?? null),
+      body,
+    });
+  };
 
   const canCreate = signedIn && reviewableBookings.length > 0;
   const canEdit = signedIn && myReviews.length > 0;
@@ -321,6 +346,7 @@ export default function CampgroundReviewsClient({
         return;
       }
 
+      setEditDraft(null);
       router.refresh();
     });
   };
@@ -401,7 +427,11 @@ export default function CampgroundReviewsClient({
                 id="edit-review"
                 className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 value={editReviewId}
-                onChange={(e) => setEditReviewIdDraft(e.target.value)}
+                onChange={(e) => {
+                  setEditReviewIdDraft(e.target.value);
+                  setEditDraft(null);
+                  setEditError(null);
+                }}
                 disabled={isPending}
               >
                 {myReviews.map((review) => (
