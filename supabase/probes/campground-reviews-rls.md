@@ -1221,8 +1221,9 @@ SELECT
   edited_at > owner_replied_at AS edited_after_reply
 FROM public.campground_reviews
 WHERE id = 'b1111111-1111-4111-8111-111111111111'::uuid;
--- Under postgres session_user: body may update, edited often false (trusted).
--- Real JWT (§7k): edited true, owner_reply still 'Hi guest', edited_after_reply true
+-- Under postgres session_user: body may update; edited_at stays NULL because
+-- _campy_is_trusted_profile_writer() is true (trusted-writer path skips stamp).
+-- Real JWT (§7k): edited_at set; owner_reply still 'Hi guest'; edited_after_reply true
 RESET ROLE;
 
 -- 7i. Soft-deleted author: park owner can still reply (U0001 skipped on owner_reply path)
@@ -1265,38 +1266,46 @@ ROLLBACK;
 `session_user=postgres` (MCP / SQL Editor) is always a trusted writer
 (`_campy_is_trusted_profile_writer`), so `SET LOCAL ROLE authenticated` still
 skips freeze / `edited_at` / soft-delete **edit** `U0001`. Exercise those under
-PostgREST with fixture Auth JWTs. **Do not change live grants** — use existing
-column privileges only. Optional trigger-freeze needs a disposable DB + temp
-`UPDATE (owner_reply)` grant (see script flag).
+PostgREST with fixture Auth JWTs.
+
+**Live safety:** Prefer local supabase for any DDL (temp `GRANT` /
+`DISABLE TRIGGER`). Against a shared/live URL the script refuses those unless
+`PROBE_I_KNOW_THIS_IS_DISPOSABLE=1`. Default live runs use existing column
+privileges only (7b grant denial, 7h with trigger on, soft-delete edit). Fixture
+insert uses `session_replication_role=replica` — never `DISABLE TRIGGER USER` on
+`bookings` / write triggers on live. Park `owner_id` is restored via REST first;
+cleanup is per-step with recovery SQL on failure.
 
 Operator script: `scripts/probe-owner-reply-jwt.py`
 
 ```bash
-# Requires: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY,
-# SUPABASE_SERVICE_ROLE_KEY, DATABASE_URL (fixture SQL only — DISABLE TRIGGER
-# for insert, then ENABLE). Prefer local supabase; live only with throwaway Auth
-# users on SMOKE park (script restores owner_id).
+# Required env (script exits before Auth/owner mutations if any missing):
+#   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY,
+#   SUPABASE_SERVICE_ROLE_KEY, DATABASE_URL,
+#   PROBE_CAMPGROUND_ID, PROBE_SITE_ID
 pip install 'psycopg[binary]'
 python3 scripts/probe-owner-reply-jwt.py
-# Optional (local/disposable DB only — never leave granted on shared live):
-#   PROBE_TEMP_GRANT_OWNER_REPLY=1 python3 scripts/probe-owner-reply-jwt.py
+# Optional DDL (localhost / 127.0.0.1 only, or PROBE_I_KNOW_THIS_IS_DISPOSABLE=1):
+#   PROBE_TEMP_GRANT_OWNER_REPLY=1   # prints REVOKE SQL, then GRANT, then REVOKE
+#   PROBE_ALLOW_DISABLE_TRIGGER=1    # 7h-disabled control; skipped on shared live
 ```
 
 | Step | Call (author JWT unless noted) | Expect |
 | --- | --- | --- |
 | **7b grant** | `PATCH /campground_reviews?id=eq.<id>` `{owner_reply:"…"}` | **42501** (no UPDATE grant); reply unchanged |
-| **7b freeze** | Same after temp `GRANT UPDATE (owner_reply, owner_replied_at)` (local only) | **200**; reply unchanged (trigger freeze); then `REVOKE` |
-| **7h disabled** | `DISABLE TRIGGER trg_campground_reviews_before_write`; `PATCH` `{body,rating}` | body changes; `edited_at` stays NULL; reply unchanged; `ENABLE` after |
+| **7b freeze** | Same after temp `GRANT UPDATE (owner_reply, owner_replied_at)` (local/disposable only) | **200**; reply unchanged (trigger freeze); then `REVOKE` |
+| **7h disabled** | `DISABLE TRIGGER trg_campground_reviews_before_write` then `PATCH` `{body,rating}` (local/disposable only; **SKIPPED** on shared live) | body changes; `edited_at` stays NULL; reply unchanged; `ENABLE` after |
 | **7h enabled** | `PATCH` `{body,rating}` with trigger on | body/rating update; `edited_at` set; reply unchanged |
 | **U0001 edit** | Soft-delete author profile; author `PATCH` body | **U0001**; clear `deleted_at` after |
+| **RPC control** | Owner JWT `set_campground_review_owner_reply` | reply becomes expected text; `owner_replied_at` set |
 
 **JWT live results (2026-12-05 evening America/Tijuana):**
 
 | Expectation | Status |
 | --- | --- |
 | 7b grant denial (`42501`) via author JWT | **Verified** |
-| 7b trigger freeze (temp UPDATE grant) | **Pending** (local/`PROBE_TEMP_GRANT_OWNER_REPLY` only — not left on shared live) |
-| 7h with write trigger disabled | **Pending** operator re-run |
+| 7b trigger freeze (temp UPDATE grant) | **Pending** (local/`PROBE_TEMP_GRANT_OWNER_REPLY` + disposable ack only) |
+| 7h with write trigger disabled | **SKIPPED** on shared live (`PROBE_ALLOW_DISABLE_TRIGGER` local/disposable only) |
 | 7h `edited_at` stamp under real JWT | **Pending** operator re-run |
 | Soft-deleted author edit → `U0001` | **Pending** operator re-run |
 

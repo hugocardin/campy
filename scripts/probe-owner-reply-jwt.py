@@ -7,18 +7,22 @@ Exercises paths MCP/SQL Editor cannot: session_user=postgres is always a trusted
 writer, so SET LOCAL ROLE authenticated still skips freeze / edited_at / soft-delete
 author-edit U0001 in campground_reviews_before_write.
 
-Requires env:
+Requires env (fail before any Auth/DB mutation):
   NEXT_PUBLIC_SUPABASE_URL
   NEXT_PUBLIC_SUPABASE_ANON_KEY
   SUPABASE_SERVICE_ROLE_KEY
-  DATABASE_URL   # fixture insert only (DISABLE TRIGGER USER → insert → ENABLE)
+  DATABASE_URL
+  PROBE_CAMPGROUND_ID
+  PROBE_SITE_ID
 
-Optional:
-  PROBE_CAMPGROUND_ID / PROBE_SITE_ID
-  PROBE_TEMP_GRANT_OWNER_REPLY=1  # local/disposable DB only — temp UPDATE grant
-                                  # for trigger-freeze; always REVOKE in finally
+Optional (local / disposable only):
+  PROBE_TEMP_GRANT_OWNER_REPLY=1   # temp UPDATE (owner_reply*) for freeze probe
+  PROBE_ALLOW_DISABLE_TRIGGER=1    # 7h-disabled control (skips write trigger)
+  PROBE_I_KNOW_THIS_IS_DISPOSABLE=1  # allow the above against non-localhost hosts
 
-Never use GRANT … ON ALL TABLES. Never leave temp grants on shared live.
+Never GRANT … ON ALL TABLES. Prefer local supabase for any DDL (temp grant /
+DISABLE TRIGGER). Live runs only use existing grants + session_replication_role
+for fixture insert (no table-level DISABLE TRIGGER USER).
 """
 
 from __future__ import annotations
@@ -28,34 +32,83 @@ import os
 import sys
 import uuid
 import urllib.error
+import urllib.parse
 import urllib.request
+from datetime import datetime
 from typing import Any
+from urllib.parse import urlparse
 
 try:
     import psycopg
 except ImportError as e:  # pragma: no cover
     raise SystemExit("psycopg required: pip install 'psycopg[binary]'") from e
 
-URL = os.environ["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")
-ANON = os.environ["NEXT_PUBLIC_SUPABASE_ANON_KEY"]
-SERVICE = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-DB_URL = os.environ.get("DATABASE_URL")
-TEMP_GRANT = os.environ.get("PROBE_TEMP_GRANT_OWNER_REPLY", "").strip() in {
-    "1",
-    "true",
-    "yes",
-}
-
-DEFAULT_CAMPGROUND = "940da7c2-6f2c-410a-9d6e-c569cdcbd165"
-DEFAULT_SITE = "e9c80c2e-0ae2-467c-93fe-a33c56edfe3e"
-CAMPGROUND_ID = os.environ.get("PROBE_CAMPGROUND_ID", DEFAULT_CAMPGROUND)
-SITE_ID = os.environ.get("PROBE_SITE_ID", DEFAULT_SITE)
 BOOKING_ID = "a1111111-1111-4111-8111-111111111111"
 REVIEW_ID = "b1111111-1111-4111-8111-111111111111"
+
+# Populated by require_env() before any Auth/DB mutation.
+URL = ""
+ANON = ""
+SERVICE = ""
+DB_URL = ""
+CAMPGROUND_ID = ""
+SITE_ID = ""
+TEMP_GRANT = False
+ALLOW_DISABLE_TRIGGER = False
+DISPOSABLE_ACK = False
+
+
+def require_env() -> None:
+    """Fail closed: all required env must exist before Auth users / owner_id changes."""
+    global URL, ANON, SERVICE, DB_URL, CAMPGROUND_ID, SITE_ID
+    global TEMP_GRANT, ALLOW_DISABLE_TRIGGER, DISPOSABLE_ACK
+    URL = os.environ["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")
+    ANON = os.environ["NEXT_PUBLIC_SUPABASE_ANON_KEY"]
+    SERVICE = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+    DB_URL = os.environ["DATABASE_URL"]
+    CAMPGROUND_ID = os.environ["PROBE_CAMPGROUND_ID"]
+    SITE_ID = os.environ["PROBE_SITE_ID"]
+    TEMP_GRANT = os.environ.get("PROBE_TEMP_GRANT_OWNER_REPLY", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+    ALLOW_DISABLE_TRIGGER = os.environ.get(
+        "PROBE_ALLOW_DISABLE_TRIGGER", ""
+    ).strip().lower() in {"1", "true", "yes"}
+    DISPOSABLE_ACK = os.environ.get(
+        "PROBE_I_KNOW_THIS_IS_DISPOSABLE", ""
+    ).strip().lower() in {"1", "true", "yes"}
+
+REVOKE_OWNER_REPLY_SQL = (
+    "REVOKE UPDATE (owner_reply, owner_replied_at) "
+    "ON TABLE public.campground_reviews FROM authenticated;"
+)
+ENABLE_WRITE_TRIGGER_SQL = (
+    "ALTER TABLE public.campground_reviews "
+    "ENABLE TRIGGER trg_campground_reviews_before_write;"
+)
 
 
 class ProbeError(RuntimeError):
     pass
+
+
+def _host_is_local(url: str) -> bool:
+    try:
+        host = (urlparse(url).hostname or "").lower()
+    except Exception:  # noqa: BLE001
+        return False
+    return host in {"localhost", "127.0.0.1", "::1"}
+
+
+def target_is_local() -> bool:
+    return _host_is_local(URL) and _host_is_local(DB_URL)
+
+
+def allow_destructive_ddl() -> bool:
+    """Temp grant / DISABLE write trigger — local or explicit disposable ack only."""
+    return target_is_local() or DISPOSABLE_ACK
 
 
 def rest(
@@ -91,8 +144,6 @@ def rest(
 
 
 def exec_sql(query: str) -> None:
-    if not DB_URL:
-        raise ProbeError("DATABASE_URL required for fixture SQL")
     with psycopg.connect(DB_URL) as conn:
         conn.execute(query)
         conn.commit()
@@ -145,6 +196,20 @@ def service_get(path: str) -> Any:
     return body
 
 
+def restore_owner_rest(campground_id: str, owner_id: str) -> bool:
+    status, body = rest(
+        "PATCH",
+        f"/rest/v1/campgrounds?id=eq.{campground_id}",
+        key=SERVICE,
+        body={"owner_id": owner_id},
+        prefer="return=minimal",
+    )
+    if status >= 400:
+        print(f"warn: REST restore owner failed: {status} {body}", file=sys.stderr)
+        return False
+    return True
+
+
 def is_42501(status: int, body: Any) -> bool:
     if status < 400:
         return False
@@ -159,8 +224,15 @@ def is_u0001(status: int, body: Any) -> bool:
     return "U0001" in blob
 
 
+def parse_ts(value: str) -> datetime:
+    # PostgREST returns e.g. 2026-12-06T05:00:00.123456+00:00
+    return datetime.fromisoformat(value)
+
+
 def main() -> int:
+    require_env()
     results: dict[str, str] = {}
+    recovery: list[str] = []
     suffix = uuid.uuid4().hex[:8]
     password = f"Probe-{uuid.uuid4().hex}!"
     author_email = f"probe-author-{suffix}@example.com"
@@ -175,9 +247,16 @@ def main() -> int:
     trigger_disabled = False
     fixtures_inserted = False
     soft_deleted = False
+    owner_restored = False
+    cleanup_failed = False
 
+    local = target_is_local()
     print("== owner-reply JWT probe ==")
-    print(f"campground={CAMPGROUND_ID} site={SITE_ID} temp_grant={TEMP_GRANT}")
+    print(
+        f"campground={CAMPGROUND_ID} site={SITE_ID} "
+        f"local={local} disposable_ack={DISPOSABLE_ACK} "
+        f"temp_grant={TEMP_GRANT} allow_disable_trigger={ALLOW_DISABLE_TRIGGER}"
+    )
 
     try:
         author_id = create_user(author_email, password)
@@ -203,11 +282,11 @@ def main() -> int:
         if status >= 400:
             raise ProbeError(f"reassign owner: {status} {body}")
 
+        # Fixture insert: session_replication_role=replica skips user triggers
+        # without ACCESS EXCLUSIVE DISABLE TRIGGER USER on bookings.
         exec_sql(
             f"""
-BEGIN;
-ALTER TABLE public.bookings DISABLE TRIGGER USER;
-ALTER TABLE public.campground_reviews DISABLE TRIGGER USER;
+SET LOCAL session_replication_role = replica;
 DELETE FROM public.campground_reviews WHERE id = '{REVIEW_ID}'::uuid;
 DELETE FROM public.bookings WHERE id = '{BOOKING_ID}'::uuid;
 INSERT INTO public.bookings (
@@ -225,13 +304,10 @@ INSERT INTO public.campground_reviews (
   '{CAMPGROUND_ID}'::uuid, 5, 'Nice stay', 'Alex', true, now(), now(),
   'Park says hi', now(), '{owner_id}'::uuid, NULL
 );
-ALTER TABLE public.bookings ENABLE TRIGGER USER;
-ALTER TABLE public.campground_reviews ENABLE TRIGGER USER;
-COMMIT;
 """
         )
         fixtures_inserted = True
-        print("fixtures inserted (write trigger re-enabled)")
+        print("fixtures inserted (session_replication_role=replica; triggers stay enabled)")
 
         # 7b grant denial — existing privileges only
         status, body = rest(
@@ -254,73 +330,90 @@ COMMIT;
             raise ProbeError(f"owner_reply changed after grant probe: {rows}")
 
         if TEMP_GRANT:
-            exec_sql(
-                "GRANT UPDATE (owner_reply, owner_replied_at) "
-                "ON TABLE public.campground_reviews TO authenticated;"
+            if not allow_destructive_ddl():
+                results["7b_trigger_freeze"] = (
+                    "SKIPPED (PROBE_TEMP_GRANT_OWNER_REPLY requires localhost "
+                    "or PROBE_I_KNOW_THIS_IS_DISPOSABLE=1)"
+                )
+                print("7b_trigger_freeze", results["7b_trigger_freeze"])
+            else:
+                print("recovery SQL if process dies after GRANT:")
+                print(f"  {REVOKE_OWNER_REPLY_SQL}")
+                exec_sql(
+                    "GRANT UPDATE (owner_reply, owner_replied_at) "
+                    "ON TABLE public.campground_reviews TO authenticated;"
+                )
+                granted_owner_reply = True
+                status, body = rest(
+                    "PATCH",
+                    f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}",
+                    key=author_jwt,
+                    apikey=ANON,
+                    body={
+                        "owner_reply": "should not stick",
+                        "owner_replied_at": "2099-01-01T00:00:00Z",
+                    },
+                    prefer="return=representation",
+                )
+                rows = service_get(
+                    f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}"
+                    f"&select=owner_reply"
+                )
+                frozen = bool(rows) and rows[0]["owner_reply"] == "Park says hi"
+                results["7b_trigger_freeze"] = (
+                    "PASS"
+                    if frozen
+                    else f"FAIL status={status} row={rows} body={body}"
+                )
+                print("7b_trigger_freeze", results["7b_trigger_freeze"])
+                exec_sql(REVOKE_OWNER_REPLY_SQL)
+                granted_owner_reply = False
+        else:
+            results["7b_trigger_freeze"] = (
+                "SKIPPED (set PROBE_TEMP_GRANT_OWNER_REPLY=1 on local/disposable)"
             )
-            granted_owner_reply = True
+            print("7b_trigger_freeze", results["7b_trigger_freeze"])
+
+        # 7h disabled — never on shared live
+        if ALLOW_DISABLE_TRIGGER and allow_destructive_ddl():
+            print("recovery SQL if process dies after DISABLE TRIGGER:")
+            print(f"  {ENABLE_WRITE_TRIGGER_SQL}")
+            exec_sql(
+                "ALTER TABLE public.campground_reviews "
+                "DISABLE TRIGGER trg_campground_reviews_before_write;"
+            )
+            trigger_disabled = True
             status, body = rest(
                 "PATCH",
                 f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}",
                 key=author_jwt,
                 apikey=ANON,
-                body={
-                    "owner_reply": "should not stick",
-                    "owner_replied_at": "2099-01-01T00:00:00Z",
-                },
+                body={"body": "Nice stay (no trigger)", "rating": 3},
                 prefer="return=representation",
             )
             rows = service_get(
                 f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}"
-                f"&select=owner_reply"
+                f"&select=body,edited_at,owner_reply"
             )
-            frozen = bool(rows) and rows[0]["owner_reply"] == "Park says hi"
-            results["7b_trigger_freeze"] = (
-                "PASS" if frozen else f"FAIL status={status} row={rows} body={body}"
+            disabled_ok = (
+                bool(rows)
+                and rows[0]["body"] == "Nice stay (no trigger)"
+                and rows[0]["edited_at"] is None
+                and rows[0]["owner_reply"] == "Park says hi"
             )
-            print("7b_trigger_freeze", results["7b_trigger_freeze"])
-            exec_sql(
-                "REVOKE UPDATE (owner_reply, owner_replied_at) "
-                "ON TABLE public.campground_reviews FROM authenticated;"
+            results["7h_trigger_disabled"] = (
+                "PASS"
+                if disabled_ok
+                else f"FAIL status={status} row={rows} body={body}"
             )
-            granted_owner_reply = False
+            print("7h_trigger_disabled", results["7h_trigger_disabled"])
+            exec_sql(ENABLE_WRITE_TRIGGER_SQL)
+            trigger_disabled = False
         else:
-            results["7b_trigger_freeze"] = "SKIPPED (set PROBE_TEMP_GRANT_OWNER_REPLY=1 on disposable DB)"
-            print("7b_trigger_freeze", results["7b_trigger_freeze"])
-
-        # 7h disabled
-        exec_sql(
-            "ALTER TABLE public.campground_reviews "
-            "DISABLE TRIGGER trg_campground_reviews_before_write;"
-        )
-        trigger_disabled = True
-        status, body = rest(
-            "PATCH",
-            f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}",
-            key=author_jwt,
-            apikey=ANON,
-            body={"body": "Nice stay (no trigger)", "rating": 3},
-            prefer="return=representation",
-        )
-        rows = service_get(
-            f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}"
-            f"&select=body,edited_at,owner_reply"
-        )
-        disabled_ok = (
-            bool(rows)
-            and rows[0]["body"] == "Nice stay (no trigger)"
-            and rows[0]["edited_at"] is None
-            and rows[0]["owner_reply"] == "Park says hi"
-        )
-        results["7h_trigger_disabled"] = (
-            "PASS" if disabled_ok else f"FAIL status={status} row={rows} body={body}"
-        )
-        print("7h_trigger_disabled", results["7h_trigger_disabled"])
-        exec_sql(
-            "ALTER TABLE public.campground_reviews "
-            "ENABLE TRIGGER trg_campground_reviews_before_write;"
-        )
-        trigger_disabled = False
+            results["7h_trigger_disabled"] = (
+                "SKIPPED (local/disposable only; set PROBE_ALLOW_DISABLE_TRIGGER=1)"
+            )
+            print("7h_trigger_disabled", results["7h_trigger_disabled"])
 
         # 7h enabled
         status, body = rest(
@@ -335,14 +428,18 @@ COMMIT;
             f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}"
             f"&select=body,rating,edited_at,owner_reply,owner_replied_at"
         )
-        enabled_ok = (
+        enabled_ok = False
+        if (
             bool(rows)
             and rows[0]["body"] == "Nice stay (edited)"
             and rows[0]["rating"] == 4
             and rows[0]["edited_at"] is not None
             and rows[0]["owner_reply"] == "Park says hi"
-            and rows[0]["edited_at"] > rows[0]["owner_replied_at"]
-        )
+            and rows[0]["owner_replied_at"] is not None
+        ):
+            enabled_ok = parse_ts(rows[0]["edited_at"]) > parse_ts(
+                rows[0]["owner_replied_at"]
+            )
         results["7h_edited_at"] = (
             "PASS" if enabled_ok else f"FAIL status={status} row={rows} body={body}"
         )
@@ -379,55 +476,118 @@ COMMIT;
             apikey=ANON,
             body={"p_review_id": REVIEW_ID, "p_reply": "Still ok"},
         )
+        rows = service_get(
+            f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}"
+            f"&select=owner_reply,owner_replied_at"
+        )
+        rpc_ok = (
+            status < 400
+            and bool(rows)
+            and rows[0]["owner_reply"] == "Still ok"
+            and rows[0]["owner_replied_at"] is not None
+        )
         results["owner_reply_rpc_control"] = (
-            "PASS" if status < 400 else f"FAIL status={status} body={body}"
+            "PASS" if rpc_ok else f"FAIL status={status} row={rows} body={body}"
         )
         print("owner_reply_rpc_control", results["owner_reply_rpc_control"])
 
     finally:
-        try:
-            cleanup: list[str] = []
-            if granted_owner_reply:
-                cleanup.append(
-                    "REVOKE UPDATE (owner_reply, owner_replied_at) "
-                    "ON TABLE public.campground_reviews FROM authenticated;"
-                )
-            if trigger_disabled:
-                cleanup.append(
-                    "ALTER TABLE public.campground_reviews "
-                    "ENABLE TRIGGER trg_campground_reviews_before_write;"
-                )
-            if soft_deleted and author_id:
-                cleanup.append(
+        # Per-step cleanup (most critical first). Never one all-or-nothing txn.
+        def step(label: str, fn: Any) -> bool:
+            nonlocal cleanup_failed
+            try:
+                fn()
+                print(f"cleanup ok: {label}")
+                return True
+            except Exception as e:  # noqa: BLE001
+                cleanup_failed = True
+                print(f"cleanup FAIL: {label}: {e}", file=sys.stderr)
+                return False
+
+        if trigger_disabled:
+            recovery.append(ENABLE_WRITE_TRIGGER_SQL)
+            step("ENABLE write trigger", lambda: exec_sql(ENABLE_WRITE_TRIGGER_SQL))
+            trigger_disabled = False
+
+        if granted_owner_reply:
+            recovery.append(REVOKE_OWNER_REPLY_SQL)
+            step("REVOKE owner_reply UPDATE", lambda: exec_sql(REVOKE_OWNER_REPLY_SQL))
+            granted_owner_reply = False
+
+        if soft_deleted and author_id:
+            recovery.append(
+                f"UPDATE public.profiles SET deleted_at = NULL "
+                f"WHERE id = '{author_id}'::uuid;"
+            )
+            step(
+                "clear author soft-delete",
+                lambda: exec_sql(
                     f"UPDATE public.profiles SET deleted_at = NULL "
                     f"WHERE id = '{author_id}'::uuid;"
-                )
-            if fixtures_inserted:
-                cleanup.append(
+                ),
+            )
+            soft_deleted = False
+
+        if fixtures_inserted:
+            recovery.append(
+                f"DELETE FROM public.campground_reviews WHERE id = '{REVIEW_ID}'::uuid; "
+                f"DELETE FROM public.bookings WHERE id = '{BOOKING_ID}'::uuid;"
+            )
+            step(
+                "delete fixtures",
+                lambda: exec_sql(
                     f"DELETE FROM public.campground_reviews "
                     f"WHERE id = '{REVIEW_ID}'::uuid;"
                     f"DELETE FROM public.bookings WHERE id = '{BOOKING_ID}'::uuid;"
-                )
-            if original_owner_id:
-                cleanup.append(
+                ),
+            )
+            fixtures_inserted = False
+
+        if original_owner_id:
+            recovery.append(
+                f"-- REST or SQL: restore campgrounds.owner_id = '{original_owner_id}' "
+                f"WHERE id = '{CAMPGROUND_ID}'"
+            )
+
+            def _restore() -> None:
+                nonlocal owner_restored
+                # Prefer REST so restore works even if later SQL is broken.
+                if restore_owner_rest(CAMPGROUND_ID, original_owner_id):
+                    owner_restored = True
+                    return
+                exec_sql(
                     f"UPDATE public.campgrounds "
                     f"SET owner_id = '{original_owner_id}'::uuid "
                     f"WHERE id = '{CAMPGROUND_ID}'::uuid;"
                 )
-            if cleanup and DB_URL:
-                exec_sql("\n".join(cleanup))
-                print("sql cleanup ok")
-        except Exception as e:  # noqa: BLE001
-            print(f"warn: sql cleanup: {e}", file=sys.stderr)
+                owner_restored = True
+
+            step("restore park owner", _restore)
 
         if author_id:
             delete_user(author_id)
         if owner_id:
-            delete_user(owner_id)
-        print("auth cleanup ok")
+            if original_owner_id and not owner_restored:
+                print(
+                    "SKIP delete probe owner: park owner restore failed — "
+                    f"keep Auth user {owner_id} until owner_id is restored",
+                    file=sys.stderr,
+                )
+                recovery.append(
+                    f"-- After restoring campgrounds.owner_id, delete Auth user {owner_id}"
+                )
+                cleanup_failed = True
+            else:
+                delete_user(owner_id)
+        print("auth cleanup done")
+
+        if cleanup_failed and recovery:
+            print("\n== recovery SQL (run manually if needed) ==", file=sys.stderr)
+            for line in recovery:
+                print(line, file=sys.stderr)
 
     print("\n== summary ==")
-    failed = False
+    failed = cleanup_failed
     for key, value in results.items():
         print(f"{key}: {value}")
         if value.startswith("FAIL"):
@@ -438,6 +598,15 @@ COMMIT;
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
+    except KeyError as e:
+        print(
+            f"ERROR: missing required env {e}. "
+            "Need NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, "
+            "SUPABASE_SERVICE_ROLE_KEY, DATABASE_URL, "
+            "PROBE_CAMPGROUND_ID, PROBE_SITE_ID.",
+            file=sys.stderr,
+        )
+        raise SystemExit(2) from e
     except ProbeError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         raise SystemExit(2)
