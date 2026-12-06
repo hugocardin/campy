@@ -1,7 +1,9 @@
--- #129: Drop dangling service_role EXECUTE on guest dated-search helpers.
--- service_role has no USAGE on search_private, so a dated search under the
--- service key already fails with permission denied for schema. Guest-only
--- search is intentional (no service-role caller today).
+-- #129: Drop dangling service_role EXECUTE on guest search helpers.
+-- No service-role caller (app uses anon/cookie clients; no scripts/cron/edge
+-- RPCs). Undated service-role calls also lose access (not only the dated path
+-- that already failed without search_private USAGE). On future DROP/CREATE of
+-- these RPCs, REVOKE again — default privileges re-grant service_role;
+-- search_rpc_sort_smoke.sql asserts the three signatures stay revoked.
 -- Leave #129 / #107 open.
 -- Live stamp: 20261206204120 (MCP apply_migration). Do not rename.
 

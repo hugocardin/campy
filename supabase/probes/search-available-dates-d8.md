@@ -29,7 +29,7 @@ ORDER BY n.nspname, 1, 2;
 SELECT
   has_function_privilege(
     'anon',
-    'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date)',
+    'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer)',
     'execute'
   ) AS anon_search, -- true
   has_schema_privilege('anon', 'private', 'USAGE') AS anon_private_usage, -- false
@@ -49,8 +49,13 @@ SELECT
     'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer)',
     'execute'
   ) AS service_search, -- false (#129)
+  has_function_privilege(
+    'service_role',
+    'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer)',
+    'execute'
+  ) AS service_search_near, -- false (#129)
   has_schema_privilege('service_role', 'search_private', 'USAGE')
-    AS service_search_private_usage -- false
+    AS service_search_private_usage, -- false
   -- Only this search_private function should be executable by anon:
   (SELECT count(*) FROM pg_proc p
    JOIN pg_namespace n ON n.oid = p.pronamespace

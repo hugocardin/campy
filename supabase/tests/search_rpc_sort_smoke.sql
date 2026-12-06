@@ -6,6 +6,8 @@
 -- guest_count_norm and related branches actually run.
 -- Catches missing columns / EXECUTE grants / security_invoker RLS regressions
 -- (e.g. the near-RPC guest_count_norm break that shipped without CI signal).
+-- Also fails if service_role regained EXECUTE on site_stay_is_free /
+-- search_campgrounds / search_campgrounds_near (#129 guest-only path).
 --
 -- Local fixture (#129): when both seeded parks are present, also assert
 -- name vs name-desc ordering and a non-null average_rating on sort_key=rating.
@@ -97,6 +99,28 @@ DECLARE
 BEGIN
   IF cardinality(sort_keys) IS NULL OR cardinality(sort_keys) = 0 THEN
     RAISE EXCEPTION 'sort_keys must be non-empty';
+  END IF;
+
+  -- #129: guest-only search. Default privileges re-grant service_role EXECUTE
+  -- on DROP/CREATE of these RPCs — fail the smoke if that regresses.
+  IF has_function_privilege(
+       'service_role',
+       'search_private.site_stay_is_free(uuid,date,date)',
+       'execute'
+     )
+     OR has_function_privilege(
+       'service_role',
+       'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer)',
+       'execute'
+     )
+     OR has_function_privilege(
+       'service_role',
+       'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer)',
+       'execute'
+     )
+  THEN
+    RAISE EXCEPTION
+      'service_role must not have EXECUTE on guest search helpers (#129)';
   END IF;
 
   -- Catalog/origin as anon (+ claims) so expect_rows matches guest visibility
