@@ -302,6 +302,7 @@ function ModerateReviewControls({
 }) {
   const t = useTranslations("campgrounds.CampgroundDetailsPage.reviews");
   const tc = useTranslations("common");
+  const tErrors = useTranslations("errors");
   const hidden = review.hiddenAt != null;
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -348,6 +349,17 @@ function ModerateReviewControls({
           </Button>
         ) : null}
       </div>
+    );
+  }
+
+  // Match canUnhide: do not invite a reason when elevated_unhide_at blocks
+  // owner hide (DB_REVIEW_CANNOT_HIDE_ELEVATED_UNHIDE).
+  const canHide = review.canHide !== false;
+  if (!canHide) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {tErrors("DB_REVIEW_CANNOT_HIDE_ELEVATED_UNHIDE")}
+      </p>
     );
   }
 

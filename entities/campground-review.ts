@@ -25,6 +25,12 @@ export type CampgroundReview = {
    * Owners: only hides they made; admin/platform_admin: any.
    */
   canUnhide?: boolean;
+  /**
+   * Moderators only — whether the caller may hide this visible review
+   * (#103/#126). Owners: false when elevated_unhide_at is set; support
+   * admin: always. Hidden rows leave this undefined/false.
+   */
+  canHide?: boolean;
   /** One public park response (null = none). Guest-visible (#103 L2.5). */
   ownerReply?: string | null;
   /** When ownerReply was last set; null when no reply. */

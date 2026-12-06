@@ -94,3 +94,20 @@ describe("canonical campground_reviews_can_unhide migration", () => {
     assert.match(sql, /is_support_admin\(\)/);
   });
 });
+
+describe("canonical campground_reviews_can_hide migration", () => {
+  it("gates owner hide on elevated_unhide_at IS NULL", () => {
+    const sql = latestMigrationMatching(
+      /FUNCTION public\.campground_reviews_can_hide\(/,
+    );
+
+    assert.match(sql, /is_support_admin\(\)/);
+    assert.match(sql, /elevated_unhide_at IS NULL/);
+    assert.match(sql, /hidden_at IS NULL/);
+    assert.match(sql, /can_moderate_campground_reviews/);
+    assert.match(
+      sql,
+      /GRANT EXECUTE ON FUNCTION public\.campground_reviews_can_hide\(uuid\[\]\)/,
+    );
+  });
+});

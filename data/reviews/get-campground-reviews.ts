@@ -119,11 +119,23 @@ async function fetchModeratorReviewsPage(
     return result;
   }
 
-  const reviews = await attachCanUnhide(
+  const reviews = await attachModerationCaps(
     supabase,
     (result.data as ReviewRow[]).map(toReview),
   );
   return resultSuccess(takeReviewListPage(reviews, pageLimit));
+}
+
+/**
+ * Batch-fill `canUnhide` / `canHide` via DEFINER RPCs (no `hidden_by` /
+ * `elevated_unhide_at` column grants).
+ */
+async function attachModerationCaps(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  reviews: CampgroundReview[],
+): Promise<CampgroundReview[]> {
+  const withUnhide = await attachCanUnhide(supabase, reviews);
+  return attachCanHide(supabase, withUnhide);
 }
 
 /**
@@ -169,6 +181,45 @@ async function attachCanUnhide(
 }
 
 /**
+ * Batch-fill `canHide` via DEFINER RPC (no `elevated_unhide_at` grant).
+ */
+async function attachCanHide(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  reviews: CampgroundReview[],
+): Promise<CampgroundReview[]> {
+  const visibleIds = reviews
+    .filter((r) => r.hiddenAt == null)
+    .map((r) => r.id);
+  if (visibleIds.length === 0) {
+    return reviews.map((r) => ({ ...r, canHide: false }));
+  }
+
+  const { data, error } = await supabase.rpc("campground_reviews_can_hide", {
+    p_review_ids: visibleIds,
+  });
+  if (error) {
+    // Fail soft: leave canHide undefined so UI can still show Hide;
+    // RPC refusal still maps at submit via cannot_hide_elevated_unhide.
+    return reviews;
+  }
+
+  const byId = new Map<string, boolean>();
+  for (const row of (data ?? []) as {
+    review_id: string;
+    can_hide: boolean;
+  }[]) {
+    byId.set(row.review_id, row.can_hide === true);
+  }
+
+  return reviews.map((r) => {
+    if (r.hiddenAt != null) {
+      return { ...r, canHide: false };
+    }
+    return { ...r, canHide: byId.get(r.id) === true };
+  });
+}
+
+/**
  * First page of reviews for a park (newest first).
  * Default: public RPC (`hidden_at IS NULL AND booking_confirmed`).
  * With `includeModeratorHidden`: table path so moderators see hidden rows.
@@ -194,13 +245,13 @@ export const getCampgroundReviews = cache(
 );
 
 export type LoadMoreCampgroundReviewsOptions = {
-  /** Keep moderator table path + canUnhide on later pages (#115). */
+  /** Keep moderator table path + canUnhide/canHide on later pages (#115/#126). */
   includeModeratorHidden?: boolean;
 };
 
 /**
  * Next keyset page after `cursor` (created_at, id). Not cached.
- * Public: RPC (hidden excluded). Moderator: table path + attachCanUnhide.
+ * Public: RPC (hidden excluded). Moderator: table path + attachModerationCaps.
  */
 export async function loadMoreCampgroundReviews(
   campgroundId: string,
