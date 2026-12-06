@@ -154,6 +154,7 @@ export const CAMPGROUND_SORT_KEYS = [
   "distance",
   "price",
   "price-desc",
+  "rating",
 ] as const;
 
 export type CampgroundSort = (typeof CAMPGROUND_SORT_KEYS)[number];

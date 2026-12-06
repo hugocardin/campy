@@ -25,6 +25,7 @@
     "sortNameDesc": "Name (Z–A)",
     "sortPriceAsc": "Price (low to high)",
     "sortPriceDesc": "Price (high to low)",
+    "sortRating": "Rating (highest)",
     "sortCity": "City (A–Z)",
     "sortProvince": "Province (A–Z)",
     "distanceKm": "{km} km away",
