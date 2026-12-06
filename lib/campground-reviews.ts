@@ -101,3 +101,34 @@ export function roundAverageRating(
   if (average == null || !Number.isFinite(average)) return null;
   return Math.round(average * 10) / 10;
 }
+
+const averageRatingFormatters = new Map<string, Intl.NumberFormat>();
+
+/**
+ * Format a rounded average for display (one decimal, e.g. "5.0" / "4.5").
+ * Memoizes `Intl.NumberFormat` per locale.
+ */
+export function formatAverageRating(locale: string, average: number): string {
+  let fmt = averageRatingFormatters.get(locale);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale, {
+      maximumFractionDigits: 1,
+      minimumFractionDigits: 1,
+    });
+    averageRatingFormatters.set(locale, fmt);
+  }
+  return fmt.format(average);
+}
+
+/**
+ * Whether guest UI should show the average + review-count line.
+ * Requires a finite average and a positive review count.
+ */
+export function shouldShowReviewSummary(
+  averageRating: number | null | undefined,
+  reviewCount: number | null | undefined,
+): boolean {
+  return (
+    roundAverageRating(averageRating) != null && (reviewCount ?? 0) > 0
+  );
+}

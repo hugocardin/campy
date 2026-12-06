@@ -21,6 +21,8 @@ export type CampgroundRow = {
   distance_m?: number | null;
   min_price_per_night?: number | null;
   price_currency?: string | null;
+  average_rating?: number | string | null;
+  review_count?: number | null;
 };
 
 function toFiniteNumber(value: number | null | undefined): number | null {
@@ -41,6 +43,19 @@ export function toCampgroundDomain(row: CampgroundRow): Campground {
       ? undefined
       : toFiniteNumber(Number(row.min_price_per_night));
 
+  const averageRating =
+    row.average_rating == null
+      ? null
+      : toFiniteNumber(Number(row.average_rating));
+  const reviewCountRaw =
+    row.review_count == null
+      ? null
+      : toFiniteNumber(Number(row.review_count));
+  const reviewCount =
+    reviewCountRaw == null || reviewCountRaw < 0
+      ? 0
+      : Math.trunc(reviewCountRaw);
+
   const priceCurrency = resolveCampgroundPriceCurrency(
     row.price_currency ?? row.currency,
   );
@@ -60,5 +75,7 @@ export function toCampgroundDomain(row: CampgroundRow): Campground {
     website: row.website ?? "",
     phone: row.phone ?? "",
     coverPhoto: normalizeParkMediaUrl(row.cover_photo),
+    averageRating,
+    reviewCount,
   };
 }

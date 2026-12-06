@@ -20,6 +20,12 @@
     "m": "m"
   },
 
+  "ratingSummary": {
+    "averageRating": "{average} · {count, plural, one {# review} other {# reviews}}",
+    "averageRatingNone": "No reviews yet",
+    "ratingAria": "Rated {average} out of 5, {count, plural, one {# review} other {# reviews}}"
+  },
+
   "header": {
     "profile": "Profile",
     "myBookings": "My bookings",

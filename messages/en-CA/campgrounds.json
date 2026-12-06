@@ -170,8 +170,6 @@
     "sitesFilteredShowing": "Showing {shown} of {total} {total, plural, one {site} other {sites}} (filtered for {guests, plural, one {# guest} other {# guests}}).",
     "amenitiesLoadError": "We couldn't load amenities for this campground. Please try again.",
     "reviewsLoadError": "We couldn't load reviews for this campground. Please try again.",
-    "averageRating": "{average} · {count, plural, one {# review} other {# reviews}}",
-    "averageRatingNone": "No reviews yet",
     "reviewsHeading": "Reviews",
     "reviews": {
       "formTitle": "Leave a review",

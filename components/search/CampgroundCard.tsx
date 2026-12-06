@@ -4,6 +4,7 @@ import { MapPin } from "lucide-react";
 import Image from "next/image";
 import { memo, useEffect, useRef, type RefObject } from "react";
 
+import RatingSummary from "@/components/campground/RatingSummary";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Campground } from "@/entities/campground";
@@ -108,6 +109,12 @@ function CampgroundCard({
             {formatCampgroundLocation(campground.city, campground.province)}
           </span>
         </div>
+        <RatingSummary
+          className="mt-1 gap-1"
+          averageRating={campground.averageRating}
+          reviewCount={campground.reviewCount}
+          size="sm"
+        />
         {distanceLabel ? (
           <p className="mt-1 text-sm text-muted-foreground">
             {t("distanceKm", { km: distanceLabel })}

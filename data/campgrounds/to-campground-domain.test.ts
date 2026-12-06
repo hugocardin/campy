@@ -53,3 +53,51 @@ describe("toCampgroundDomain cover_photo", () => {
     assert.equal(cg.coverPhoto, null);
   });
 });
+
+describe("toCampgroundDomain review stats", () => {
+  it("maps average_rating and review_count", () => {
+    const cg = toCampgroundDomain({
+      ...baseRow,
+      average_rating: "4.50",
+      review_count: 3,
+    });
+    assert.equal(cg.averageRating, 4.5);
+    assert.equal(cg.reviewCount, 3);
+  });
+
+  it("uses null average and 0 count when RPC columns are null", () => {
+    const cg = toCampgroundDomain({
+      ...baseRow,
+      average_rating: null,
+      review_count: null,
+    });
+    assert.equal(cg.averageRating, null);
+    assert.equal(cg.reviewCount, 0);
+  });
+
+  it("defaults when columns are omitted (e.g. v_campgrounds)", () => {
+    const cg = toCampgroundDomain(baseRow);
+    assert.equal(cg.averageRating, null);
+    assert.equal(cg.reviewCount, 0);
+  });
+
+  it("maps non-finite average / count to null / 0", () => {
+    const cg = toCampgroundDomain({
+      ...baseRow,
+      average_rating: "abc",
+      review_count: Number.NaN,
+    });
+    assert.equal(cg.averageRating, null);
+    assert.equal(cg.reviewCount, 0);
+  });
+
+  it("clamps negative review_count to 0", () => {
+    const cg = toCampgroundDomain({
+      ...baseRow,
+      average_rating: 4,
+      review_count: -1,
+    });
+    assert.equal(cg.averageRating, 4);
+    assert.equal(cg.reviewCount, 0);
+  });
+});

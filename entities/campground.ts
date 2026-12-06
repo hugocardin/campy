@@ -34,4 +34,14 @@ export interface Campground {
    * From `v_campgrounds.cover_photo` / search RPC `cover_photo` (#57).
    */
   coverPhoto: string | null;
+  /**
+   * From search RPC `average_rating`. `null` when the park has no public
+   * reviews (LEFT JOIN null) or the value was non-finite.
+   */
+  averageRating: number | null;
+  /**
+   * From search RPC `review_count`. `0` when the park has no public reviews
+   * or the value was missing / non-finite / negative.
+   */
+  reviewCount: number;
 }
