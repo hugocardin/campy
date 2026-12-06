@@ -2,7 +2,7 @@
 -- hide as read-only context on the support queue.
 -- Stacks on #119 / 20261206040854 (source + append owner_hide_audit).
 -- Does NOT redefine set_campground_review_hidden (keep append; no UNIQUE upsert).
--- Merge order #119→#120(probe)→#122. Current-hide context is best-effort under
+-- Merge order #119 (includes #122) → #120 (probe). Current-hide context is best-effort under
 -- #119 scoped owner unhide; exact attribution (actioned_at) parked on #103.
 -- Superseded list body: 20261206041901 (+ later rank fix).
 

@@ -1,5 +1,5 @@
 -- #122 review-fix on guest context behind owner hide.
--- Merge order: #119 → #120 (probe-only) → #122. Hide/unhide owned by #119
+-- Merge order: #119 (includes #122) → #120 (probe). Hide/unhide owned by #119
 -- (round6: elevated unhide dismisses actioned reports; owner unhide scoped
 -- reopen). created_at <= hidden_at + open owner_hide_audit gates context.
 -- Does NOT redefine set_campground_review_hidden.
@@ -214,7 +214,7 @@ COMMENT ON FUNCTION public.list_open_flagged_campground_reviews(integer) IS
   'hard-capped (default 50, max 100) with has_more. When a review is hidden '
   'and has an open owner_hide_audit, flags JSON also includes up to 20 newest '
   'actioned source=report rows with created_at <= hidden_at (context_flag_count '
-  '= uncapped total). Merge #119→#120(probe)→#122. Does not redefine '
+  '= uncapped total). Merge #119 (includes #122) → #120 (probe). Does not redefine '
   'set_campground_review_hidden (#103/#119/#122).';
 
 COMMIT;
