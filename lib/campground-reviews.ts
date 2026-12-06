@@ -1,7 +1,8 @@
 /**
  * Guest campground review helpers (L2).
  * Keep bounds in sync with
- * `supabase/migrations/20261206011300_campground_reviews.sql`.
+ * `supabase/migrations/20261206011300_campground_reviews.sql` +
+ * `20261206012731_campground_reviews_review_fix.sql`.
  */
 
 export const REVIEW_RATING_MIN = 1;
@@ -57,8 +58,9 @@ export function parseReviewRating(value: unknown): ParseReviewRatingResult {
 }
 
 /**
- * Normalize optional review body: trim, strip controls, empty → null.
- * Rejects when still over {@link REVIEW_BODY_MAX_LENGTH} after trim.
+ * Normalize optional review body: keep newlines, strip other controls,
+ * collapse runs of spaces/tabs (not newlines), trim, empty → null.
+ * Rejects when still over {@link REVIEW_BODY_MAX_LENGTH} after normalize.
  */
 export function parseReviewBody(value: unknown): ParseReviewBodyResult {
   if (value === null || value === undefined) {
@@ -68,25 +70,46 @@ export function parseReviewBody(value: unknown): ParseReviewBodyResult {
     return { ok: false, reason: "invalid" };
   }
 
-  const trimmed = value
-    .replace(/[\u0000-\u001F\u007F]/g, "")
-    .replace(/\s+/g, " ")
+  // Normalize CRLF/CR → LF first so length + CHECK stay consistent with SQL.
+  let normalized = value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  // Strip controls except LF (\n = U+000A). Keep tabs → space.
+  normalized = normalized
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .replace(/\t/g, " ");
+  // Collapse horizontal whitespace per line; keep newlines; trim ends.
+  normalized = normalized
+    .split("\n")
+    .map((line) => line.replace(/ {2,}/g, " ").trimEnd())
+    .join("\n")
+    .replace(/^\n+/, "")
+    .replace(/\n+$/, "")
     .trim();
 
-  if (!trimmed) {
+  if (!normalized) {
     return { ok: true, body: null };
   }
-  if (trimmed.length > REVIEW_BODY_MAX_LENGTH) {
+  if (normalized.length > REVIEW_BODY_MAX_LENGTH) {
     return { ok: false, reason: "too_long" };
   }
-  return { ok: true, body: trimmed };
+  return { ok: true, body: normalized };
 }
 
-/** Format average for guest UI (one decimal when fractional). */
+/** Round average to one decimal for display helpers. */
+export function roundAverageRating(
+  average: number | null | undefined,
+): number | null {
+  if (average == null || !Number.isFinite(average)) return null;
+  return Math.round(average * 10) / 10;
+}
+
+/**
+ * @deprecated Prefer {@link roundAverageRating} + locale `Intl.NumberFormat`.
+ * Kept for tests; always uses `.` as decimal separator.
+ */
 export function formatAverageRating(
   average: number | null | undefined,
 ): string | null {
-  if (average == null || !Number.isFinite(average)) return null;
-  const rounded = Math.round(average * 10) / 10;
+  const rounded = roundAverageRating(average);
+  if (rounded == null) return null;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }

@@ -36,7 +36,7 @@ import {
 import { parseBookStayQuery } from "@/lib/bookings/book-query";
 import { bookingEarliestCheckInUtcDate } from "@/lib/bookings/create";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
-import { formatAverageRating } from "@/lib/campground-reviews";
+import { roundAverageRating } from "@/lib/campground-reviews";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import { parseSearchStayDates } from "@/lib/campground-search";
 import { formatCampgroundLocation } from "@/lib/format-campground-location";
@@ -146,9 +146,14 @@ export default async function CampgroundDetailsPage({
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+
+  // Parallel auth + catalog loads; reviewable bookings chain off getUser.
+  const userPromise = supabase.auth.getUser();
+  const reviewablePromise = userPromise.then(async ({ data: { user: u } }) => {
+    if (!u) return { user: null as typeof u, reviewable: null };
+    const reviewable = await getMyReviewableBookingsForCampground(u.id, id);
+    return { user: u, reviewable };
+  });
 
   const [
     campgroundResult,
@@ -156,12 +161,14 @@ export default async function CampgroundDetailsPage({
     amenitiesResult,
     statsResult,
     reviewsResult,
+    authBundle,
   ] = await Promise.all([
     getCampgroundById(id),
     getSitesOfCampground(id),
     getAmenitiesForCampground(id),
     getCampgroundReviewStats(id),
     getCampgroundReviews(id),
+    reviewablePromise,
   ]);
 
   if (!campgroundResult.success) {
@@ -175,19 +182,16 @@ export default async function CampgroundDetailsPage({
   const safeWebsite = toSafeHttpUrl(campground.website);
   const websiteLabel = campground.website?.trim() || safeWebsite;
 
+  const user = authBundle.user;
   let reviewableBookings: ReviewableBooking[] = [];
-  if (user) {
-    const reviewableResult = await getMyReviewableBookingsForCampground(
-      user.id,
-      id,
-    );
-    if (reviewableResult.success) {
-      reviewableBookings = reviewableResult.data;
+  if (authBundle.reviewable) {
+    if (authBundle.reviewable.success) {
+      reviewableBookings = authBundle.reviewable.data;
     } else {
       console.error(
         "reviewable bookings load failed",
-        reviewableResult.errorCode,
-        reviewableResult.details,
+        authBundle.reviewable.errorCode,
+        authBundle.reviewable.details,
       );
     }
   }
@@ -243,7 +247,14 @@ export default async function CampgroundDetailsPage({
   const reviews: CampgroundReview[] | null = reviewsResult.success
     ? reviewsResult.data
     : null;
-  const averageLabel = formatAverageRating(reviewStats?.averageRating);
+  const roundedAverage = roundAverageRating(reviewStats?.averageRating);
+  const averageLabel =
+    roundedAverage == null
+      ? null
+      : new Intl.NumberFormat(locale, {
+          maximumFractionDigits: 1,
+          minimumFractionDigits: 0,
+        }).format(roundedAverage);
   const signInHref = routes.auth({
     redirect: authRedirectTarget(routes.campgroundDetail(id), ""),
   });
@@ -449,17 +460,14 @@ export default async function CampgroundDetailsPage({
               <CardTitle>{t("reviewsHeading")}</CardTitle>
             </CardHeader>
             <CardContent>
-              {reviews == null ? (
-                <p className="text-sm text-destructive">{t("reviewsLoadError")}</p>
-              ) : (
-                <CampgroundReviewsClient
-                  campgroundId={campground.id}
-                  reviews={reviews}
-                  reviewableBookings={reviewableBookings}
-                  signedIn={Boolean(user)}
-                  signInHref={signInHref}
-                />
-              )}
+              <CampgroundReviewsClient
+                campgroundId={campground.id}
+                reviews={reviews}
+                reviewsLoadError={!reviewsResult.success}
+                reviewableBookings={reviewableBookings}
+                signedIn={Boolean(user)}
+                signInHref={signInHref}
+              />
             </CardContent>
           </Card>
 

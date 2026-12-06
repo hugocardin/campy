@@ -1,6 +1,6 @@
 "use client";
 
-import { upsertCampgroundReviewAction } from "@/app/actions/reviews";
+import { createCampgroundReviewAction } from "@/app/actions/reviews";
 import { ErrorAlert } from "@/components/alerts/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -28,7 +28,9 @@ import { useMemo, useState, useTransition } from "react";
 
 type Props = {
   campgroundId: string;
-  reviews: CampgroundReview[];
+  /** null = list failed to load; still show the submit form. */
+  reviews: CampgroundReview[] | null;
+  reviewsLoadError: boolean;
   reviewableBookings: ReviewableBooking[];
   signedIn: boolean;
   signInHref: string;
@@ -80,23 +82,40 @@ function StarRatingDisplay({ rating }: { rating: number }) {
 export default function CampgroundReviewsClient({
   campgroundId,
   reviews,
+  reviewsLoadError,
   reviewableBookings,
   signedIn,
   signInHref,
 }: Props) {
   const t = useTranslations("campgrounds.CampgroundDetailsPage.reviews");
+  const tPage = useTranslations("campgrounds.CampgroundDetailsPage");
   const tErrors = useTranslations("errors");
   const tc = useTranslations("common");
   const locale = useLocale();
   const router = useRouter();
 
+  const createdAtFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      }),
+    [locale],
+  );
+
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [rating, setRating] = useState(REVIEW_RATING_MAX);
+  const [rating, setRating] = useState<number | null>(null);
   const [body, setBody] = useState("");
-  const [bookingId, setBookingId] = useState(
-    reviewableBookings[0]?.bookingId ?? "",
-  );
+  // Draft selection; if props drop that stay after refresh, fall back to first.
+  const [bookingIdDraft, setBookingIdDraft] = useState<string | null>(null);
+  const bookingId = useMemo(() => {
+    const ids = reviewableBookings.map((b) => b.bookingId);
+    if (bookingIdDraft && ids.includes(bookingIdDraft)) return bookingIdDraft;
+    return ids[0] ?? "";
+  }, [reviewableBookings, bookingIdDraft]);
 
   const canWrite = signedIn && reviewableBookings.length > 0;
 
@@ -133,7 +152,7 @@ export default function CampgroundReviewsClient({
     }
 
     startTransition(async () => {
-      const result = await upsertCampgroundReviewAction({
+      const result = await createCampgroundReviewAction({
         campgroundId,
         bookingId,
         rating: ratingParsed.rating,
@@ -157,7 +176,7 @@ export default function CampgroundReviewsClient({
       }
 
       setBody("");
-      setRating(REVIEW_RATING_MAX);
+      setRating(null);
       router.refresh();
     });
   };
@@ -178,7 +197,7 @@ export default function CampgroundReviewsClient({
                 id="review-booking"
                 className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 value={bookingId}
-                onChange={(e) => setBookingId(e.target.value)}
+                onChange={(e) => setBookingIdDraft(e.target.value)}
                 disabled={isPending}
               >
                 {stayOptions.map((opt) => (
@@ -194,36 +213,44 @@ export default function CampgroundReviewsClient({
 
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">{t("ratingLabel")}</legend>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("ratingLabel")}>
+            <div className="flex flex-wrap gap-3">
               {Array.from(
                 { length: REVIEW_RATING_MAX - REVIEW_RATING_MIN + 1 },
                 (_, i) => REVIEW_RATING_MIN + i,
               ).map((value) => {
                 const selected = rating === value;
+                const inputId = `review-rating-${value}`;
                 return (
-                  <button
+                  <label
                     key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    aria-label={t("ratingOption", { rating: value })}
-                    disabled={isPending}
-                    onClick={() => setRating(value)}
+                    htmlFor={inputId}
                     className={cn(
-                      "inline-flex h-9 min-w-9 items-center justify-center rounded-md border px-2 text-sm transition-colors",
+                      "inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-md border px-2 text-sm transition-colors",
                       selected
                         ? "border-amber-600 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
                         : "border-input hover:bg-muted",
+                      isPending && "opacity-50 pointer-events-none",
                     )}
                   >
-                    {value}
+                    <input
+                      id={inputId}
+                      type="radio"
+                      name="review-rating"
+                      value={value}
+                      checked={selected}
+                      disabled={isPending}
+                      onChange={() => setRating(value)}
+                      className="sr-only"
+                    />
+                    <span>{value}</span>
                     <Star
                       className={cn(
                         "ml-1 h-3.5 w-3.5",
                         selected ? "fill-current" : "opacity-40",
                       )}
+                      aria-hidden
                     />
-                  </button>
+                  </label>
                 );
               })}
             </div>
@@ -263,7 +290,9 @@ export default function CampgroundReviewsClient({
 
       <div className="space-y-4">
         <h3 className="text-base font-medium">{t("listHeading")}</h3>
-        {reviews.length === 0 ? (
+        {reviewsLoadError || reviews == null ? (
+          <p className="text-sm text-destructive">{tPage("reviewsLoadError")}</p>
+        ) : reviews.length === 0 ? (
           <p className="text-sm text-muted-foreground italic">{t("empty")}</p>
         ) : (
           <ul className="space-y-5 divide-y divide-border">
@@ -271,7 +300,7 @@ export default function CampgroundReviewsClient({
               <li key={review.id} className="pt-5 first:pt-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="font-medium text-sm">
-                    {review.authorDisplayName}
+                    {review.authorDisplayName?.trim() || t("anonymousAuthor")}
                   </span>
                   <StarRatingDisplay rating={review.rating} />
                   <span className="sr-only">
@@ -281,11 +310,7 @@ export default function CampgroundReviewsClient({
                     className="text-xs text-muted-foreground"
                     dateTime={review.createdAt}
                   >
-                    {new Intl.DateTimeFormat(locale, {
-                      year: "numeric",
-                      month: "short",
-                      day: "numeric",
-                    }).format(new Date(review.createdAt))}
+                    {createdAtFormatter.format(new Date(review.createdAt))}
                   </time>
                 </div>
                 {review.body ? (

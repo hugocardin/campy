@@ -1,12 +1,11 @@
-/** Public guest review row (L2). */
+/** Public guest review row (L2). Omits user_id / booking_id from the payload. */
 export type CampgroundReview = {
   id: string;
   campgroundId: string;
-  bookingId: string;
-  userId: string;
   rating: number;
   body: string | null;
-  authorDisplayName: string;
+  /** First-name snapshot, or null → translated Guest in UI. */
+  authorDisplayName: string | null;
   createdAt: string;
   updatedAt: string;
 };

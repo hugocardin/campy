@@ -7,6 +7,7 @@ import {
   REVIEW_BODY_MAX_LENGTH,
   REVIEW_RATING_MAX,
   REVIEW_RATING_MIN,
+  roundAverageRating,
 } from "./campground-reviews";
 
 describe("parseReviewRating", () => {
@@ -41,10 +42,25 @@ describe("parseReviewBody", () => {
     assert.deepEqual(parseReviewBody("\n\t"), { ok: true, body: null });
   });
 
-  it("trims and collapses whitespace", () => {
+  it("preserves internal newlines without gluing words", () => {
+    assert.deepEqual(parseReviewBody("Great\npark"), {
+      ok: true,
+      body: "Great\npark",
+    });
+    assert.deepEqual(parseReviewBody("Great site.\nClean showers"), {
+      ok: true,
+      body: "Great site.\nClean showers",
+    });
     assert.deepEqual(parseReviewBody("  Great  park \n"), {
       ok: true,
       body: "Great park",
+    });
+  });
+
+  it("normalizes CRLF and strips other controls", () => {
+    assert.deepEqual(parseReviewBody("A\r\nB\rC"), {
+      ok: true,
+      body: "A\nB\nC",
     });
   });
 
@@ -61,11 +77,12 @@ describe("parseReviewBody", () => {
   });
 });
 
-describe("formatAverageRating", () => {
-  it("formats whole and fractional averages", () => {
+describe("roundAverageRating / formatAverageRating", () => {
+  it("rounds and formats", () => {
+    assert.equal(roundAverageRating(4), 4);
+    assert.equal(roundAverageRating(4.25), 4.3);
+    assert.equal(roundAverageRating(null), null);
     assert.equal(formatAverageRating(4), "4");
     assert.equal(formatAverageRating(4.2), "4.2");
-    assert.equal(formatAverageRating(4.25), "4.3");
-    assert.equal(formatAverageRating(null), null);
   });
 });

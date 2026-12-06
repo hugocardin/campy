@@ -5,7 +5,6 @@ import { bookingTodayUtcDate } from "@/lib/bookings/create";
 import { ActionResult, resultSuccess } from "@/lib/errors";
 import {
   handleDbResponse,
-  handleDbSingle,
   handleUnexpectedError,
   mapPostgrestError,
 } from "@/lib/supabase/db-utils";
@@ -24,8 +23,8 @@ type ReviewBookingRow = {
 };
 
 /**
- * Confirmed stays at this park that ended (UTC) and do not yet have a review.
- * Empty when unsigned / no eligible stays — callers treat that as "cannot write".
+ * Confirmed stays at this park whose checkout morning is before UTC today
+ * and that do not yet have a review.
  */
 export async function getMyReviewableBookingsForCampground(
   userId: string,
@@ -33,31 +32,18 @@ export async function getMyReviewableBookingsForCampground(
 ): Promise<ActionResult<ReviewableBooking[]>> {
   try {
     const supabase = await createClient();
-
-    const confirmed = await handleDbSingle(
-      supabase
-        .from("booking_statuses")
-        .select("id")
-        .eq("name", "confirmed")
-        .single(),
-    );
-    if (!confirmed.success) {
-      return confirmed;
-    }
-    const confirmedId = (confirmed.data as { id: number }).id;
     const todayUtc = bookingTodayUtcDate();
 
-    // Literal select so supabase-js can infer the embed (template strings fail).
-    // Keep booking columns aligned with BOOKING_GUEST_COLUMNS.
+    // Filter confirmed via embed (one round-trip vs status lookup + bookings).
     const { data, error } = await supabase
       .from("bookings")
       .select(
-        "id, site_id, check_in, check_out, sites!inner(campground_id, name)",
+        "id, site_id, check_in, check_out, sites!inner(campground_id, name), booking_statuses!inner(name)",
       )
       .eq("user_id", userId)
-      .eq("status_id", confirmedId)
+      .eq("booking_statuses.name", "confirmed")
       .eq("sites.campground_id", campgroundId)
-      .lte("check_out", todayUtc)
+      .lt("check_out", todayUtc)
       .order("check_out", { ascending: false });
 
     if (error) {

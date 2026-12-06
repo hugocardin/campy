@@ -186,6 +186,7 @@
       "submit": "Submit review",
       "listHeading": "Guest reviews",
       "empty": "No reviews yet.",
+      "anonymousAuthor": "Guest",
       "noEligibleStay": "Reviews are available after a confirmed stay that has ended.",
       "signInToReview": "Sign in to leave a review",
       "errors": {

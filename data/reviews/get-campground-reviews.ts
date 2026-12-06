@@ -10,17 +10,16 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { cache } from "react";
 
+/** Public columns only — no user_id / booking_id (#102 privacy). */
 const REVIEW_SELECT =
-  "id, campground_id, booking_id, user_id, rating, body, author_display_name, created_at, updated_at" as const;
+  "id, campground_id, rating, body, author_display_name, created_at, updated_at" as const;
 
 type ReviewRow = {
   id: string;
   campground_id: string;
-  booking_id: string;
-  user_id: string;
   rating: number;
   body: string | null;
-  author_display_name: string;
+  author_display_name: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -29,8 +28,6 @@ function toReview(row: ReviewRow): CampgroundReview {
   return {
     id: row.id,
     campgroundId: row.campground_id,
-    bookingId: row.booking_id,
-    userId: row.user_id,
     rating: Number(row.rating),
     body: row.body,
     authorDisplayName: row.author_display_name,
@@ -39,7 +36,7 @@ function toReview(row: ReviewRow): CampgroundReview {
   };
 }
 
-/** Recent public reviews for a park (newest first). */
+/** Recent public reviews for a park (newest first). RLS hides non-confirmed / hidden. */
 export const getCampgroundReviews = cache(
   async (
     campgroundId: string,
