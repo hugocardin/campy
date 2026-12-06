@@ -24,6 +24,7 @@ Migrations:
 - `20261206033358_admin_flagged_reviews_queue_review_round2.sql` — final list ORDER BY; my_flagged omits dismissed; reopen dismissed only after edit (#117)
 - `20261206033831_admin_flagged_reviews_queue_review_round3.sql` — my_flagged omit dismissed only when edited_at > flag.created_at; reopen copies is_owner_flag (#117)
 - `20261206031901_campground_review_owner_reply.sql` — `owner_reply` + `owner_replied_at`, `set_campground_review_owner_reply`, list RPC columns (#103 L2.5)
+- `20261206032552_campground_review_owner_reply_review_fix.sql` — `owner_replied_by` (no public grant); park-owner-only write; `booking_confirmed` required; Unicode-space normalize; RPC returns `(id, campground_id)` (#118)
 
 ## Policy matrix (public list)
 
@@ -47,7 +48,7 @@ ORDER BY grantee, column_name;
 -- anon + authenticated: id, campground_id, rating, body, author_display_name,
 -- created_at, updated_at, edited_at, hidden_at, booking_confirmed,
 -- owner_reply, owner_replied_at
--- NOT user_id / booking_id / hidden_by / hidden_reason
+-- NOT user_id / booking_id / hidden_by / hidden_reason / owner_replied_by
 
 SELECT has_table_privilege('authenticated', 'public.campground_reviews', 'DELETE');
 -- true (RLS delete_platform_admin still gates who can delete)
@@ -463,3 +464,135 @@ SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
 
 ROLLBACK;
 ```
+
+## 7. Owner public reply (#103 L2.5 / #118)
+
+Migrations: `20261206031901` → `20261206032815`.
+
+| Actor | `set_campground_review_owner_reply` | Direct `UPDATE owner_reply` | Sees reply in `list_public_*` |
+| --- | --- | --- | --- |
+| **anon** | no | no | yes (public cols) |
+| **auth guest / review author** | no (`42501`) | frozen (no GUC) | yes when public |
+| **park owner** | yes (own parks; `booking_confirmed`) | frozen without GUC | yes when public |
+| **admin / platform_admin** | no for V1 (`42501`; reply-as-park deferred) | frozen without GUC | yes when public |
+
+```sql
+BEGIN;
+
+-- 7a. Non-owner JWT → 42501
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<unrelated_user_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+SELECT public.set_campground_review_owner_reply(
+  '<public_review_id>'::uuid,
+  'Nope'
+);
+-- expect 42501
+
+-- 7b. Direct UPDATE without GUC freezes reply (author JWT)
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<review_author_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+UPDATE public.campground_reviews
+SET owner_reply = 'should not stick', owner_replied_at = now()
+WHERE id = '<public_review_id>'::uuid;
+SELECT owner_reply FROM public.campground_reviews
+WHERE id = '<public_review_id>'::uuid;
+-- expect unchanged (not 'should not stick')
+
+-- 7c. Park-owner JWT: set / clear; pair CHECK; same text keeps replied_at
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<park_owner_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+SELECT * FROM public.set_campground_review_owner_reply(
+  '<public_review_id>'::uuid,
+  'Thanks for staying!'
+);
+-- expect (id, campground_id); owner_reply set; owner_replied_by = owner
+
+SELECT owner_replied_at AS first_at
+FROM public.campground_reviews
+WHERE id = '<public_review_id>'::uuid;
+
+SELECT * FROM public.set_campground_review_owner_reply(
+  '<public_review_id>'::uuid,
+  'Thanks for staying!'
+);
+-- same text → owner_replied_at unchanged (trigger keeps OLD when text equal)
+
+SELECT * FROM public.set_campground_review_owner_reply(
+  '<public_review_id>'::uuid,
+  NULL
+);
+-- owner_reply / owner_replied_at / owner_replied_by NULL
+
+-- 7d. Hide path cannot change owner_reply
+SELECT public.set_campground_review_owner_reply(
+  '<public_review_id>'::uuid,
+  'Park says hi'
+);
+SELECT public.set_campground_review_hidden(
+  '<public_review_id>'::uuid,
+  true,
+  'temp'
+);
+SELECT owner_reply, hidden_at IS NOT NULL AS hidden
+FROM public.campground_reviews
+WHERE id = '<public_review_id>'::uuid;
+-- expect owner_reply still 'Park says hi', hidden true
+
+SELECT public.set_campground_review_hidden(
+  '<public_review_id>'::uuid,
+  false,
+  NULL
+);
+
+-- 7e. Cancelled booking (booking_confirmed=false) → U0005 not_confirmed
+-- SELECT public.set_campground_review_owner_reply('<cancelled_review_id>', 'x');
+
+-- 7f. NBSP-only → clears (NULL), no invisible reply
+SELECT * FROM public.set_campground_review_owner_reply(
+  '<public_review_id>'::uuid,
+  U&'\00A0\00A0'
+);
+SELECT owner_reply IS NULL AS cleared
+FROM public.campground_reviews
+WHERE id = '<public_review_id>'::uuid;
+-- expect cleared true
+
+-- 7g. list_public as anon returns reply cols; hidden review not listed
+SET LOCAL ROLE anon;
+RESET request.jwt.claims;
+SELECT id, owner_reply, owner_replied_at
+FROM public.list_public_campground_reviews(
+  '<campground_id>'::uuid,
+  50,
+  NULL,
+  NULL
+);
+-- expect public rows with reply columns; no hidden ids
+
+-- 7h. Author edit still sets edited_at; owner_reply unchanged
+-- As review author: UPDATE rating/body → edited_at advances
+
+ROLLBACK;
+```
+
+**Deferred (#103):** notify review author when park replies; admin/platform_admin reply-as-park (show as Campy team vs park).
+

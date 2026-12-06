@@ -17,8 +17,11 @@ export const REVIEW_BODY_MAX_LENGTH = 2000;
 export const REVIEW_FLAG_REASON_MAX_LENGTH = 500;
 export const REVIEW_HIDE_REASON_MAX_LENGTH = 500;
 
-/** Owner reply body — keep in sync with campground_reviews_owner_reply_chk. */
-export const REVIEW_OWNER_REPLY_MAX_LENGTH = REVIEW_BODY_MAX_LENGTH;
+/**
+ * Owner reply body max — keep in sync with campground_reviews_owner_reply_chk
+ * (literal 2000 in SQL; not aliased to body max).
+ */
+export const REVIEW_OWNER_REPLY_MAX_LENGTH = 2000;
 
 /** Page size for the guest campground detail review list (#103 pagination). */
 export const CAMPGROUND_REVIEWS_PAGE_LIMIT = 50;
@@ -169,26 +172,38 @@ export function parseReviewRating(value: unknown): ParseReviewRatingResult {
   return { ok: true, rating: n };
 }
 
+export type NormalizeReviewTextOk = { ok: true; text: string | null };
+export type NormalizeReviewTextErr = {
+  ok: false;
+  reason: "too_long" | "invalid";
+};
+export type NormalizeReviewTextResult =
+  | NormalizeReviewTextOk
+  | NormalizeReviewTextErr;
+
 /**
- * Normalize optional review body: keep newlines, strip other controls,
- * collapse runs of spaces/tabs (not newlines), trim, empty → null.
- * Rejects when still over {@link REVIEW_BODY_MAX_LENGTH} after normalize.
+ * Shared text normalize for guest body / owner reply.
+ * CRLF→LF; strip controls (keep LF); Unicode spaces (NBSP, …) → space;
+ * collapse runs of spaces/tabs per line; trim; empty → null.
+ * Each caller passes its own {@link max} (do not couple body/reply limits).
  */
-export function parseReviewBody(value: unknown): ParseReviewBodyResult {
+export function normalizeReviewText(
+  value: unknown,
+  max: number,
+): NormalizeReviewTextResult {
   if (value === null || value === undefined) {
-    return { ok: true, body: null };
+    return { ok: true, text: null };
   }
   if (typeof value !== "string") {
     return { ok: false, reason: "invalid" };
   }
 
-  // Normalize CRLF/CR → LF first so length + CHECK stay consistent with SQL.
   let normalized = value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  // Strip controls except LF (\n = U+000A). Keep tabs → space.
   normalized = normalized
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
-    .replace(/\t/g, " ");
-  // Collapse horizontal whitespace per line; keep newlines; trim ends.
+    .replace(/\t/g, " ")
+    // Match SQL _campy_normalize_owner_reply Unicode-space fold.
+    .replace(/[\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/g, " ");
   normalized = normalized
     .split("\n")
     .map((line) => line.replace(/ {2,}/g, " ").trimEnd())
@@ -197,13 +212,26 @@ export function parseReviewBody(value: unknown): ParseReviewBodyResult {
     .replace(/\n+$/, "")
     .trim();
 
-  if (!normalized) {
-    return { ok: true, body: null };
+  if (!normalized || !/[^\s]/.test(normalized)) {
+    return { ok: true, text: null };
   }
-  if (normalized.length > REVIEW_BODY_MAX_LENGTH) {
+  if (normalized.length > max) {
     return { ok: false, reason: "too_long" };
   }
-  return { ok: true, body: normalized };
+  return { ok: true, text: normalized };
+}
+
+/**
+ * Normalize optional review body: keep newlines, strip other controls,
+ * collapse runs of spaces/tabs (not newlines), trim, empty → null.
+ * Rejects when still over {@link REVIEW_BODY_MAX_LENGTH} after normalize.
+ */
+export function parseReviewBody(value: unknown): ParseReviewBodyResult {
+  const normalized = normalizeReviewText(value, REVIEW_BODY_MAX_LENGTH);
+  if (!normalized.ok) {
+    return normalized;
+  }
+  return { ok: true, body: normalized.text };
 }
 
 /** Round average to one decimal; format with locale `Intl.NumberFormat`. */
@@ -375,28 +403,16 @@ export type ParseReviewOwnerReplyResult =
   | ParseReviewBodyErr;
 
 /**
- * Normalize optional owner reply. Empty → null (clears reply). Same rules as
- * guest review body; max {@link REVIEW_OWNER_REPLY_MAX_LENGTH} (#103 L2.5).
+ * Normalize optional owner reply. Empty / Unicode-space-only → null (clears).
+ * Max {@link REVIEW_OWNER_REPLY_MAX_LENGTH} — keep in sync with SQL CHECK
+ * (#103 L2.5 / #118).
  */
 export function parseReviewOwnerReply(
   value: unknown,
 ): ParseReviewOwnerReplyResult {
-  if (value === null || value === undefined) {
-    return { ok: true, reply: null };
+  const normalized = normalizeReviewText(value, REVIEW_OWNER_REPLY_MAX_LENGTH);
+  if (!normalized.ok) {
+    return normalized;
   }
-  if (typeof value !== "string") {
-    return { ok: false, reason: "invalid" };
-  }
-
-  const parsed = parseReviewBody(value);
-  if (!parsed.ok) {
-    return parsed;
-  }
-  if (
-    parsed.body != null &&
-    parsed.body.length > REVIEW_OWNER_REPLY_MAX_LENGTH
-  ) {
-    return { ok: false, reason: "too_long" };
-  }
-  return { ok: true, reply: parsed.body };
+  return { ok: true, reply: normalized.text };
 }

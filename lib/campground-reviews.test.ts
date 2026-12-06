@@ -282,10 +282,14 @@ describe("takeReviewListPage", () => {
 });
 
 describe("parseReviewOwnerReply", () => {
-  it("treats empty / whitespace as null (clear reply)", () => {
+  it("treats empty / whitespace / NBSP-only as null (clear reply)", () => {
     assert.deepEqual(parseReviewOwnerReply(null), { ok: true, reply: null });
     assert.deepEqual(parseReviewOwnerReply(""), { ok: true, reply: null });
     assert.deepEqual(parseReviewOwnerReply("   \n"), { ok: true, reply: null });
+    assert.deepEqual(parseReviewOwnerReply("\u00A0\u00A0"), {
+      ok: true,
+      reply: null,
+    });
   });
 
   it("accepts a normalized reply", () => {
@@ -295,7 +299,8 @@ describe("parseReviewOwnerReply", () => {
     });
   });
 
-  it("rejects oversized / invalid replies", () => {
+  it("uses its own max (not body alias)", () => {
+    assert.equal(REVIEW_OWNER_REPLY_MAX_LENGTH, 2000);
     assert.deepEqual(
       parseReviewOwnerReply("a".repeat(REVIEW_OWNER_REPLY_MAX_LENGTH + 1)),
       { ok: false, reason: "too_long" },

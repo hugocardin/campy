@@ -585,22 +585,24 @@ export async function setCampgroundReviewOwnerReplyAction(
       return redirectIfAccountDeleted(mapped);
     }
 
-    if (typeof data !== "string" || !isUuid(data)) {
+    // RETURNS TABLE (id, campground_id) → array of one row.
+    const rows = (Array.isArray(data) ? data : data != null ? [data] : []) as {
+      id?: string;
+      campground_id?: string;
+    }[];
+    const row = rows[0];
+    if (
+      !row ||
+      typeof row.id !== "string" ||
+      !isUuid(row.id) ||
+      typeof row.campground_id !== "string" ||
+      !isUuid(row.campground_id)
+    ) {
       return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
     }
 
-    const { data: reviewRow } = await supabase
-      .from("campground_reviews")
-      .select("campground_id")
-      .eq("id", reviewId)
-      .maybeSingle();
-    const campgroundId = (reviewRow as { campground_id?: string } | null)
-      ?.campground_id;
-    if (campgroundId && isUuid(campgroundId)) {
-      revalidateReviewPages(campgroundId);
-    }
-
-    return resultSuccess({ id: data });
+    revalidateReviewPages(row.campground_id);
+    return resultSuccess({ id: row.id });
   } catch (err) {
     return handleUnexpectedError(err);
   }

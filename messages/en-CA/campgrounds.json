@@ -215,8 +215,11 @@
       "ownerReplyLabel": "Public reply",
       "ownerReplyPlaceholder": "Thank the guest or address their feedback",
       "ownerReplyHint": "Up to {max} characters. Guests see this under the review.",
+      "ownerReplyHiddenNote": "This review is hidden — guests will not see your reply until it is unhidden.",
+      "ownerReplyEditedAfter": "Review edited after park response",
       "ownerReplySubmit": "Save reply",
       "ownerReplyClear": "Remove reply",
+      "ownerReplyClearConfirm": "Remove reply permanently?",
       "errors": {
         "ratingRequired": "Choose a rating from 1 to 5.",
         "bodyTooLong": "Keep your review under {max} characters.",
