@@ -169,6 +169,33 @@
     "sitesFilteredEmptyClear": "Clear guest filter",
     "sitesFilteredShowing": "Showing {shown} of {total} {total, plural, one {site} other {sites}} (filtered for {guests, plural, one {# guest} other {# guests}}).",
     "amenitiesLoadError": "We couldn't load amenities for this campground. Please try again.",
+    "reviewsLoadError": "We couldn't load reviews for this campground. Please try again.",
+    "averageRating": "{average} · {count, plural, one {# review} other {# reviews}}",
+    "averageRatingNone": "No reviews yet",
+    "reviewsHeading": "Reviews",
+    "reviews": {
+      "formTitle": "Leave a review",
+      "formHint": "After a confirmed stay that has ended, you can rate this campground.",
+      "stayLabelField": "Stay",
+      "stayLabel": "{site} · {checkIn} – {lastNight}",
+      "ratingLabel": "Rating",
+      "ratingOption": "{rating} out of 5 stars",
+      "bodyLabel": "Review (optional)",
+      "bodyPlaceholder": "What stood out about your stay?",
+      "bodyHint": "Up to {max} characters.",
+      "submit": "Submit review",
+      "listHeading": "Guest reviews",
+      "empty": "No reviews yet.",
+      "anonymousAuthor": "Guest",
+      "noEligibleStay": "Reviews are available after a confirmed stay that has ended.",
+      "signInToReview": "Sign in to leave a review",
+      "errors": {
+        "ratingRequired": "Choose a rating from 1 to 5.",
+        "bodyTooLong": "Keep your review under {max} characters.",
+        "bodyInvalid": "That review text isn't valid. Please edit and try again.",
+        "bookingRequired": "Choose which stay you're reviewing."
+      }
+    },
     "meta": {
       "title": "{name} | Campy",
       "description": "View details and sites at {name}.",

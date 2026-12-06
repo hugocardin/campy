@@ -20,6 +20,8 @@ export const DbErrorCode = {
   DB_ACCOUNT_DELETED: "DB_ACCOUNT_DELETED",
   /** Open pending hold cap exceeded (U0002). */
   DB_TOO_MANY_PENDING_HOLDS: "DB_TOO_MANY_PENDING_HOLDS",
+  /** Review write refused — booking not eligible (U0005, L2). */
+  DB_REVIEW_NOT_ELIGIBLE: "DB_REVIEW_NOT_ELIGIBLE",
 
   // Fallbacks — values must match messages/*/errors.json keys (used by t_errors)
   DB_UNHANDLED_DATABASE_ERROR: "DB_UNHANDLED_DATABASE_ERROR",
