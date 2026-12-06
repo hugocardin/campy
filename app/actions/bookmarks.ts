@@ -58,7 +58,7 @@ export async function setCampgroundBookmarkAction(
     const plan = planBookmarkWrite({
       campgroundIdValid: idValid,
       intent,
-      authenticated: user != null,
+      userId: user?.id ?? null,
       parkActive,
     });
 
@@ -83,7 +83,7 @@ export async function setCampgroundBookmarkAction(
         supabase
           .from("campground_bookmarks")
           .delete()
-          .eq("user_id", user!.id)
+          .eq("user_id", plan.userId)
           .eq("campground_id", campgroundId)
           .select("campground_id"),
       );
@@ -96,7 +96,7 @@ export async function setCampgroundBookmarkAction(
 
     // upsert — idempotent via ignoreDuplicates
     const { error } = await supabase.from("campground_bookmarks").upsert(
-      { user_id: user!.id, campground_id: campgroundId },
+      { user_id: plan.userId, campground_id: campgroundId },
       { onConflict: "user_id,campground_id", ignoreDuplicates: true },
     );
     if (error) {

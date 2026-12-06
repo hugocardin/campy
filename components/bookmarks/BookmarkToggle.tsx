@@ -70,9 +70,10 @@ export default function BookmarkToggle({
     );
   }
 
-  // aria-pressed carries state; keep a stable accessible name (always "Save").
-  // Filled icon + secondary variant show saved visually (#100 review).
-  const stableLabel = t("save");
+  // Stable accessible name via aria-label; aria-pressed carries state.
+  // Visible label may say `saved` when pressed — not the accessible name.
+  const accessibleName = t("save");
+  const visibleLabel = bookmarked ? t("saved") : accessibleName;
 
   return (
     <div className={cn("flex flex-col items-start gap-1", className)}>
@@ -81,6 +82,7 @@ export default function BookmarkToggle({
         variant={bookmarked ? "secondary" : "outline"}
         size="sm"
         disabled={isPending}
+        aria-label={accessibleName}
         aria-pressed={bookmarked}
         onClick={() => {
           setError(null);
@@ -115,7 +117,7 @@ export default function BookmarkToggle({
           className={cn("mr-2 h-4 w-4", bookmarked && "fill-current")}
           aria-hidden
         />
-        {isPending ? tc("processing") : stableLabel}
+        {isPending ? tc("processing") : visibleLabel}
       </Button>
       {error ? (
         <p className="text-xs text-destructive" role="alert">

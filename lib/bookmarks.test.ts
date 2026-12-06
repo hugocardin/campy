@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 
 import { parseBookmarkIntent, planBookmarkWrite } from "./bookmarks";
 
+const USER = "11111111-1111-4111-8111-111111111111";
+
 describe("parseBookmarkIntent", () => {
   it("accepts exact booleans only", () => {
     assert.equal(parseBookmarkIntent(true), true);
@@ -20,7 +22,7 @@ describe("planBookmarkWrite", () => {
       planBookmarkWrite({
         campgroundIdValid: false,
         intent: true,
-        authenticated: true,
+        userId: USER,
         parkActive: true,
       }),
       { kind: "reject", reason: "invalid_id" },
@@ -32,7 +34,7 @@ describe("planBookmarkWrite", () => {
       planBookmarkWrite({
         campgroundIdValid: true,
         intent: null,
-        authenticated: true,
+        userId: USER,
         parkActive: true,
       }),
       { kind: "reject", reason: "invalid_intent" },
@@ -44,7 +46,7 @@ describe("planBookmarkWrite", () => {
       planBookmarkWrite({
         campgroundIdValid: true,
         intent: true,
-        authenticated: false,
+        userId: null,
         parkActive: true,
       }),
       { kind: "reject", reason: "unauthenticated" },
@@ -53,57 +55,43 @@ describe("planBookmarkWrite", () => {
       planBookmarkWrite({
         campgroundIdValid: true,
         intent: false,
-        authenticated: false,
+        userId: null,
         parkActive: false,
       }),
       { kind: "reject", reason: "unauthenticated" },
     );
   });
 
-  it("unsaves without requiring an active park", () => {
+  it("unsaves without requiring an active park and carries userId", () => {
     assert.deepEqual(
       planBookmarkWrite({
         campgroundIdValid: true,
         intent: false,
-        authenticated: true,
+        userId: USER,
         parkActive: false,
       }),
-      { kind: "delete" },
+      { kind: "delete", userId: USER },
     );
   });
 
-  it("saves only when the park is active", () => {
+  it("saves only when the park is active and carries userId", () => {
     assert.deepEqual(
       planBookmarkWrite({
         campgroundIdValid: true,
         intent: true,
-        authenticated: true,
+        userId: USER,
         parkActive: true,
       }),
-      { kind: "upsert" },
+      { kind: "upsert", userId: USER },
     );
     assert.deepEqual(
       planBookmarkWrite({
         campgroundIdValid: true,
         intent: true,
-        authenticated: true,
+        userId: USER,
         parkActive: false,
       }),
       { kind: "reject", reason: "park_inactive" },
-    );
-  });
-
-  it("treats a second save as upsert (idempotent at the plan layer)", () => {
-    // Caller uses upsert+ignoreDuplicates; plan always returns upsert when
-    // intent is save + park active, whether or not a row already exists.
-    assert.deepEqual(
-      planBookmarkWrite({
-        campgroundIdValid: true,
-        intent: true,
-        authenticated: true,
-        parkActive: true,
-      }),
-      { kind: "upsert" },
     );
   });
 });
