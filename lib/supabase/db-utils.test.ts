@@ -316,6 +316,44 @@ describe("mapPostgrestError", () => {
     assertSafeFailure(result, DbErrorCode.DB_REVIEW_OWN_PARK);
   });
 
+  it("maps U0005 self_flag / not_flaggable to DB_REVIEW_FLAG_NOT_ALLOWED", () => {
+    const self = mapPostgrestError({
+      code: "U0005",
+      message: "campground_review_flags cannot flag own review",
+      details: "self_flag",
+      hint: null,
+    } as unknown as PostgrestError);
+    assertSafeFailure(self, DbErrorCode.DB_REVIEW_FLAG_NOT_ALLOWED);
+
+    const hidden = mapPostgrestError({
+      code: "U0005",
+      message: "campground_review_flags review not flaggable",
+      details: "not_flaggable",
+      hint: null,
+    } as unknown as PostgrestError);
+    assertSafeFailure(hidden, DbErrorCode.DB_REVIEW_FLAG_NOT_ALLOWED);
+  });
+
+  it("maps U0006 flag rate limit to DB_REVIEW_FLAG_RATE_LIMITED", () => {
+    const result = mapPostgrestError({
+      code: "U0006",
+      message: "campground_review_flags rate limited",
+      details: "flag_rate_limited",
+      hint: null,
+    } as unknown as PostgrestError);
+    assertSafeFailure(result, DbErrorCode.DB_REVIEW_FLAG_RATE_LIMITED);
+  });
+
+  it("maps 42501 cannot_unhide_others_hide to DB_REVIEW_CANNOT_UNHIDE", () => {
+    const others = mapPostgrestError({
+      code: "42501",
+      message: "set_campground_review_hidden cannot unhide another moderator hide",
+      details: "cannot_unhide_others_hide",
+      hint: null,
+    } as unknown as PostgrestError);
+    assertSafeFailure(others, DbErrorCode.DB_REVIEW_CANNOT_UNHIDE);
+  });
+
   it("maps pending hold cap U0002 to DB_TOO_MANY_PENDING_HOLDS", () => {
     const result = mapPostgrestError(
       new PostgrestError({

@@ -2,7 +2,9 @@
 
 import {
   createCampgroundReviewAction,
+  flagCampgroundReviewAction,
   loadMoreCampgroundReviewsAction,
+  setCampgroundReviewHiddenAction,
   updateCampgroundReviewAction,
 } from "@/app/actions/reviews";
 import { ErrorAlert } from "@/components/alerts/ErrorAlert";
@@ -16,9 +18,13 @@ import type {
 } from "@/entities/campground-review";
 import {
   REVIEW_BODY_MAX_LENGTH,
+  REVIEW_FLAG_REASON_MAX_LENGTH,
+  REVIEW_HIDE_REASON_MAX_LENGTH,
   REVIEW_RATING_MAX,
   REVIEW_RATING_MIN,
   parseReviewBody,
+  parseReviewFlagReason,
+  parseReviewHideReason,
   parseReviewRating,
   type ReviewListCursor,
 } from "@/lib/campground-reviews";
@@ -51,7 +57,16 @@ type Props = {
   myReviews: CampgroundReview[];
   signedIn: boolean;
   signInHref: string;
+  /** Park owner / admin / platform_admin — hide/unhide (#103). */
+  canModerate: boolean;
+  /** Review ids the caller has already flagged. */
+  flaggedReviewIds: string[];
 };
+
+type MapActionError = (result: {
+  errorCode?: string;
+  details?: Record<string, unknown>;
+}) => string;
 
 /**
  * Fingerprint first-page ids + updatedAt/editedAt so an edit refresh drops
@@ -149,6 +164,252 @@ function RatingRadioGroup({
   );
 }
 
+function FlagReviewControls({
+  reviewId,
+  alreadyFlagged,
+  isPending,
+  startTransition,
+  mapActionError,
+  onFlagged,
+}: {
+  reviewId: string;
+  alreadyFlagged: boolean;
+  isPending: boolean;
+  startTransition: (fn: () => void) => void;
+  mapActionError: MapActionError;
+  onFlagged: () => void;
+}) {
+  const t = useTranslations("campgrounds.CampgroundDetailsPage.reviews");
+  const tc = useTranslations("common");
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(alreadyFlagged);
+
+  if (success || alreadyFlagged) {
+    return (
+      <p className="text-xs text-muted-foreground" role="status">
+        {t("flaggedLabel")}
+      </p>
+    );
+  }
+
+  if (!open) {
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="h-auto px-0 text-xs text-muted-foreground"
+        disabled={isPending}
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
+      >
+        {t("flagOpen")}
+      </Button>
+    );
+  }
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const parsed = parseReviewFlagReason(reason);
+    if (!parsed.ok) {
+      setError(
+        parsed.reason === "too_long"
+          ? t("errors.flagReasonTooLong", {
+              max: REVIEW_FLAG_REASON_MAX_LENGTH,
+            })
+          : t("errors.flagReasonRequired"),
+      );
+      return;
+    }
+
+    startTransition(async () => {
+      const result = await flagCampgroundReviewAction({
+        reviewId,
+        reason: parsed.reason,
+      });
+      if (!result.success) {
+        setError(mapActionError(result));
+        return;
+      }
+      setSuccess(true);
+      setOpen(false);
+      onFlagged();
+    });
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-2 max-w-md">
+      <Label htmlFor={`flag-reason-${reviewId}`}>{t("flagReasonLabel")}</Label>
+      <Textarea
+        id={`flag-reason-${reviewId}`}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        maxLength={REVIEW_FLAG_REASON_MAX_LENGTH}
+        rows={2}
+        placeholder={t("flagReasonPlaceholder")}
+        disabled={isPending}
+      />
+      {error ? <ErrorAlert errorMsg={error} /> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" disabled={isPending}>
+          {isPending ? tc("processing") : t("flagSubmit")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={isPending}
+          onClick={() => {
+            setOpen(false);
+            setError(null);
+          }}
+        >
+          {tc("cancel")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function ModerateReviewControls({
+  review,
+  isPending,
+  startTransition,
+  mapActionError,
+  onChanged,
+}: {
+  review: CampgroundReview;
+  isPending: boolean;
+  startTransition: (fn: () => void) => void;
+  mapActionError: MapActionError;
+  onChanged: () => void;
+}) {
+  const t = useTranslations("campgrounds.CampgroundDetailsPage.reviews");
+  const tc = useTranslations("common");
+  const hidden = review.hiddenAt != null;
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const runHide = (hide: boolean, hideReason: string | null) => {
+    setError(null);
+    startTransition(async () => {
+      const result = await setCampgroundReviewHiddenAction({
+        reviewId: review.id,
+        hide,
+        reason: hideReason,
+      });
+      if (!result.success) {
+        setError(mapActionError(result));
+        return;
+      }
+      setOpen(false);
+      setReason("");
+      onChanged();
+    });
+  };
+
+  if (hidden) {
+    const canUnhide = review.canUnhide !== false;
+    return (
+      <div className="space-y-2">
+        <p className="text-xs text-muted-foreground">{t("hiddenLabel")}</p>
+        {canUnhide ? null : (
+          <p className="text-xs text-muted-foreground">
+            {t("hiddenByOtherModerator")}
+          </p>
+        )}
+        {error ? <ErrorAlert errorMsg={error} /> : null}
+        {canUnhide ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={isPending}
+            onClick={() => runHide(false, null)}
+          >
+            {isPending ? tc("processing") : t("unhideSubmit")}
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (!open) {
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="h-auto px-0 text-xs text-muted-foreground"
+        disabled={isPending}
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
+      >
+        {t("hideOpen")}
+      </Button>
+    );
+  }
+
+  return (
+    <div className="space-y-2 max-w-md">
+      <Label htmlFor={`hide-reason-${review.id}`}>{t("hideReasonLabel")}</Label>
+      <Textarea
+        id={`hide-reason-${review.id}`}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        maxLength={REVIEW_HIDE_REASON_MAX_LENGTH}
+        rows={2}
+        placeholder={t("hideReasonPlaceholder")}
+        disabled={isPending}
+      />
+      {error ? <ErrorAlert errorMsg={error} /> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          disabled={isPending}
+          onClick={() => {
+            const parsed = parseReviewHideReason(reason);
+            if (!parsed.ok) {
+              setError(
+                parsed.reason === "too_long"
+                  ? t("errors.hideReasonTooLong", {
+                      max: REVIEW_HIDE_REASON_MAX_LENGTH,
+                    })
+                  : t("errors.hideReasonInvalid"),
+              );
+              return;
+            }
+            runHide(true, parsed.reason);
+          }}
+        >
+          {isPending ? tc("processing") : t("hideSubmit")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={isPending}
+          onClick={() => {
+            setOpen(false);
+            setError(null);
+          }}
+        >
+          {tc("cancel")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function EditReviewForm({
   review,
   isPending,
@@ -163,23 +424,16 @@ function EditReviewForm({
   onSaved: () => void;
   /** Pin parent selection the first time the user edits. */
   onDirty: () => void;
-  mapActionError: (result: {
-    errorCode?: string;
-    details?: Record<string, unknown>;
-  }) => string;
+  mapActionError: MapActionError;
 }) {
   const t = useTranslations("campgrounds.CampgroundDetailsPage.reviews");
   const tc = useTranslations("common");
 
-  // Draft keyed by the props updatedAt it was based on. After save, keep the
-  // draft until refreshed props carry a new updatedAt (avoids snapback flash).
   const [draft, setDraft] = useState<{
     baseUpdatedAt: string;
     rating: number;
     body: string;
   } | null>(null);
-  // Baseline after a successful save (same fingerprint) so Save disables
-  // until the user edits again or refresh lands new props.
   const [saved, setSaved] = useState<{
     baseUpdatedAt: string;
     rating: number;
@@ -250,7 +504,6 @@ function EditReviewForm({
         return;
       }
 
-      // Keep draft until refresh lands a new updatedAt (no flash to old props).
       const next = {
         baseUpdatedAt: review.updatedAt,
         rating: ratingParsed.rating,
@@ -313,6 +566,8 @@ export default function CampgroundReviewsClient({
   myReviews,
   signedIn,
   signInHref,
+  canModerate,
+  flaggedReviewIds,
 }: Props) {
   const t = useTranslations("campgrounds.CampgroundDetailsPage.reviews");
   const tPage = useTranslations("campgrounds.CampgroundDetailsPage");
@@ -346,7 +601,23 @@ export default function CampgroundReviewsClient({
   const [body, setBody] = useState("");
   const [bookingIdDraft, setBookingIdDraft] = useState<string | null>(null);
 
-  // Append-only pages keyed by first-page fingerprint (refresh / edit resets).
+  const flaggedKey = useMemo(
+    () => [...flaggedReviewIds].sort().join(","),
+    [flaggedReviewIds],
+  );
+  const [seenFlaggedKey, setSeenFlaggedKey] = useState(flaggedKey);
+  const [flaggedIds, setFlaggedIds] = useState(
+    () => new Set(flaggedReviewIds),
+  );
+  if (flaggedKey !== seenFlaggedKey) {
+    setSeenFlaggedKey(flaggedKey);
+    setFlaggedIds(new Set(flaggedReviewIds));
+  }
+  const myReviewIds = useMemo(
+    () => new Set(myReviews.map((r) => r.id)),
+    [myReviews],
+  );
+
   const firstPageKey = reviewsPageKey(reviews);
   const [moreState, setMoreState] = useState<{
     pageKey: string;
@@ -361,18 +632,15 @@ export default function CampgroundReviewsClient({
     if (!activeMore || activeMore.extras.length === 0) return reviews;
     return [...reviews, ...activeMore.extras];
   }, [reviews, activeMore]);
-  // Prefer activeMore when present (even if nextCursor is null after the
-  // last page) so ?? doesn't fall back to the first-page cursor.
   const listHasMore = activeMore ? activeMore.hasMore : reviewsHasMore;
   const listNextCursor = activeMore ? activeMore.nextCursor : reviewsNextCursor;
+
   const bookingId = useMemo(() => {
     const ids = reviewableBookings.map((b) => b.bookingId);
     if (bookingIdDraft && ids.includes(bookingIdDraft)) return bookingIdDraft;
     return ids[0] ?? "";
   }, [reviewableBookings, bookingIdDraft]);
 
-  // Pin selection on first interaction so refresh / create doesn't jump.
-  // Default to oldest (RPC is created_at DESC) so a new create doesn't steal.
   const [editReviewIdDraft, setEditReviewIdDraft] = useState<string | null>(
     null,
   );
@@ -402,8 +670,6 @@ export default function CampgroundReviewsClient({
   );
 
   const editReviewOptions = useMemo(() => {
-    // One reference instant per memo pass so compact year omit is stable
-    // across options (and injectable in tests via formatStayLabel `now`).
     const now = new Date();
     return disambiguateEditReviewOptions(
       editableReviews.map((review) => ({
@@ -497,6 +763,7 @@ export default function CampgroundReviewsClient({
         campgroundId,
         afterCreatedAt: listNextCursor.createdAt,
         afterId: listNextCursor.id,
+        includeModeratorHidden: canModerate,
       });
 
       if (!result.success) {
@@ -612,7 +879,6 @@ export default function CampgroundReviewsClient({
               isPending={isPending}
               startTransition={startTransition}
               onSaved={() => {
-                // Drop extras so an edited page-2+ row isn't shown stale.
                 clearLoadedExtras();
                 router.refresh();
               }}
@@ -686,6 +952,38 @@ export default function CampgroundReviewsClient({
                       {review.body}
                     </p>
                   ) : null}
+                  <div className="flex flex-col gap-2 pt-1">
+                    {canModerate ? (
+                      <ModerateReviewControls
+                        review={review}
+                        isPending={isPending}
+                        startTransition={startTransition}
+                        mapActionError={mapActionError}
+                        onChanged={() => {
+                          clearLoadedExtras();
+                          router.refresh();
+                        }}
+                      />
+                    ) : null}
+                    {signedIn &&
+                    !myReviewIds.has(review.id) &&
+                    review.hiddenAt == null ? (
+                      <FlagReviewControls
+                        reviewId={review.id}
+                        alreadyFlagged={flaggedIds.has(review.id)}
+                        isPending={isPending}
+                        startTransition={startTransition}
+                        mapActionError={mapActionError}
+                        onFlagged={() => {
+                          setFlaggedIds((prev) => {
+                            const next = new Set(prev);
+                            next.add(review.id);
+                            return next;
+                          });
+                        }}
+                      />
+                    ) : null}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -694,7 +992,6 @@ export default function CampgroundReviewsClient({
             </p>
             {listHasMore ? (
               <div className="space-y-2 pt-1">
-                {/* ErrorAlert → Alert already uses role="alert". */}
                 {loadMoreError ? <ErrorAlert errorMsg={loadMoreError} /> : null}
                 <Button
                   type="button"

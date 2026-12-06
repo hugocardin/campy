@@ -5,10 +5,13 @@ import {
   clampReviewPageLimit,
   formatAverageRating,
   parseReviewBody,
+  parseReviewFlagReason,
+  parseReviewHideReason,
   parseReviewListCursor,
   parseReviewRating,
   planCampgroundReviewUpdate,
   REVIEW_BODY_MAX_LENGTH,
+  REVIEW_FLAG_REASON_MAX_LENGTH,
   REVIEW_RATING_MAX,
   REVIEW_RATING_MIN,
   roundAverageRating,
@@ -84,6 +87,47 @@ describe("parseReviewBody", () => {
 
   it("rejects non-strings", () => {
     assert.deepEqual(parseReviewBody(12), { ok: false, reason: "invalid" });
+  });
+});
+
+describe("parseReviewFlagReason", () => {
+  it("requires a non-empty trimmed reason", () => {
+    assert.deepEqual(parseReviewFlagReason(null), {
+      ok: false,
+      reason: "missing",
+    });
+    assert.deepEqual(parseReviewFlagReason("   "), {
+      ok: false,
+      reason: "missing",
+    });
+    assert.deepEqual(parseReviewFlagReason("Spam"), {
+      ok: true,
+      reason: "Spam",
+    });
+  });
+
+  it("rejects oversized reasons", () => {
+    assert.deepEqual(
+      parseReviewFlagReason("a".repeat(REVIEW_FLAG_REASON_MAX_LENGTH + 1)),
+      { ok: false, reason: "too_long" },
+    );
+  });
+});
+
+describe("parseReviewHideReason", () => {
+  it("allows empty as null", () => {
+    assert.deepEqual(parseReviewHideReason(null), {
+      ok: true,
+      reason: null,
+    });
+    assert.deepEqual(parseReviewHideReason(""), {
+      ok: true,
+      reason: null,
+    });
+    assert.deepEqual(parseReviewHideReason("Off-topic"), {
+      ok: true,
+      reason: "Off-topic",
+    });
   });
 });
 

@@ -15,8 +15,16 @@ export type CampgroundReview = {
   editedAt: string | null;
   /** Own-review loads only — used to hide uneditable edit forms. */
   bookingConfirmed?: boolean;
-  /** Own-review loads only — non-null when admin-hidden. */
+  /**
+   * Non-null when hidden from public list. Guests only see null rows;
+   * moderators may see hidden rows via RLS (#103).
+   */
   hiddenAt?: string | null;
+  /**
+   * Moderators only — whether the caller may unhide this review (#115).
+   * Owners: only hides they made; admin/platform_admin: any.
+   */
+  canUnhide?: boolean;
   /**
    * Own-review loads only — stay site + dates for edit-select labels (#112).
    * Never includes booking_id.

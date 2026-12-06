@@ -1,10 +1,13 @@
 "use server";
 
+import { canModerateCampgroundReviews } from "@/data/reviews/can-moderate-campground-reviews";
 import { loadMoreCampgroundReviews } from "@/data/reviews/get-campground-reviews";
 import type { CampgroundReview } from "@/entities/campground-review";
 import { redirectIfAccountDeleted } from "@/lib/bookings/account-deleted";
 import {
   parseReviewBody,
+  parseReviewFlagReason,
+  parseReviewHideReason,
   parseReviewRating,
   planCampgroundReviewUpdate,
   type CampgroundReviewsPage,
@@ -43,6 +46,8 @@ export type LoadMoreCampgroundReviewsInput = {
   campgroundId: string;
   afterCreatedAt: unknown;
   afterId: unknown;
+  /** Moderators: continue on table path so hidden rows stay reachable (#115). */
+  includeModeratorHidden?: unknown;
 };
 
 function revalidateReviewPages(campgroundId: string) {
@@ -159,8 +164,10 @@ export async function createCampgroundReviewAction(
 }
 
 /**
- * Next page of public reviews for a park (keyset on created_at, id).
+ * Next page of reviews for a park (keyset on created_at, id).
  * Does not revalidate — append-only client list (#103 pagination).
+ * Client `includeModeratorHidden` is a hint; the server re-checks
+ * `canModerateCampgroundReviews` before using the table path (#115).
  */
 export async function loadMoreCampgroundReviewsAction(
   input: LoadMoreCampgroundReviewsInput,
@@ -182,10 +189,22 @@ export async function loadMoreCampgroundReviewsAction(
       });
     }
 
-    return await loadMoreCampgroundReviews(campgroundId, {
-      createdAt: input.afterCreatedAt,
-      id: input.afterId,
-    });
+    let includeModeratorHidden = false;
+    if (input.includeModeratorHidden === true) {
+      const moderate = await canModerateCampgroundReviews(campgroundId);
+      includeModeratorHidden =
+        moderate.success && moderate.data === true;
+    }
+
+    return await loadMoreCampgroundReviews(
+      campgroundId,
+      {
+        createdAt: input.afterCreatedAt,
+        id: input.afterId,
+      },
+      undefined,
+      { includeModeratorHidden },
+    );
   } catch (err) {
     return handleUnexpectedError(err);
   }
@@ -270,6 +289,173 @@ export async function updateCampgroundReviewAction(
     const row = data as { id: string; campground_id: string };
     revalidateReviewPages(row.campground_id);
     return resultSuccess({ id: row.id });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export type FlagCampgroundReviewInput = {
+  reviewId: string;
+  reason: unknown;
+};
+
+/**
+ * Flag a public review (signed-in). One flag per user per review; rate-limited
+ * in SQL (#103).
+ */
+export async function flagCampgroundReviewAction(
+  input: FlagCampgroundReviewInput,
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+    }
+
+    if (!input || typeof input !== "object") {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "review_id",
+      });
+    }
+
+    const reviewId =
+      typeof input.reviewId === "string" ? input.reviewId.trim() : "";
+    if (!isUuid(reviewId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "review_id",
+      });
+    }
+
+    const reasonParsed = parseReviewFlagReason(input.reason);
+    if (!reasonParsed.ok) {
+      return resultError(
+        reasonParsed.reason === "missing"
+          ? CommonErrorCode.COMMON_MISSING_FIELD
+          : reasonParsed.reason === "too_long"
+            ? CommonErrorCode.COMMON_FIELD_TOO_LONG
+            : CommonErrorCode.COMMON_INVALID_FIELD,
+        { field: "reason" },
+      );
+    }
+
+    const { data, error } = await supabase.rpc("flag_campground_review", {
+      p_review_id: reviewId,
+      p_reason: reasonParsed.reason,
+    });
+
+    if (error) {
+      // Already flagged (unique) → treat as success so UI shows flagged state.
+      if (error.code === "23505") {
+        return resultSuccess({ id: reviewId });
+      }
+      const mapped = mapPostgrestError(error);
+      return redirectIfAccountDeleted(mapped);
+    }
+
+    if (typeof data !== "string" || !isUuid(data)) {
+      return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
+    }
+
+    // No revalidate — flag is not publicly visible; client updates local state.
+    return resultSuccess({ id: data });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export type SetCampgroundReviewHiddenInput = {
+  reviewId: string;
+  hide: boolean;
+  reason?: unknown;
+};
+
+/**
+ * Hide/unhide a review (park owner / admin / platform_admin). Audit fields set
+ * in SQL via `set_campground_review_hidden` (#103).
+ */
+export async function setCampgroundReviewHiddenAction(
+  input: SetCampgroundReviewHiddenInput,
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+    }
+
+    if (!input || typeof input !== "object") {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "review_id",
+      });
+    }
+
+    const reviewId =
+      typeof input.reviewId === "string" ? input.reviewId.trim() : "";
+    if (!isUuid(reviewId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "review_id",
+      });
+    }
+
+    if (typeof input.hide !== "boolean") {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "hide",
+      });
+    }
+
+    let hideReason: string | null = null;
+    if (input.hide) {
+      const reasonParsed = parseReviewHideReason(input.reason);
+      if (!reasonParsed.ok) {
+        return resultError(
+          reasonParsed.reason === "missing"
+            ? CommonErrorCode.COMMON_MISSING_FIELD
+            : reasonParsed.reason === "too_long"
+              ? CommonErrorCode.COMMON_FIELD_TOO_LONG
+              : CommonErrorCode.COMMON_INVALID_FIELD,
+          { field: "reason" },
+        );
+      }
+      hideReason = reasonParsed.reason;
+    }
+
+    const { data, error } = await supabase.rpc("set_campground_review_hidden", {
+      p_review_id: reviewId,
+      p_hide: input.hide,
+      p_reason: hideReason,
+    });
+
+    if (error) {
+      if (error.code === "P0002") {
+        return resultError(DbErrorCode.DB_NOT_FOUND);
+      }
+      const mapped = mapPostgrestError(error);
+      return redirectIfAccountDeleted(mapped);
+    }
+
+    if (typeof data !== "string" || !isUuid(data)) {
+      return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
+    }
+
+    const { data: reviewRow } = await supabase
+      .from("campground_reviews")
+      .select("campground_id")
+      .eq("id", reviewId)
+      .maybeSingle();
+    const campgroundId = (reviewRow as { campground_id?: string } | null)
+      ?.campground_id;
+    if (campgroundId && isUuid(campgroundId)) {
+      revalidateReviewPages(campgroundId);
+    }
+
+    return resultSuccess({ id: data });
   } catch (err) {
     return handleUnexpectedError(err);
   }

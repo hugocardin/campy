@@ -3,7 +3,7 @@ import { isIsoDateString } from "@/lib/site-availability-blocks";
 
 /** Public columns — no user_id / booking_id (#102 privacy). */
 export const REVIEW_SELECT =
-  "id, campground_id, rating, body, author_display_name, created_at, updated_at, edited_at" as const;
+  "id, campground_id, rating, body, author_display_name, created_at, updated_at, edited_at, hidden_at" as const;
 
 /**
  * Row shape for public SELECT and `my_campground_reviews` RPC.

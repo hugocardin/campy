@@ -211,6 +211,8 @@ Schema: `user_id` NOT NULL + FK → `profiles(id)` **ON DELETE RESTRICT** (inten
 | `U0002` | `bookings_pending_hold_guard` (open pending cap) | `DB_TOO_MANY_PENDING_HOLDS` |
 | `U0003` | `site_availability_blocks_refuse_live_bookings` | `DB_AVAILABILITY_BLOCK_HAS_BOOKINGS` |
 | `U0004` | `bookings_refuse_blocked_dates` | `DB_DATES_UNAVAILABLE` |
+| `U0005` | `campground_reviews_*` / `campground_review_flags_*` (DETAIL varies) | `DB_REVIEW_NOT_ELIGIBLE` / `DB_REVIEW_OWN_PARK` / `DB_REVIEW_FLAG_NOT_ALLOWED` |
+| `U0006` | `campground_review_flags` rate limit | `DB_REVIEW_FLAG_RATE_LIMITED` |
 
 Built-in codes the app also maps for bookings: `23P01` + message contains `bookings_no_overlap` → `DB_DATES_UNAVAILABLE`; `23P01` + `site_availability_blocks_no_overlap` → `DB_AVAILABILITY_BLOCK_OVERLAP`; FK miss on `user_id` → `23503` / `DB_INVALID_REFERENCE`.
 

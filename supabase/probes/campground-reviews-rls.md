@@ -14,6 +14,11 @@ Migrations:
 - `20261206024019_campground_reviews_list_pagination.sql` — public list keyset RPC + index `(campground_id, created_at DESC, id DESC)` (#103 pagination)
 - `20261206024305_campground_reviews_my_reviews_left_join.sql` — LEFT JOIN bookings/sites so edit list never drops rows
 - `20261206024732_campground_reviews_list_pagination_public_predicate.sql` — explicit public predicate + row-value keyset + RAISE on p_limit (#114 review)
+- `20261206024118_campground_review_flags_moderation.sql` — flags table + hide/unhide RPC (#103)
+- `20261206025204_campground_review_flags_moderation_review_fix.sql` — review-fix (grants, transitions)
+- `20261206025942_campground_review_flags_moderation_owner_unhide.sql` — owner may only unhide own hides
+- `20261206030453_campground_review_can_unhide.sql` — `campground_reviews_can_unhide` for UI gating
+- `20261206030901_campground_review_can_unhide_moderate_only.sql` — can_unhide returns only moderatable hidden rows
 
 ## Policy matrix (public list)
 
@@ -208,7 +213,7 @@ SELECT pg_get_functiondef('public.my_campground_reviews(uuid)'::regprocedure);
 -- expect LEFT JOIN public.bookings / LEFT JOIN public.sites
 ```
 
-## 5. `edited_at` rules (#103 / #111)
+## 7. `edited_at` rules (#103 / #111)
 
 Trigger bumps `edited_at` only when the **row owner** changes `rating` or
 `body` (after normalize). Admin hide, anonymize, and `booking_confirmed` sync
@@ -416,6 +421,39 @@ SELECT id FROM public.list_public_campground_reviews(
   park, 1, same_ts, page1_id);
 -- page2 id = middle
 */
+
+ROLLBACK;
+```
+
+## 6. Flags + moderation (#103 / #115)
+
+Migrations tip: `20261206024118` → `25204` → `25942` → `30453` → `30901`.
+
+| Actor | Flag insert (RPC) | Hide/unhide RPC | See hidden reviews | Flags SELECT |
+| --- | --- | --- | --- | --- |
+| **anon** | no | no | no | no |
+| **auth guest** | own; not own review; public only; 10/hour | no | no | own rows |
+| **park owner** | yes (+ `is_owner_flag`) | yes (own parks; may only unhide own hides; UI uses `campground_reviews_can_unhide`) | yes (confirmed only) | own flags only |
+| **admin** | yes | yes (any park; global role) | yes (confirmed only) | own flags only |
+| **platform_admin** | yes | yes (any park) | yes (confirmed only) | all flags |
+
+```sql
+BEGIN;
+
+-- Expect helpers:
+SELECT public.can_moderate_campground_reviews('<campground_id>'::uuid);
+-- true for owner/admin/platform_admin JWT; false otherwise
+
+-- Flag (as authenticated guest JWT, not the review author):
+SELECT public.flag_campground_review('<review_id>'::uuid, 'Inappropriate content');
+-- expect uuid; second call → 23505; self-flag → U0005 DETAIL self_flag
+
+-- Hide (as owner/admin JWT):
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, true, 'Spam');
+-- hidden_at/by set; open flags → actioned; public SELECT drops the row
+
+SELECT public.set_campground_review_hidden('<review_id>'::uuid, false, NULL);
+-- clears hidden_at/by/reason
 
 ROLLBACK;
 ```

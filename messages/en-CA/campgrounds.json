@@ -197,11 +197,27 @@
       "anonymousAuthor": "Guest",
       "noEligibleStay": "Reviews are available after a confirmed stay that has ended.",
       "signInToReview": "Sign in to leave a review",
+      "flagOpen": "Flag review",
+      "flagReasonLabel": "Why are you flagging this review?",
+      "flagReasonPlaceholder": "Briefly describe the issue",
+      "flagSubmit": "Submit flag",
+      "flaggedLabel": "You flagged this review",
+      "hideOpen": "Hide review",
+      "hideReasonLabel": "Reason for hiding (optional)",
+      "hideReasonPlaceholder": "Optional note for the moderation record",
+      "hideSubmit": "Hide from public",
+      "unhideSubmit": "Unhide review",
+      "hiddenLabel": "Hidden from guests",
+      "hiddenByOtherModerator": "Hidden by another moderator",
       "errors": {
         "ratingRequired": "Choose a rating from 1 to 5.",
         "bodyTooLong": "Keep your review under {max} characters.",
         "bodyInvalid": "That review text isn't valid. Please edit and try again.",
-        "bookingRequired": "Choose which stay you're reviewing."
+        "bookingRequired": "Choose which stay you're reviewing.",
+        "flagReasonRequired": "Enter a short reason for the flag.",
+        "flagReasonTooLong": "Keep the flag reason under {max} characters.",
+        "hideReasonInvalid": "That hide reason isn't valid. Please edit and try again.",
+        "hideReasonTooLong": "Keep the hide reason under {max} characters."
       }
     },
     "bookmark": {
