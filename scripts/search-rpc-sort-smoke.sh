@@ -13,10 +13,12 @@
 #   ./scripts/search-rpc-sort-smoke.sh --reset # alias of --local
 #
 # Modes:
-#   --local (default)  Boot postgis/postgis:17-3.5, load
+#   --local (default)  Boot postgis/postgis:17-3.5 (CI pins by digest via
+#                      SEARCH_RPC_SMOKE_POSTGIS_IMAGE), load
 #                      supabase/tests/fixtures/search-rpc-smoke/, apply
 #                      supabase/migrations newer than MIGRATION_WATERMARK,
-#                      run smoke. No GitHub / live secrets. Requires docker + psql.
+#                      run smoke. No GitHub / live secrets. Requires docker +
+#                      psql 17 (PGDG; matches pg_dump fixtures).
 #   --live             Use $DATABASE_URL (e.g. SEARCH_RPC_SMOKE_DATABASE_URL
 #                      for search_smoke LOGIN). Skip when unset in CI.
 #

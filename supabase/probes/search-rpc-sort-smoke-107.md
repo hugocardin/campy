@@ -37,17 +37,21 @@ login may use `default_transaction_read_only = on`.
 ## Why a fixture (not migration `db reset`)
 
 Migrations assume a pre-existing hosted catalog (`CREATE TABLE` for parks/sites
-is absent). Local CI therefore boots `postgis/postgis:17-3.5`, loads a schema
-snapshot under `supabase/tests/fixtures/search-rpc-smoke/`, seeds one active
-park, **applies every `supabase/migrations/*.sql` newer than
-`MIGRATION_WATERMARK`** (watermark from live `schema_migrations`, preferring
-`max(version)` that has a matching file in the repo), proves the
-`extensions.*` layout with a read-only SELECT (`unaccent` /
+is absent). Local CI therefore boots `postgis/postgis:17-3.5` (**digest-pinned**
+via `SEARCH_RPC_SMOKE_POSTGIS_IMAGE` in CI; #129), loads a schema snapshot under
+`supabase/tests/fixtures/search-rpc-smoke/`, seeds **two** active parks (plus one
+visible review for the non-null rating path), **applies every
+`supabase/migrations/*.sql` newer than `MIGRATION_WATERMARK`** (watermark from
+live `schema_migrations`, preferring `max(version)` that has a matching file in
+the repo), proves the `extensions.*` layout with a read-only SELECT (`unaccent` /
 `word_similarity` / `OPERATOR(extensions.<%)` — no CREATE OR REPLACE),
-then runs the smoke SQL. Bootstrap installs `pg_trgm` / `unaccent` into
-schema `extensions` (prod layout) and stubs `cron.schedule` /
-`cron.unschedule`. Refresh dumps with
-`scripts/refresh-search-rpc-smoke-fixture.sh` when live schema drifts.
+then runs the smoke SQL (including `name` / `name-desc` order asserts when the
+seed UUIDs are present). Bootstrap installs `pg_trgm` / `unaccent` into schema
+`extensions` (prod layout) and stubs `cron.schedule` / `cron.unschedule`. CI uses
+`postgresql-client-17` from PGDG. Refresh dumps with
+`scripts/refresh-search-rpc-smoke-fixture.sh` when live schema drifts (`04_grants`
+comes from filtered `public` + `search_private` ACL dumps — no hand-written
+`search_private` block).
 
 ## Dedicated smoke login (live Campy, optional)
 

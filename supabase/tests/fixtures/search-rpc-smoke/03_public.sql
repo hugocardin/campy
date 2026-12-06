@@ -248,6 +248,25 @@ COMMENT ON FUNCTION public._campy_normalize_profile_email(p_user_id uuid, p_auth
 
 
 --
+-- Name: _campy_owner_hide_blocked(timestamp with time zone, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public._campy_owner_hide_blocked(p_elevated_unhide_at timestamp with time zone, p_caller_elevated boolean) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    AS $$
+  SELECT (NOT COALESCE(p_caller_elevated, false))
+    AND p_elevated_unhide_at IS NOT NULL;
+$$;
+
+
+--
+-- Name: FUNCTION _campy_owner_hide_blocked(p_elevated_unhide_at timestamp with time zone, p_caller_elevated boolean); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public._campy_owner_hide_blocked(p_elevated_unhide_at timestamp with time zone, p_caller_elevated boolean) IS 'Hugo L2.4a: true when a non-elevated caller must not hide because elevated_unhide_at is set. Shared by campground_reviews_can_hide, campground_reviews_moderation_caps, and set_campground_review_hidden (#103/#127). Does not check hide_rate_limited.';
+
+
+--
 -- Name: _campy_profile_is_live(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1367,7 +1386,7 @@ BEGIN
   END IF;
 
   -- Cap batch size — keep in sync with TS CAMPGROUND_REVIEWS_RPC_LIMIT_MAX
-  -- (PAGE_LIMIT + 1 = 51). Same bound as campground_reviews_can_unhide.
+  -- (PAGE_LIMIT + 1 = 51). Same bound as campground_reviews_moderation_caps.
   IF cardinality(p_review_ids) > 51 THEN
     RAISE EXCEPTION 'campground_reviews_can_hide p_review_ids too long'
       USING ERRCODE = '22023';
@@ -1379,8 +1398,7 @@ BEGIN
   SELECT
     r.id AS review_id,
     (
-      v_elevated
-      OR r.elevated_unhide_at IS NULL
+      NOT public._campy_owner_hide_blocked(r.elevated_unhide_at, v_elevated)
     ) AS can_hide
   FROM public.campground_reviews AS r
   WHERE r.id = ANY (p_review_ids)
@@ -1394,7 +1412,7 @@ $$;
 -- Name: FUNCTION campground_reviews_can_hide(p_review_ids uuid[]); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.campground_reviews_can_hide(p_review_ids uuid[]) IS 'Moderator pre-signal: whether each visible review is not blocked by the elevated-approval / keep-visible stamp (#103/#126). Only returns visible rows the caller may moderate (no existence leak). Elevated (is_support_admin) → true; owner → true only when elevated_unhide_at IS NULL. Does not check hide_rate_limited (submit RPC remains authoritative). Does not expose elevated_unhide_at. Empty when unauthenticated.';
+COMMENT ON FUNCTION public.campground_reviews_can_hide(p_review_ids uuid[]) IS 'Moderator pre-signal: whether each visible review is not blocked by the elevated-approval / keep-visible stamp (#103/#126/#127). Uses shared _campy_owner_hide_blocked (same gate as set_campground_review_hidden). Only returns visible rows the caller may moderate (no existence leak). Does not check hide_rate_limited (submit RPC remains authoritative). Prefer campground_reviews_moderation_caps for new callers. Does not expose elevated_unhide_at. Empty when unauthenticated.';
 
 
 --
@@ -1448,6 +1466,66 @@ $$;
 --
 
 COMMENT ON FUNCTION public.campground_reviews_can_unhide(p_review_ids uuid[]) IS 'For moderators: whether the caller may unhide each review (#115/#103d/#124). Only returns hidden rows the caller may moderate (no existence leak). Elevated (is_support_admin) → any; owner → only own hides stamped hidden_by_role=owner and hidden_by = caller (uid-based V1; not elevated / demoted-admin). Does not expose hidden_by. Empty when unauthenticated.';
+
+
+--
+-- Name: campground_reviews_moderation_caps(uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.campground_reviews_moderation_caps(p_review_ids uuid[]) RETURNS TABLE(review_id uuid, can_hide boolean, can_unhide boolean)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_uid uuid := (SELECT auth.uid());
+  v_elevated boolean;
+BEGIN
+  IF v_uid IS NULL OR NOT public._campy_caller_is_live() THEN
+    RETURN;
+  END IF;
+
+  IF p_review_ids IS NULL OR cardinality(p_review_ids) = 0 THEN
+    RETURN;
+  END IF;
+
+  -- Cap batch size — keep in sync with TS CAMPGROUND_REVIEWS_RPC_LIMIT_MAX
+  -- (PAGE_LIMIT + 1 = 51). Single bound for both caps.
+  IF cardinality(p_review_ids) > 51 THEN
+    RAISE EXCEPTION 'campground_reviews_moderation_caps p_review_ids too long'
+      USING ERRCODE = '22023';
+  END IF;
+
+  v_elevated := public.is_support_admin();
+
+  RETURN QUERY
+  SELECT
+    r.id AS review_id,
+    (
+      r.hidden_at IS NULL
+      AND NOT public._campy_owner_hide_blocked(r.elevated_unhide_at, v_elevated)
+    ) AS can_hide,
+    (
+      r.hidden_at IS NOT NULL
+      AND (
+        v_elevated
+        OR (
+          r.hidden_by IS NOT DISTINCT FROM v_uid
+          AND r.hidden_by_role IS NOT DISTINCT FROM 'owner'
+        )
+      )
+    ) AS can_unhide
+  FROM public.campground_reviews AS r
+  WHERE r.id = ANY (p_review_ids)
+    AND public.can_moderate_campground_reviews(r.campground_id);
+END;
+$$;
+
+
+--
+-- Name: FUNCTION campground_reviews_moderation_caps(p_review_ids uuid[]); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.campground_reviews_moderation_caps(p_review_ids uuid[]) IS 'Moderator pre-signal: can_hide + can_unhide in one pass (#103/#127). Only returns rows the caller may moderate (no existence leak). can_hide: elevated-approval / keep-visible stamp only (via _campy_owner_hide_blocked); does not check hide_rate_limited. can_unhide: elevated → any; owner → own hides stamped hidden_by_role=owner. Single CAMPGROUND_REVIEWS_RPC_LIMIT_MAX (=51) batch cap. Empty when unauthenticated. Does not expose hidden_by / elevated_unhide_at.';
 
 
 --
@@ -4754,10 +4832,8 @@ BEGIN
       RETURN p_review_id;
     END IF;
 
-    -- Hugo L2.4a: elevated approval of this content — owners may not hide
-    -- again until the guest edits (clears elevated_unhide_at).
-    IF NOT v_caller_elevated
-       AND v_elevated_unhide_at IS NOT NULL THEN
+    -- Hugo L2.4a: shared with can_hide / moderation_caps pre-signal.
+    IF public._campy_owner_hide_blocked(v_elevated_unhide_at, v_caller_elevated) THEN
       RAISE EXCEPTION 'set_campground_review_hidden cannot hide after elevated unhide'
         USING ERRCODE = '42501',
               DETAIL = 'cannot_hide_elevated_unhide';
@@ -4940,7 +5016,7 @@ $$;
 -- Name: FUNCTION set_campground_review_hidden(p_review_id uuid, p_hide boolean, p_reason text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.set_campground_review_hidden(p_review_id uuid, p_hide boolean, p_reason text) IS 'Hide/unhide for park owner / admin / platform_admin (#103/#115/L2.4/#117/#119/#103d/#124/L2.4a). Hide requires a non-empty reason. Non-elevated unhide is uid-based (V1). Elevated stamp → cannot_unhide_elevated_hide; other hider → cannot_unhide_others_hide. Elevated unhide stamps elevated_unhide_at; elevated hide clears it (reverses keep-visible approval). Non-elevated hide blocked while stamp set (DETAIL cannot_hide_elevated_unhide) until guest edits. Preserve hide_rate_limited / scoped reopen / elevated dismiss.';
+COMMENT ON FUNCTION public.set_campground_review_hidden(p_review_id uuid, p_hide boolean, p_reason text) IS 'Hide/unhide for park owner / admin / platform_admin (#103/#115/L2.4/#117/#119/#103d/#124/L2.4a/#127). Hide requires a non-empty reason. Non-elevated unhide is uid-based (V1). Elevated stamp → cannot_unhide_elevated_hide; other hider → cannot_unhide_others_hide. Elevated unhide stamps elevated_unhide_at; elevated hide clears it (reverses keep-visible approval). Non-elevated hide blocked while stamp set via _campy_owner_hide_blocked (DETAIL cannot_hide_elevated_unhide) until guest edits. Preserve hide_rate_limited / scoped reopen / elevated dismiss.';
 
 
 --

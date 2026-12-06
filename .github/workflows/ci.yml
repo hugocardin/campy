@@ -78,6 +78,10 @@ jobs:
     name: Search RPC sort-key smoke
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # Pin postgis/postgis:17-3.5 by digest (#129) — moving tag must not float the gate.
+      # Index digest from Docker Hub tag 17-3.5 (linux/amd64 resolves under this).
+      SEARCH_RPC_SMOKE_POSTGIS_IMAGE: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
 
     steps:
       - name: Checkout
@@ -85,8 +89,19 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install PostgreSQL client
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      # Match pg_dump 17 fixtures (#129). Distro postgresql-client on ubuntu-24.04 is 16.
+      - name: Install PostgreSQL 17 client (PGDG)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq curl ca-certificates gnupg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo gpg --dearmor -o /usr/share/keyrings/postgresql.gpg
+          echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(. /etc/os-release; echo "$VERSION_CODENAME")-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          psql --version
 
       - name: Run local search RPC sort-key smoke
         run: ./scripts/search-rpc-sort-smoke.sh --local
@@ -111,9 +126,19 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install PostgreSQL client
+      - name: Install PostgreSQL 17 client (PGDG)
         if: env.DATABASE_URL != ''
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq curl ca-certificates gnupg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo gpg --dearmor -o /usr/share/keyrings/postgresql.gpg
+          echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(. /etc/os-release; echo "$VERSION_CODENAME")-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          psql --version
 
       - name: Run live search RPC sort-key smoke
         if: env.DATABASE_URL != ''

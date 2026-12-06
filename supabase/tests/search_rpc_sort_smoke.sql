@@ -1,4 +1,4 @@
--- Search RPC sort-key smoke (#107).
+-- Search RPC sort-key smoke (#107 / #129).
 --
 -- Calls public.search_campgrounds (list) and public.search_campgrounds_near once
 -- per CAMPGROUND_SORT_KEYS entry as anon and as authenticated — unfiltered and
@@ -6,6 +6,9 @@
 -- guest_count_norm and related branches actually run.
 -- Catches missing columns / EXECUTE grants / security_invoker RLS regressions
 -- (e.g. the near-RPC guest_count_norm break that shipped without CI signal).
+--
+-- Local fixture (#129): when both seeded parks are present, also assert
+-- name vs name-desc ordering and a non-null average_rating on sort_key=rating.
 --
 -- Keep sort_keys below in sync with lib/campground-search.ts CAMPGROUND_SORT_KEYS.
 -- scripts/search-rpc-sort-smoke.sh (+ lib/search-rpc-sort-smoke-sync.test.ts)
@@ -42,6 +45,7 @@ DECLARE
   near_n_f bigint;
   catalog_n bigint;
   expect_rows boolean;
+  fixture_seeded boolean;
   origin_lat double precision;
   origin_lng double precision;
   -- Match search_campgrounds_near clamp: least(greatest(radius_raw, 0), 200000).
@@ -57,6 +61,12 @@ DECLARE
   err_state text;
   err_msg text;
   err_detail text;
+  name_asc text;
+  name_desc text;
+  rating_avg numeric;
+  -- Fixed UUIDs from supabase/tests/fixtures/search-rpc-smoke/05_seed.sql
+  seed_park_a uuid := '11111111-1111-4111-8111-111111111111';
+  seed_park_b uuid := '44444444-4444-4444-8444-444444444444';
 BEGIN
   IF cardinality(sort_keys) IS NULL OR cardinality(sort_keys) = 0 THEN
     RAISE EXCEPTION 'sort_keys must be non-empty';
@@ -74,6 +84,17 @@ BEGIN
     AND location IS NOT NULL;
 
   expect_rows := catalog_n > 0;
+
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.campgrounds AS a
+    JOIN public.campgrounds AS b ON true
+    WHERE a.id = seed_park_a
+      AND b.id = seed_park_b
+      AND a.active
+      AND b.active
+  )
+  INTO fixture_seeded;
 
   SELECT public.ST_Y(c.location::geometry), public.ST_X(c.location::geometry)
   INTO origin_lat, origin_lng
@@ -230,6 +251,61 @@ BEGIN
         role_name, sort_key, list_n, near_n, list_n_f, near_n_f,
         origin_lat, origin_lng;
     END LOOP;
+
+    -- #129 fixture hardening: order + non-null rating (local seed parks only).
+    IF fixture_seeded THEN
+      BEGIN
+        SELECT s.name INTO name_asc
+        FROM public.search_campgrounds(
+          sort_key := 'name',
+          result_limit := 1
+        ) AS s;
+        SELECT s.name INTO name_desc
+        FROM public.search_campgrounds(
+          sort_key := 'name-desc',
+          result_limit := 1
+        ) AS s;
+        SELECT s.average_rating INTO rating_avg
+        FROM public.search_campgrounds(
+          sort_key := 'rating',
+          result_limit := 1
+        ) AS s;
+      EXCEPTION
+        WHEN OTHERS THEN
+          GET STACKED DIAGNOSTICS
+            err_state = RETURNED_SQLSTATE,
+            err_msg = MESSAGE_TEXT,
+            err_detail = PG_EXCEPTION_DETAIL;
+          RAISE EXCEPTION
+            'fixture order/rating asserts failed as % sqlstate=%: % (detail: %)',
+            role_name,
+            err_state,
+            err_msg,
+            coalesce(err_detail, '');
+      END;
+
+      IF name_asc IS DISTINCT FROM 'Alpha Smoke Park' THEN
+        RAISE EXCEPTION
+          'expected name ASC first=Alpha Smoke Park as %, got %',
+          role_name,
+          name_asc;
+      END IF;
+      IF name_desc IS DISTINCT FROM 'Smoke Test Park' THEN
+        RAISE EXCEPTION
+          'expected name-desc first=Smoke Test Park as %, got %',
+          role_name,
+          name_desc;
+      END IF;
+      IF rating_avg IS NULL THEN
+        RAISE EXCEPTION
+          'expected non-null average_rating on sort_key=rating as % (seeded review)',
+          role_name;
+      END IF;
+
+      RAISE NOTICE
+        'ok fixture order/rating role=% name_asc=% name_desc=% rating_avg=%',
+        role_name, name_asc, name_desc, rating_avg;
+    END IF;
   END LOOP;
 
   EXECUTE 'RESET ROLE';

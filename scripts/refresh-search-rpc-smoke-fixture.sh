@@ -49,8 +49,11 @@ pg_dump "$DATABASE_URL" --schema-only --no-owner --no-acl --schema=search_privat
   -f "$TMP/search_private.sql"
 pg_dump "$DATABASE_URL" --schema-only --no-owner --no-acl --schema=public \
   -f "$TMP/public.sql"
+# ACL dumps (filtered into 04_grants.sql) — public + search_private.
 pg_dump "$DATABASE_URL" --schema-only --no-owner --schema=public \
   -f "$TMP/public_with_acl.sql"
+pg_dump "$DATABASE_URL" --schema-only --no-owner --schema=search_private \
+  -f "$TMP/search_private_with_acl.sql"
 
 echo "Reading live schema_migrations versions…"
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc \
@@ -75,43 +78,35 @@ adapt(tmp / "private.sql", out / "01_private.sql")
 adapt(tmp / "search_private.sql", out / "02_search_private.sql")
 adapt(tmp / "public.sql", out / "03_public.sql")
 
-acl = (tmp / "public_with_acl.sql").read_text()
-acl = re.sub(r"^\\restrict .*$", "", acl, flags=re.M)
-acl = re.sub(r"^\\unrestrict .*$", "", acl, flags=re.M)
 # Match grantee/grantor roles only (not object-name substrings).
 skip_role = re.compile(
     r"\b(?:TO|FROM|FOR ROLE)\s+(?:supabase_admin|dashboard_user|"
     r"supabase_auth_admin|supabase_storage_admin|authenticator)\b"
 )
-# Parked (#129): overload present in live ACL dump but absent from schema dump.
-skip_objects = re.compile(r"\bcampground_reviews_can_hide\b")
+
+def acl_lines(src: Path) -> list[str]:
+    text = src.read_text()
+    text = re.sub(r"^\\restrict .*$", "", text, flags=re.M)
+    text = re.sub(r"^\\unrestrict .*$", "", text, flags=re.M)
+    kept: list[str] = []
+    for line in text.splitlines():
+        if not (
+            line.startswith("GRANT ")
+            or line.startswith("REVOKE ")
+            or line.startswith("ALTER DEFAULT PRIVILEGES")
+        ):
+            continue
+        if skip_role.search(line):
+            continue
+        kept.append(line)
+    return kept
 
 lines = [
-    "-- Filtered ACLs from live public schema (+ search_private).",
+    "-- Filtered ACLs from live public + search_private schema dumps.",
     "-- Loader requires ON_ERROR_STOP=1 (no silent grant failures).",
-    "-- skip campground_reviews_can_hide: ACL overload absent from schema dump",
-    "-- (parked in #129; prefer cleanup migration over loader tolerance).",
 ]
-for line in acl.splitlines():
-    if not (
-        line.startswith("GRANT ")
-        or line.startswith("REVOKE ")
-        or line.startswith("ALTER DEFAULT PRIVILEGES")
-    ):
-        continue
-    if skip_role.search(line) or skip_objects.search(line):
-        continue
-    lines.append(line)
-
-lines += [
-    "GRANT USAGE ON SCHEMA search_private TO anon;",
-    "GRANT USAGE ON SCHEMA search_private TO authenticated;",
-    "GRANT USAGE ON SCHEMA search_private TO service_role;",
-    "REVOKE ALL ON FUNCTION search_private.site_stay_is_free(uuid, date, date) FROM PUBLIC;",
-    "GRANT ALL ON FUNCTION search_private.site_stay_is_free(uuid, date, date) TO anon;",
-    "GRANT ALL ON FUNCTION search_private.site_stay_is_free(uuid, date, date) TO authenticated;",
-    "GRANT ALL ON FUNCTION search_private.site_stay_is_free(uuid, date, date) TO service_role;",
-]
+lines += acl_lines(tmp / "public_with_acl.sql")
+lines += acl_lines(tmp / "search_private_with_acl.sql")
 (out / "04_grants.sql").write_text("\n".join(lines) + "\n")
 
 # Watermark from live schema_migrations (not checkout filename max).

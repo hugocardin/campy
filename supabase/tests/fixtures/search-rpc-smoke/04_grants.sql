@@ -1,7 +1,5 @@
--- Filtered ACLs from live public schema (+ search_private).
+-- Filtered ACLs from live public + search_private schema dumps.
 -- Loader requires ON_ERROR_STOP=1 (no silent grant failures).
--- skip campground_reviews_can_hide: ACL overload absent from schema dump
--- (parked in #129; prefer cleanup migration over loader tolerance).
 GRANT USAGE ON SCHEMA public TO postgres;
 GRANT USAGE ON SCHEMA public TO anon;
 GRANT USAGE ON SCHEMA public TO authenticated;
@@ -21,6 +19,8 @@ REVOKE ALL ON FUNCTION public._campy_normalize_owner_reply(p_reply text) FROM PU
 GRANT ALL ON FUNCTION public._campy_normalize_owner_reply(p_reply text) TO service_role;
 REVOKE ALL ON FUNCTION public._campy_normalize_profile_email(p_user_id uuid, p_auth_email text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public._campy_normalize_profile_email(p_user_id uuid, p_auth_email text) TO service_role;
+REVOKE ALL ON FUNCTION public._campy_owner_hide_blocked(p_elevated_unhide_at timestamp with time zone, p_caller_elevated boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public._campy_owner_hide_blocked(p_elevated_unhide_at timestamp with time zone, p_caller_elevated boolean) TO service_role;
 REVOKE ALL ON FUNCTION public._campy_profile_is_live(p_user_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public._campy_profile_is_live(p_user_id uuid) TO service_role;
 REVOKE ALL ON FUNCTION public._campy_write_caller_allowed() FROM PUBLIC;
@@ -63,9 +63,15 @@ GRANT ALL ON FUNCTION public.campground_review_flags_before_insert() TO authenti
 GRANT ALL ON FUNCTION public.campground_review_flags_before_insert() TO service_role;
 REVOKE ALL ON FUNCTION public.campground_reviews_before_write() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.campground_reviews_before_write() TO service_role;
+REVOKE ALL ON FUNCTION public.campground_reviews_can_hide(p_review_ids uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.campground_reviews_can_hide(p_review_ids uuid[]) TO authenticated;
+GRANT ALL ON FUNCTION public.campground_reviews_can_hide(p_review_ids uuid[]) TO service_role;
 REVOKE ALL ON FUNCTION public.campground_reviews_can_unhide(p_review_ids uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.campground_reviews_can_unhide(p_review_ids uuid[]) TO authenticated;
 GRANT ALL ON FUNCTION public.campground_reviews_can_unhide(p_review_ids uuid[]) TO service_role;
+REVOKE ALL ON FUNCTION public.campground_reviews_moderation_caps(p_review_ids uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.campground_reviews_moderation_caps(p_review_ids uuid[]) TO authenticated;
+GRANT ALL ON FUNCTION public.campground_reviews_moderation_caps(p_review_ids uuid[]) TO service_role;
 REVOKE ALL ON FUNCTION public.campground_reviews_sync_booking_confirmed() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.campground_reviews_sync_booking_confirmed() TO service_role;
 REVOKE ALL ON FUNCTION public.campground_search_prepare() FROM PUBLIC;
@@ -418,8 +424,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO service_role;
 GRANT USAGE ON SCHEMA search_private TO anon;
 GRANT USAGE ON SCHEMA search_private TO authenticated;
-GRANT USAGE ON SCHEMA search_private TO service_role;
-REVOKE ALL ON FUNCTION search_private.site_stay_is_free(uuid, date, date) FROM PUBLIC;
-GRANT ALL ON FUNCTION search_private.site_stay_is_free(uuid, date, date) TO anon;
-GRANT ALL ON FUNCTION search_private.site_stay_is_free(uuid, date, date) TO authenticated;
-GRANT ALL ON FUNCTION search_private.site_stay_is_free(uuid, date, date) TO service_role;
+REVOKE ALL ON FUNCTION search_private.site_stay_is_free(p_site_id uuid, p_check_in date, p_check_out date) FROM PUBLIC;
+GRANT ALL ON FUNCTION search_private.site_stay_is_free(p_site_id uuid, p_check_in date, p_check_out date) TO anon;
+GRANT ALL ON FUNCTION search_private.site_stay_is_free(p_site_id uuid, p_check_in date, p_check_out date) TO authenticated;
+GRANT ALL ON FUNCTION search_private.site_stay_is_free(p_site_id uuid, p_check_in date, p_check_out date) TO service_role;
