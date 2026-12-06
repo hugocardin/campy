@@ -1,5 +1,6 @@
 "use server";
 
+import { canModerateCampgroundReviews } from "@/data/reviews/can-moderate-campground-reviews";
 import { loadMoreCampgroundReviews } from "@/data/reviews/get-campground-reviews";
 import type { CampgroundReview } from "@/entities/campground-review";
 import { redirectIfAccountDeleted } from "@/lib/bookings/account-deleted";
@@ -165,7 +166,8 @@ export async function createCampgroundReviewAction(
 /**
  * Next page of reviews for a park (keyset on created_at, id).
  * Does not revalidate — append-only client list (#103 pagination).
- * Pass `includeModeratorHidden` so owners/admins keep seeing hidden rows.
+ * Client `includeModeratorHidden` is a hint; the server re-checks
+ * `canModerateCampgroundReviews` before using the table path (#115).
  */
 export async function loadMoreCampgroundReviewsAction(
   input: LoadMoreCampgroundReviewsInput,
@@ -187,6 +189,13 @@ export async function loadMoreCampgroundReviewsAction(
       });
     }
 
+    let includeModeratorHidden = false;
+    if (input.includeModeratorHidden === true) {
+      const moderate = await canModerateCampgroundReviews(campgroundId);
+      includeModeratorHidden =
+        moderate.success && moderate.data === true;
+    }
+
     return await loadMoreCampgroundReviews(
       campgroundId,
       {
@@ -194,9 +203,7 @@ export async function loadMoreCampgroundReviewsAction(
         id: input.afterId,
       },
       undefined,
-      {
-        includeModeratorHidden: input.includeModeratorHidden === true,
-      },
+      { includeModeratorHidden },
     );
   } catch (err) {
     return handleUnexpectedError(err);
