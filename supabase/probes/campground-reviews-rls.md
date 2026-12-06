@@ -32,6 +32,7 @@ Migrations:
 - `20261206041144_owner_hide_flag_history_review_fix.sql` — trusted-path trigger forces `source=owner_hide_audit` (DEFAULT `'report'` runs before BEFORE INSERT) (#119)
 - `20261206041236_owner_hide_flag_history_review_round2.sql` — owner_hide_audit append rate-cap (5/hour/review+owner); document open-only backfill count=0 (#119)
 - `20261206041546_owner_hide_flag_history_review_round3.sql` — hide-cap DETAIL `hide_rate_limited`; scoped unhide reopen of actioned `source=report` (created_at ≤ hide; no edit after hide) — canonical hide RPC (#119; sync #120)
+- `20261206041730_owner_hide_flag_history_review_round4.sql` — restore canonical hide RPC after #120 `41558` clobber; fold elevated-unhide leave-actioned + owner dismiss-own-report; keep `hide_rate_limited` + scoped reopen (#119 owns fn; #120 probe-only)
 
 ## Policy matrix (public list)
 
