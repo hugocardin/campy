@@ -6,7 +6,9 @@ Migrations:
 - `20261206012731_campground_reviews_review_fix.sql`
 - `20261206013948_campground_reviews_review_round2.sql` — `booking_confirmed` denorm, matched column grants, `my_reviewed_booking_ids`
 - `20261206021033_campground_reviews_block_owner_self_review.sql` — INSERT refuses park owners (`U0005` / `DETAIL = owner_self_review`)
-- `20261206021100_campground_reviews_owner_self_review_direct.sql` — same guard via direct `campgrounds.owner_id` (insert-only by design)
+- `20261206021100_campground_reviews_owner_self_review_direct.sql` — same guard via direct `campgrounds.owner_id`
+- `20261206021116_campground_reviews_edited_at.sql` — `edited_at`, own-review RPC (#103 edit UI); keeps direct `owner_id` guard
+- `20261206021206_campground_reviews_edited_at_keep_owner_guard.sql` — live-only repair no-op on fresh reset
 
 ## Policy matrix (public list)
 
@@ -28,7 +30,7 @@ WHERE table_schema = 'public'
   AND privilege_type = 'SELECT'
 ORDER BY grantee, column_name;
 -- anon + authenticated: id, campground_id, rating, body, author_display_name,
--- created_at, updated_at, hidden_at, booking_confirmed
+-- created_at, updated_at, edited_at, hidden_at, booking_confirmed
 -- NOT user_id / booking_id
 
 SELECT has_table_privilege('authenticated', 'public.campground_reviews', 'DELETE');

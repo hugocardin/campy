@@ -2,8 +2,10 @@
  * Guest campground review helpers (L2).
  * Keep bounds in sync with
  * `supabase/migrations/20261206011300_campground_reviews.sql` +
- * follow-up review migrations.
+ * follow-up review migrations (incl. `edited_at` / #103 edit UI).
  */
+
+import { isUuid } from "@/lib/is-uuid";
 
 export const REVIEW_RATING_MIN = 1;
 export const REVIEW_RATING_MAX = 5;
@@ -131,4 +133,66 @@ export function shouldShowReviewSummary(
   return (
     roundAverageRating(averageRating) != null && (reviewCount ?? 0) > 0
   );
+}
+
+export type CampgroundReviewUpdateRejectReason =
+  | "invalid_id"
+  | "unauthenticated"
+  | "rating_missing"
+  | "rating_invalid"
+  | "body_too_long"
+  | "body_invalid";
+
+export type CampgroundReviewUpdatePlan =
+  | {
+      kind: "update";
+      reviewId: string;
+      rating: number;
+      body: string | null;
+    }
+  | { kind: "reject"; reason: CampgroundReviewUpdateRejectReason };
+
+/**
+ * Plan a guest review UPDATE. Malformed review id → reject (never insert).
+ * Editing stays open forever; eligibility is enforced in SQL (#103).
+ */
+export function planCampgroundReviewUpdate(input: {
+  reviewId: unknown;
+  rating: unknown;
+  body: unknown;
+  userId: string | null;
+}): CampgroundReviewUpdatePlan {
+  const reviewId =
+    typeof input.reviewId === "string" ? input.reviewId.trim() : "";
+  if (!isUuid(reviewId)) {
+    return { kind: "reject", reason: "invalid_id" };
+  }
+  if (!input.userId) {
+    return { kind: "reject", reason: "unauthenticated" };
+  }
+
+  const ratingParsed = parseReviewRating(input.rating);
+  if (!ratingParsed.ok) {
+    return {
+      kind: "reject",
+      reason:
+        ratingParsed.reason === "missing" ? "rating_missing" : "rating_invalid",
+    };
+  }
+
+  const bodyParsed = parseReviewBody(input.body);
+  if (!bodyParsed.ok) {
+    return {
+      kind: "reject",
+      reason:
+        bodyParsed.reason === "too_long" ? "body_too_long" : "body_invalid",
+    };
+  }
+
+  return {
+    kind: "update",
+    reviewId,
+    rating: ratingParsed.rating,
+    body: bodyParsed.body,
+  };
 }

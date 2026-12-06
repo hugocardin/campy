@@ -12,7 +12,7 @@ import { cache } from "react";
 
 /** Public columns only — no user_id / booking_id (#102 privacy). */
 const REVIEW_SELECT =
-  "id, campground_id, rating, body, author_display_name, created_at, updated_at" as const;
+  "id, campground_id, rating, body, author_display_name, created_at, updated_at, edited_at" as const;
 
 type ReviewRow = {
   id: string;
@@ -22,6 +22,7 @@ type ReviewRow = {
   author_display_name: string | null;
   created_at: string;
   updated_at: string;
+  edited_at: string | null;
 };
 
 function toReview(row: ReviewRow): CampgroundReview {
@@ -33,6 +34,7 @@ function toReview(row: ReviewRow): CampgroundReview {
     authorDisplayName: row.author_display_name,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    editedAt: row.edited_at,
   };
 }
 

@@ -4,12 +4,16 @@ import {
   formatAverageRating,
   parseReviewBody,
   parseReviewRating,
+  planCampgroundReviewUpdate,
   REVIEW_BODY_MAX_LENGTH,
   REVIEW_RATING_MAX,
   REVIEW_RATING_MIN,
   roundAverageRating,
   shouldShowReviewSummary,
 } from "./campground-reviews";
+
+const SAMPLE_REVIEW_ID = "11111111-1111-4111-8111-111111111111";
+const SAMPLE_USER_ID = "22222222-2222-4222-8222-222222222222";
 
 describe("parseReviewRating", () => {
   it("accepts integers in range", () => {
@@ -101,5 +105,105 @@ describe("shouldShowReviewSummary", () => {
     assert.equal(shouldShowReviewSummary(null, 3), false);
     assert.equal(shouldShowReviewSummary(4.5, null), false);
     assert.equal(shouldShowReviewSummary(Number.NaN, 2), false);
+  });
+});
+
+describe("planCampgroundReviewUpdate", () => {
+  it("plans an update with valid id, rating, and body", () => {
+    assert.deepEqual(
+      planCampgroundReviewUpdate({
+        reviewId: SAMPLE_REVIEW_ID,
+        rating: 4,
+        body: "Nice stay",
+        userId: SAMPLE_USER_ID,
+      }),
+      {
+        kind: "update",
+        reviewId: SAMPLE_REVIEW_ID,
+        rating: 4,
+        body: "Nice stay",
+      },
+    );
+  });
+
+  it("rejects malformed review id (no insert fallback)", () => {
+    assert.deepEqual(
+      planCampgroundReviewUpdate({
+        reviewId: "not-a-uuid",
+        rating: 5,
+        body: null,
+        userId: SAMPLE_USER_ID,
+      }),
+      { kind: "reject", reason: "invalid_id" },
+    );
+    assert.deepEqual(
+      planCampgroundReviewUpdate({
+        reviewId: "",
+        rating: 5,
+        body: null,
+        userId: SAMPLE_USER_ID,
+      }),
+      { kind: "reject", reason: "invalid_id" },
+    );
+    assert.deepEqual(
+      planCampgroundReviewUpdate({
+        reviewId: null,
+        rating: 5,
+        body: null,
+        userId: SAMPLE_USER_ID,
+      }),
+      { kind: "reject", reason: "invalid_id" },
+    );
+  });
+
+  it("rejects unauthenticated before rating checks when id is valid", () => {
+    assert.deepEqual(
+      planCampgroundReviewUpdate({
+        reviewId: SAMPLE_REVIEW_ID,
+        rating: 5,
+        body: null,
+        userId: null,
+      }),
+      { kind: "reject", reason: "unauthenticated" },
+    );
+  });
+
+  it("rejects missing / invalid rating and body errors", () => {
+    assert.deepEqual(
+      planCampgroundReviewUpdate({
+        reviewId: SAMPLE_REVIEW_ID,
+        rating: null,
+        body: null,
+        userId: SAMPLE_USER_ID,
+      }),
+      { kind: "reject", reason: "rating_missing" },
+    );
+    assert.deepEqual(
+      planCampgroundReviewUpdate({
+        reviewId: SAMPLE_REVIEW_ID,
+        rating: 9,
+        body: null,
+        userId: SAMPLE_USER_ID,
+      }),
+      { kind: "reject", reason: "rating_invalid" },
+    );
+    assert.deepEqual(
+      planCampgroundReviewUpdate({
+        reviewId: SAMPLE_REVIEW_ID,
+        rating: 3,
+        body: "a".repeat(REVIEW_BODY_MAX_LENGTH + 1),
+        userId: SAMPLE_USER_ID,
+      }),
+      { kind: "reject", reason: "body_too_long" },
+    );
+    assert.deepEqual(
+      planCampgroundReviewUpdate({
+        reviewId: SAMPLE_REVIEW_ID,
+        rating: 3,
+        body: 12,
+        userId: SAMPLE_USER_ID,
+      }),
+      { kind: "reject", reason: "body_invalid" },
+    );
   });
 });

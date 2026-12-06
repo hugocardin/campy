@@ -8,6 +8,11 @@ export type CampgroundReview = {
   authorDisplayName: string | null;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Guest content-edit timestamp (trigger-owned). NULL = never edited.
+   * Do not use updated_at for the "Edited" label (#103).
+   */
+  editedAt: string | null;
 };
 
 /** Aggregate for a park (from `v_campground_review_stats`). */

@@ -4,6 +4,7 @@ import { redirectIfAccountDeleted } from "@/lib/bookings/account-deleted";
 import {
   parseReviewBody,
   parseReviewRating,
+  planCampgroundReviewUpdate,
 } from "@/lib/campground-reviews";
 import {
   ActionResult,
@@ -29,6 +30,13 @@ export type CreateCampgroundReviewInput = {
   body?: unknown;
 };
 
+export type UpdateCampgroundReviewInput = {
+  reviewId: string;
+  campgroundId: string;
+  rating: unknown;
+  body?: unknown;
+};
+
 function revalidateReviewPages(campgroundId: string) {
   revalidateLocalizedPath(routes.campgroundDetail(campgroundId));
 }
@@ -45,7 +53,6 @@ function mapReviewWriteError(error: PostgrestError): ActionResult<never> {
 /**
  * Create a guest review for a confirmed past stay at a park (L2).
  * Eligibility is enforced in SQL (`campground_reviews_before_write`).
- * Edit UI deferred — insert-only from the product path (#102).
  */
 export async function createCampgroundReviewAction(
   input: CreateCampgroundReviewInput,
@@ -123,6 +130,89 @@ export async function createCampgroundReviewAction(
     const row = data as { id: string; campground_id: string };
     // Prefer DB-derived campground_id so a mismatched client id cannot
     // revalidate the wrong page.
+    revalidateReviewPages(row.campground_id || campgroundId);
+    return resultSuccess({ id: row.id });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+/**
+ * Update the caller's own review (rating/body). Malformed id fails — never
+ * falls back to insert. Uses update_own RLS; edited_at is trigger-owned (#103).
+ */
+export async function updateCampgroundReviewAction(
+  input: UpdateCampgroundReviewInput,
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!input || typeof input !== "object") {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "review_id",
+      });
+    }
+
+    const campgroundId =
+      typeof input.campgroundId === "string" ? input.campgroundId.trim() : "";
+
+    const plan = planCampgroundReviewUpdate({
+      reviewId: input.reviewId,
+      rating: input.rating,
+      body: input.body,
+      userId: user?.id ?? null,
+    });
+
+    if (plan.kind === "reject") {
+      switch (plan.reason) {
+        case "invalid_id":
+          return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+            field: "review_id",
+          });
+        case "unauthenticated":
+          return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+        case "rating_missing":
+          return resultError(CommonErrorCode.COMMON_MISSING_FIELD, {
+            field: "rating",
+          });
+        case "rating_invalid":
+          return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+            field: "rating",
+          });
+        case "body_too_long":
+          return resultError(CommonErrorCode.COMMON_FIELD_TOO_LONG, {
+            field: "body",
+          });
+        case "body_invalid":
+          return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+            field: "body",
+          });
+      }
+    }
+
+    const { data, error } = await supabase
+      .from("campground_reviews")
+      .update({
+        rating: plan.rating,
+        body: plan.body,
+      })
+      .eq("id", plan.reviewId)
+      .select("id, campground_id")
+      .maybeSingle();
+
+    if (error) {
+      const mapped = mapReviewWriteError(error);
+      return redirectIfAccountDeleted(mapped);
+    }
+
+    if (!data) {
+      return resultError(DbErrorCode.DB_NOT_FOUND);
+    }
+
+    const row = data as { id: string; campground_id: string };
     revalidateReviewPages(row.campground_id || campgroundId);
     return resultSuccess({ id: row.id });
   } catch (err) {

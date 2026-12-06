@@ -1,6 +1,9 @@
 "use client";
 
-import { createCampgroundReviewAction } from "@/app/actions/reviews";
+import {
+  createCampgroundReviewAction,
+  updateCampgroundReviewAction,
+} from "@/app/actions/reviews";
 import { ErrorAlert } from "@/components/alerts/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -24,7 +27,7 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { Star } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 
 type Props = {
   campgroundId: string;
@@ -32,6 +35,8 @@ type Props = {
   reviews: CampgroundReview[] | null;
   reviewsLoadError: boolean;
   reviewableBookings: ReviewableBooking[];
+  /** Caller's own reviews for this park (edit form; select_own). */
+  myReviews: CampgroundReview[];
   signedIn: boolean;
   signInHref: string;
 };
@@ -79,11 +84,74 @@ function StarRatingDisplay({ rating }: { rating: number }) {
   );
 }
 
+function RatingRadioGroup({
+  name,
+  rating,
+  onChange,
+  disabled,
+  t,
+}: {
+  name: string;
+  rating: number | null;
+  onChange: (value: number) => void;
+  disabled: boolean;
+  t: (key: string, values?: Record<string, number>) => string;
+}) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">{t("ratingLabel")}</legend>
+      <div className="flex flex-wrap gap-3">
+        {Array.from(
+          { length: REVIEW_RATING_MAX - REVIEW_RATING_MIN + 1 },
+          (_, i) => REVIEW_RATING_MIN + i,
+        ).map((value) => {
+          const selected = rating === value;
+          const inputId = `${name}-${value}`;
+          return (
+            <label
+              key={value}
+              htmlFor={inputId}
+              className={cn(
+                "inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-md border px-2 text-sm transition-colors",
+                "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2",
+                selected
+                  ? "border-amber-600 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                  : "border-input hover:bg-muted",
+                disabled && "opacity-50 pointer-events-none",
+              )}
+            >
+              <input
+                id={inputId}
+                type="radio"
+                name={name}
+                value={value}
+                checked={selected}
+                disabled={disabled}
+                onChange={() => onChange(value)}
+                className="sr-only"
+              />
+              <span>{value}</span>
+              <Star
+                className={cn(
+                  "ml-1 h-3.5 w-3.5",
+                  selected ? "fill-current" : "opacity-40",
+                )}
+                aria-hidden
+              />
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
 export default function CampgroundReviewsClient({
   campgroundId,
   reviews,
   reviewsLoadError,
   reviewableBookings,
+  myReviews,
   signedIn,
   signInHref,
 }: Props) {
@@ -106,7 +174,8 @@ export default function CampgroundReviewsClient({
   );
 
   const [isPending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const [rating, setRating] = useState<number | null>(null);
   const [body, setBody] = useState("");
   // Draft selection; if props drop that stay after refresh, fall back to first.
@@ -117,7 +186,38 @@ export default function CampgroundReviewsClient({
     return ids[0] ?? "";
   }, [reviewableBookings, bookingIdDraft]);
 
-  const canWrite = signedIn && reviewableBookings.length > 0;
+  const [editReviewIdDraft, setEditReviewIdDraft] = useState<string | null>(
+    null,
+  );
+  const editReviewId = useMemo(() => {
+    const ids = myReviews.map((r) => r.id);
+    if (editReviewIdDraft && ids.includes(editReviewIdDraft)) {
+      return editReviewIdDraft;
+    }
+    return ids[0] ?? "";
+  }, [myReviews, editReviewIdDraft]);
+
+  const selectedOwnReview = useMemo(
+    () => myReviews.find((r) => r.id === editReviewId) ?? null,
+    [myReviews, editReviewId],
+  );
+
+  const [editRating, setEditRating] = useState<number | null>(null);
+  const [editBody, setEditBody] = useState("");
+
+  useEffect(() => {
+    if (!selectedOwnReview) {
+      setEditRating(null);
+      setEditBody("");
+      return;
+    }
+    setEditRating(selectedOwnReview.rating);
+    setEditBody(selectedOwnReview.body ?? "");
+    setEditError(null);
+  }, [selectedOwnReview]);
+
+  const canCreate = signedIn && reviewableBookings.length > 0;
+  const canEdit = signedIn && myReviews.length > 0;
 
   const stayOptions = useMemo(
     () =>
@@ -128,18 +228,33 @@ export default function CampgroundReviewsClient({
     [reviewableBookings, locale, t],
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const mapActionError = (result: {
+    errorCode?: string;
+    details?: Record<string, unknown>;
+  }) =>
+    withErrorReference(
+      translateErrorCode(
+        result.errorCode,
+        tErrors,
+        tc("error"),
+        result.details,
+      ),
+      result.details,
+      (errorId) => tc("errorReference", { errorId }),
+    );
+
+  const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setCreateError(null);
 
     const ratingParsed = parseReviewRating(rating);
     if (!ratingParsed.ok) {
-      setError(t("errors.ratingRequired"));
+      setCreateError(t("errors.ratingRequired"));
       return;
     }
     const bodyParsed = parseReviewBody(body);
     if (!bodyParsed.ok) {
-      setError(
+      setCreateError(
         bodyParsed.reason === "too_long"
           ? t("errors.bodyTooLong", { max: REVIEW_BODY_MAX_LENGTH })
           : t("errors.bodyInvalid"),
@@ -147,7 +262,7 @@ export default function CampgroundReviewsClient({
       return;
     }
     if (!bookingId) {
-      setError(t("errors.bookingRequired"));
+      setCreateError(t("errors.bookingRequired"));
       return;
     }
 
@@ -160,18 +275,7 @@ export default function CampgroundReviewsClient({
       });
 
       if (!result.success) {
-        setError(
-          withErrorReference(
-            translateErrorCode(
-              result.errorCode,
-              tErrors,
-              tc("error"),
-              result.details,
-            ),
-            result.details,
-            (errorId) => tc("errorReference", { errorId }),
-          ),
-        );
+        setCreateError(mapActionError(result));
         return;
       }
 
@@ -181,10 +285,50 @@ export default function CampgroundReviewsClient({
     });
   };
 
+  const handleEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setEditError(null);
+
+    const ratingParsed = parseReviewRating(editRating);
+    if (!ratingParsed.ok) {
+      setEditError(t("errors.ratingRequired"));
+      return;
+    }
+    const bodyParsed = parseReviewBody(editBody);
+    if (!bodyParsed.ok) {
+      setEditError(
+        bodyParsed.reason === "too_long"
+          ? t("errors.bodyTooLong", { max: REVIEW_BODY_MAX_LENGTH })
+          : t("errors.bodyInvalid"),
+      );
+      return;
+    }
+    if (!editReviewId) {
+      setEditError(t("errors.reviewRequired"));
+      return;
+    }
+
+    startTransition(async () => {
+      const result = await updateCampgroundReviewAction({
+        reviewId: editReviewId,
+        campgroundId,
+        rating: ratingParsed.rating,
+        body: bodyParsed.body,
+      });
+
+      if (!result.success) {
+        setEditError(mapActionError(result));
+        return;
+      }
+
+      router.refresh();
+    });
+  };
+
   return (
     <div className="space-y-8">
-      {canWrite ? (
-        <form onSubmit={handleSubmit} className="space-y-4 max-w-xl">
+      {canCreate ? (
+        <form onSubmit={handleCreate} className="space-y-4 max-w-xl">
           <div>
             <h3 className="text-base font-medium mb-1">{t("formTitle")}</h3>
             <p className="text-sm text-muted-foreground">{t("formHint")}</p>
@@ -211,51 +355,13 @@ export default function CampgroundReviewsClient({
             <p className="text-sm text-muted-foreground">{stayOptions[0].label}</p>
           ) : null}
 
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">{t("ratingLabel")}</legend>
-            <div className="flex flex-wrap gap-3">
-              {Array.from(
-                { length: REVIEW_RATING_MAX - REVIEW_RATING_MIN + 1 },
-                (_, i) => REVIEW_RATING_MIN + i,
-              ).map((value) => {
-                const selected = rating === value;
-                const inputId = `review-rating-${value}`;
-                return (
-                  <label
-                    key={value}
-                    htmlFor={inputId}
-                    className={cn(
-                      "inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-md border px-2 text-sm transition-colors",
-                      "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2",
-                      selected
-                        ? "border-amber-600 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
-                        : "border-input hover:bg-muted",
-                      isPending && "opacity-50 pointer-events-none",
-                    )}
-                  >
-                    <input
-                      id={inputId}
-                      type="radio"
-                      name="review-rating"
-                      value={value}
-                      checked={selected}
-                      disabled={isPending}
-                      onChange={() => setRating(value)}
-                      className="sr-only"
-                    />
-                    <span>{value}</span>
-                    <Star
-                      className={cn(
-                        "ml-1 h-3.5 w-3.5",
-                        selected ? "fill-current" : "opacity-40",
-                      )}
-                      aria-hidden
-                    />
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
+          <RatingRadioGroup
+            name="review-rating"
+            rating={rating}
+            onChange={setRating}
+            disabled={isPending}
+            t={t}
+          />
 
           <div className="space-y-2">
             <Label htmlFor="review-body">{t("bodyLabel")}</Label>
@@ -273,21 +379,88 @@ export default function CampgroundReviewsClient({
             </p>
           </div>
 
-          {error ? <ErrorAlert errorMsg={error} /> : null}
+          {createError ? <ErrorAlert errorMsg={createError} /> : null}
 
           <Button type="submit" disabled={isPending}>
             {isPending ? tc("processing") : t("submit")}
           </Button>
         </form>
-      ) : signedIn ? (
-        <p className="text-sm text-muted-foreground">{t("noEligibleStay")}</p>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          <Link href={signInHref} className="text-primary hover:underline">
-            {t("signInToReview")}
-          </Link>
-        </p>
-      )}
+      ) : null}
+
+      {canEdit ? (
+        <form onSubmit={handleEdit} className="space-y-4 max-w-xl">
+          <div>
+            <h3 className="text-base font-medium mb-1">{t("editFormTitle")}</h3>
+            <p className="text-sm text-muted-foreground">{t("editFormHint")}</p>
+          </div>
+
+          {myReviews.length > 1 ? (
+            <div className="space-y-2">
+              <Label htmlFor="edit-review">{t("editReviewField")}</Label>
+              <select
+                id="edit-review"
+                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                value={editReviewId}
+                onChange={(e) => setEditReviewIdDraft(e.target.value)}
+                disabled={isPending}
+              >
+                {myReviews.map((review) => (
+                  <option key={review.id} value={review.id}>
+                    {t("editReviewOption", {
+                      rating: review.rating,
+                      date: createdAtFormatter.format(
+                        new Date(review.createdAt),
+                      ),
+                    })}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          <RatingRadioGroup
+            name="edit-review-rating"
+            rating={editRating}
+            onChange={setEditRating}
+            disabled={isPending}
+            t={t}
+          />
+
+          <div className="space-y-2">
+            <Label htmlFor="edit-review-body">{t("bodyLabel")}</Label>
+            <Textarea
+              id="edit-review-body"
+              value={editBody}
+              onChange={(e) => setEditBody(e.target.value)}
+              maxLength={REVIEW_BODY_MAX_LENGTH}
+              rows={4}
+              placeholder={t("bodyPlaceholder")}
+              disabled={isPending}
+            />
+            <p className="text-xs text-muted-foreground">
+              {t("bodyHint", { max: REVIEW_BODY_MAX_LENGTH })}
+            </p>
+          </div>
+
+          {editError ? <ErrorAlert errorMsg={editError} /> : null}
+
+          <Button type="submit" disabled={isPending}>
+            {isPending ? tc("processing") : t("editSubmit")}
+          </Button>
+        </form>
+      ) : null}
+
+      {!canCreate && !canEdit ? (
+        signedIn ? (
+          <p className="text-sm text-muted-foreground">{t("noEligibleStay")}</p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            <Link href={signInHref} className="text-primary hover:underline">
+              {t("signInToReview")}
+            </Link>
+          </p>
+        )
+      ) : null}
 
       <div className="space-y-4">
         <h3 className="text-base font-medium">{t("listHeading")}</h3>
@@ -313,6 +486,11 @@ export default function CampgroundReviewsClient({
                   >
                     {createdAtFormatter.format(new Date(review.createdAt))}
                   </time>
+                  {review.editedAt ? (
+                    <span className="text-xs text-muted-foreground">
+                      {t("editedLabel")}
+                    </span>
+                  ) : null}
                 </div>
                 {review.body ? (
                   <p className="text-sm leading-relaxed whitespace-pre-wrap">
