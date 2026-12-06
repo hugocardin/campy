@@ -1466,15 +1466,17 @@ python3 scripts/probe-owner-reply-jwt.py
 **JWT live results (2026-12-05 evening America/Tijuana, operator re-run):**
 
 Fixture: `SMOKE-Test Campground` + `SMOKE-S1`, stay `[1990-01-01, 1990-01-04)`.
-No temp GRANT / DISABLE TRIGGER (shared live). Script Prefer fix applied before
-PASS (representation → minimal).
+No temp GRANT / DISABLE TRIGGER (shared live). Re-ran on tip after
+`return=minimal,count=exact` + `Content-Range` `/1` gate (`ba4afab`): 7h-enabled
+PATCH returned **204** with `Content-Range: 0-0/1` (Preference-Applied
+`return=minimal, count=exact`); `patch_ok_matched_one` PASS.
 
 | Expectation | Status |
 | --- | --- |
 | 7b grant denial (`42501`) via author JWT | **Verified** (PASS) |
 | 7b trigger freeze (temp UPDATE grant) | **Pending** — not safe on shared live (needs localhost or `PROBE_TEMP_GRANT_OWNER_REPLY` + `PROBE_I_KNOW_THIS_IS_DISPOSABLE`; never `GRANT ALL ON ALL TABLES`) |
 | 7h with write trigger disabled | **SKIPPED** on shared live (`PROBE_ALLOW_DISABLE_TRIGGER` local/disposable only) |
-| 7h `edited_at` stamp under real JWT | **Verified** (PASS) |
+| 7h `edited_at` stamp under real JWT | **Verified** (PASS; live `Content-Range: 0-0/1`) |
 | Soft-deleted author edit → `U0001` | **Verified** (PASS) |
 | Owner reply RPC control (owner JWT) | **Verified** (PASS) |
 
