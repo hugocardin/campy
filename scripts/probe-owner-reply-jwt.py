@@ -26,6 +26,13 @@ Never GRANT … ON ALL TABLES. Prefer local supabase for any DDL (temp grant /
 DISABLE TRIGGER). Live fixture insert may use session_replication_role=replica
 (skips user + FK triggers for that txn only — not the same as leaving table
 triggers enabled for concurrent traffic); never DISABLE TRIGGER USER on live.
+
+Author PATCH uses Prefer: return=minimal,count=exact (not representation).
+authenticated lacks column SELECT on user_id / booking_id / owner_replied_by /
+hidden_by_role / etc., so PostgREST RETURNING * under representation fails with
+42501. Freeze / disabled-trigger steps require status 204 and Content-Range
+total /1 so a zero-row RLS miss cannot PASS. Row checks use service_role GET
+(bypasses grants/RLS).
 """
 
 from __future__ import annotations
@@ -179,7 +186,7 @@ def rest(
     body: Any | None = None,
     prefer: str | None = None,
     apikey: str | None = None,
-) -> tuple[int, Any]:
+) -> tuple[int, Any, dict[str, str]]:
     api = apikey if apikey is not None else key
     headers = {
         "apikey": api,
@@ -193,14 +200,35 @@ def rest(
     try:
         with urllib.request.urlopen(req, timeout=60) as resp:
             raw = resp.read().decode()
-            return resp.status, (json.loads(raw) if raw else None)
+            resp_headers = {k.lower(): v for k, v in resp.headers.items()}
+            return resp.status, (json.loads(raw) if raw else None), resp_headers
     except urllib.error.HTTPError as e:
         raw = e.read().decode()
         try:
             parsed: Any = json.loads(raw)
         except json.JSONDecodeError:
             parsed = raw
-        return e.code, parsed
+        resp_headers = {k.lower(): v for k, v in e.headers.items()} if e.headers else {}
+        return e.code, parsed, resp_headers
+
+
+def content_range_total(headers: dict[str, str]) -> int | None:
+    """Parse PostgREST Content-Range total (e.g. */1 or 0-0/1 → 1)."""
+    cr = headers.get("content-range")
+    if not cr or "/" not in cr:
+        return None
+    total = cr.rsplit("/", 1)[-1].strip()
+    if total == "*":
+        return None
+    try:
+        return int(total)
+    except ValueError:
+        return None
+
+
+def patch_ok_matched_one(status: int, headers: dict[str, str]) -> bool:
+    """True when PATCH succeeded and Content-Range reports exactly one matched row."""
+    return status in (200, 204) and content_range_total(headers) == 1
 
 
 def exec_sql(query: str, params: dict[str, Any] | tuple[Any, ...] | None = None) -> None:
@@ -222,7 +250,7 @@ def exec_sql_tx(statements: list[tuple[str, dict[str, Any] | None]]) -> None:
 
 
 def create_user(email: str, password: str) -> str:
-    status, body = rest(
+    status, body, _headers = rest(
         "POST",
         "/auth/v1/admin/users",
         key=SERVICE,
@@ -239,13 +267,15 @@ def create_user(email: str, password: str) -> str:
 
 
 def delete_user(user_id: str) -> None:
-    status, body = rest("DELETE", f"/auth/v1/admin/users/{user_id}", key=SERVICE)
+    status, body, _headers = rest(
+        "DELETE", f"/auth/v1/admin/users/{user_id}", key=SERVICE
+    )
     if status >= 400 and status != 404:
         print(f"warn: delete user {user_id}: {status} {body}", file=sys.stderr)
 
 
 def sign_in(email: str, password: str) -> tuple[str, str]:
-    status, body = rest(
+    status, body, _headers = rest(
         "POST",
         "/auth/v1/token?grant_type=password",
         key=ANON,
@@ -262,14 +292,14 @@ def sign_in(email: str, password: str) -> tuple[str, str]:
 
 
 def service_get(path: str) -> Any:
-    status, body = rest("GET", path, key=SERVICE)
+    status, body, _headers = rest("GET", path, key=SERVICE)
     if status >= 400:
         raise ProbeError(f"GET {path}: {status} {body}")
     return body
 
 
 def restore_owner_rest(campground_id: str, owner_id: str) -> bool:
-    status, body = rest(
+    status, body, _headers = rest(
         "PATCH",
         f"/rest/v1/campgrounds?id=eq.{campground_id}",
         key=SERVICE,
@@ -382,7 +412,7 @@ def main() -> int:
 
         assert_no_booking_overlap(SITE_ID, CHECK_IN, CHECK_OUT)
 
-        status, body = rest(
+        status, body, _headers = rest(
             "PATCH",
             f"/rest/v1/campgrounds?id=eq.{CAMPGROUND_ID}",
             key=SERVICE,
@@ -454,13 +484,13 @@ INSERT INTO public.campground_reviews (
         )
 
         # 7b grant denial — existing privileges only
-        status, body = rest(
+        status, body, _headers = rest(
             "PATCH",
             f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}",
             key=author_jwt,
             apikey=ANON,
             body={"owner_reply": "should not stick"},
-            prefer="return=representation",
+            prefer="return=minimal",
         )
         results["7b_grant_denial"] = (
             "PASS" if is_42501(status, body) else f"FAIL status={status} body={body}"
@@ -488,7 +518,7 @@ INSERT INTO public.campground_reviews (
                     "ON TABLE public.campground_reviews TO authenticated;"
                 )
                 granted_owner_reply = True
-                status, body = rest(
+                status, body, headers = rest(
                     "PATCH",
                     f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}",
                     key=author_jwt,
@@ -497,17 +527,24 @@ INSERT INTO public.campground_reviews (
                         "owner_reply": "should not stick",
                         "owner_replied_at": "2099-01-01T00:00:00Z",
                     },
-                    prefer="return=representation",
+                    prefer="return=minimal,count=exact",
                 )
                 rows = service_get(
                     f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}"
                     f"&select=owner_reply"
                 )
-                frozen = bool(rows) and rows[0]["owner_reply"] == "Park says hi"
+                frozen = (
+                    patch_ok_matched_one(status, headers)
+                    and bool(rows)
+                    and rows[0]["owner_reply"] == "Park says hi"
+                )
                 results["7b_trigger_freeze"] = (
                     "PASS"
                     if frozen
-                    else f"FAIL status={status} row={rows} body={body}"
+                    else (
+                        f"FAIL status={status} content_range="
+                        f"{headers.get('content-range')!r} row={rows} body={body}"
+                    )
                 )
                 print("7b_trigger_freeze", results["7b_trigger_freeze"])
                 exec_sql(REVOKE_OWNER_REPLY_SQL)
@@ -527,20 +564,21 @@ INSERT INTO public.campground_reviews (
                 "DISABLE TRIGGER trg_campground_reviews_before_write;"
             )
             trigger_disabled = True
-            status, body = rest(
+            status, body, headers = rest(
                 "PATCH",
                 f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}",
                 key=author_jwt,
                 apikey=ANON,
                 body={"body": "Nice stay (no trigger)", "rating": 3},
-                prefer="return=representation",
+                prefer="return=minimal,count=exact",
             )
             rows = service_get(
                 f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}"
                 f"&select=body,edited_at,owner_reply"
             )
             disabled_ok = (
-                bool(rows)
+                patch_ok_matched_one(status, headers)
+                and bool(rows)
                 and rows[0]["body"] == "Nice stay (no trigger)"
                 and rows[0]["edited_at"] is None
                 and rows[0]["owner_reply"] == "Park says hi"
@@ -548,7 +586,10 @@ INSERT INTO public.campground_reviews (
             results["7h_trigger_disabled"] = (
                 "PASS"
                 if disabled_ok
-                else f"FAIL status={status} row={rows} body={body}"
+                else (
+                    f"FAIL status={status} content_range="
+                    f"{headers.get('content-range')!r} row={rows} body={body}"
+                )
             )
             print("7h_trigger_disabled", results["7h_trigger_disabled"])
             exec_sql(ENABLE_WRITE_TRIGGER_SQL)
@@ -560,13 +601,13 @@ INSERT INTO public.campground_reviews (
             print("7h_trigger_disabled", results["7h_trigger_disabled"])
 
         # 7h enabled
-        status, body = rest(
+        status, body, headers = rest(
             "PATCH",
             f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}",
             key=author_jwt,
             apikey=ANON,
             body={"body": "Nice stay (edited)", "rating": 4},
-            prefer="return=representation",
+            prefer="return=minimal,count=exact",
         )
         rows = service_get(
             f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}"
@@ -574,7 +615,8 @@ INSERT INTO public.campground_reviews (
         )
         enabled_ok = False
         if (
-            bool(rows)
+            patch_ok_matched_one(status, headers)
+            and bool(rows)
             and rows[0]["body"] == "Nice stay (edited)"
             and rows[0]["rating"] == 4
             and rows[0]["edited_at"] is not None
@@ -585,7 +627,12 @@ INSERT INTO public.campground_reviews (
                 rows[0]["owner_replied_at"]
             )
         results["7h_edited_at"] = (
-            "PASS" if enabled_ok else f"FAIL status={status} row={rows} body={body}"
+            "PASS"
+            if enabled_ok
+            else (
+                f"FAIL status={status} content_range="
+                f"{headers.get('content-range')!r} row={rows} body={body}"
+            )
         )
         print("7h_edited_at", results["7h_edited_at"])
 
@@ -595,13 +642,13 @@ INSERT INTO public.campground_reviews (
             f"WHERE id = '{author_id}'::uuid;"
         )
         soft_deleted = True
-        status, body = rest(
+        status, body, _headers = rest(
             "PATCH",
             f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}",
             key=author_jwt,
             apikey=ANON,
             body={"body": "should fail soft-deleted"},
-            prefer="return=representation",
+            prefer="return=minimal",
         )
         results["soft_deleted_author_edit"] = (
             "PASS" if is_u0001(status, body) else f"FAIL status={status} body={body}"
@@ -613,7 +660,7 @@ INSERT INTO public.campground_reviews (
         )
         soft_deleted = False
 
-        status, body = rest(
+        status, body, _headers = rest(
             "POST",
             "/rest/v1/rpc/set_campground_review_owner_reply",
             key=owner_jwt,
