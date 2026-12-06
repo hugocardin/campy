@@ -32,7 +32,6 @@ export type CreateCampgroundReviewInput = {
 
 export type UpdateCampgroundReviewInput = {
   reviewId: string;
-  campgroundId: string;
   rating: unknown;
   body?: unknown;
 };
@@ -41,9 +40,22 @@ function revalidateReviewPages(campgroundId: string) {
   revalidateLocalizedPath(routes.campgroundDetail(campgroundId));
 }
 
-function mapReviewWriteError(error: PostgrestError): ActionResult<never> {
+function mapReviewWriteError(
+  error: PostgrestError,
+  opts?: { forUpdate?: boolean },
+): ActionResult<never> {
   if (error.code === "23505") {
     return mapPostgrestError(error, { field: "booking_id" });
+  }
+  if (
+    opts?.forUpdate &&
+    error.code === "U0005" &&
+    typeof error.details === "string" &&
+    error.details.trim() === "not_confirmed"
+  ) {
+    return mapPostgrestError(error, undefined, {
+      errorCode: DbErrorCode.DB_REVIEW_EDIT_BLOCKED,
+    });
   }
   // U0005 → DB_REVIEW_NOT_ELIGIBLE, or DB_REVIEW_OWN_PARK when
   // details = owner_self_review (postgrestErrorCode in db-utils).
@@ -150,20 +162,21 @@ export async function updateCampgroundReviewAction(
       data: { user },
     } = await supabase.auth.getUser();
 
+    if (!user) {
+      return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+    }
+
     if (!input || typeof input !== "object") {
       return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
         field: "review_id",
       });
     }
 
-    const campgroundId =
-      typeof input.campgroundId === "string" ? input.campgroundId.trim() : "";
-
     const plan = planCampgroundReviewUpdate({
       reviewId: input.reviewId,
       rating: input.rating,
       body: input.body,
-      userId: user?.id ?? null,
+      userId: user.id,
     });
 
     if (plan.kind === "reject") {
@@ -204,7 +217,7 @@ export async function updateCampgroundReviewAction(
       .maybeSingle();
 
     if (error) {
-      const mapped = mapReviewWriteError(error);
+      const mapped = mapReviewWriteError(error, { forUpdate: true });
       return redirectIfAccountDeleted(mapped);
     }
 
@@ -213,7 +226,7 @@ export async function updateCampgroundReviewAction(
     }
 
     const row = data as { id: string; campground_id: string };
-    revalidateReviewPages(row.campground_id || campgroundId);
+    revalidateReviewPages(row.campground_id);
     return resultSuccess({ id: row.id });
   } catch (err) {
     return handleUnexpectedError(err);

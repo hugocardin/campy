@@ -8,6 +8,7 @@ import { ErrorAlert } from "@/components/alerts/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { isEditableOwnReview } from "@/data/reviews/review-row";
 import type {
   CampgroundReview,
   ReviewableBooking,
@@ -86,20 +87,20 @@ function StarRatingDisplay({ rating }: { rating: number }) {
 
 function RatingRadioGroup({
   name,
+  legend,
   rating,
   onChange,
   disabled,
-  t,
 }: {
   name: string;
+  legend: string;
   rating: number | null;
   onChange: (value: number) => void;
   disabled: boolean;
-  t: (key: string, values?: Record<string, number>) => string;
 }) {
   return (
     <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">{t("ratingLabel")}</legend>
+      <legend className="text-sm font-medium">{legend}</legend>
       <div className="flex flex-wrap gap-3">
         {Array.from(
           { length: REVIEW_RATING_MAX - REVIEW_RATING_MIN + 1 },
@@ -146,6 +147,155 @@ function RatingRadioGroup({
   );
 }
 
+function EditReviewForm({
+  review,
+  isPending,
+  startTransition,
+  onSaved,
+  mapActionError,
+}: {
+  review: CampgroundReview;
+  isPending: boolean;
+  startTransition: (fn: () => void) => void;
+  onSaved: () => void;
+  mapActionError: (result: {
+    errorCode?: string;
+    details?: Record<string, unknown>;
+  }) => string;
+}) {
+  const t = useTranslations("campgrounds.CampgroundDetailsPage.reviews");
+  const tc = useTranslations("common");
+
+  // Draft keyed by the props updatedAt it was based on. After save, keep the
+  // draft until refreshed props carry a new updatedAt (avoids snapback flash).
+  const [draft, setDraft] = useState<{
+    baseUpdatedAt: string;
+    rating: number;
+    body: string;
+  } | null>(null);
+  // Baseline after a successful save (same fingerprint) so Save disables
+  // until the user edits again or refresh lands new props.
+  const [saved, setSaved] = useState<{
+    baseUpdatedAt: string;
+    rating: number;
+    body: string;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+
+  const activeDraft =
+    draft && draft.baseUpdatedAt === review.updatedAt ? draft : null;
+  const activeSaved =
+    saved && saved.baseUpdatedAt === review.updatedAt ? saved : null;
+  const rating = activeDraft?.rating ?? review.rating;
+  const body = activeDraft?.body ?? review.body ?? "";
+  const baselineRating = activeSaved?.rating ?? review.rating;
+  const baselineBody = activeSaved?.body ?? review.body ?? "";
+  const dirty = rating !== baselineRating || body !== baselineBody;
+
+  const setRating = (next: number) => {
+    setSuccess(false);
+    setDraft({
+      baseUpdatedAt: review.updatedAt,
+      rating: next,
+      body: activeDraft?.body ?? review.body ?? "",
+    });
+  };
+
+  const setBody = (next: string) => {
+    setSuccess(false);
+    setDraft({
+      baseUpdatedAt: review.updatedAt,
+      rating: activeDraft?.rating ?? review.rating,
+      body: next,
+    });
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccess(false);
+
+    const ratingParsed = parseReviewRating(rating);
+    if (!ratingParsed.ok) {
+      setError(t("errors.ratingRequired"));
+      return;
+    }
+    const bodyParsed = parseReviewBody(body);
+    if (!bodyParsed.ok) {
+      setError(
+        bodyParsed.reason === "too_long"
+          ? t("errors.bodyTooLong", { max: REVIEW_BODY_MAX_LENGTH })
+          : t("errors.bodyInvalid"),
+      );
+      return;
+    }
+
+    startTransition(async () => {
+      const result = await updateCampgroundReviewAction({
+        reviewId: review.id,
+        rating: ratingParsed.rating,
+        body: bodyParsed.body,
+      });
+
+      if (!result.success) {
+        setError(mapActionError(result));
+        return;
+      }
+
+      // Keep draft until refresh lands a new updatedAt (no flash to old props).
+      const next = {
+        baseUpdatedAt: review.updatedAt,
+        rating: ratingParsed.rating,
+        body: bodyParsed.body ?? "",
+      };
+      setDraft(next);
+      setSaved(next);
+      setSuccess(true);
+      onSaved();
+    });
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4 max-w-xl">
+      <RatingRadioGroup
+        name={`edit-review-rating-${review.id}`}
+        legend={t("ratingLabel")}
+        rating={rating}
+        onChange={setRating}
+        disabled={isPending}
+      />
+
+      <div className="space-y-2">
+        <Label htmlFor={`edit-review-body-${review.id}`}>{t("bodyLabel")}</Label>
+        <Textarea
+          id={`edit-review-body-${review.id}`}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          maxLength={REVIEW_BODY_MAX_LENGTH}
+          rows={4}
+          placeholder={t("bodyPlaceholder")}
+          disabled={isPending}
+        />
+        <p className="text-xs text-muted-foreground">
+          {t("bodyHint", { max: REVIEW_BODY_MAX_LENGTH })}
+        </p>
+      </div>
+
+      {error ? <ErrorAlert errorMsg={error} /> : null}
+      {success ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          {t("editSuccess")}
+        </p>
+      ) : null}
+
+      <Button type="submit" disabled={isPending || !dirty}>
+        {isPending ? tc("processing") : t("editSubmit")}
+      </Button>
+    </form>
+  );
+}
+
 export default function CampgroundReviewsClient({
   campgroundId,
   reviews,
@@ -173,12 +323,15 @@ export default function CampgroundReviewsClient({
     [locale],
   );
 
+  const editableReviews = useMemo(
+    () => myReviews.filter(isEditableOwnReview),
+    [myReviews],
+  );
+
   const [isPending, startTransition] = useTransition();
   const [createError, setCreateError] = useState<string | null>(null);
-  const [editError, setEditError] = useState<string | null>(null);
   const [rating, setRating] = useState<number | null>(null);
   const [body, setBody] = useState("");
-  // Draft selection; if props drop that stay after refresh, fall back to first.
   const [bookingIdDraft, setBookingIdDraft] = useState<string | null>(null);
   const bookingId = useMemo(() => {
     const ids = reviewableBookings.map((b) => b.bookingId);
@@ -186,63 +339,25 @@ export default function CampgroundReviewsClient({
     return ids[0] ?? "";
   }, [reviewableBookings, bookingIdDraft]);
 
+  // Pin selection on first interaction so refresh / create doesn't jump.
   const [editReviewIdDraft, setEditReviewIdDraft] = useState<string | null>(
     null,
   );
   const editReviewId = useMemo(() => {
-    const ids = myReviews.map((r) => r.id);
+    const ids = editableReviews.map((r) => r.id);
     if (editReviewIdDraft && ids.includes(editReviewIdDraft)) {
       return editReviewIdDraft;
     }
     return ids[0] ?? "";
-  }, [myReviews, editReviewIdDraft]);
+  }, [editableReviews, editReviewIdDraft]);
 
   const selectedOwnReview = useMemo(
-    () => myReviews.find((r) => r.id === editReviewId) ?? null,
-    [myReviews, editReviewId],
+    () => editableReviews.find((r) => r.id === editReviewId) ?? null,
+    [editableReviews, editReviewId],
   );
 
-  // Local draft only while editing the selected review; fall back to props
-  // (no setState-in-effect when selection / refresh changes).
-  const [editDraft, setEditDraft] = useState<{
-    reviewId: string;
-    rating: number | null;
-    body: string;
-  } | null>(null);
-
-  const editRating =
-    editDraft?.reviewId === editReviewId
-      ? editDraft.rating
-      : (selectedOwnReview?.rating ?? null);
-  const editBody =
-    editDraft?.reviewId === editReviewId
-      ? editDraft.body
-      : (selectedOwnReview?.body ?? "");
-
-  const setEditRating = (rating: number) => {
-    setEditDraft({
-      reviewId: editReviewId,
-      rating,
-      body:
-        editDraft?.reviewId === editReviewId
-          ? editDraft.body
-          : (selectedOwnReview?.body ?? ""),
-    });
-  };
-
-  const setEditBody = (body: string) => {
-    setEditDraft({
-      reviewId: editReviewId,
-      rating:
-        editDraft?.reviewId === editReviewId
-          ? editDraft.rating
-          : (selectedOwnReview?.rating ?? null),
-      body,
-    });
-  };
-
   const canCreate = signedIn && reviewableBookings.length > 0;
-  const canEdit = signedIn && myReviews.length > 0;
+  const canEdit = signedIn && editableReviews.length > 0;
 
   const stayOptions = useMemo(
     () =>
@@ -310,47 +425,6 @@ export default function CampgroundReviewsClient({
     });
   };
 
-  const handleEdit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setEditError(null);
-
-    const ratingParsed = parseReviewRating(editRating);
-    if (!ratingParsed.ok) {
-      setEditError(t("errors.ratingRequired"));
-      return;
-    }
-    const bodyParsed = parseReviewBody(editBody);
-    if (!bodyParsed.ok) {
-      setEditError(
-        bodyParsed.reason === "too_long"
-          ? t("errors.bodyTooLong", { max: REVIEW_BODY_MAX_LENGTH })
-          : t("errors.bodyInvalid"),
-      );
-      return;
-    }
-    if (!editReviewId) {
-      setEditError(t("errors.reviewRequired"));
-      return;
-    }
-
-    startTransition(async () => {
-      const result = await updateCampgroundReviewAction({
-        reviewId: editReviewId,
-        campgroundId,
-        rating: ratingParsed.rating,
-        body: bodyParsed.body,
-      });
-
-      if (!result.success) {
-        setEditError(mapActionError(result));
-        return;
-      }
-
-      setEditDraft(null);
-      router.refresh();
-    });
-  };
-
   return (
     <div className="space-y-8">
       {canCreate ? (
@@ -383,10 +457,10 @@ export default function CampgroundReviewsClient({
 
           <RatingRadioGroup
             name="review-rating"
+            legend={t("ratingLabel")}
             rating={rating}
             onChange={setRating}
             disabled={isPending}
-            t={t}
           />
 
           <div className="space-y-2">
@@ -414,27 +488,23 @@ export default function CampgroundReviewsClient({
       ) : null}
 
       {canEdit ? (
-        <form onSubmit={handleEdit} className="space-y-4 max-w-xl">
+        <div className="space-y-4 max-w-xl">
           <div>
             <h3 className="text-base font-medium mb-1">{t("editFormTitle")}</h3>
             <p className="text-sm text-muted-foreground">{t("editFormHint")}</p>
           </div>
 
-          {myReviews.length > 1 ? (
+          {editableReviews.length > 1 ? (
             <div className="space-y-2">
               <Label htmlFor="edit-review">{t("editReviewField")}</Label>
               <select
                 id="edit-review"
                 className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 value={editReviewId}
-                onChange={(e) => {
-                  setEditReviewIdDraft(e.target.value);
-                  setEditDraft(null);
-                  setEditError(null);
-                }}
+                onChange={(e) => setEditReviewIdDraft(e.target.value)}
                 disabled={isPending}
               >
-                {myReviews.map((review) => (
+                {editableReviews.map((review) => (
                   <option key={review.id} value={review.id}>
                     {t("editReviewOption", {
                       rating: review.rating,
@@ -448,36 +518,17 @@ export default function CampgroundReviewsClient({
             </div>
           ) : null}
 
-          <RatingRadioGroup
-            name="edit-review-rating"
-            rating={editRating}
-            onChange={setEditRating}
-            disabled={isPending}
-            t={t}
-          />
-
-          <div className="space-y-2">
-            <Label htmlFor="edit-review-body">{t("bodyLabel")}</Label>
-            <Textarea
-              id="edit-review-body"
-              value={editBody}
-              onChange={(e) => setEditBody(e.target.value)}
-              maxLength={REVIEW_BODY_MAX_LENGTH}
-              rows={4}
-              placeholder={t("bodyPlaceholder")}
-              disabled={isPending}
+          {selectedOwnReview ? (
+            <EditReviewForm
+              key={`${selectedOwnReview.id}:${selectedOwnReview.updatedAt}`}
+              review={selectedOwnReview}
+              isPending={isPending}
+              startTransition={startTransition}
+              onSaved={() => router.refresh()}
+              mapActionError={mapActionError}
             />
-            <p className="text-xs text-muted-foreground">
-              {t("bodyHint", { max: REVIEW_BODY_MAX_LENGTH })}
-            </p>
-          </div>
-
-          {editError ? <ErrorAlert errorMsg={editError} /> : null}
-
-          <Button type="submit" disabled={isPending}>
-            {isPending ? tc("processing") : t("editSubmit")}
-          </Button>
-        </form>
+          ) : null}
+        </div>
       ) : null}
 
       {!canCreate && !canEdit ? (
@@ -517,9 +568,19 @@ export default function CampgroundReviewsClient({
                     {createdAtFormatter.format(new Date(review.createdAt))}
                   </time>
                   {review.editedAt ? (
-                    <span className="text-xs text-muted-foreground">
+                    <time
+                      className="text-xs text-muted-foreground"
+                      dateTime={review.editedAt}
+                      title={createdAtFormatter.format(
+                        new Date(review.editedAt),
+                      )}
+                    >
                       {t("editedLabel")}
-                    </span>
+                      <span className="sr-only">
+                        {" "}
+                        {createdAtFormatter.format(new Date(review.editedAt))}
+                      </span>
+                    </time>
                   ) : null}
                 </div>
                 {review.body ? (

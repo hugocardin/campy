@@ -13,6 +13,10 @@ export type CampgroundReview = {
    * Do not use updated_at for the "Edited" label (#103).
    */
   editedAt: string | null;
+  /** Own-review loads only — used to hide uneditable edit forms. */
+  bookingConfirmed?: boolean;
+  /** Own-review loads only — non-null when admin-hidden. */
+  hiddenAt?: string | null;
 };
 
 /** Aggregate for a park (from `v_campground_review_stats`). */

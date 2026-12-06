@@ -1,6 +1,8 @@
--- Restore owner_self_review check into campground_reviews_before_write after
--- the first edited_at apply briefly replaced the function without it
--- (#103 parallel work with block_owner_self_review). Idempotent.
+-- Live-only repair: the first apply of 021116 replaced the function without
+-- the owner guard; committed 021116 already includes direct
+-- campgrounds.owner_id EXISTS + edited_at, so this is a no-op on fresh
+-- `supabase db reset`. Kept because it is recorded in live schema_migrations.
+-- Must match #109 tip (EXISTS, not my_owned_site_ids). Idempotent.
 
 BEGIN;
 
@@ -87,9 +89,14 @@ BEGIN
               DETAIL = 'site_missing';
     END IF;
 
-    -- Park owners cannot review their own park (#103 / #102 follow-up).
-    -- my_owned_site_ids() is the park-owner helper from bookings RLS.
-    IF v_booking.site_id IN (SELECT public.my_owned_site_ids()) THEN
+    -- Park owners cannot review their own park (#103 / #109).
+    -- Direct owner_id check (same as 20261206021100); keep with edited_at.
+    IF EXISTS (
+      SELECT 1
+      FROM public.campgrounds AS c
+      WHERE c.id = v_site_campground
+        AND c.owner_id = v_uid
+    ) THEN
       RAISE EXCEPTION 'campground_reviews owner cannot review own park'
         USING ERRCODE = 'U0005',
               DETAIL = 'owner_self_review';
@@ -226,9 +233,9 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.campground_reviews_before_write() IS
-  'BEFORE INSERT/UPDATE campground_reviews (L2/#102/#103): force user_id, derive '
+  'BEFORE INSERT/UPDATE campground_reviews (L2/#102/#103/#109): force user_id, derive '
   'campground_id, first-name or NULL, check_out < UTC today, set booking_confirmed, '
-  'block park owners via my_owned_site_ids() (DETAIL owner_self_review), '
+  'block park owners via campgrounds.owner_id = auth.uid() (DETAIL owner_self_review), '
   'freeze admin non-owner rating/body, trusted-writer anonymize bypass (no GUC), '
   'set edited_at only when the row owner changes rating/body. '
   'U0005 = not eligible; U0001 = soft-deleted.';

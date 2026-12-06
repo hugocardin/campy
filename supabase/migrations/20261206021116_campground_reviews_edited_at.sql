@@ -1,7 +1,7 @@
 -- Guest edit UI (#103): edited_at for content edits only (not updated_at).
 -- Trigger-owned; SELECT grant for public "Edited" label; review-id RPC for
 -- loading own rows without granting user_id (select_own + id filter).
--- Preserves owner_self_review from 20261206021033 (parallel #103 work).
+-- Keeps direct campgrounds.owner_id EXISTS guard from 20261206021100 (#109).
 
 BEGIN;
 
@@ -96,9 +96,14 @@ BEGIN
               DETAIL = 'site_missing';
     END IF;
 
-    -- Park owners cannot review their own park (#103 / #102 follow-up).
-    -- my_owned_site_ids() is the park-owner helper from bookings RLS.
-    IF v_booking.site_id IN (SELECT public.my_owned_site_ids()) THEN
+    -- Park owners cannot review their own park (#103 / #109).
+    -- Direct owner_id check (same as 20261206021100); keep with edited_at.
+    IF EXISTS (
+      SELECT 1
+      FROM public.campgrounds AS c
+      WHERE c.id = v_site_campground
+        AND c.owner_id = v_uid
+    ) THEN
       RAISE EXCEPTION 'campground_reviews owner cannot review own park'
         USING ERRCODE = 'U0005',
               DETAIL = 'owner_self_review';
@@ -235,9 +240,9 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.campground_reviews_before_write() IS
-  'BEFORE INSERT/UPDATE campground_reviews (L2/#102/#103): force user_id, derive '
+  'BEFORE INSERT/UPDATE campground_reviews (L2/#102/#103/#109): force user_id, derive '
   'campground_id, first-name or NULL, check_out < UTC today, set booking_confirmed, '
-  'block park owners via my_owned_site_ids() (DETAIL owner_self_review), '
+  'block park owners via campgrounds.owner_id = auth.uid() (DETAIL owner_self_review), '
   'freeze admin non-owner rating/body, trusted-writer anonymize bypass (no GUC), '
   'set edited_at only when the row owner changes rating/body. '
   'U0005 = not eligible; U0001 = soft-deleted.';

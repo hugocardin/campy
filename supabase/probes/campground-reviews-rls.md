@@ -7,8 +7,9 @@ Migrations:
 - `20261206013948_campground_reviews_review_round2.sql` — `booking_confirmed` denorm, matched column grants, `my_reviewed_booking_ids`
 - `20261206021033_campground_reviews_block_owner_self_review.sql` — INSERT refuses park owners (`U0005` / `DETAIL = owner_self_review`)
 - `20261206021100_campground_reviews_owner_self_review_direct.sql` — same guard via direct `campgrounds.owner_id`
-- `20261206021116_campground_reviews_edited_at.sql` — `edited_at`, own-review RPC (#103 edit UI); keeps direct `owner_id` guard
-- `20261206021206_campground_reviews_edited_at_keep_owner_guard.sql` — live-only repair no-op on fresh reset
+- `20261206021116_campground_reviews_edited_at.sql` — `edited_at`, own-review RPC (#103 edit UI); keeps direct `owner_id` EXISTS guard
+- `20261206021206_campground_reviews_edited_at_keep_owner_guard.sql` — live-only repair (no-op on fresh reset; EXISTS + edited_at)
+- `20261206022456_campground_reviews_my_reviews_rpc.sql` — `my_campground_reviews(uuid)` returns own rows
 
 ## Policy matrix (public list)
 
@@ -166,6 +167,43 @@ VALUES (
   'non-owner guest ok'
 );
 -- expect 1 row inserted (will roll back)
+
+ROLLBACK;
+```
+
+## 4. `edited_at` rules (#103 / #111)
+
+Trigger bumps `edited_at` only when the **row owner** changes `rating` or
+`body` (after normalize). Admin hide, anonymize, and `booking_confirmed` sync
+must leave `edited_at` alone. Whitespace-only / identical resubmits stay NULL
+(or keep the previous timestamp).
+
+```sql
+BEGIN;
+-- Replace <review_id> / <owner_user_id> with a confirmed editable own review.
+
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<owner_user_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+
+-- 4a. Owner changes body → edited_at set
+UPDATE public.campground_reviews
+SET body = 'edited for probe'
+WHERE id = '<review_id>'::uuid;
+SELECT edited_at IS NOT NULL AS edited_after_body
+FROM public.campground_reviews WHERE id = '<review_id>'::uuid;
+-- expect true
+
+-- 4b. Owner saves identical body again → edited_at unchanged
+-- 4c. Whitespace-only normalize → no bump when normalized body IS NOT DISTINCT FROM OLD
+-- 4d. Admin hide (UPDATE hidden_at) → edited_at unchanged
+-- 4e. Anonymize clears author_display_name only → edited_at unchanged
 
 ROLLBACK;
 ```
