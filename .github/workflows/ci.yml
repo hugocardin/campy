@@ -68,3 +68,40 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  # #107: anon/auth × CAMPGROUND_SORT_KEYS × search_campgrounds / _near.
+  # Live SQL smoke needs a Campy Postgres URL for a *dedicated smoke LOGIN*
+  # role (GRANT anon, authenticated WITH INHERIT FALSE — NOT the postgres
+  # owner URL, NOT the app service-role key). See
+  # supabase/probes/search-rpc-sort-smoke-107.md.
+  # Prefer local `./scripts/search-rpc-sort-smoke.sh --reset` once empty-DB
+  # bootstrap exists. Key drift is always covered by npm test
+  # (lib/search-rpc-sort-smoke-sync.test.ts).
+  search-rpc-smoke:
+    name: Search RPC sort-key smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.SEARCH_RPC_SMOKE_DATABASE_URL }}
+
+    steps:
+      - name: Checkout
+        if: env.DATABASE_URL != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install PostgreSQL client
+        if: env.DATABASE_URL != ''
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+
+      - name: Run search RPC sort-key smoke
+        if: env.DATABASE_URL != ''
+        run: ./scripts/search-rpc-sort-smoke.sh
+
+      - name: Live smoke secret not configured
+        if: env.DATABASE_URL == ''
+        run: |
+          echo "::notice::SEARCH_RPC_SMOKE_DATABASE_URL unset — live SQL smoke steps skipped."
+          echo "This is not coverage: sync only via lib/search-rpc-sort-smoke-sync.test.ts (npm test)."
+          echo "Local: DATABASE_URL=… ./scripts/search-rpc-sort-smoke.sh"
