@@ -28,6 +28,7 @@
   "DB_TOO_MANY_PENDING_HOLDS": "You already have the maximum number of open booking holds. Finish or cancel one before starting another.",
   "DB_REVIEW_NOT_ELIGIBLE": "You can only review a campground after a confirmed stay that has ended.",
   "DB_REVIEW_OWN_PARK": "You can't review a campground you own.",
+  "DB_REVIEW_EDIT_BLOCKED": "This review can no longer be edited because the booking was cancelled.",
   "DB_UNHANDLED_DATABASE_ERROR": "A database error occurred. Please try again.",
   "DB_CONNECTION_ERROR": "Unable to connect to the server. Please check your internet connection.",
 

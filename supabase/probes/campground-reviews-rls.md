@@ -6,7 +6,10 @@ Migrations:
 - `20261206012731_campground_reviews_review_fix.sql`
 - `20261206013948_campground_reviews_review_round2.sql` — `booking_confirmed` denorm, matched column grants, `my_reviewed_booking_ids`
 - `20261206021033_campground_reviews_block_owner_self_review.sql` — INSERT refuses park owners (`U0005` / `DETAIL = owner_self_review`)
-- `20261206021100_campground_reviews_owner_self_review_direct.sql` — same guard via direct `campgrounds.owner_id` (insert-only by design)
+- `20261206021100_campground_reviews_owner_self_review_direct.sql` — same guard via direct `campgrounds.owner_id`
+- `20261206021116_campground_reviews_edited_at.sql` — `edited_at`, own-review RPC (#103 edit UI); keeps direct `owner_id` EXISTS guard
+- `20261206021206_campground_reviews_edited_at_keep_owner_guard.sql` — live-only repair (no-op on fresh reset; EXISTS + edited_at)
+- `20261206022456_campground_reviews_my_reviews_rpc.sql` — `my_campground_reviews(uuid)` returns own rows
 
 ## Policy matrix (public list)
 
@@ -28,7 +31,7 @@ WHERE table_schema = 'public'
   AND privilege_type = 'SELECT'
 ORDER BY grantee, column_name;
 -- anon + authenticated: id, campground_id, rating, body, author_display_name,
--- created_at, updated_at, hidden_at, booking_confirmed
+-- created_at, updated_at, edited_at, hidden_at, booking_confirmed
 -- NOT user_id / booking_id
 
 SELECT has_table_privilege('authenticated', 'public.campground_reviews', 'DELETE');
@@ -164,6 +167,108 @@ VALUES (
   'non-owner guest ok'
 );
 -- expect 1 row inserted (will roll back)
+
+ROLLBACK;
+```
+
+## 4. `edited_at` rules (#103 / #111)
+
+Trigger bumps `edited_at` only when the **row owner** changes `rating` or
+`body` (after normalize). Admin hide, anonymize, and `booking_confirmed` sync
+must leave `edited_at` alone. Whitespace-only / identical resubmits stay NULL
+(or keep the previous timestamp).
+
+```sql
+BEGIN;
+-- Replace <review_id> / <owner_user_id> / <platform_admin_id> with live ids.
+-- Prefer a row with non-null body so 4b/4c have a stable normalized baseline.
+
+CREATE TEMP TABLE edited_at_probe (
+  step text PRIMARY KEY,
+  edited_at timestamptz
+) ON COMMIT DROP;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<owner_user_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+
+-- 4a. Owner changes body → edited_at set
+UPDATE public.campground_reviews
+SET body = 'edited for probe'
+WHERE id = '<review_id>'::uuid;
+
+INSERT INTO edited_at_probe (step, edited_at)
+SELECT 'after_4a', edited_at
+FROM public.campground_reviews WHERE id = '<review_id>'::uuid;
+
+SELECT edited_at IS NOT NULL AS edited_after_body
+FROM edited_at_probe WHERE step = 'after_4a';
+-- expect true
+
+-- 4b. Owner saves identical body again → edited_at unchanged
+UPDATE public.campground_reviews
+SET body = 'edited for probe'
+WHERE id = '<review_id>'::uuid;
+
+SELECT r.edited_at IS NOT DISTINCT FROM p.edited_at AS edited_unchanged_identical
+FROM public.campground_reviews AS r
+CROSS JOIN edited_at_probe AS p
+WHERE r.id = '<review_id>'::uuid AND p.step = 'after_4a';
+-- expect true
+
+-- 4c. Whitespace-only normalize → no bump
+UPDATE public.campground_reviews
+SET body = '  edited for probe  '
+WHERE id = '<review_id>'::uuid;
+
+SELECT r.edited_at IS NOT DISTINCT FROM p.edited_at AS edited_unchanged_whitespace
+FROM public.campground_reviews AS r
+CROSS JOIN edited_at_probe AS p
+WHERE r.id = '<review_id>'::uuid AND p.step = 'after_4a';
+-- expect true
+
+RESET ROLE;
+
+-- 4d. Admin hide (UPDATE hidden_at) → edited_at unchanged
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', '<platform_admin_id>',
+    'role', 'authenticated'
+  )::text,
+  true
+);
+
+UPDATE public.campground_reviews
+SET hidden_at = now()
+WHERE id = '<review_id>'::uuid;
+
+SELECT r.edited_at IS NOT DISTINCT FROM p.edited_at AS edited_unchanged_admin_hide
+FROM public.campground_reviews AS r
+CROSS JOIN edited_at_probe AS p
+WHERE r.id = '<review_id>'::uuid AND p.step = 'after_4a';
+-- expect true
+
+RESET ROLE;
+
+-- 4e. Anonymize clears author_display_name only → edited_at unchanged
+-- SQL Editor / postgres session is a trusted writer (_campy_is_trusted_profile_writer).
+UPDATE public.campground_reviews
+SET author_display_name = NULL
+WHERE id = '<review_id>'::uuid;
+
+SELECT r.edited_at IS NOT DISTINCT FROM p.edited_at AS edited_unchanged_anonymize
+FROM public.campground_reviews AS r
+CROSS JOIN edited_at_probe AS p
+WHERE r.id = '<review_id>'::uuid AND p.step = 'after_4a';
+-- expect true
 
 ROLLBACK;
 ```

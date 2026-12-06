@@ -20,6 +20,7 @@ import { getCampgroundById } from "@/data/campgrounds/get-campground";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { getCampgroundReviewStats } from "@/data/reviews/get-campground-review-stats";
 import { getCampgroundReviews } from "@/data/reviews/get-campground-reviews";
+import { getMyCampgroundReviewsForCampground } from "@/data/reviews/get-my-campground-reviews";
 import { getMyReviewableBookingsForCampground } from "@/data/reviews/get-my-reviewable-bookings";
 import { Amenity } from "@/entities/amenity";
 import type {
@@ -149,12 +150,21 @@ export default async function CampgroundDetailsPage({
 
   const supabase = await createClient();
 
-  // Parallel auth + catalog loads; reviewable bookings chain off getUser.
+  // Parallel auth + catalog loads; reviewable / own reviews chain off getUser.
   const userPromise = supabase.auth.getUser();
   const reviewablePromise = userPromise.then(async ({ data: { user: u } }) => {
-    if (!u) return { user: null as typeof u, reviewable: null };
-    const reviewable = await getMyReviewableBookingsForCampground(u.id, id);
-    return { user: u, reviewable };
+    if (!u) {
+      return {
+        user: null as typeof u,
+        reviewable: null,
+        myReviews: null,
+      };
+    }
+    const [reviewable, myReviews] = await Promise.all([
+      getMyReviewableBookingsForCampground(u.id, id),
+      getMyCampgroundReviewsForCampground(id),
+    ]);
+    return { user: u, reviewable, myReviews };
   });
 
   const [
@@ -186,6 +196,7 @@ export default async function CampgroundDetailsPage({
 
   const user = authBundle.user;
   let reviewableBookings: ReviewableBooking[] = [];
+  let myReviews: CampgroundReview[] = [];
   if (authBundle.reviewable) {
     if (authBundle.reviewable.success) {
       reviewableBookings = authBundle.reviewable.data;
@@ -194,6 +205,17 @@ export default async function CampgroundDetailsPage({
         "reviewable bookings load failed",
         authBundle.reviewable.errorCode,
         authBundle.reviewable.details,
+      );
+    }
+  }
+  if (authBundle.myReviews) {
+    if (authBundle.myReviews.success) {
+      myReviews = authBundle.myReviews.data;
+    } else {
+      console.error(
+        "own reviews load failed",
+        authBundle.myReviews.errorCode,
+        authBundle.myReviews.details,
       );
     }
   }
@@ -468,6 +490,7 @@ export default async function CampgroundDetailsPage({
                 reviews={reviews}
                 reviewsLoadError={!reviewsResult.success}
                 reviewableBookings={reviewableBookings}
+                myReviews={myReviews}
                 signedIn={Boolean(user)}
                 signInHref={signInHref}
               />

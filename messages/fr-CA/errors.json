@@ -28,6 +28,7 @@
   "DB_TOO_MANY_PENDING_HOLDS": "Vous avez déjà le nombre maximal de réservations en attente. Terminez ou annulez-en une avant d'en commencer une autre.",
   "DB_REVIEW_NOT_ELIGIBLE": "Vous ne pouvez évaluer un camping qu'après un séjour confirmé qui est terminé.",
   "DB_REVIEW_OWN_PARK": "Vous ne pouvez pas évaluer un camping que vous possédez.",
+  "DB_REVIEW_EDIT_BLOCKED": "Cet avis ne peut plus être modifié, car la réservation a été annulée.",
   "DB_UNHANDLED_DATABASE_ERROR": "Une erreur de base de données s'est produite. Veuillez réessayer.",
   "DB_CONNECTION_ERROR": "Impossible de se connecter au serveur. Vérifiez votre connexion Internet.",
 

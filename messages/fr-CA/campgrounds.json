@@ -174,6 +174,13 @@
     "reviews": {
       "formTitle": "Laisser un avis",
       "formHint": "Après un séjour confirmé terminé, vous pouvez évaluer ce camping.",
+      "editFormTitle": "Modifier mon avis",
+      "editFormHint": "Vous pouvez mettre à jour votre note ou vos commentaires.",
+      "editReviewField": "Votre avis",
+      "editReviewOption": "{rating, plural, one {# étoile} many {# étoiles} other {# étoiles}} · {date}",
+      "editSubmit": "Enregistrer",
+      "editSuccess": "Avis mis à jour.",
+      "editedLabel": "Modifié",
       "stayLabelField": "Séjour",
       "stayLabel": "{site} · du {checkIn} au {lastNight}",
       "ratingLabel": "Note",

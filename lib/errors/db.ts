@@ -24,6 +24,8 @@ export const DbErrorCode = {
   DB_REVIEW_NOT_ELIGIBLE: "DB_REVIEW_NOT_ELIGIBLE",
   /** Review write refused — park owner cannot review own park (U0005 owner_self_review). */
   DB_REVIEW_OWN_PARK: "DB_REVIEW_OWN_PARK",
+  /** Review UPDATE refused — booking no longer confirmed (U0005 not_confirmed). */
+  DB_REVIEW_EDIT_BLOCKED: "DB_REVIEW_EDIT_BLOCKED",
 
   // Fallbacks — values must match messages/*/errors.json keys (used by t_errors)
   DB_UNHANDLED_DATABASE_ERROR: "DB_UNHANDLED_DATABASE_ERROR",
