@@ -1419,23 +1419,28 @@ ROLLBACK;
 skips freeze / `edited_at` / soft-delete **edit** `U0001`. Exercise those under
 PostgREST with fixture Auth JWTs.
 
-**Live safety:** Prefer local supabase for any DDL (temp `GRANT` /
-`DISABLE TRIGGER`). Against a shared/live URL the script refuses those unless
-`PROBE_I_KNOW_THIS_IS_DISPOSABLE=1`. Default live runs use existing column
-privileges only (7b grant denial, 7h with trigger on, soft-delete edit). Fixture
-insert may use `session_replication_role=replica` (**user + FK triggers skipped
-for that txn only** — not table-level DISABLE); never `DISABLE TRIGGER USER` on
-`bookings` / write triggers on live. Before insert, the script fails early on
-overlapping pending/confirmed bookings for `PROBE_SITE_ID` (defaults to a far-past
-stay; override with `PROBE_CHECK_IN` / `PROBE_CHECK_OUT`). Refuses parks with
-NULL `owner_id`. Park `owner_id` is restored via REST first; cleanup is per-step
-with recovery SQL on failure. Author JWT `PATCH` uses
+**Live safety:** Prefer local supabase (or another **true** disposable DB) for
+any DDL (temp `GRANT` / `DISABLE TRIGGER`). Against a shared/live URL the script
+refuses those unless `PROBE_I_KNOW_THIS_IS_DISPOSABLE=1` — that env is an
+operator bypass, **not** a claim the target is disposable, and must **not** be
+the default for Campy project runs. **Guarded live** (granular temp GRANT only +
+ack) is allowed only with **explicit owner approval** for a named one-off (see
+7b freeze evidence below). Default live runs use existing column privileges only
+(7b grant denial, 7h with trigger on, soft-delete edit). Fixture insert may use
+`session_replication_role=replica` (**user + FK triggers skipped for that txn
+only** — not table-level DISABLE); never `DISABLE TRIGGER USER` on `bookings` /
+write triggers on live. Before insert, the script fails early on overlapping
+pending/confirmed bookings for `PROBE_SITE_ID` (defaults to a far-past stay;
+override with `PROBE_CHECK_IN` / `PROBE_CHECK_OUT`). Refuses parks with NULL
+`owner_id`. Park `owner_id` is restored via REST first; cleanup is per-step with
+recovery SQL on failure. Author JWT `PATCH` uses
 `Prefer: return=minimal,count=exact` (not bare `return=representation`):
 `authenticated` lacks column **SELECT** on `user_id` / `booking_id` /
 `owner_replied_by` / `hidden_by_role` / etc., so PostgREST `RETURNING *` fails
 with `42501`. Freeze / disabled-trigger / 7h-enabled steps require HTTP 204 and
 `Content-Range` total `/1` so a zero-row RLS miss cannot PASS. Row checks use a
-service-role `GET` (bypasses grants/RLS).
+service-role `GET` (bypasses grants/RLS). Freeze asserts `owner_reply` **and**
+`owner_replied_at` unchanged vs pre-PATCH.
 
 Operator script: `scripts/probe-owner-reply-jwt.py`
 
@@ -1457,7 +1462,7 @@ python3 scripts/probe-owner-reply-jwt.py
 | Step | Call (author JWT unless noted) | Expect |
 | --- | --- | --- |
 | **7b grant** | `PATCH /campground_reviews?id=eq.<id>` `{owner_reply:"…"}` (`return=minimal`) | **42501** (no UPDATE grant); reply unchanged |
-| **7b freeze** | Same after temp `GRANT UPDATE (owner_reply, owner_replied_at)` (local/disposable only); `return=minimal,count=exact` | **204**; `Content-Range` `/1`; reply unchanged (trigger freeze); then `REVOKE` |
+| **7b freeze** | Same after temp `GRANT UPDATE (owner_reply, owner_replied_at)` (local/true disposable preferred, **or** guarded live with explicit owner approval); `return=minimal,count=exact` | **204**; `Content-Range` `/1`; `owner_reply` **and** `owner_replied_at` unchanged vs pre-PATCH (trigger freeze); then `REVOKE` |
 | **7h disabled** | `DISABLE TRIGGER trg_campground_reviews_before_write` then `PATCH` `{body,rating}` (local/disposable only; **SKIPPED** on shared live); `count=exact` | **204** + `/1`; body changes; `edited_at` stays NULL; reply unchanged; `ENABLE` after |
 | **7h enabled** | `PATCH` `{body,rating}` with trigger on (`return=minimal,count=exact`) | **204** + `/1`; body/rating update; `edited_at` set; reply unchanged |
 | **U0001 edit** | Soft-delete author profile; author `PATCH` body | **U0001**; clear `deleted_at` after |
@@ -1466,19 +1471,52 @@ python3 scripts/probe-owner-reply-jwt.py
 **JWT live results (2026-12-05 evening America/Tijuana, operator re-run):**
 
 Fixture: `SMOKE-Test Campground` + `SMOKE-S1`, stay `[1990-01-01, 1990-01-04)`.
-No temp GRANT / DISABLE TRIGGER (shared live). Re-ran on tip after
+Initial re-run: no temp GRANT / DISABLE TRIGGER. Re-ran on tip after
 `return=minimal,count=exact` + `Content-Range` `/1` gate (`ba4afab`): 7h-enabled
 PATCH returned **204** with `Content-Range: 0-0/1` (Preference-Applied
 `return=minimal, count=exact`); `patch_ok_matched_one` PASS.
 
+**7b trigger freeze (2026-12-05 late evening America/Tijuana) — Hugo-approved
+one-off on shared Campy project:** operator re-run of
+`scripts/probe-owner-reply-jwt.py` with `PROBE_TEMP_GRANT_OWNER_REPLY=1` +
+`PROBE_I_KNOW_THIS_IS_DISPOSABLE=1` (ack = operator bypass, **not** “this DB is
+disposable”). **Who approved:** Hugo. **Why:** local `supabase start` failed
+(`DbSetupError` during DB schema init); app still in-dev / no real users, so a
+short granular GRANT window on the shared project was acceptable. **Not**
+production traffic — do **not** treat as live-ack-by-default. Same
+fixture/stay; `allow_disable_trigger=False`. Granular temp
+`GRANT UPDATE (owner_reply, owner_replied_at)` only — never `ALL TABLES`.
+Re-run with script gate asserting both columns unchanged vs pre-PATCH:
+`7b_trigger_freeze` **PASS** (author JWT PATCH **204** + `Content-Range` `/1`;
+`owner_reply` and `owner_replied_at` frozen). Script `REVOKE` immediately after;
+park `owner_id` restored; fixture rows deleted.
+
+**Code under test (live at re-run):** `main` tip
+`6adf24b02818f698eb262df57c106f3ca73495f5` (merge of #130). Max applied
+migration version on the project DB: `20261206060555`.
+
+**Post-run privilege check** (manual after cleanup):
+
+```sql
+select column_name, privilege_type
+from information_schema.column_privileges
+where table_schema = 'public'
+  and table_name = 'campground_reviews'
+  and column_name in ('owner_reply', 'owner_replied_at')
+  and grantee = 'authenticated'
+order by column_name, privilege_type;
+```
+
+Result: `(owner_replied_at, SELECT)`, `(owner_reply, SELECT)` — no UPDATE.
+
 | Expectation | Status |
 | --- | --- |
 | 7b grant denial (`42501`) via author JWT | **Verified** (PASS) |
-| 7b trigger freeze (temp UPDATE grant) | **Pending** — not safe on shared live (needs localhost or `PROBE_TEMP_GRANT_OWNER_REPLY` + `PROBE_I_KNOW_THIS_IS_DISPOSABLE`; never `GRANT ALL ON ALL TABLES`) |
+| 7b trigger freeze (`owner_reply` + `owner_replied_at`) | **Verified** (PASS; Hugo-approved guarded-live one-off; both columns unchanged) |
 | 7h with write trigger disabled | **SKIPPED** on shared live (`PROBE_ALLOW_DISABLE_TRIGGER` local/disposable only) |
 | 7h `edited_at` stamp under real JWT | **Verified** (PASS; live `Content-Range: 0-0/1`) |
 | Soft-deleted author edit → `U0001` | **Verified** (PASS) |
 | Owner reply RPC control (owner JWT) | **Verified** (PASS) |
 
-**Also deferred (#103):** notify review author when park replies; admin/platform_admin reply-as-park (show as Campy team vs park). 7b trigger freeze remains local/disposable-only.
+**Also deferred (#103):** notify review author when park replies; admin/platform_admin reply-as-park (show as Campy team vs park). Leave #103 open — Hugo ticks the JWT-probe checkbox when satisfied.
 

@@ -21,11 +21,15 @@ Optional:
   PROBE_TEMP_GRANT_OWNER_REPLY=1     # temp UPDATE (owner_reply*) for freeze probe
   PROBE_ALLOW_DISABLE_TRIGGER=1      # 7h-disabled control (skips write trigger)
   PROBE_I_KNOW_THIS_IS_DISPOSABLE=1  # allow DDL flags against non-localhost hosts
+                                     # (operator bypass — not proof the DB is disposable)
 
-Never GRANT … ON ALL TABLES. Prefer local supabase for any DDL (temp grant /
-DISABLE TRIGGER). Live fixture insert may use session_replication_role=replica
-(skips user + FK triggers for that txn only — not the same as leaving table
-triggers enabled for concurrent traffic); never DISABLE TRIGGER USER on live.
+Never GRANT … ON ALL TABLES. Prefer local supabase / true disposable for any
+DDL (temp grant / DISABLE TRIGGER). Shared/live DDL only with explicit owner
+approval (not the default). Live fixture insert may use
+session_replication_role=replica (skips user + FK triggers for that txn only —
+not the same as leaving table triggers enabled for concurrent traffic); never
+DISABLE TRIGGER USER on live. Freeze PASS requires owner_reply and
+owner_replied_at unchanged vs pre-PATCH.
 
 Author PATCH uses Prefer: return=minimal,count=exact (not representation).
 authenticated lacks column SELECT on user_id / booking_id / owner_replied_by /
@@ -498,10 +502,19 @@ INSERT INTO public.campground_reviews (
         print("7b_grant_denial", results["7b_grant_denial"])
 
         rows = service_get(
-            f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}&select=owner_reply"
+            f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}"
+            f"&select=owner_reply,owner_replied_at"
         )
-        if not rows or rows[0]["owner_reply"] != "Park says hi":
-            raise ProbeError(f"owner_reply changed after grant probe: {rows}")
+        if (
+            not rows
+            or rows[0]["owner_reply"] != "Park says hi"
+            or rows[0]["owner_replied_at"] is None
+        ):
+            raise ProbeError(
+                f"owner_reply* unexpected after grant probe: {rows}"
+            )
+        pre_freeze_reply = rows[0]["owner_reply"]
+        pre_freeze_replied_at = rows[0]["owner_replied_at"]
 
         if TEMP_GRANT:
             if not allow_destructive_ddl():
@@ -531,19 +544,23 @@ INSERT INTO public.campground_reviews (
                 )
                 rows = service_get(
                     f"/rest/v1/campground_reviews?id=eq.{REVIEW_ID}"
-                    f"&select=owner_reply"
+                    f"&select=owner_reply,owner_replied_at"
                 )
                 frozen = (
                     patch_ok_matched_one(status, headers)
                     and bool(rows)
-                    and rows[0]["owner_reply"] == "Park says hi"
+                    and rows[0]["owner_reply"] == pre_freeze_reply
+                    and rows[0]["owner_replied_at"] == pre_freeze_replied_at
                 )
                 results["7b_trigger_freeze"] = (
                     "PASS"
                     if frozen
                     else (
                         f"FAIL status={status} content_range="
-                        f"{headers.get('content-range')!r} row={rows} body={body}"
+                        f"{headers.get('content-range')!r} "
+                        f"pre_reply={pre_freeze_reply!r} "
+                        f"pre_replied_at={pre_freeze_replied_at!r} "
+                        f"row={rows} body={body}"
                     )
                 )
                 print("7b_trigger_freeze", results["7b_trigger_freeze"])
