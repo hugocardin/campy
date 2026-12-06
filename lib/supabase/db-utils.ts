@@ -173,7 +173,13 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
       }
       return DbErrorCode.DB_REVIEW_NOT_ELIGIBLE;
 
-    case "U0006": // review flag rate limited (#103)
+    case "U0006": // review flag / owner-hide audit rate limited (#103/#119)
+      if (
+        typeof error.details === "string" &&
+        error.details.trim() === "hide_rate_limited"
+      ) {
+        return DbErrorCode.DB_REVIEW_HIDE_RATE_LIMITED;
+      }
       return DbErrorCode.DB_REVIEW_FLAG_RATE_LIMITED;
 
     case "42501": // insufficient_privilege
