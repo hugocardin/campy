@@ -24,7 +24,10 @@ import {
 } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 import { cache } from "react";
-import { applyModerationCapsRpcResult } from "./moderation-caps-map";
+import {
+  applyModerationCapsRpcResult,
+  type ModerationCapsRpcRow,
+} from "./moderation-caps-map";
 import { REVIEW_SELECT, toReview, type ReviewRow } from "./review-row";
 
 export type { CampgroundReviewsPage };
@@ -129,7 +132,8 @@ async function fetchModeratorReviewsPage(
 
 /**
  * Batch-fill `canUnhide` / `canHide` via one DEFINER RPC (no `hidden_by` /
- * `elevated_unhide_at` column grants). Single 51-cap pass (#103/#127).
+ * `elevated_unhide_at` column grants). Chunks at CAMPGROUND_REVIEWS_RPC_LIMIT_MAX
+ * so a future >51 caller cannot trip the SQL 22023 and blank both caps.
  */
 async function attachModerationCaps(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -139,28 +143,33 @@ async function attachModerationCaps(
     return reviews;
   }
 
-  const { data, error } = await supabase.rpc(
-    "campground_reviews_moderation_caps",
-    { p_review_ids: reviews.map((r) => r.id) },
-  );
-  if (error) {
-    // Fail soft: leave caps unset so UI can still show Hide/Unhide;
-    // submit RPCs remain authoritative.
-    console.warn("[reviews] campground_reviews_moderation_caps failed", {
-      code: error.code,
-      message: error.message,
-    });
-    return applyModerationCapsRpcResult(reviews, null);
+  const rows: ModerationCapsRpcRow[] = [];
+  for (
+    let offset = 0;
+    offset < reviews.length;
+    offset += CAMPGROUND_REVIEWS_RPC_LIMIT_MAX
+  ) {
+    const chunk = reviews.slice(
+      offset,
+      offset + CAMPGROUND_REVIEWS_RPC_LIMIT_MAX,
+    );
+    const { data, error } = await supabase.rpc(
+      "campground_reviews_moderation_caps",
+      { p_review_ids: chunk.map((r) => r.id) },
+    );
+    if (error) {
+      // Fail soft: leave caps unset so UI can still show Hide/Unhide;
+      // submit RPCs remain authoritative.
+      console.warn("[reviews] campground_reviews_moderation_caps failed", {
+        code: error.code,
+        message: error.message,
+      });
+      return applyModerationCapsRpcResult(reviews, null);
+    }
+    rows.push(...((data ?? []) as ModerationCapsRpcRow[]));
   }
 
-  return applyModerationCapsRpcResult(
-    reviews,
-    (data ?? []) as {
-      review_id: string;
-      can_hide: boolean;
-      can_unhide: boolean;
-    }[],
-  );
+  return applyModerationCapsRpcResult(reviews, rows);
 }
 
 /**
