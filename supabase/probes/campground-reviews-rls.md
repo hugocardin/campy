@@ -786,15 +786,21 @@ SELECT hidden_by_role FROM public.campground_reviews
 WHERE id = '<review_id>'::uuid;
 -- expect owner
 
--- Freeze: direct UPDATE without moderate GUC must not change the stamp
+-- Freeze / grant: authenticated has no UPDATE on hidden_by_role (REVOKE ALL in
+-- 20261206044307). Privilege denial is the first line of defence; the trigger
+-- freeze is defence-in-depth behind the missing grant and is not exercised from
+-- the SQL editor when session_user is a trusted writer.
+SAVEPOINT freeze_probe;
 SET LOCAL ROLE authenticated;
 UPDATE public.campground_reviews
 SET hidden_by_role = 'elevated'
 WHERE id = '<review_id>'::uuid;
+-- expect ERROR 42501 (permission denied for table/column)
+ROLLBACK TO SAVEPOINT freeze_probe;
+RESET ROLE;
 SELECT hidden_by_role FROM public.campground_reviews
 WHERE id = '<review_id>'::uuid;
--- expect owner (unchanged)
-RESET ROLE;
+-- expect owner
 
 -- Idempotent re-hide: already-hidden owner stamp stays owner under support-admin hide
 SELECT set_config(
