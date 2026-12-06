@@ -28,6 +28,7 @@ Migrations:
 - `20261206033831_admin_flagged_reviews_queue_review_round3.sql` — my_flagged omit dismissed only when edited_at > flag.created_at; reopen copies is_owner_flag (#117)
 - `20261206034513_campground_review_owner_reply_zwj_preserve.sql` — strip ZWSP/WJ/BOM only; keep ZWNJ/ZWJ (#118)
 - `20261206034828_campground_review_owner_reply_zwj_empty.sql` — ZWJ/ZWNJ-only → NULL via visibility test (#118)
+- `20261206040854_owner_hide_flag_history.sql` — `source` (`report` | `owner_hide_audit`); partial unique on reports; owner hide appends audits (no upsert overwrite) (#103 from #117)
 
 ## Policy matrix (public list)
 
