@@ -152,7 +152,7 @@
       "openSite": "Site calendar",
       "created": "Blocked dates on {count, plural, one {# site} other {# sites}}.",
       "deleted": "Removed {count, plural, one {# block} other {# blocks}}.",
-      "partialDeleted": "Removed {deleted} of {requested, plural, one {# block} other {# blocks}}; the others could not be removed (they may already be gone). The list has been refreshed.",
+      "partialDeleted": "Removed {deleted} of {requested, plural, one {# block} other {# blocks}}; some blocks could not be removed (they may already be gone). The list has been refreshed.",
       "conflictsMore": "and {count} more",
       "loadError": "Couldn't load sites or blocked dates for this park. Try again.",
       "loadErrorBack": "Back to campground",
@@ -164,6 +164,7 @@
         "noBlocks": "Select at least one blocked range to remove.",
         "tooManyBlocks": "Too many blocks selected. Narrow the selection and try again.",
         "invalidBlocks": "Some selected blocks are invalid. Refresh and try again.",
+        "noneDeleted": "Couldn't remove the selected blocks (they may already be gone). The list has been refreshed.",
         "overlapSites": "{count, plural, one {# site already has a blocked range in these dates} other {# sites already have a blocked range in these dates}}: {sites}",
         "bookingSites": "{count, plural, one {# site already has a pending or confirmed booking in these dates} other {# sites already have a pending or confirmed booking in these dates}}: {sites}"
       }

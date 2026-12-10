@@ -236,7 +236,11 @@ export default function CampgroundAvailabilityClient({
         typeof details?.deleted === "number" ? details.deleted : 0;
       const requested =
         typeof details?.requested === "number" ? details.requested : 0;
-      setError(tb("partialDeleted", { deleted, requested }));
+      setError(
+        deleted === 0
+          ? tb("errors.noneDeleted")
+          : tb("partialDeleted", { deleted, requested }),
+      );
       return;
     }
 

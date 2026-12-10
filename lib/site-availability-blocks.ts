@@ -277,26 +277,11 @@ export function parseBulkBlockIds(
   return { ok: true, blockIds: parsed.ids };
 }
 
-/** Year-month of the availability list floor (blocks before this aren't loaded). */
-export function availabilityListFloorUtcYearMonth(
-  now = new Date(),
-): { year: number; month: number } {
-  const floor = availabilityListFloorUtcDate(now);
-  const [y, m] = floor.split("-").map(Number) as [number, number];
-  return { year: y, month: m };
-}
-
-/** True when (year, month) is strictly before the floor month. */
-export function utcMonthBeforeFloor(
-  year: number,
-  month: number,
-  now = new Date(),
-): boolean {
-  const floor = availabilityListFloorUtcYearMonth(now);
-  return year * 12 + (month - 1) < floor.year * 12 + (floor.month - 1);
-}
-
-/** True when (year, month) is strictly before the month of an ISO floor date. */
+/**
+ * True when (year, month) is strictly before the month of an ISO floor date.
+ * Malformed floors return false (prev-month stays enabled); the loader always
+ * sends a valid `availabilityListFloorUtcDate()` string.
+ */
 export function utcMonthBeforeListFloor(
   year: number,
   month: number,
@@ -307,6 +292,19 @@ export function utcMonthBeforeListFloor(
   }
   const [fy, fm] = listFloor.split("-").map(Number) as [number, number];
   return year * 12 + (month - 1) < fy * 12 + (fm - 1);
+}
+
+/** Convenience for tests / callers that only have `now` (one implementation). */
+export function utcMonthBeforeFloor(
+  year: number,
+  month: number,
+  now = new Date(),
+): boolean {
+  return utcMonthBeforeListFloor(
+    year,
+    month,
+    availabilityListFloorUtcDate(now),
+  );
 }
 
 /** True when ISO night is in half-open [startsOn, endsOn). */

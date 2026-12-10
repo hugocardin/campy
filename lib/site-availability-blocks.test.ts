@@ -204,5 +204,7 @@ describe("nightIsBlocked / utcDaysInMonth / shiftUtcMonth / floor month", () => 
     assert.equal(utcMonthBeforeFloor(2026, 6, now), true);
     assert.equal(utcMonthBeforeListFloor(2026, 7, "2026-07-03"), false);
     assert.equal(utcMonthBeforeListFloor(2026, 6, "2026-07-03"), true);
+    // Malformed floor: do not treat as before-floor (prev-month stays enabled).
+    assert.equal(utcMonthBeforeListFloor(2026, 6, "not-a-date"), false);
   });
 });
