@@ -118,6 +118,56 @@
       "tooLong": "Cette plage est trop longue. Divisez-la en blocs plus courts.",
       "noteTooLong": "La note doit comporter au plus {max, number} caractères.",
       "noteControl": "La note ne peut pas contenir de caractères de contrôle."
+    },
+    "bulk": {
+      "manage": "Calendrier",
+      "calendarTitle": "Calendrier de disponibilité du camping",
+      "calendarHint": "Blocages propriétaire/admin par emplacement pour le mois sélectionné (UTC). Les réservations ne s'affichent pas encore ici (l'occupation viendra plus tard). Ouvrez un nom d'emplacement pour les modifications unitaires. Les jours avant la plage chargée sont grisés comme non chargés.",
+      "prevMonth": "Mois précédent",
+      "nextMonth": "Mois suivant",
+      "siteColumn": "Emplacement",
+      "cellBlocked": "{site}\u00A0: bloqué le {day}",
+      "cellOpen": "{site}\u00A0: non bloqué le {day}",
+      "cellNotLoaded": "{site}\u00A0: non chargé pour le {day}",
+      "legendBlocked": "Bloqué",
+      "legendOpen": "Non bloqué",
+      "legendNotLoaded": "Non chargé",
+      "blockTitle": "Bloquer des dates sur les emplacements sélectionnés",
+      "blockHint": "Appliquez la même plage de fermeture à un ou plusieurs emplacements (p.\u00A0ex. fermeture saisonnière).",
+      "noSites": "Ce camping n'a pas encore d'emplacements. Créez-en avant de gérer la disponibilité.",
+      "selectAllSites": "Sélectionner tous les emplacements ({count})",
+      "selectedSites": "{count, plural, one {# emplacement sélectionné} many {# emplacements sélectionnés} other {# emplacements sélectionnés}}",
+      "confirmBlock": "Bloquer {count, plural, one {# emplacement} many {# emplacements} other {# emplacements}} du {first} au {last}\u00A0? Les visiteurs ne pourront pas réserver ces nuits sur les emplacements sélectionnés.",
+      "addBlocks": "Bloquer les emplacements sélectionnés",
+      "listTitle": "Plages bloquées (tous les emplacements)",
+      "listHint": "Blocs actuels et à venir pour tout le camping. Sélectionnez des lignes pour les rouvrir (retirer) en lot.",
+      "empty": "Aucune date bloquée actuelle ou à venir dans ce camping.",
+      "selectAllBlocks": "Sélectionner toutes les plages listées",
+      "selectAllBlocksCapped": "Sélectionner les {max} premières plages listées",
+      "selectAllBlocksHint": "Plafond de sélection de {max} (sur {total} listées). Retirez ceux-ci, puis sélectionnez le lot suivant.",
+      "deleteTitle": "Retirer les blocs sélectionnés\u00A0?",
+      "deleteDescription": "Retirer {count, plural, one {# plage bloquée} many {# plages bloquées} other {# plages bloquées}}\u00A0? Les visiteurs pourront à nouveau réserver ces nuits sur les emplacements concernés.",
+      "blockRow": "{site}\u00A0: {first} – {last} ({nights, plural, one {# nuit} many {# nuits} other {# nuits}})",
+      "unknownSite": "Emplacement inconnu",
+      "openSite": "Calendrier de l'emplacement",
+      "created": "Dates bloquées sur {count, plural, one {# emplacement} many {# emplacements} other {# emplacements}}.",
+      "deleted": "{count, plural, one {# bloc retiré} many {# blocs retirés} other {# blocs retirés}}.",
+      "partialDeleted": "{deleted} sur {requested, plural, one {# bloc retiré} many {# blocs retirés} other {# blocs retirés}}\u00A0; certains blocs n'ont pas pu être retirés (ils sont peut-être déjà absents). La liste a été actualisée.",
+      "conflictsMore": "et {count} de plus",
+      "loadError": "Impossible de charger les emplacements ou les dates bloquées de ce camping. Réessayez.",
+      "loadErrorBack": "Retour au camping",
+      "errors": {
+        "noSites": "Sélectionnez au moins un emplacement.",
+        "tooManySites": "Trop d'emplacements sélectionnés. Réduisez la sélection et réessayez.",
+        "invalidSites": "Certains emplacements sélectionnés sont invalides. Actualisez et réessayez.",
+        "sitesGone": "Certains emplacements sélectionnés ne sont plus dans ce camping. Actualisez et réessayez.",
+        "noBlocks": "Sélectionnez au moins une plage bloquée à retirer.",
+        "tooManyBlocks": "Trop de blocs sélectionnés. Réduisez la sélection et réessayez.",
+        "invalidBlocks": "Certains blocs sélectionnés sont invalides. Actualisez et réessayez.",
+        "noneDeleted": "Impossible de retirer les blocs sélectionnés (ils sont peut-être déjà absents). La liste a été actualisée.",
+        "overlapSites": "{count, plural, one {# emplacement a déjà une plage bloquée sur ces dates} many {# emplacements ont déjà une plage bloquée sur ces dates} other {# emplacements ont déjà une plage bloquée sur ces dates}}\u00A0: {sites}",
+        "bookingSites": "{count, plural, one {# emplacement a déjà une réservation en attente ou confirmée sur ces dates} many {# emplacements ont déjà une réservation en attente ou confirmée sur ces dates} other {# emplacements ont déjà une réservation en attente ou confirmée sur ces dates}}\u00A0: {sites}"
+      }
     }
   },
 
@@ -187,6 +237,17 @@
     "meta": {
       "title": "Disponibilité de l'emplacement | Administration | Campy",
       "description": "Gérer les dates bloquées d'un emplacement"
+    }
+  },
+
+  "AdminCampgroundAvailabilityPage": {
+    "pageHeader": {
+      "title": "Calendrier de disponibilité — {name}",
+      "description": "Bloquez ou rouvrez des nuits sur plusieurs emplacements de ce camping."
+    },
+    "meta": {
+      "title": "Disponibilité du camping | Administration | Campy",
+      "description": "Gérer en lot les dates bloquées d'un camping"
     }
   },
 

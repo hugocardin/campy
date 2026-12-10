@@ -11,6 +11,19 @@ export const SITE_AVAILABILITY_NOTE_MAX = 500;
 /** Max nights in one block (~3 years). Keep in sync with DB CHECK. */
 export const SITE_AVAILABILITY_MAX_NIGHTS = 1096;
 
+/** Max sites in one bulk block write (E2 park calendar). */
+export const SITE_AVAILABILITY_BULK_MAX_SITES = 200;
+
+/**
+ * Max block ids in one bulk delete (E2 park calendar).
+ * Kept near the site cap so PostgREST `.in("id", …)` query strings stay under
+ * typical ~16 KB gateway limits (~200 UUIDs ≈ 7.5 KB).
+ */
+export const SITE_AVAILABILITY_BULK_MAX_DELETE = 200;
+
+/** Max conflicting site names shown in one bulk error line. */
+export const SITE_AVAILABILITY_BULK_CONFLICT_NAMES_MAX = 10;
+
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Control chars matching Postgres `[[:cntrl:]]` in UTF-8 (C0 + DEL + C1). */
@@ -185,4 +198,164 @@ export function availabilityListFloorUtcDate(now = new Date()): string {
     `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
     -1,
   );
+}
+
+export type BulkUuidParseReason =
+  | "empty"
+  | "too_many"
+  | "invalid_id"
+  | "duplicate";
+
+export type BulkUuidParseResult =
+  | { ok: true; ids: string[] }
+  | { ok: false; reason: BulkUuidParseReason };
+
+/**
+ * Deduplicate-preserving UUID list validate (E2 bulk site/block ids).
+ */
+export function parseBulkUuids(
+  values: unknown,
+  isUuid: (value: string) => boolean,
+  max: number,
+): BulkUuidParseResult {
+  if (!Array.isArray(values)) {
+    return { ok: false, reason: "empty" };
+  }
+  if (values.length === 0) {
+    return { ok: false, reason: "empty" };
+  }
+  if (values.length > max) {
+    return { ok: false, reason: "too_many" };
+  }
+
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const raw of values) {
+    if (typeof raw !== "string" || !isUuid(raw)) {
+      return { ok: false, reason: "invalid_id" };
+    }
+    if (seen.has(raw)) {
+      return { ok: false, reason: "duplicate" };
+    }
+    seen.add(raw);
+    unique.push(raw);
+  }
+
+  return { ok: true, ids: unique };
+}
+
+export type BulkSiteIdsParseResult =
+  | { ok: true; siteIds: string[] }
+  | { ok: false; reason: BulkUuidParseReason };
+
+/** Bulk site selection (E2). Caller still asserts each id is in the park. */
+export function parseBulkSiteIds(
+  siteIds: unknown,
+  isUuid: (value: string) => boolean,
+  max = SITE_AVAILABILITY_BULK_MAX_SITES,
+): BulkSiteIdsParseResult {
+  const parsed = parseBulkUuids(siteIds, isUuid, max);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  return { ok: true, siteIds: parsed.ids };
+}
+
+export type BulkBlockIdsParseResult =
+  | { ok: true; blockIds: string[] }
+  | { ok: false; reason: BulkUuidParseReason };
+
+export function parseBulkBlockIds(
+  blockIds: unknown,
+  isUuid: (value: string) => boolean,
+  max = SITE_AVAILABILITY_BULK_MAX_DELETE,
+): BulkBlockIdsParseResult {
+  const parsed = parseBulkUuids(blockIds, isUuid, max);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  return { ok: true, blockIds: parsed.ids };
+}
+
+/**
+ * True when (year, month) is strictly before the month of an ISO floor date.
+ * Malformed floors return false (prev-month stays enabled); the loader always
+ * sends a valid `availabilityListFloorUtcDate()` string.
+ */
+export function utcMonthBeforeListFloor(
+  year: number,
+  month: number,
+  listFloor: string,
+): boolean {
+  if (!isIsoDateString(listFloor)) {
+    return false;
+  }
+  const [fy, fm] = listFloor.split("-").map(Number) as [number, number];
+  return year * 12 + (month - 1) < fy * 12 + (fm - 1);
+}
+
+/** Convenience for tests / callers that only have `now` (one implementation). */
+export function utcMonthBeforeFloor(
+  year: number,
+  month: number,
+  now = new Date(),
+): boolean {
+  return utcMonthBeforeListFloor(
+    year,
+    month,
+    availabilityListFloorUtcDate(now),
+  );
+}
+
+/** True when ISO night is in half-open [startsOn, endsOn). */
+export function nightIsBlocked(
+  night: string,
+  startsOn: string,
+  endsOn: string,
+): boolean {
+  return night >= startsOn && night < endsOn;
+}
+
+/**
+ * UTC calendar days for a month (YYYY-MM-01 … last day).
+ * `month` is 1–12.
+ */
+export function utcDaysInMonth(year: number, month: number): string[] {
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    month < 1 ||
+    month > 12
+  ) {
+    return [];
+  }
+  const days: string[] = [];
+  for (let day = 1; day <= 31; day += 1) {
+    const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    if (!isIsoDateString(iso)) {
+      break;
+    }
+    days.push(iso);
+  }
+  return days;
+}
+
+/** Shift a UTC year-month by `delta` months. */
+export function shiftUtcMonth(
+  year: number,
+  month: number,
+  delta: number,
+): { year: number; month: number } {
+  const index = year * 12 + (month - 1) + delta;
+  const nextYear = Math.floor(index / 12);
+  const nextMonth = (index % 12) + 1;
+  return { year: nextYear, month: nextMonth };
+}
+
+/** UTC year/month for "today" (park TZ not modeled yet). */
+export function utcYearMonth(now = new Date()): { year: number; month: number } {
+  return {
+    year: now.getUTCFullYear(),
+    month: now.getUTCMonth() + 1,
+  };
 }

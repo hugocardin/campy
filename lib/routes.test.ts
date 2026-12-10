@@ -82,3 +82,13 @@ describe("routes.platformAdmin.flaggedReviews", () => {
     );
   });
 });
+
+describe("routes.platformAdmin.campgroundAvailability", () => {
+  it("is the park-level bulk availability calendar (E2)", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    assert.equal(
+      routes.platformAdmin.campgroundAvailability(id),
+      `/platformAdmin/campgrounds/${id}/availability`,
+    );
+  });
+});

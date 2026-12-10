@@ -7,6 +7,7 @@ import {
 } from "@/app/actions/campgrounds-admin";
 import { EditButton } from "@/components/buttons/EditButton";
 import { ManageAmenitiesButton } from "@/components/buttons/ManageAmenitiesButton";
+import { ManageParkAvailabilityButton } from "@/components/buttons/ManageParkAvailabilityButton";
 import { ManageSitesButton } from "@/components/buttons/ManageSitesButton";
 import { DeleteButtonWithConfirmation } from "@/components/dialogs/DeleteButtonWithConfirmation";
 import { Button } from "@/components/ui/button";
@@ -133,6 +134,10 @@ export function CampgroundActions({
         <ManageSitesButton
           href={routes.platformAdmin.campgroundSites(campground.id)}
         ></ManageSitesButton>
+
+        <ManageParkAvailabilityButton
+          href={routes.platformAdmin.campgroundAvailability(campground.id)}
+        />
 
         <EditButton
           href={routes.platformAdmin.campgroundEdit(campground.id)}

@@ -118,6 +118,56 @@
       "tooLong": "That range is too long. Split it into shorter blocks.",
       "noteTooLong": "Note must be at most {max, number} characters.",
       "noteControl": "Note cannot include control characters."
+    },
+    "bulk": {
+      "manage": "Calendar",
+      "calendarTitle": "Park availability calendar",
+      "calendarHint": "Owner/admin blocks across sites for the selected month (UTC). Bookings are not shown here yet (occupancy comes later). Open a site name for single-site edits. Days before the loaded range are greyed as not loaded.",
+      "prevMonth": "Previous month",
+      "nextMonth": "Next month",
+      "siteColumn": "Site",
+      "cellBlocked": "{site}: blocked on {day}",
+      "cellOpen": "{site}: not blocked on {day}",
+      "cellNotLoaded": "{site}: not loaded for {day}",
+      "legendBlocked": "Blocked",
+      "legendOpen": "Not blocked",
+      "legendNotLoaded": "Not loaded",
+      "blockTitle": "Block dates on selected sites",
+      "blockHint": "Apply the same closed range to one or many sites (for example a seasonal closure).",
+      "noSites": "This park has no sites yet. Create sites before managing availability.",
+      "selectAllSites": "Select all sites ({count})",
+      "selectedSites": "{count, plural, one {# site selected} other {# sites selected}}",
+      "confirmBlock": "Block {count, plural, one {# site} other {# sites}} from {first} to {last}? Guests will not be able to book those nights on the selected sites.",
+      "addBlocks": "Block selected sites",
+      "listTitle": "Blocked ranges (all sites)",
+      "listHint": "Current and upcoming blocks across the park. Select rows to reopen (remove) them in bulk.",
+      "empty": "No current or upcoming blocked dates in this park.",
+      "selectAllBlocks": "Select all listed blocks",
+      "selectAllBlocksCapped": "Select first {max} listed blocks",
+      "selectAllBlocksHint": "Showing a select-all cap of {max} (of {total} listed). Remove these, then select the next batch.",
+      "deleteTitle": "Remove selected blocks?",
+      "deleteDescription": "Remove {count, plural, one {# blocked range} other {# blocked ranges}}? Guests will be able to book those nights again on the affected sites.",
+      "blockRow": "{site}: {first} – {last} ({nights, plural, one {# night} other {# nights}})",
+      "unknownSite": "Unknown site",
+      "openSite": "Site calendar",
+      "created": "Blocked dates on {count, plural, one {# site} other {# sites}}.",
+      "deleted": "Removed {count, plural, one {# block} other {# blocks}}.",
+      "partialDeleted": "Removed {deleted} of {requested, plural, one {# block} other {# blocks}}; some blocks could not be removed (they may already be gone). The list has been refreshed.",
+      "conflictsMore": "and {count} more",
+      "loadError": "Couldn't load sites or blocked dates for this park. Try again.",
+      "loadErrorBack": "Back to campground",
+      "errors": {
+        "noSites": "Select at least one site.",
+        "tooManySites": "Too many sites selected. Narrow the selection and try again.",
+        "invalidSites": "Some selected sites are invalid. Refresh and try again.",
+        "sitesGone": "Some selected sites are no longer in this park. Refresh and try again.",
+        "noBlocks": "Select at least one blocked range to remove.",
+        "tooManyBlocks": "Too many blocks selected. Narrow the selection and try again.",
+        "invalidBlocks": "Some selected blocks are invalid. Refresh and try again.",
+        "noneDeleted": "Couldn't remove the selected blocks (they may already be gone). The list has been refreshed.",
+        "overlapSites": "{count, plural, one {# site already has a blocked range in these dates} other {# sites already have a blocked range in these dates}}: {sites}",
+        "bookingSites": "{count, plural, one {# site already has a pending or confirmed booking in these dates} other {# sites already have a pending or confirmed booking in these dates}}: {sites}"
+      }
     }
   },
 
@@ -187,6 +237,17 @@
     "meta": {
       "title": "Site availability | Admin | Campy",
       "description": "Manage blocked dates for a site"
+    }
+  },
+
+  "AdminCampgroundAvailabilityPage": {
+    "pageHeader": {
+      "title": "Availability calendar — {name}",
+      "description": "Block or reopen nights across multiple sites in this park."
+    },
+    "meta": {
+      "title": "Park availability | Admin | Campy",
+      "description": "Bulk manage blocked dates for a campground"
     }
   },
 
