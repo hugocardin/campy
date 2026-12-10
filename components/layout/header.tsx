@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import SignInLink, { SignInLinkFallback } from "@/components/layout/SignInLink";
 import { USER_ROLE_PLATEFORMADMIN } from "@/lib/constants";
 import { useUserRole } from "@/lib/hooks/use-user-role";
+import { isParkOpsRole } from "@/lib/park-ops-role";
 import { routes } from "@/lib/routes";
 import { isSupportAdminRole } from "@/lib/support-admin-role";
 import { unstable_rethrow } from "next/navigation";
@@ -211,6 +212,14 @@ export default function Header() {
                   <DropdownMenuItem asChild>
                     <Link href={routes.platformAdmin.root()}>
                       {tc("header.plateformAdminDashboard")}
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+
+                {!roleLoading && isParkOpsRole(roleName) && (
+                  <DropdownMenuItem asChild>
+                    <Link href={routes.platformAdmin.campgrounds()}>
+                      {tc("header.manageParks")}
                     </Link>
                   </DropdownMenuItem>
                 )}

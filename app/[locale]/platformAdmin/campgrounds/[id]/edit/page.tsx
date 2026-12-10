@@ -7,7 +7,9 @@ import { getCampgroundCurrencyLockReason } from "@/data/campgrounds/get-campgrou
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { getAllCommissionTypes } from "@/data/commission-types/get-commission-types";
 import { getOwners } from "@/data/profile/get-owners";
+import { DbErrorCode } from "@/lib/errors";
 import { routes } from "@/lib/routes";
+import { requireParkOps } from "@/lib/supabase/require-park-ops";
 import { generatePageMetadata } from "@/lib/utils";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
@@ -26,23 +28,37 @@ export default async function CampgroundEditPage({
 
   const params = await paramsPromise;
 
-  const [campgroundresult, ownersResult, lockResult, commissionTypesResult] =
-    await Promise.all([
-      getCampgroundAdminById(params.id),
-      getOwners(),
-      getCampgroundCurrencyLockReason(params.id),
-      getAllCommissionTypes(),
-    ]);
+  const auth = await requireParkOps({ campgroundId: params.id });
+  if (!auth.success) {
+    redirect(
+      auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
+        ? routes.auth()
+        : routes.home(),
+    );
+  }
 
-  if (
-    !campgroundresult.success ||
-    !ownersResult.success ||
-    !commissionTypesResult.success
-  ) {
+  const campgroundresult = await getCampgroundAdminById(params.id);
+  if (!campgroundresult.success) {
     redirect(routes.platformAdmin.campgrounds());
   }
 
   const campground = campgroundresult.data!;
+  const allowPlatformFields = auth.data.isPlatformAdmin;
+
+  const [ownersResult, lockResult, commissionTypesResult] = await Promise.all([
+    allowPlatformFields
+      ? getOwners()
+      : Promise.resolve({ success: true as const, data: [] }),
+    getCampgroundCurrencyLockReason(params.id),
+    allowPlatformFields
+      ? getAllCommissionTypes()
+      : Promise.resolve({ success: true as const, data: [] }),
+  ]);
+
+  if (!ownersResult.success || !commissionTypesResult.success) {
+    redirect(routes.platformAdmin.campgrounds());
+  }
+
   const owners = ownersResult.data!;
   const commissionTypes = commissionTypesResult.data!;
   // Fail closed on probe error with neutral "unknown" (not a false "sites").
@@ -78,6 +94,7 @@ export default async function CampgroundEditPage({
           onSubmit={updateCampgroundAction}
           initialData={toCampgroundFormData(campground)}
           currencyLockReason={currencyLockReason}
+          allowPlatformFields={allowPlatformFields}
         />
       </Suspense>
     </div>

@@ -76,8 +76,9 @@ function toDomain(row: CampgroundAdminRow): CampgroundAdmin {
 }
 
 /**
- * Platform-admin catalog via SECURITY DEFINER RPC (direct SELECT on
- * v_campgrounds_admin is revoked from anon/authenticated).
+ * Park-ops catalog via SECURITY DEFINER RPC (E1). Support admin: all parks;
+ * owner role: owned parks with commission masked. Direct SELECT on
+ * v_campgrounds_admin is revoked from anon/authenticated.
  */
 export const getCampgroundsAdmin = cache(
   async (): Promise<ActionResult<CampgroundAdmin[]>> => {

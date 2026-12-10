@@ -50,6 +50,11 @@ type CampgroundFormProps = {
   onSubmit: (data: CampgroundCreateUpdateInput) => Promise<ActionResult>;
   /** When set on edit, listing currency control is disabled (#24/#51). */
   currencyLockReason?: CampgroundCurrencyLockState | null;
+  /**
+   * Platform fields (owner picker + commission). Default true for create.
+   * Park-ops edit (E1) passes false — server keeps DB owner/commission.
+   */
+  allowPlatformFields?: boolean;
 };
 
 function currencyLockErrorMessage(
@@ -86,6 +91,7 @@ export default function CampgroundFormClient({
   initialData,
   onSubmit,
   currencyLockReason = null,
+  allowPlatformFields = true,
 }: CampgroundFormProps) {
   const tc = useTranslations("common");
   const t_errors = useTranslations("errors");
@@ -115,7 +121,7 @@ export default function CampgroundFormClient({
 
   const isFormValid = Boolean(
     form.name.trim() &&
-    form.owner_id &&
+    (allowPlatformFields ? form.owner_id : true) &&
     form.location.lat.trim() &&
     form.location.lng.trim() &&
     !isNaN(parseFloat(form.location.lat)) &&
@@ -131,7 +137,9 @@ export default function CampgroundFormClient({
 
     if (!form.name.trim())
       return setError(t_campgrounds("errors.nameRequired"));
-    if (!form.owner_id) return setError(t_campgrounds("errors.ownerRequired"));
+    if (allowPlatformFields && !form.owner_id) {
+      return setError(t_campgrounds("errors.ownerRequired"));
+    }
     if (isNaN(latNum) || latNum < -90 || latNum > 90)
       return setError(t_campgrounds("errors.latitudeInvalid"));
     if (isNaN(lngNum) || lngNum < -180 || lngNum > 180)
@@ -141,45 +149,51 @@ export default function CampgroundFormClient({
     if (!parseGuestPriceCurrency(form.currency))
       return setError(t_campgrounds("errors.currencyInvalid"));
 
-    const commissionTypeId =
-      form.commission_type_id.trim() === ""
-        ? null
-        : Number.parseInt(form.commission_type_id, 10);
-    if (
-      commissionTypeId != null &&
-      (!Number.isInteger(commissionTypeId) ||
-        !knownCommissionTypes.some((t) => t.id === commissionTypeId))
-    ) {
-      return setError(t_campgrounds("errors.commissionTypeInvalid"));
-    }
-
-    const selectedTypeRow =
-      commissionTypeId == null
-        ? null
-        : knownCommissionTypes.find((t) => t.id === commissionTypeId);
-    const selectedKnownType = parseCommissionTypeName(selectedTypeRow?.name);
-    const selectedTypeName = selectedKnownType ?? null;
-    if (commissionTypeId != null && selectedTypeName == null) {
-      return setError(t_campgrounds("errors.commissionTypeInvalid"));
-    }
-
-    const commissionNormalized = normalizeCommissionInput({
-      commission_type_id: commissionTypeId,
-      commission_value: form.commission_value,
-      typeName: selectedTypeName,
-    });
-    if (!commissionNormalized.ok) {
-      if (commissionNormalized.field === "commission_type_id") {
+    let commissionTypeId: number | null = null;
+    let commissionValue: number | null = null;
+    if (allowPlatformFields) {
+      const parsedTypeId =
+        form.commission_type_id.trim() === ""
+          ? null
+          : Number.parseInt(form.commission_type_id, 10);
+      if (
+        parsedTypeId != null &&
+        (!Number.isInteger(parsedTypeId) ||
+          !knownCommissionTypes.some((t) => t.id === parsedTypeId))
+      ) {
         return setError(t_campgrounds("errors.commissionTypeInvalid"));
       }
-      if (commissionNormalized.reason === "value_out_of_range") {
-        return setError(
-          selectedKnownType === "percent"
-            ? t_campgrounds("errors.commissionValuePercentRange")
-            : t_campgrounds("errors.commissionValueFixedRange"),
-        );
+
+      const selectedTypeRow =
+        parsedTypeId == null
+          ? null
+          : knownCommissionTypes.find((t) => t.id === parsedTypeId);
+      const selectedKnownType = parseCommissionTypeName(selectedTypeRow?.name);
+      const selectedTypeName = selectedKnownType ?? null;
+      if (parsedTypeId != null && selectedTypeName == null) {
+        return setError(t_campgrounds("errors.commissionTypeInvalid"));
       }
-      return setError(t_campgrounds("errors.commissionValueInvalid"));
+
+      const commissionNormalized = normalizeCommissionInput({
+        commission_type_id: parsedTypeId,
+        commission_value: form.commission_value,
+        typeName: selectedTypeName,
+      });
+      if (!commissionNormalized.ok) {
+        if (commissionNormalized.field === "commission_type_id") {
+          return setError(t_campgrounds("errors.commissionTypeInvalid"));
+        }
+        if (commissionNormalized.reason === "value_out_of_range") {
+          return setError(
+            selectedKnownType === "percent"
+              ? t_campgrounds("errors.commissionValuePercentRange")
+              : t_campgrounds("errors.commissionValueFixedRange"),
+          );
+        }
+        return setError(t_campgrounds("errors.commissionValueInvalid"));
+      }
+      commissionTypeId = commissionNormalized.data.commission_type_id;
+      commissionValue = commissionNormalized.data.commission_value;
     }
 
     // Locked parks cannot change currency (DB trigger also rejects).
@@ -213,7 +227,10 @@ export default function CampgroundFormClient({
     const payload: CampgroundCreateUpdateInput = {
       id: initialData?.id,
       name: form.name,
-      owner_id: form.owner_id,
+      // Server ignores owner/commission for park-ops; keep initial for type shape.
+      owner_id: allowPlatformFields
+        ? form.owner_id
+        : (initialData?.owner_id ?? form.owner_id),
       description: form.description,
       address: form.address,
       city: form.city,
@@ -226,8 +243,8 @@ export default function CampgroundFormClient({
         lat: latNum,
         lng: lngNum,
       },
-      commission_type_id: commissionNormalized.data.commission_type_id,
-      commission_value: commissionNormalized.data.commission_value,
+      commission_type_id: commissionTypeId,
+      commission_value: commissionValue,
     };
 
     startTransition(async () => {
@@ -355,32 +372,34 @@ export default function CampgroundFormClient({
               />
             </div>
 
-            <div>
-              <Label htmlFor="owner_id">
-                {t_campgrounds("form.ownerLabel")}{" "}
-                <span className="text-red-500">*</span>
-              </Label>
-              <Select
-                value={form.owner_id}
-                onValueChange={handleOwnerChange}
-                required
-              >
-                <SelectTrigger className="mt-1.5">
-                  <SelectValue
-                    placeholder={t_campgrounds("form.ownerPlaceholder")}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {sortedOwners.map((owner) => (
-                    <SelectItem key={owner.id} value={owner.id}>
-                      {owner.full_name
-                        ? `${owner.full_name} (${owner.email})`
-                        : owner.email}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {allowPlatformFields ? (
+              <div>
+                <Label htmlFor="owner_id">
+                  {t_campgrounds("form.ownerLabel")}{" "}
+                  <span className="text-red-500">*</span>
+                </Label>
+                <Select
+                  value={form.owner_id}
+                  onValueChange={handleOwnerChange}
+                  required
+                >
+                  <SelectTrigger className="mt-1.5">
+                    <SelectValue
+                      placeholder={t_campgrounds("form.ownerPlaceholder")}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sortedOwners.map((owner) => (
+                      <SelectItem key={owner.id} value={owner.id}>
+                        {owner.full_name
+                          ? `${owner.full_name} (${owner.email})`
+                          : owner.email}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
 
             <div>
               <Label htmlFor="description">
@@ -573,104 +592,106 @@ export default function CampgroundFormClient({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="commission_type_id">
-                  {t_campgrounds("form.commissionTypeLabel")}
-                </Label>
-                <Select
-                  value={
-                    form.commission_type_id
-                      ? form.commission_type_id
-                      : COMMISSION_TYPE_NONE
-                  }
-                  onValueChange={handleCommissionTypeChange}
-                >
-                  <SelectTrigger
-                    id="commission_type_id"
-                    className="mt-1.5"
-                    aria-describedby="commission-type-hint"
+            {allowPlatformFields ? (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="commission_type_id">
+                    {t_campgrounds("form.commissionTypeLabel")}
+                  </Label>
+                  <Select
+                    value={
+                      form.commission_type_id
+                        ? form.commission_type_id
+                        : COMMISSION_TYPE_NONE
+                    }
+                    onValueChange={handleCommissionTypeChange}
                   >
-                    <SelectValue
-                      placeholder={t_campgrounds(
-                        "form.commissionTypePlaceholder",
-                      )}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={COMMISSION_TYPE_NONE}>
-                      {t_campgrounds("form.commissionTypeNone")}
-                    </SelectItem>
-                    {orphanCommissionTypeId ? (
-                      <SelectItem value={orphanCommissionTypeId}>
-                        {t_campgrounds("commissionTypes.unknown")}
+                    <SelectTrigger
+                      id="commission_type_id"
+                      className="mt-1.5"
+                      aria-describedby="commission-type-hint"
+                    >
+                      <SelectValue
+                        placeholder={t_campgrounds(
+                          "form.commissionTypePlaceholder",
+                        )}
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={COMMISSION_TYPE_NONE}>
+                        {t_campgrounds("form.commissionTypeNone")}
                       </SelectItem>
-                    ) : null}
-                    {[...knownCommissionTypes]
-                      .sort((a, b) => a.id - b.id)
-                      .map((type) => (
-                        <SelectItem key={type.id} value={String(type.id)}>
-                          {commissionTypeLabel(type.name, t_campgrounds)}
+                      {orphanCommissionTypeId ? (
+                        <SelectItem value={orphanCommissionTypeId}>
+                          {t_campgrounds("commissionTypes.unknown")}
                         </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-                <p
-                  id="commission-type-hint"
-                  className="mt-1 text-xs text-muted-foreground"
-                >
-                  {orphanCommissionTypeId
-                    ? t_campgrounds("form.commissionTypeUnknownHint")
-                    : t_campgrounds("form.commissionTypeHint")}
-                </p>
-              </div>
+                      ) : null}
+                      {[...knownCommissionTypes]
+                        .sort((a, b) => a.id - b.id)
+                        .map((type) => (
+                          <SelectItem key={type.id} value={String(type.id)}>
+                            {commissionTypeLabel(type.name, t_campgrounds)}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  <p
+                    id="commission-type-hint"
+                    className="mt-1 text-xs text-muted-foreground"
+                  >
+                    {orphanCommissionTypeId
+                      ? t_campgrounds("form.commissionTypeUnknownHint")
+                      : t_campgrounds("form.commissionTypeHint")}
+                  </p>
+                </div>
 
-              <div>
-                <Label htmlFor="commission_value">
-                  {selectedCommissionTypeName === "percent"
-                    ? t_campgrounds("form.commissionValuePercentLabel")
-                    : selectedCommissionTypeName === "fixed"
-                      ? t_campgrounds("form.commissionValueFixedLabel")
-                      : t_campgrounds("form.commissionValueLabel")}
-                </Label>
-                <Input
-                  id="commission_value"
-                  name="commission_value"
-                  type="text"
-                  inputMode="decimal"
-                  value={form.commission_value}
-                  onChange={handleChange}
-                  disabled={
-                    !form.commission_type_id || Boolean(orphanCommissionTypeId)
-                  }
-                  className="mt-1.5"
-                  placeholder={
-                    orphanCommissionTypeId || !form.commission_type_id
-                      ? t_campgrounds("form.commissionValuePlaceholder")
-                      : selectedCommissionTypeName === "percent"
-                        ? t_campgrounds(
-                            "form.commissionValuePercentPlaceholder",
-                          )
-                        : t_campgrounds(
-                            "form.commissionValueFixedPlaceholder",
-                          )
-                  }
-                  aria-describedby="commission-value-hint"
-                />
-                <p
-                  id="commission-value-hint"
-                  className="mt-1 text-xs text-muted-foreground"
-                >
-                  {orphanCommissionTypeId
-                    ? t_campgrounds("form.commissionValueHintUnknown")
-                    : !form.commission_type_id
-                      ? t_campgrounds("form.commissionValueHintNone")
-                      : selectedCommissionTypeName === "percent"
-                        ? t_campgrounds("form.commissionValuePercentHint")
-                        : t_campgrounds("form.commissionValueFixedHint")}
-                </p>
+                <div>
+                  <Label htmlFor="commission_value">
+                    {selectedCommissionTypeName === "percent"
+                      ? t_campgrounds("form.commissionValuePercentLabel")
+                      : selectedCommissionTypeName === "fixed"
+                        ? t_campgrounds("form.commissionValueFixedLabel")
+                        : t_campgrounds("form.commissionValueLabel")}
+                  </Label>
+                  <Input
+                    id="commission_value"
+                    name="commission_value"
+                    type="text"
+                    inputMode="decimal"
+                    value={form.commission_value}
+                    onChange={handleChange}
+                    disabled={
+                      !form.commission_type_id || Boolean(orphanCommissionTypeId)
+                    }
+                    className="mt-1.5"
+                    placeholder={
+                      orphanCommissionTypeId || !form.commission_type_id
+                        ? t_campgrounds("form.commissionValuePlaceholder")
+                        : selectedCommissionTypeName === "percent"
+                          ? t_campgrounds(
+                              "form.commissionValuePercentPlaceholder",
+                            )
+                          : t_campgrounds(
+                              "form.commissionValueFixedPlaceholder",
+                            )
+                    }
+                    aria-describedby="commission-value-hint"
+                  />
+                  <p
+                    id="commission-value-hint"
+                    className="mt-1 text-xs text-muted-foreground"
+                  >
+                    {orphanCommissionTypeId
+                      ? t_campgrounds("form.commissionValueHintUnknown")
+                      : !form.commission_type_id
+                        ? t_campgrounds("form.commissionValueHintNone")
+                        : selectedCommissionTypeName === "percent"
+                          ? t_campgrounds("form.commissionValuePercentHint")
+                          : t_campgrounds("form.commissionValueFixedHint")}
+                  </p>
+                </div>
               </div>
-            </div>
+            ) : null}
 
             <div className="flex justify-end pt-4">
               <Button

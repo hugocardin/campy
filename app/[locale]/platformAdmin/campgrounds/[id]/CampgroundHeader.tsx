@@ -9,9 +9,13 @@ import { CampgroundActions } from "./CampgroundActions";
 
 type CampgroundHeaderProps = {
   campground: CampgroundAdmin;
+  allowDelete?: boolean;
 };
 
-export function CampgroundHeader({ campground }: CampgroundHeaderProps) {
+export function CampgroundHeader({
+  campground,
+  allowDelete = false,
+}: CampgroundHeaderProps) {
   const t_campgrounds = useTranslations("campgrounds");
   const t_page = useTranslations("campgrounds.AdminCampgroundDetailsPage");
 
@@ -38,7 +42,12 @@ export function CampgroundHeader({ campground }: CampgroundHeaderProps) {
           )}
         </div>
       }
-      rightContent={<CampgroundActions campground={campground} />}
+      rightContent={
+        <CampgroundActions
+          campground={campground}
+          allowDelete={allowDelete}
+        />
+      }
     />
   );
 }

@@ -32,6 +32,7 @@ import {
   handleUnexpectedError,
   mapPostgrestError,
 } from "@/lib/supabase/db-utils";
+import { requireParkOps } from "@/lib/supabase/require-park-ops";
 import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
 import { createClient } from "@/lib/supabase/server";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
@@ -219,7 +220,7 @@ async function changeCampgroundStatus(
   id: string,
   activeFlagToSet: boolean,
 ): Promise<ActionResult> {
-  const auth = await requirePlatformAdmin();
+  const auth = await requireParkOps({ campgroundId: id });
   if (!auth.success) {
     return auth;
   }
@@ -264,14 +265,14 @@ export async function activateCampgroundAction(
 export async function updateCampgroundAction(
   input: CampgroundCreateUpdateInput,
 ): Promise<ActionResult> {
-  const auth = await requirePlatformAdmin();
-  if (!auth.success) {
-    return auth;
-  }
-
   try {
     if (!input.id) {
       return resultError(CommonErrorCode.COMMON_MISSING_FIELD, { field: "id" });
+    }
+
+    const auth = await requireParkOps({ campgroundId: input.id });
+    if (!auth.success) {
+      return auth;
     }
 
     const websiteResult = normalizeWebsiteInput(input.website);
@@ -287,11 +288,6 @@ export async function updateCampgroundAction(
 
     const supabase = await createClient();
 
-    const commissionResult = await normalizeCommissionWrite(supabase, input);
-    if (!commissionResult.success) {
-      return commissionResult;
-    }
-
     // Build the geography point in WKT format (Well-Known Text)
     // Format: POINT(longitude latitude)
     // SRID 4326 = WGS 84 (standard for GPS coordinates)
@@ -302,26 +298,37 @@ export async function updateCampgroundAction(
     // .select().single() so RLS-filtered 0-row updates surface as errors
     // instead of handleDbNoData fake-success + redirect.
     // Explicit select columns only — never bare select=* (commission_* grants).
+    const updatePayload: Record<string, unknown> = {
+      name: input.name,
+      description: input.description || null,
+      address: input.address || null,
+      city: input.city || null,
+      province: input.province || null,
+      country: input.country || null,
+      currency: currencyResult.data,
+      website: websiteResult.data,
+      phone: input.phone || null,
+      updated_at: new Date().toISOString(),
+
+      // This is the important part: convert to geography type
+      location: `SRID=4326;${locationWKT}`,
+    };
+
+    // Platform-only: owner reassignment + commission. Park ops omit those cols.
+    if (auth.data.isPlatformAdmin) {
+      const commissionResult = await normalizeCommissionWrite(supabase, input);
+      if (!commissionResult.success) {
+        return commissionResult;
+      }
+      updatePayload.owner_id = input.owner_id;
+      updatePayload.commission_type_id =
+        commissionResult.data.commission_type_id;
+      updatePayload.commission_value = commissionResult.data.commission_value;
+    }
+
     const { data: updated, error: updateError } = await supabase
       .from("campgrounds")
-      .update({
-        name: input.name,
-        owner_id: input.owner_id,
-        description: input.description || null,
-        address: input.address || null,
-        city: input.city || null,
-        province: input.province || null,
-        country: input.country || null,
-        currency: currencyResult.data,
-        website: websiteResult.data,
-        phone: input.phone || null,
-        commission_type_id: commissionResult.data.commission_type_id,
-        commission_value: commissionResult.data.commission_value,
-        updated_at: new Date().toISOString(),
-
-        // This is the important part: convert to geography type
-        location: `SRID=4326;${locationWKT}`,
-      })
+      .update(updatePayload)
       .eq("id", input.id)
       .select("id")
       .single();
@@ -514,7 +521,7 @@ export async function updateCampgroundAmenitiesAction({
   campgroundId: string;
   amenityIds: string[];
 }): Promise<ActionResult> {
-  const auth = await requirePlatformAdmin();
+  const auth = await requireParkOps({ campgroundId });
   if (!auth.success) {
     return auth;
   }
