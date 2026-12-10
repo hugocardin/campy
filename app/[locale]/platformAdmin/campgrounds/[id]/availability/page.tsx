@@ -67,7 +67,8 @@ export default async function CampgroundAvailabilityPage({
           id: site.id,
           name: site.name,
         }))}
-        blocks={blocksResult.data}
+        blocks={blocksResult.data.blocks}
+        listFloor={blocksResult.data.listFloor}
       />
     </div>
   );

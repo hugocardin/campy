@@ -15,7 +15,6 @@ import { useRouter } from "@/i18n/navigation";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import {
-  availabilityListFloorUtcDate,
   inclusiveLastNight,
   nightIsBlocked,
   nightsBetween,
@@ -25,7 +24,7 @@ import {
   SITE_AVAILABILITY_BULK_MAX_DELETE,
   SITE_AVAILABILITY_NOTE_MAX,
   utcDaysInMonth,
-  utcMonthBeforeFloor,
+  utcMonthBeforeListFloor,
   utcYearMonth,
 } from "@/lib/site-availability-blocks";
 import {
@@ -44,6 +43,8 @@ type Props = {
   campgroundId: string;
   sites: SiteOption[];
   blocks: SiteAvailabilityBlock[];
+  /** Same floor the server used when loading `blocks`. */
+  listFloor: string;
 };
 
 function conflictNamesFromDetails(
@@ -70,6 +71,7 @@ export default function CampgroundAvailabilityClient({
   campgroundId,
   sites,
   blocks,
+  listFloor,
 }: Props) {
   const tc = useTranslations("common");
   const t_errors = useTranslations("errors");
@@ -92,8 +94,6 @@ export default function CampgroundAvailabilityClient({
   const [selectedBlockIds, setSelectedBlockIds] = useState<Set<string>>(
     () => new Set(),
   );
-
-  const listFloor = useMemo(() => availabilityListFloorUtcDate(), []);
 
   const initialMonth = utcYearMonth();
   const [viewYear, setViewYear] = useState(initialMonth.year);
@@ -187,9 +187,10 @@ export default function CampgroundAvailabilityClient({
   );
   const blocksExceedCap = blocks.length > SITE_AVAILABILITY_BULK_MAX_DELETE;
   const previousMonth = shiftUtcMonth(viewYear, viewMonth, -1);
-  const prevMonthDisabled = utcMonthBeforeFloor(
+  const prevMonthDisabled = utcMonthBeforeListFloor(
     previousMonth.year,
     previousMonth.month,
+    listFloor,
   );
 
   const showActionError = (
@@ -376,7 +377,7 @@ export default function CampgroundAvailabilityClient({
 
   const shiftMonth = (delta: number) => {
     const next = shiftUtcMonth(viewYear, viewMonth, delta);
-    if (delta < 0 && utcMonthBeforeFloor(next.year, next.month)) {
+    if (delta < 0 && utcMonthBeforeListFloor(next.year, next.month, listFloor)) {
       return;
     }
     setViewYear(next.year);

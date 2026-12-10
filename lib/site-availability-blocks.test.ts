@@ -18,6 +18,7 @@ import {
   SITE_AVAILABILITY_NOTE_MAX,
   utcDaysInMonth,
   utcMonthBeforeFloor,
+  utcMonthBeforeListFloor,
 } from "./site-availability-blocks";
 
 const SAMPLE_UUID_A = "11111111-1111-4111-8111-111111111111";
@@ -201,5 +202,7 @@ describe("nightIsBlocked / utcDaysInMonth / shiftUtcMonth / floor month", () => 
     // Floor is 2026-07-03 → July is OK; June is before floor.
     assert.equal(utcMonthBeforeFloor(2026, 7, now), false);
     assert.equal(utcMonthBeforeFloor(2026, 6, now), true);
+    assert.equal(utcMonthBeforeListFloor(2026, 7, "2026-07-03"), false);
+    assert.equal(utcMonthBeforeListFloor(2026, 6, "2026-07-03"), true);
   });
 });

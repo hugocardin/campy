@@ -152,7 +152,7 @@
       "openSite": "Site calendar",
       "created": "Blocked dates on {count, plural, one {# site} other {# sites}}.",
       "deleted": "Removed {count, plural, one {# block} other {# blocks}}.",
-      "partialDeleted": "Removed {deleted} of {requested} blocks; the rest were already gone. The list has been refreshed.",
+      "partialDeleted": "Removed {deleted} of {requested, plural, one {# block} other {# blocks}}; the others could not be removed (they may already be gone). The list has been refreshed.",
       "conflictsMore": "and {count} more",
       "loadError": "Couldn't load sites or blocked dates for this park. Try again.",
       "loadErrorBack": "Back to campground",

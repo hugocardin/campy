@@ -152,7 +152,7 @@
       "openSite": "Calendrier de l'emplacement",
       "created": "Dates bloquées sur {count, plural, one {# emplacement} many {# emplacements} other {# emplacements}}.",
       "deleted": "{count, plural, one {# bloc retiré} many {# blocs retirés} other {# blocs retirés}}.",
-      "partialDeleted": "{deleted} sur {requested} blocs retirés\u00A0; les autres étaient déjà absents. La liste a été actualisée.",
+      "partialDeleted": "{deleted} sur {requested, plural, one {# bloc} many {# blocs} other {# blocs}} retirés\u00A0; les autres n'ont pas pu être retirés (ils sont peut-être déjà absents). La liste a été actualisée.",
       "conflictsMore": "et {count} de plus",
       "loadError": "Impossible de charger les emplacements ou les dates bloquées de ce camping. Réessayez.",
       "loadErrorBack": "Retour au camping",

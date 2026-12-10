@@ -296,6 +296,19 @@ export function utcMonthBeforeFloor(
   return year * 12 + (month - 1) < floor.year * 12 + (floor.month - 1);
 }
 
+/** True when (year, month) is strictly before the month of an ISO floor date. */
+export function utcMonthBeforeListFloor(
+  year: number,
+  month: number,
+  listFloor: string,
+): boolean {
+  if (!isIsoDateString(listFloor)) {
+    return false;
+  }
+  const [fy, fm] = listFloor.split("-").map(Number) as [number, number];
+  return year * 12 + (month - 1) < fy * 12 + (fm - 1);
+}
+
 /** True when ISO night is in half-open [startsOn, endsOn). */
 export function nightIsBlocked(
   night: string,
