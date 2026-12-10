@@ -28,6 +28,7 @@ import {
   handleUnexpectedError,
   mapPostgrestError,
 } from "@/lib/supabase/db-utils";
+import { requireParkOps } from "@/lib/supabase/require-park-ops";
 import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -123,14 +124,14 @@ export async function commitCampgroundCoverAction(
   publicUrl: string,
   expectedCoverPhoto: string | null,
 ): Promise<ActionResult<{ coverPhoto: string }>> {
-  const auth = await requirePlatformAdmin();
-  if (!auth.success) return auth;
-
   if (!isUuid(campgroundId)) {
     return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
       field: "campgroundId",
     });
   }
+
+  const auth = await requireParkOps({ campgroundId });
+  if (!auth.success) return auth;
 
   const coverPrefix = campgroundCoverPathPrefix(campgroundId);
   const nextUrl = normalizeParkMediaUrl(publicUrl);
@@ -267,14 +268,14 @@ export async function clearCampgroundCoverAction(
   campgroundId: string,
   expectedCoverPhoto: string | null,
 ): Promise<ActionResult> {
-  const auth = await requirePlatformAdmin();
-  if (!auth.success) return auth;
-
   if (!isUuid(campgroundId)) {
     return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
       field: "campgroundId",
     });
   }
+
+  const auth = await requireParkOps({ campgroundId });
+  if (!auth.success) return auth;
 
   const coverPrefix = campgroundCoverPathPrefix(campgroundId);
   const expected =
@@ -335,14 +336,14 @@ export async function appendSitePhotoAction(
   siteId: string,
   publicUrl: string,
 ): Promise<ActionResult<{ photos: string[] }>> {
-  const auth = await requirePlatformAdmin();
-  if (!auth.success) return auth;
-
   if (!isUuid(campgroundId) || !isUuid(siteId)) {
     return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
       field: !isUuid(campgroundId) ? "campgroundId" : "siteId",
     });
   }
+
+  const auth = await requireParkOps({ campgroundId });
+  if (!auth.success) return auth;
 
   const photoPrefix = sitePhotoPathPrefix(campgroundId, siteId);
   const nextUrl = normalizeParkMediaUrl(publicUrl);
@@ -459,14 +460,14 @@ export async function removeSitePhotoAction(
   siteId: string,
   photoUrl: string,
 ): Promise<ActionResult<{ photos: string[] }>> {
-  const auth = await requirePlatformAdmin();
-  if (!auth.success) return auth;
-
   if (!isUuid(campgroundId) || !isUuid(siteId)) {
     return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
       field: !isUuid(campgroundId) ? "campgroundId" : "siteId",
     });
   }
+
+  const auth = await requireParkOps({ campgroundId });
+  if (!auth.success) return auth;
 
   const target = typeof photoUrl === "string" ? photoUrl.trim() : "";
   if (!target) {

@@ -19,7 +19,7 @@ import {
   handleDbSingle,
   handleUnexpectedError,
 } from "@/lib/supabase/db-utils";
-import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
+import { requireParkOps } from "@/lib/supabase/require-park-ops";
 import { createClient } from "@/lib/supabase/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -64,15 +64,15 @@ export async function createSiteAvailabilityBlockAction(
   input: { firstNight: string; lastNight: string; note?: string | null },
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    const auth = await requirePlatformAdmin();
-    if (!auth.success) {
-      return auth;
-    }
-
     if (!isUuid(campgroundId) || !isUuid(siteId)) {
       return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
         field: "site_id",
       });
+    }
+
+    const auth = await requireParkOps({ campgroundId });
+    if (!auth.success) {
+      return auth;
     }
 
     const parsed = parseSiteAvailabilityBlockInput(input);
@@ -122,15 +122,15 @@ export async function deleteSiteAvailabilityBlockAction(
   blockId: string,
 ): Promise<ActionResult> {
   try {
-    const auth = await requirePlatformAdmin();
-    if (!auth.success) {
-      return auth;
-    }
-
     if (!isUuid(campgroundId) || !isUuid(siteId) || !isUuid(blockId)) {
       return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
         field: "id",
       });
+    }
+
+    const auth = await requireParkOps({ campgroundId });
+    if (!auth.success) {
+      return auth;
     }
 
     const supabase = await createClient();

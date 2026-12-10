@@ -35,7 +35,7 @@ import {
   handleUnexpectedError,
   mapPostgrestError,
 } from "@/lib/supabase/db-utils";
-import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
+import { requireParkOps } from "@/lib/supabase/require-park-ops";
 import { createClient } from "@/lib/supabase/server";
 import { after } from "next/server";
 import { getLocale } from "next-intl/server";
@@ -190,7 +190,7 @@ export async function updateSiteAction(
   campgroundId: string,
   input: SiteCreateUpdateInput,
 ): Promise<ActionResult> {
-  const auth = await requirePlatformAdmin();
+  const auth = await requireParkOps({ campgroundId });
   if (!auth.success) {
     return auth;
   }
@@ -268,6 +268,7 @@ export async function updateSiteAction(
         .from("sites")
         .update(updatePayload)
         .eq("id", input.id)
+        .eq("campground_id", campgroundId)
         .select("id")
         .single(),
     );
@@ -292,7 +293,7 @@ export async function createSiteAction(
   campgroundId: string,
   input: SiteCreateUpdateInput,
 ): Promise<ActionResult> {
-  const auth = await requirePlatformAdmin();
+  const auth = await requireParkOps({ campgroundId });
   if (!auth.success) {
     return auth;
   }
@@ -394,15 +395,15 @@ export async function deleteSiteAction(
   campgroundId: string,
   siteId: string,
 ): Promise<ActionResult> {
-  const auth = await requirePlatformAdmin();
-  if (!auth.success) {
-    return auth;
-  }
-
   if (!isUuid(campgroundId) || !isUuid(siteId)) {
     return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
       field: !isUuid(campgroundId) ? "campgroundId" : "siteId",
     });
+  }
+
+  const auth = await requireParkOps({ campgroundId });
+  if (!auth.success) {
+    return auth;
   }
 
   try {
@@ -460,13 +461,25 @@ export async function updateSiteAmenitiesAction({
   siteId: string;
   amenityIds: string[];
 }): Promise<ActionResult> {
-  const auth = await requirePlatformAdmin();
+  const auth = await requireParkOps({ campgroundId });
   if (!auth.success) {
     return auth;
   }
 
   try {
     const supabase = await createClient();
+
+    const siteCheck = await handleDbSingle(
+      supabase
+        .from("sites")
+        .select("id")
+        .eq("id", siteId)
+        .eq("campground_id", campgroundId)
+        .single(),
+    );
+    if (!siteCheck.success) {
+      return siteCheck;
+    }
 
     // 1. Delete existing links. 0 rows is OK (empty list is valid).
     const resultDelete = await handleDbNoData(

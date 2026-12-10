@@ -1,7 +1,9 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-amenities";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
+import { DbErrorCode } from "@/lib/errors";
 import { routes } from "@/lib/routes";
+import { requireParkOpsSession } from "@/lib/supabase/require-park-ops";
 import { generatePageMetadata } from "@/lib/utils";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -18,6 +20,16 @@ export default async function CampgroundDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const params = await paramsPromise;
+  // Ownership gated by [id]/layout.tsx; session cached with layout lookup.
+  const auth = await requireParkOpsSession();
+  if (!auth.success) {
+    redirect(
+      auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
+        ? routes.auth()
+        : routes.home(),
+    );
+  }
+
   const [campgroundResult, amenitiesResult] = await Promise.all([
     getCampgroundAdminById(params.id),
     getAmenitiesForCampground(params.id),
@@ -29,10 +41,15 @@ export default async function CampgroundDetailPage({
 
   const campground = campgroundResult.data!;
   const amenities = amenitiesResult.data!;
+  const isPlatformAdmin = auth.data.isPlatformAdmin;
 
   return (
     <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
-      <CampgroundHeader campground={campground} />
+      <CampgroundHeader
+        campground={campground}
+        allowDelete={isPlatformAdmin}
+        allowActivate={isPlatformAdmin}
+      />
 
       <Suspense
         fallback={
@@ -45,7 +62,11 @@ export default async function CampgroundDetailPage({
           </div>
         }
       >
-        <CampgroundClient campground={campground} amenities={amenities} />
+        <CampgroundClient
+          campground={campground}
+          amenities={amenities}
+          showCommission={isPlatformAdmin}
+        />
       </Suspense>
     </div>
   );

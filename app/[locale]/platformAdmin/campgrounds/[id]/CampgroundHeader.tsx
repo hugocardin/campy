@@ -9,9 +9,16 @@ import { CampgroundActions } from "./CampgroundActions";
 
 type CampgroundHeaderProps = {
   campground: CampgroundAdmin;
+  /** Hard-delete + activate/inactivate: platform_admin only (Hugo E1). */
+  allowDelete?: boolean;
+  allowActivate?: boolean;
 };
 
-export function CampgroundHeader({ campground }: CampgroundHeaderProps) {
+export function CampgroundHeader({
+  campground,
+  allowDelete = false,
+  allowActivate = false,
+}: CampgroundHeaderProps) {
   const t_campgrounds = useTranslations("campgrounds");
   const t_page = useTranslations("campgrounds.AdminCampgroundDetailsPage");
 
@@ -38,7 +45,13 @@ export function CampgroundHeader({ campground }: CampgroundHeaderProps) {
           )}
         </div>
       }
-      rightContent={<CampgroundActions campground={campground} />}
+      rightContent={
+        <CampgroundActions
+          campground={campground}
+          allowDelete={allowDelete}
+          allowActivate={allowActivate}
+        />
+      }
     />
   );
 }

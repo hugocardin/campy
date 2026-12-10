@@ -9,8 +9,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { cache } from "react";
 
 /**
- * Lock reason via admin-gated RPC `campground_currency_lock_reason`
- * (requires platform_admin; core rule lives in private schema for the trigger).
+ * Lock reason via park-ops-gated RPC `campground_currency_lock_reason`
+ * (requires can_manage_campground; core rule lives in private schema).
  */
 export async function getCampgroundCurrencyLockReasonForClient(
   supabase: SupabaseClient,

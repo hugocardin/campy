@@ -20,9 +20,17 @@ import { useState, useTransition } from "react";
 
 type CampgroundActionsProps = {
   campground: CampgroundAdmin;
+  /** Hard-delete stays platform_admin-only (Hugo E1). */
+  allowDelete?: boolean;
+  /** Activate/inactivate stays platform_admin-only (Hugo E1). */
+  allowActivate?: boolean;
 };
 
-export function CampgroundActions({ campground }: CampgroundActionsProps) {
+export function CampgroundActions({
+  campground,
+  allowDelete = false,
+  allowActivate = false,
+}: CampgroundActionsProps) {
   const tc = useTranslations("common");
   const t_errors = useTranslations("errors");
   const t_campgrounds = useTranslations("campgrounds");
@@ -87,32 +95,36 @@ export function CampgroundActions({ campground }: CampgroundActionsProps) {
   return (
     <div className="flex flex-col items-end gap-2">
       <div className="flex items-center gap-3">
-        <DeleteButtonWithConfirmation
-          disabled={isPending || campground.active}
-          title={t_campgrounds("actions.deleteCampgroundTitle")}
-          description={t_campgrounds("actions.deleteCampgroundDescription", {
-            name: campground.name,
-          })}
-          onConfirm={handleDelete}
-        />
+        {allowDelete ? (
+          <DeleteButtonWithConfirmation
+            disabled={isPending || campground.active}
+            title={t_campgrounds("actions.deleteCampgroundTitle")}
+            description={t_campgrounds("actions.deleteCampgroundDescription", {
+              name: campground.name,
+            })}
+            onConfirm={handleDelete}
+          />
+        ) : null}
 
-        <Button
-          variant={campground.active ? "destructive" : "outline-success"}
-          onClick={handleToggleStatus}
-          disabled={isPending}
-        >
-          {campground.active ? (
-            <>
-              <PowerOff className="mr-2 h-4 w-4" />
-              {t_campgrounds("actions.deactivate")}
-            </>
-          ) : (
-            <>
-              <Power className="mr-2 h-4 w-4" />
-              {t_campgrounds("actions.activate")}
-            </>
-          )}
-        </Button>
+        {allowActivate ? (
+          <Button
+            variant={campground.active ? "destructive" : "outline-success"}
+            onClick={handleToggleStatus}
+            disabled={isPending}
+          >
+            {campground.active ? (
+              <>
+                <PowerOff className="mr-2 h-4 w-4" />
+                {t_campgrounds("actions.deactivate")}
+              </>
+            ) : (
+              <>
+                <Power className="mr-2 h-4 w-4" />
+                {t_campgrounds("actions.activate")}
+              </>
+            )}
+          </Button>
+        ) : null}
 
         <ManageAmenitiesButton
           href={routes.platformAdmin.campgroundAmenities(campground.id)}
