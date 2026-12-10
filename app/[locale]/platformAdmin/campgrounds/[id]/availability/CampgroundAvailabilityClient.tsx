@@ -15,11 +15,13 @@ import { useRouter } from "@/i18n/navigation";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import {
+  availabilityListFloorUtcDate,
   inclusiveLastNight,
   nightIsBlocked,
   nightsBetween,
   parseSiteAvailabilityBlockInput,
   shiftUtcMonth,
+  SITE_AVAILABILITY_BULK_CONFLICT_NAMES_MAX,
   SITE_AVAILABILITY_BULK_MAX_DELETE,
   SITE_AVAILABILITY_NOTE_MAX,
   utcDaysInMonth,
@@ -52,6 +54,18 @@ function conflictNamesFromDetails(
   return names.filter((n): n is string => typeof n === "string" && n.length > 0);
 }
 
+function formatConflictSitesList(
+  names: string[],
+  moreLabel: (n: number) => string,
+): string {
+  if (names.length <= SITE_AVAILABILITY_BULK_CONFLICT_NAMES_MAX) {
+    return names.join(", ");
+  }
+  const shown = names.slice(0, SITE_AVAILABILITY_BULK_CONFLICT_NAMES_MAX);
+  const rest = names.length - SITE_AVAILABILITY_BULK_CONFLICT_NAMES_MAX;
+  return `${shown.join(", ")}, ${moreLabel(rest)}`;
+}
+
 export default function CampgroundAvailabilityClient({
   campgroundId,
   sites,
@@ -78,6 +92,8 @@ export default function CampgroundAvailabilityClient({
   const [selectedBlockIds, setSelectedBlockIds] = useState<Set<string>>(
     () => new Set(),
   );
+
+  const listFloor = useMemo(() => availabilityListFloorUtcDate(), []);
 
   const initialMonth = utcYearMonth();
   const [viewYear, setViewYear] = useState(initialMonth.year);
@@ -155,6 +171,16 @@ export default function CampgroundAvailabilityClient({
   const someSitesSelected =
     selectedSiteIds.size > 0 && selectedSiteIds.size < sites.length;
 
+  // Ignore stale ids after refresh / concurrent deletes (no setState-in-effect).
+  const liveSelectedBlockIds = useMemo(() => {
+    const live = new Set(blocks.map((b) => b.id));
+    const next = new Set<string>();
+    for (const id of selectedBlockIds) {
+      if (live.has(id)) next.add(id);
+    }
+    return next;
+  }, [blocks, selectedBlockIds]);
+
   const selectableBlockCount = Math.min(
     blocks.length,
     SITE_AVAILABILITY_BULK_MAX_DELETE,
@@ -204,19 +230,34 @@ export default function CampgroundAvailabilityClient({
       }
     }
 
+    if (reason === "partial_delete") {
+      const deleted =
+        typeof details?.deleted === "number" ? details.deleted : 0;
+      const requested =
+        typeof details?.requested === "number" ? details.requested : 0;
+      setError(tb("partialDeleted", { deleted, requested }));
+      return;
+    }
+
     const conflicts = conflictNamesFromDetails(details);
     if (conflicts.length > 0) {
-      const base = translateErrorCode(
-        errorCode,
-        t_errors,
-        tc("error"),
-        details,
+      const sitesList = formatConflictSitesList(conflicts, (n) =>
+        tb("conflictsMore", { count: n }),
       );
+      const kind = details?.conflictKind;
+      const message =
+        kind === "bookings"
+          ? tb("errors.bookingSites", {
+              count: conflicts.length,
+              sites: sitesList,
+            })
+          : tb("errors.overlapSites", {
+              count: conflicts.length,
+              sites: sitesList,
+            });
       setError(
-        withErrorReference(
-          `${base}\n${tb("conflicts", { sites: conflicts.join(", ") })}`,
-          details,
-          (errorId) => tc("errorReference", { errorId }),
+        withErrorReference(message, details, (errorId) =>
+          tc("errorReference", { errorId }),
         ),
       );
       return;
@@ -309,7 +350,7 @@ export default function CampgroundAvailabilityClient({
   const handleBulkDelete = () => {
     setError(null);
     setSuccess(null);
-    if (selectedBlockIds.size === 0) {
+    if (liveSelectedBlockIds.size === 0) {
       setError(tb("errors.noBlocks"));
       return;
     }
@@ -317,10 +358,14 @@ export default function CampgroundAvailabilityClient({
     startTransition(async () => {
       const result = await deleteBulkSiteAvailabilityBlocksAction(
         campgroundId,
-        Array.from(selectedBlockIds),
+        Array.from(liveSelectedBlockIds),
       );
       if (!result.success) {
         showActionError(result.errorCode, result.details);
+        if (result.details?.reason === "partial_delete") {
+          setSelectedBlockIds(new Set());
+          router.refresh();
+        }
         return;
       }
       setSelectedBlockIds(new Set());
@@ -408,25 +453,33 @@ export default function CampgroundAvailabilityClient({
                           </Link>
                         </td>
                         {monthDays.map((day) => {
-                          const blocked = blockedDays?.has(day) ?? false;
                           const dayLabel = monthDayLabels.get(day) ?? day;
-                          const label = blocked
-                            ? tb("cellBlocked", {
+                          const notLoaded = day < listFloor;
+                          const blocked =
+                            !notLoaded && (blockedDays?.has(day) ?? false);
+                          const label = notLoaded
+                            ? tb("cellNotLoaded", {
                                 site: site.name,
                                 day: dayLabel,
                               })
-                            : tb("cellOpen", {
-                                site: site.name,
-                                day: dayLabel,
-                              });
+                            : blocked
+                              ? tb("cellBlocked", {
+                                  site: site.name,
+                                  day: dayLabel,
+                                })
+                              : tb("cellOpen", {
+                                  site: site.name,
+                                  day: dayLabel,
+                                });
+                          const cellClass = notLoaded
+                            ? "mx-auto block h-4 w-4 rounded-sm bg-muted/40 ring-1 ring-inset ring-border"
+                            : blocked
+                              ? "mx-auto block h-4 w-4 rounded-sm bg-destructive/80"
+                              : "mx-auto block h-4 w-4 rounded-sm bg-muted";
                           return (
                             <td key={day} className="px-0.5 py-1 text-center">
                               <span
-                                className={
-                                  blocked
-                                    ? "mx-auto block h-4 w-4 rounded-sm bg-destructive/80"
-                                    : "mx-auto block h-4 w-4 rounded-sm bg-muted"
-                                }
+                                className={cellClass}
                                 title={label}
                                 aria-label={label}
                               />
@@ -448,6 +501,10 @@ export default function CampgroundAvailabilityClient({
             <span className="inline-flex items-center gap-2">
               <span className="h-3 w-3 rounded-sm bg-muted" />
               {tb("legendOpen")}
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <span className="h-3 w-3 rounded-sm bg-muted/40 ring-1 ring-inset ring-border" />
+              {tb("legendNotLoaded")}
             </span>
           </div>
         </CardContent>
@@ -587,10 +644,10 @@ export default function CampgroundAvailabilityClient({
                   <Checkbox
                     id="bulk-select-all-blocks"
                     checked={
-                      selectedBlockIds.size > 0 &&
-                      selectedBlockIds.size === selectableBlockCount
+                      liveSelectedBlockIds.size > 0 &&
+                      liveSelectedBlockIds.size === selectableBlockCount
                         ? true
-                        : selectedBlockIds.size > 0
+                        : liveSelectedBlockIds.size > 0
                           ? "indeterminate"
                           : false
                     }
@@ -616,10 +673,10 @@ export default function CampgroundAvailabilityClient({
                   </p>
                 ) : null}
                 <DeleteButtonWithConfirmation
-                  disabled={isPending || selectedBlockIds.size === 0}
+                  disabled={isPending || liveSelectedBlockIds.size === 0}
                   title={tb("deleteTitle")}
                   description={tb("deleteDescription", {
-                    count: selectedBlockIds.size,
+                    count: liveSelectedBlockIds.size,
                   })}
                   onConfirm={handleBulkDelete}
                 />
@@ -639,7 +696,7 @@ export default function CampgroundAvailabilityClient({
                       <div className="flex items-start gap-3">
                         <Checkbox
                           id={inputId}
-                          checked={selectedBlockIds.has(block.id)}
+                          checked={liveSelectedBlockIds.has(block.id)}
                           onCheckedChange={(value) =>
                             toggleBlock(block.id, value === true)
                           }

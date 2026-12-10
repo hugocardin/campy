@@ -14,8 +14,15 @@ export const SITE_AVAILABILITY_MAX_NIGHTS = 1096;
 /** Max sites in one bulk block write (E2 park calendar). */
 export const SITE_AVAILABILITY_BULK_MAX_SITES = 200;
 
-/** Max block ids in one bulk delete (E2 park calendar). */
-export const SITE_AVAILABILITY_BULK_MAX_DELETE = 500;
+/**
+ * Max block ids in one bulk delete (E2 park calendar).
+ * Kept near the site cap so PostgREST `.in("id", …)` query strings stay under
+ * typical ~16 KB gateway limits (~200 UUIDs ≈ 7.5 KB).
+ */
+export const SITE_AVAILABILITY_BULK_MAX_DELETE = 200;
+
+/** Max conflicting site names shown in one bulk error line. */
+export const SITE_AVAILABILITY_BULK_CONFLICT_NAMES_MAX = 10;
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 

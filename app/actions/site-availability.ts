@@ -270,6 +270,7 @@ export async function createBulkSiteAvailabilityBlocksAction(
     ];
     if (blockConflictIds.length > 0) {
       return resultError(DbErrorCode.DB_AVAILABILITY_BLOCK_OVERLAP, {
+        conflictKind: "overlap",
         conflictSiteIds: blockConflictIds,
         conflictSiteNames: blockConflictIds.map(
           (id) => siteNameById.get(id) ?? id,
@@ -277,7 +278,7 @@ export async function createBulkSiteAvailabilityBlocksAction(
       });
     }
 
-    // Bookings SELECT: park owner + platform_admin (not support admin). Best-effort.
+    // Bookings SELECT: park owner + platform_admin only (support admin RLS-blind).
     const overlapBookings = await handleDbResponse(
       supabase
         .from("bookings")
@@ -298,6 +299,7 @@ export async function createBulkSiteAvailabilityBlocksAction(
       ];
       if (bookingConflictIds.length > 0) {
         return resultError(DbErrorCode.DB_AVAILABILITY_BLOCK_HAS_BOOKINGS, {
+          conflictKind: "bookings",
           conflictSiteIds: bookingConflictIds,
           conflictSiteNames: bookingConflictIds.map(
             (id) => siteNameById.get(id) ?? id,
@@ -317,11 +319,10 @@ export async function createBulkSiteAvailabilityBlocksAction(
       supabase.from("site_availability_blocks").insert(rows).select("id"),
     );
     if (!insert.success) {
-      // Race / support-admin booking blind spot: name sites when we can.
-      if (
-        insert.errorCode === DbErrorCode.DB_AVAILABILITY_BLOCK_OVERLAP ||
-        insert.errorCode === DbErrorCode.DB_AVAILABILITY_BLOCK_HAS_BOOKINGS
-      ) {
+      // Race after pre-check: name sites for block-overlap only. Do not run
+      // this for HAS_BOOKINGS — overlapping blocks are a different cause and
+      // support admin cannot SELECT bookings for a correct site list.
+      if (insert.errorCode === DbErrorCode.DB_AVAILABILITY_BLOCK_OVERLAP) {
         const followUp = await handleDbResponse(
           supabase
             .from("site_availability_blocks")
@@ -339,6 +340,7 @@ export async function createBulkSiteAvailabilityBlocksAction(
           if (ids.length > 0) {
             return resultError(insert.errorCode, {
               ...(insert.details ?? {}),
+              conflictKind: "overlap",
               conflictSiteIds: ids,
               conflictSiteNames: ids.map((id) => siteNameById.get(id) ?? id),
             });
@@ -423,19 +425,24 @@ export async function deleteBulkSiteAvailabilityBlocksAction(
     }
 
     const deletedCount = (deleted.data as { id: string }[] | null)?.length ?? 0;
+    const touchedSites = new Set(found.map((row) => row.site_id));
+
+    // Always revalidate when any rows may have been removed (incl. partial).
+    if (deletedCount > 0) {
+      revalidateParkAvailability(campgroundId);
+      for (const siteId of touchedSites) {
+        revalidateLocalizedPath(
+          routes.platformAdmin.campgroundSiteAvailability(campgroundId, siteId),
+        );
+      }
+    }
+
     if (deletedCount !== found.length) {
       return resultError(DbErrorCode.DB_NOT_FOUND, {
+        reason: "partial_delete",
         deleted: deletedCount,
         requested: found.length,
       });
-    }
-
-    revalidateParkAvailability(campgroundId);
-    const touchedSites = new Set(found.map((row) => row.site_id));
-    for (const siteId of touchedSites) {
-      revalidateLocalizedPath(
-        routes.platformAdmin.campgroundSiteAvailability(campgroundId, siteId),
-      );
     }
 
     return resultSuccess({ deleted: deletedCount });
