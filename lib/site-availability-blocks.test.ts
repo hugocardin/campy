@@ -10,12 +10,14 @@ import {
   normalizeAvailabilityNote,
   parseBulkBlockIds,
   parseBulkSiteIds,
+  parseBulkUuids,
   parseSiteAvailabilityBlockInput,
   shiftUtcMonth,
   SITE_AVAILABILITY_BULK_MAX_SITES,
   SITE_AVAILABILITY_MAX_NIGHTS,
   SITE_AVAILABILITY_NOTE_MAX,
   utcDaysInMonth,
+  utcMonthBeforeFloor,
 } from "./site-availability-blocks";
 
 const SAMPLE_UUID_A = "11111111-1111-4111-8111-111111111111";
@@ -146,8 +148,12 @@ describe("availabilityListFloorUtcDate", () => {
   });
 });
 
-describe("parseBulkSiteIds / parseBulkBlockIds", () => {
+describe("parseBulkUuids / parseBulkSiteIds / parseBulkBlockIds", () => {
   it("accepts unique uuid lists", () => {
+    assert.deepEqual(
+      parseBulkUuids([SAMPLE_UUID_A, SAMPLE_UUID_B], isUuidForTest, 10),
+      { ok: true, ids: [SAMPLE_UUID_A, SAMPLE_UUID_B] },
+    );
     assert.deepEqual(parseBulkSiteIds([SAMPLE_UUID_A, SAMPLE_UUID_B], isUuidForTest), {
       ok: true,
       siteIds: [SAMPLE_UUID_A, SAMPLE_UUID_B],
@@ -174,7 +180,7 @@ describe("parseBulkSiteIds / parseBulkBlockIds", () => {
   });
 });
 
-describe("nightIsBlocked / utcDaysInMonth / shiftUtcMonth", () => {
+describe("nightIsBlocked / utcDaysInMonth / shiftUtcMonth / floor month", () => {
   it("tests half-open night membership", () => {
     assert.equal(nightIsBlocked("2026-07-04", "2026-07-04", "2026-07-06"), true);
     assert.equal(nightIsBlocked("2026-07-05", "2026-07-04", "2026-07-06"), true);
@@ -188,5 +194,12 @@ describe("nightIsBlocked / utcDaysInMonth / shiftUtcMonth", () => {
     assert.equal(feb.at(-1), "2026-02-28");
     assert.deepEqual(shiftUtcMonth(2026, 1, -1), { year: 2025, month: 12 });
     assert.deepEqual(shiftUtcMonth(2025, 12, 1), { year: 2026, month: 1 });
+  });
+
+  it("detects months before the availability list floor", () => {
+    const now = new Date(Date.UTC(2026, 6, 4, 15, 0, 0));
+    // Floor is 2026-07-03 → July is OK; June is before floor.
+    assert.equal(utcMonthBeforeFloor(2026, 7, now), false);
+    assert.equal(utcMonthBeforeFloor(2026, 6, now), true);
   });
 });

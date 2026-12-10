@@ -228,7 +228,7 @@ export async function createBulkSiteAvailabilityBlocksAction(
     const owned = await handleDbResponse(
       supabase
         .from("sites")
-        .select("id")
+        .select("id, name")
         .eq("campground_id", campgroundId)
         .in("id", sitesParsed.siteIds),
     );
@@ -236,14 +236,74 @@ export async function createBulkSiteAvailabilityBlocksAction(
       return owned;
     }
 
-    const ownedIds = new Set(
-      (owned.data as { id: string }[]).map((row) => row.id),
-    );
+    const ownedRows = owned.data as { id: string; name: string }[];
+    const ownedIds = new Set(ownedRows.map((row) => row.id));
     if (ownedIds.size !== sitesParsed.siteIds.length) {
       return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
         field: "site_ids",
         reason: "not_in_campground",
       });
+    }
+
+    const siteNameById = new Map(
+      ownedRows.map((row) => [row.id, row.name] as const),
+    );
+
+    // Pre-check overlapping blocks so the UI can name conflicting sites.
+    const overlapBlocks = await handleDbResponse(
+      supabase
+        .from("site_availability_blocks")
+        .select("site_id, sites!inner(campground_id)")
+        .eq("sites.campground_id", campgroundId)
+        .in("site_id", sitesParsed.siteIds)
+        .lt("starts_on", parsed.endsOn)
+        .gt("ends_on", parsed.startsOn),
+    );
+    if (!overlapBlocks.success) {
+      return overlapBlocks;
+    }
+
+    const blockConflictIds = [
+      ...new Set(
+        (overlapBlocks.data as { site_id: string }[]).map((r) => r.site_id),
+      ),
+    ];
+    if (blockConflictIds.length > 0) {
+      return resultError(DbErrorCode.DB_AVAILABILITY_BLOCK_OVERLAP, {
+        conflictSiteIds: blockConflictIds,
+        conflictSiteNames: blockConflictIds.map(
+          (id) => siteNameById.get(id) ?? id,
+        ),
+      });
+    }
+
+    // Bookings SELECT: park owner + platform_admin (not support admin). Best-effort.
+    const overlapBookings = await handleDbResponse(
+      supabase
+        .from("bookings")
+        .select(
+          "site_id, sites!inner(campground_id), booking_statuses!inner(name)",
+        )
+        .eq("sites.campground_id", campgroundId)
+        .in("site_id", sitesParsed.siteIds)
+        .in("booking_statuses.name", ["pending", "confirmed"])
+        .lt("check_in", parsed.endsOn)
+        .gt("check_out", parsed.startsOn),
+    );
+    if (overlapBookings.success) {
+      const bookingConflictIds = [
+        ...new Set(
+          (overlapBookings.data as { site_id: string }[]).map((r) => r.site_id),
+        ),
+      ];
+      if (bookingConflictIds.length > 0) {
+        return resultError(DbErrorCode.DB_AVAILABILITY_BLOCK_HAS_BOOKINGS, {
+          conflictSiteIds: bookingConflictIds,
+          conflictSiteNames: bookingConflictIds.map(
+            (id) => siteNameById.get(id) ?? id,
+          ),
+        });
+      }
     }
 
     const rows = sitesParsed.siteIds.map((siteId) => ({
@@ -257,6 +317,34 @@ export async function createBulkSiteAvailabilityBlocksAction(
       supabase.from("site_availability_blocks").insert(rows).select("id"),
     );
     if (!insert.success) {
+      // Race / support-admin booking blind spot: name sites when we can.
+      if (
+        insert.errorCode === DbErrorCode.DB_AVAILABILITY_BLOCK_OVERLAP ||
+        insert.errorCode === DbErrorCode.DB_AVAILABILITY_BLOCK_HAS_BOOKINGS
+      ) {
+        const followUp = await handleDbResponse(
+          supabase
+            .from("site_availability_blocks")
+            .select("site_id")
+            .in("site_id", sitesParsed.siteIds)
+            .lt("starts_on", parsed.endsOn)
+            .gt("ends_on", parsed.startsOn),
+        );
+        if (followUp.success) {
+          const ids = [
+            ...new Set(
+              (followUp.data as { site_id: string }[]).map((r) => r.site_id),
+            ),
+          ];
+          if (ids.length > 0) {
+            return resultError(insert.errorCode, {
+              ...(insert.details ?? {}),
+              conflictSiteIds: ids,
+              conflictSiteNames: ids.map((id) => siteNameById.get(id) ?? id),
+            });
+          }
+        }
+      }
       return insert;
     }
 
@@ -277,7 +365,8 @@ export async function createBulkSiteAvailabilityBlocksAction(
 
 /**
  * Remove many blocks in one park (E2 open). Verifies each block belongs to a
- * site in the campground before delete.
+ * site in the campground before delete (inner join — no park-wide site id list).
+ * Accepts any block id in the park, including past ranges not shown in the UI.
  */
 export async function deleteBulkSiteAvailabilityBlocksAction(
   campgroundId: string,
@@ -305,24 +394,12 @@ export async function deleteBulkSiteAvailabilityBlocksAction(
 
     const supabase = await createClient();
 
-    const sitesResult = await handleDbResponse(
-      supabase.from("sites").select("id").eq("campground_id", campgroundId),
-    );
-    if (!sitesResult.success) {
-      return sitesResult;
-    }
-
-    const siteIds = (sitesResult.data as { id: string }[]).map((s) => s.id);
-    if (siteIds.length === 0) {
-      return resultError(DbErrorCode.DB_NOT_FOUND);
-    }
-
     const existing = await handleDbResponse(
       supabase
         .from("site_availability_blocks")
-        .select("id, site_id")
-        .in("id", parsed.blockIds)
-        .in("site_id", siteIds),
+        .select("id, site_id, sites!inner(campground_id)")
+        .eq("sites.campground_id", campgroundId)
+        .in("id", parsed.blockIds),
     );
     if (!existing.success) {
       return existing;
@@ -333,14 +410,12 @@ export async function deleteBulkSiteAvailabilityBlocksAction(
       return resultError(DbErrorCode.DB_NOT_FOUND);
     }
 
+    const foundIds = found.map((row) => row.id);
     const deleted = await handleDbResponse(
       supabase
         .from("site_availability_blocks")
         .delete()
-        .in(
-          "id",
-          found.map((row) => row.id),
-        )
+        .in("id", foundIds)
         .select("id"),
     );
     if (!deleted.success) {
@@ -348,8 +423,11 @@ export async function deleteBulkSiteAvailabilityBlocksAction(
     }
 
     const deletedCount = (deleted.data as { id: string }[] | null)?.length ?? 0;
-    if (deletedCount === 0) {
-      return resultError(DbErrorCode.DB_NOT_FOUND);
+    if (deletedCount !== found.length) {
+      return resultError(DbErrorCode.DB_NOT_FOUND, {
+        deleted: deletedCount,
+        requested: found.length,
+      });
     }
 
     revalidateParkAvailability(campgroundId);

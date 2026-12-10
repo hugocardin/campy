@@ -15,7 +15,6 @@ import { useRouter } from "@/i18n/navigation";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import {
-  AVAILABILITY_PARSE_REASON_MESSAGE_KEY,
   inclusiveLastNight,
   nightIsBlocked,
   nightsBetween,
@@ -24,9 +23,14 @@ import {
   SITE_AVAILABILITY_BULK_MAX_DELETE,
   SITE_AVAILABILITY_NOTE_MAX,
   utcDaysInMonth,
+  utcMonthBeforeFloor,
   utcYearMonth,
-  type ParseSiteAvailabilityBlockReason,
 } from "@/lib/site-availability-blocks";
+import {
+  availabilityParseMessage,
+  isAvailabilityParseReason,
+  parseIsoToUtcDate,
+} from "@/lib/site-availability-ui";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
@@ -40,21 +44,12 @@ type Props = {
   blocks: SiteAvailabilityBlock[];
 };
 
-function parseIsoToUtcDate(iso: string): Date {
-  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
-  return new Date(Date.UTC(y, m - 1, d));
-}
-
-function isParseReason(
-  value: unknown,
-): value is ParseSiteAvailabilityBlockReason {
-  return (
-    typeof value === "string" &&
-    Object.prototype.hasOwnProperty.call(
-      AVAILABILITY_PARSE_REASON_MESSAGE_KEY,
-      value,
-    )
-  );
+function conflictNamesFromDetails(
+  details?: Record<string, unknown>,
+): string[] {
+  const names = details?.conflictSiteNames;
+  if (!Array.isArray(names)) return [];
+  return names.filter((n): n is string => typeof n === "string" && n.length > 0);
 }
 
 export default function CampgroundAvailabilityClient({
@@ -74,7 +69,7 @@ export default function CampgroundAvailabilityClient({
   const [success, setSuccess] = useState<string | null>(null);
 
   const [selectedSiteIds, setSelectedSiteIds] = useState<Set<string>>(
-    () => new Set(sites.map((s) => s.id)),
+    () => new Set(),
   );
   const [firstNight, setFirstNight] = useState("");
   const [lastNight, setLastNight] = useState("");
@@ -101,12 +96,44 @@ export default function CampgroundAvailabilityClient({
     [viewYear, viewMonth],
   );
 
+  const monthDayLabels = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const day of monthDays) {
+      map.set(
+        day,
+        format.dateTime(parseIsoToUtcDate(day), {
+          dateStyle: "medium",
+          timeZone: "UTC",
+        }),
+      );
+    }
+    return map;
+  }, [format, monthDays]);
+
+  const blockedBySite = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const site of sites) {
+      map.set(site.id, new Set());
+    }
+    for (const block of blocks) {
+      const set = map.get(block.site_id);
+      if (!set) continue;
+      for (const day of monthDays) {
+        if (nightIsBlocked(day, block.starts_on, block.ends_on)) {
+          set.add(day);
+        }
+      }
+    }
+    return map;
+  }, [blocks, monthDays, sites]);
+
   const monthLabel = format.dateTime(
     new Date(Date.UTC(viewYear, viewMonth - 1, 1)),
     { month: "long", year: "numeric", timeZone: "UTC" },
   );
 
   const formatUtcDay = (iso: string) =>
+    monthDayLabels.get(iso) ??
     format.dateTime(parseIsoToUtcDate(iso), {
       dateStyle: "medium",
       timeZone: "UTC",
@@ -128,38 +155,73 @@ export default function CampgroundAvailabilityClient({
   const someSitesSelected =
     selectedSiteIds.size > 0 && selectedSiteIds.size < sites.length;
 
-  const messageForReason = (reason: ParseSiteAvailabilityBlockReason) => {
-    const key = AVAILABILITY_PARSE_REASON_MESSAGE_KEY[reason];
-    if (reason === "note_too_long") {
-      return t(key, { max: SITE_AVAILABILITY_NOTE_MAX });
-    }
-    return t(key);
-  };
+  const selectableBlockCount = Math.min(
+    blocks.length,
+    SITE_AVAILABILITY_BULK_MAX_DELETE,
+  );
+  const blocksExceedCap = blocks.length > SITE_AVAILABILITY_BULK_MAX_DELETE;
+  const previousMonth = shiftUtcMonth(viewYear, viewMonth, -1);
+  const prevMonthDisabled = utcMonthBeforeFloor(
+    previousMonth.year,
+    previousMonth.month,
+  );
 
   const showActionError = (
     errorCode: Parameters<typeof translateErrorCode>[0],
     details?: Record<string, unknown>,
   ) => {
-    if (details && isParseReason(details.reason)) {
-      setError(messageForReason(details.reason));
+    if (details && isAvailabilityParseReason(details.reason)) {
+      setError(availabilityParseMessage(details.reason, t));
       return;
     }
-    if (details?.reason === "empty" && details.field === "site_ids") {
-      setError(tb("errors.noSites"));
+
+    const field = details?.field;
+    const reason = details?.reason;
+    if (field === "site_ids" || field === "block_ids") {
+      if (reason === "empty") {
+        setError(field === "site_ids" ? tb("errors.noSites") : tb("errors.noBlocks"));
+        return;
+      }
+      if (reason === "too_many") {
+        setError(
+          field === "site_ids"
+            ? tb("errors.tooManySites")
+            : tb("errors.tooManyBlocks"),
+        );
+        return;
+      }
+      if (reason === "invalid_id" || reason === "duplicate") {
+        setError(
+          field === "site_ids"
+            ? tb("errors.invalidSites")
+            : tb("errors.invalidBlocks"),
+        );
+        return;
+      }
+      if (reason === "not_in_campground") {
+        setError(tb("errors.sitesGone"));
+        return;
+      }
+    }
+
+    const conflicts = conflictNamesFromDetails(details);
+    if (conflicts.length > 0) {
+      const base = translateErrorCode(
+        errorCode,
+        t_errors,
+        tc("error"),
+        details,
+      );
+      setError(
+        withErrorReference(
+          `${base}\n${tb("conflicts", { sites: conflicts.join(", ") })}`,
+          details,
+          (errorId) => tc("errorReference", { errorId }),
+        ),
+      );
       return;
     }
-    if (details?.reason === "too_many" && details.field === "site_ids") {
-      setError(tb("errors.tooManySites"));
-      return;
-    }
-    if (details?.reason === "empty" && details.field === "block_ids") {
-      setError(tb("errors.noBlocks"));
-      return;
-    }
-    if (details?.reason === "too_many" && details.field === "block_ids") {
-      setError(tb("errors.tooManyBlocks"));
-      return;
-    }
+
     setError(
       withErrorReference(
         translateErrorCode(errorCode, t_errors, tc("error"), details),
@@ -196,10 +258,9 @@ export default function CampgroundAvailabilityClient({
       setSelectedBlockIds(new Set());
       return;
     }
-    const ids = blocks
-      .slice(0, SITE_AVAILABILITY_BULK_MAX_DELETE)
-      .map((b) => b.id);
-    setSelectedBlockIds(new Set(ids));
+    setSelectedBlockIds(
+      new Set(blocks.slice(0, SITE_AVAILABILITY_BULK_MAX_DELETE).map((b) => b.id)),
+    );
   };
 
   const handleBulkCreate = () => {
@@ -210,9 +271,18 @@ export default function CampgroundAvailabilityClient({
       return;
     }
     if (!preview.ok) {
-      setError(messageForReason(preview.reason));
+      setError(availabilityParseMessage(preview.reason, t));
       return;
     }
+
+    const confirmed = window.confirm(
+      tb("confirmBlock", {
+        count: selectedSiteIds.size,
+        first: formatUtcDay(preview.firstNight),
+        last: formatUtcDay(preview.lastNight),
+      }),
+    );
+    if (!confirmed) return;
 
     startTransition(async () => {
       const result = await createBulkSiteAvailabilityBlocksAction(
@@ -261,6 +331,9 @@ export default function CampgroundAvailabilityClient({
 
   const shiftMonth = (delta: number) => {
     const next = shiftUtcMonth(viewYear, viewMonth, delta);
+    if (delta < 0 && utcMonthBeforeFloor(next.year, next.month)) {
+      return;
+    }
     setViewYear(next.year);
     setViewMonth(next.month);
   };
@@ -279,7 +352,7 @@ export default function CampgroundAvailabilityClient({
               variant="outline"
               size="icon"
               onClick={() => shiftMonth(-1)}
-              disabled={isPending}
+              disabled={isPending || prevMonthDisabled}
               aria-label={tb("prevMonth")}
             >
               <ChevronLeft className="h-4 w-4" />
@@ -311,7 +384,7 @@ export default function CampgroundAvailabilityClient({
                       <th
                         key={day}
                         className="px-0.5 py-2 text-center font-normal text-muted-foreground"
-                        title={formatUtcDay(day)}
+                        title={monthDayLabels.get(day)}
                       >
                         {day.slice(8)}
                       </th>
@@ -320,9 +393,7 @@ export default function CampgroundAvailabilityClient({
                 </thead>
                 <tbody>
                   {sites.map((site) => {
-                    const siteBlocks = blocks.filter(
-                      (b) => b.site_id === site.id,
-                    );
+                    const blockedDays = blockedBySite.get(site.id);
                     return (
                       <tr key={site.id} className="border-b last:border-0">
                         <td className="sticky left-0 z-10 max-w-40 truncate bg-background px-2 py-1.5 font-medium">
@@ -337,9 +408,17 @@ export default function CampgroundAvailabilityClient({
                           </Link>
                         </td>
                         {monthDays.map((day) => {
-                          const blocked = siteBlocks.some((b) =>
-                            nightIsBlocked(day, b.starts_on, b.ends_on),
-                          );
+                          const blocked = blockedDays?.has(day) ?? false;
+                          const dayLabel = monthDayLabels.get(day) ?? day;
+                          const label = blocked
+                            ? tb("cellBlocked", {
+                                site: site.name,
+                                day: dayLabel,
+                              })
+                            : tb("cellOpen", {
+                                site: site.name,
+                                day: dayLabel,
+                              });
                           return (
                             <td key={day} className="px-0.5 py-1 text-center">
                               <span
@@ -348,28 +427,8 @@ export default function CampgroundAvailabilityClient({
                                     ? "mx-auto block h-4 w-4 rounded-sm bg-destructive/80"
                                     : "mx-auto block h-4 w-4 rounded-sm bg-muted"
                                 }
-                                title={
-                                  blocked
-                                    ? tb("cellBlocked", {
-                                        site: site.name,
-                                        day: formatUtcDay(day),
-                                      })
-                                    : tb("cellOpen", {
-                                        site: site.name,
-                                        day: formatUtcDay(day),
-                                      })
-                                }
-                                aria-label={
-                                  blocked
-                                    ? tb("cellBlocked", {
-                                        site: site.name,
-                                        day: formatUtcDay(day),
-                                      })
-                                    : tb("cellOpen", {
-                                        site: site.name,
-                                        day: formatUtcDay(day),
-                                      })
-                                }
+                                title={label}
+                                aria-label={label}
                               />
                             </td>
                           );
@@ -529,8 +588,7 @@ export default function CampgroundAvailabilityClient({
                     id="bulk-select-all-blocks"
                     checked={
                       selectedBlockIds.size > 0 &&
-                      selectedBlockIds.size ===
-                        Math.min(blocks.length, SITE_AVAILABILITY_BULK_MAX_DELETE)
+                      selectedBlockIds.size === selectableBlockCount
                         ? true
                         : selectedBlockIds.size > 0
                           ? "indeterminate"
@@ -542,9 +600,21 @@ export default function CampgroundAvailabilityClient({
                     disabled={isPending}
                   />
                   <Label htmlFor="bulk-select-all-blocks">
-                    {tb("selectAllBlocks")}
+                    {blocksExceedCap
+                      ? tb("selectAllBlocksCapped", {
+                          max: SITE_AVAILABILITY_BULK_MAX_DELETE,
+                        })
+                      : tb("selectAllBlocks")}
                   </Label>
                 </div>
+                {blocksExceedCap ? (
+                  <p className="text-sm text-muted-foreground">
+                    {tb("selectAllBlocksHint", {
+                      max: SITE_AVAILABILITY_BULK_MAX_DELETE,
+                      total: blocks.length,
+                    })}
+                  </p>
+                ) : null}
                 <DeleteButtonWithConfirmation
                   disabled={isPending || selectedBlockIds.size === 0}
                   title={tb("deleteTitle")}

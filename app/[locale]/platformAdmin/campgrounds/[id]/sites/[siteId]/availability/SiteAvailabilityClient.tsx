@@ -12,13 +12,16 @@ import { Label } from "@/components/ui/label";
 import type { SiteAvailabilityBlock } from "@/entities/site-availability-block";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import {
-  AVAILABILITY_PARSE_REASON_MESSAGE_KEY,
   inclusiveLastNight,
   nightsBetween,
   parseSiteAvailabilityBlockInput,
   SITE_AVAILABILITY_NOTE_MAX,
-  type ParseSiteAvailabilityBlockReason,
 } from "@/lib/site-availability-blocks";
+import {
+  availabilityParseMessage,
+  isAvailabilityParseReason,
+  parseIsoToUtcDate,
+} from "@/lib/site-availability-ui";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -29,21 +32,6 @@ type Props = {
   siteId: string;
   blocks: SiteAvailabilityBlock[];
 };
-
-function parseIsoToUtcDate(iso: string): Date {
-  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
-  return new Date(Date.UTC(y, m - 1, d));
-}
-
-function isParseReason(value: unknown): value is ParseSiteAvailabilityBlockReason {
-  return (
-    typeof value === "string" &&
-    Object.prototype.hasOwnProperty.call(
-      AVAILABILITY_PARSE_REASON_MESSAGE_KEY,
-      value,
-    )
-  );
-}
 
 export default function SiteAvailabilityClient({
   campgroundId,
@@ -80,20 +68,12 @@ export default function SiteAvailabilityClient({
 
   const endMin = firstNight || undefined;
 
-  const messageForReason = (reason: ParseSiteAvailabilityBlockReason) => {
-    const key = AVAILABILITY_PARSE_REASON_MESSAGE_KEY[reason];
-    if (reason === "note_too_long") {
-      return t(key, { max: SITE_AVAILABILITY_NOTE_MAX });
-    }
-    return t(key);
-  };
-
   const showActionError = (
     errorCode: Parameters<typeof translateErrorCode>[0],
     details?: Record<string, unknown>,
   ) => {
-    if (details && isParseReason(details.reason)) {
-      setError(messageForReason(details.reason));
+    if (details && isAvailabilityParseReason(details.reason)) {
+      setError(availabilityParseMessage(details.reason, t));
       return;
     }
     setError(
@@ -108,7 +88,7 @@ export default function SiteAvailabilityClient({
   const handleCreate = () => {
     setError(null);
     if (!preview.ok) {
-      setError(messageForReason(preview.reason));
+      setError(availabilityParseMessage(preview.reason, t));
       return;
     }
 

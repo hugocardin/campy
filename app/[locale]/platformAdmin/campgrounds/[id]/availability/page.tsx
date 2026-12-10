@@ -1,13 +1,12 @@
 import { BackHeader } from "@/components/layout/back-header";
-import { Skeleton } from "@/components/ui/skeleton";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { getAvailabilityBlocksForCampground } from "@/data/sites/get-site-availability-blocks";
+import { Link } from "@/i18n/navigation";
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/utils";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
 import CampgroundAvailabilityClient from "./CampgroundAvailabilityClient";
 
 const PAGE_NAMESPACE = "sites.AdminCampgroundAvailabilityPage" as const;
@@ -20,25 +19,39 @@ export default async function CampgroundAvailabilityPage({
   params: Promise<{ id: string }>;
 }) {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const tb = await getTranslations("sites.availability.bulk");
   const params = await paramsPromise;
 
-  const [campgroundResult, sitesResult, blocksResult] = await Promise.all([
-    getCampgroundAdminById(params.id),
+  const campgroundResult = await getCampgroundAdminById(params.id);
+  if (!campgroundResult.success) {
+    redirect(routes.platformAdmin.campgrounds());
+  }
+
+  const [sitesResult, blocksResult] = await Promise.all([
     getSitesOfCampground(params.id),
     getAvailabilityBlocksForCampground(params.id),
   ]);
 
-  if (
-    !campgroundResult.success ||
-    !sitesResult.success ||
-    !blocksResult.success
-  ) {
-    redirect(routes.platformAdmin.campgroundView(params.id));
-  }
+  const campground = campgroundResult.data;
 
-  const campground = campgroundResult.data!;
-  const sites = sitesResult.data!;
-  const blocks = blocksResult.data!;
+  if (!sitesResult.success || !blocksResult.success) {
+    return (
+      <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-6">
+        <BackHeader
+          title={t("pageHeader.title", { name: campground.name })}
+          description={t("pageHeader.description")}
+          backTo={routes.platformAdmin.campgroundView(params.id)}
+        />
+        <p className="text-destructive">{tb("loadError")}</p>
+        <Link
+          href={routes.platformAdmin.campgroundView(params.id)}
+          className="text-sm underline underline-offset-2"
+        >
+          {tb("loadErrorBack")}
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
@@ -48,20 +61,14 @@ export default async function CampgroundAvailabilityPage({
         backTo={routes.platformAdmin.campgroundView(params.id)}
       />
 
-      <Suspense
-        fallback={
-          <div className="space-y-6">
-            <Skeleton className="h-10 w-full max-w-md" />
-            <Skeleton className="h-64 w-full" />
-          </div>
-        }
-      >
-        <CampgroundAvailabilityClient
-          campgroundId={params.id}
-          sites={sites.map((site) => ({ id: site.id, name: site.name }))}
-          blocks={blocks}
-        />
-      </Suspense>
+      <CampgroundAvailabilityClient
+        campgroundId={params.id}
+        sites={sitesResult.data.map((site) => ({
+          id: site.id,
+          name: site.name,
+        }))}
+        blocks={blocksResult.data}
+      />
     </div>
   );
 }

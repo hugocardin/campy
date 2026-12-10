@@ -48,7 +48,7 @@ export const getAvailabilityBlocksForSite = cache(
 
 /**
  * Current + upcoming blocks for every site in a campground (E2 park calendar).
- * Joins via sites.campground_id so RLS on sites + blocks both apply.
+ * Inner-join on sites avoids a second round-trip and a long `.in()` URL list.
  */
 export const getAvailabilityBlocksForCampground = cache(
   async (
@@ -58,23 +58,11 @@ export const getAvailabilityBlocksForCampground = cache(
       const supabase = await createClient();
       const floor = availabilityListFloorUtcDate();
 
-      const sitesResult = await handleDbResponse(
-        supabase.from("sites").select("id").eq("campground_id", campgroundId),
-      );
-      if (!sitesResult.success) {
-        return sitesResult;
-      }
-
-      const siteIds = (sitesResult.data as { id: string }[]).map((s) => s.id);
-      if (siteIds.length === 0) {
-        return resultSuccess([]);
-      }
-
       const result = await handleDbResponse(
         supabase
           .from("site_availability_blocks")
-          .select(BLOCK_COLUMNS)
-          .in("site_id", siteIds)
+          .select(`${BLOCK_COLUMNS}, sites!inner(campground_id)`)
+          .eq("sites.campground_id", campgroundId)
           .gte("ends_on", floor)
           .order("starts_on", { ascending: true })
           .order("id", { ascending: true }),
@@ -84,7 +72,15 @@ export const getAvailabilityBlocksForCampground = cache(
         return result;
       }
 
-      return resultSuccess(result.data as SiteAvailabilityBlock[]);
+      const rows = (
+        result.data as (SiteAvailabilityBlock & { sites?: unknown })[]
+      ).map((row) => {
+        const { sites, ...block } = row;
+        void sites;
+        return block;
+      });
+
+      return resultSuccess(rows);
     } catch (err) {
       return handleUnexpectedError(err);
     }

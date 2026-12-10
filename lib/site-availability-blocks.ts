@@ -193,43 +193,37 @@ export function availabilityListFloorUtcDate(now = new Date()): string {
   );
 }
 
-export type BulkSiteIdsParseOk = {
-  ok: true;
-  siteIds: string[];
-};
-
-export type BulkSiteIdsParseReason =
+export type BulkUuidParseReason =
   | "empty"
   | "too_many"
   | "invalid_id"
   | "duplicate";
 
-export type BulkSiteIdsParseResult =
-  | BulkSiteIdsParseOk
-  | { ok: false; reason: BulkSiteIdsParseReason };
+export type BulkUuidParseResult =
+  | { ok: true; ids: string[] }
+  | { ok: false; reason: BulkUuidParseReason };
 
 /**
- * Deduplicate-preserving validate for bulk site selection (E2).
- * Caller still asserts every id belongs to the campground.
+ * Deduplicate-preserving UUID list validate (E2 bulk site/block ids).
  */
-export function parseBulkSiteIds(
-  siteIds: unknown,
+export function parseBulkUuids(
+  values: unknown,
   isUuid: (value: string) => boolean,
-  max = SITE_AVAILABILITY_BULK_MAX_SITES,
-): BulkSiteIdsParseResult {
-  if (!Array.isArray(siteIds)) {
+  max: number,
+): BulkUuidParseResult {
+  if (!Array.isArray(values)) {
     return { ok: false, reason: "empty" };
   }
-  if (siteIds.length === 0) {
+  if (values.length === 0) {
     return { ok: false, reason: "empty" };
   }
-  if (siteIds.length > max) {
+  if (values.length > max) {
     return { ok: false, reason: "too_many" };
   }
 
   const seen = new Set<string>();
   const unique: string[] = [];
-  for (const raw of siteIds) {
+  for (const raw of values) {
     if (typeof raw !== "string" || !isUuid(raw)) {
       return { ok: false, reason: "invalid_id" };
     }
@@ -240,53 +234,59 @@ export function parseBulkSiteIds(
     unique.push(raw);
   }
 
-  return { ok: true, siteIds: unique };
+  return { ok: true, ids: unique };
 }
 
-export type BulkBlockIdsParseOk = {
-  ok: true;
-  blockIds: string[];
-};
+export type BulkSiteIdsParseResult =
+  | { ok: true; siteIds: string[] }
+  | { ok: false; reason: BulkUuidParseReason };
 
-export type BulkBlockIdsParseReason =
-  | "empty"
-  | "too_many"
-  | "invalid_id"
-  | "duplicate";
+/** Bulk site selection (E2). Caller still asserts each id is in the park. */
+export function parseBulkSiteIds(
+  siteIds: unknown,
+  isUuid: (value: string) => boolean,
+  max = SITE_AVAILABILITY_BULK_MAX_SITES,
+): BulkSiteIdsParseResult {
+  const parsed = parseBulkUuids(siteIds, isUuid, max);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  return { ok: true, siteIds: parsed.ids };
+}
 
 export type BulkBlockIdsParseResult =
-  | BulkBlockIdsParseOk
-  | { ok: false; reason: BulkBlockIdsParseReason };
+  | { ok: true; blockIds: string[] }
+  | { ok: false; reason: BulkUuidParseReason };
 
 export function parseBulkBlockIds(
   blockIds: unknown,
   isUuid: (value: string) => boolean,
   max = SITE_AVAILABILITY_BULK_MAX_DELETE,
 ): BulkBlockIdsParseResult {
-  if (!Array.isArray(blockIds)) {
-    return { ok: false, reason: "empty" };
+  const parsed = parseBulkUuids(blockIds, isUuid, max);
+  if (!parsed.ok) {
+    return parsed;
   }
-  if (blockIds.length === 0) {
-    return { ok: false, reason: "empty" };
-  }
-  if (blockIds.length > max) {
-    return { ok: false, reason: "too_many" };
-  }
+  return { ok: true, blockIds: parsed.ids };
+}
 
-  const seen = new Set<string>();
-  const unique: string[] = [];
-  for (const raw of blockIds) {
-    if (typeof raw !== "string" || !isUuid(raw)) {
-      return { ok: false, reason: "invalid_id" };
-    }
-    if (seen.has(raw)) {
-      return { ok: false, reason: "duplicate" };
-    }
-    seen.add(raw);
-    unique.push(raw);
-  }
+/** Year-month of the availability list floor (blocks before this aren't loaded). */
+export function availabilityListFloorUtcYearMonth(
+  now = new Date(),
+): { year: number; month: number } {
+  const floor = availabilityListFloorUtcDate(now);
+  const [y, m] = floor.split("-").map(Number) as [number, number];
+  return { year: y, month: m };
+}
 
-  return { ok: true, blockIds: unique };
+/** True when (year, month) is strictly before the floor month. */
+export function utcMonthBeforeFloor(
+  year: number,
+  month: number,
+  now = new Date(),
+): boolean {
+  const floor = availabilityListFloorUtcYearMonth(now);
+  return year * 12 + (month - 1) < floor.year * 12 + (floor.month - 1);
 }
 
 /** True when ISO night is in half-open [startsOn, endsOn). */
