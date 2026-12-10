@@ -7,6 +7,7 @@ import { getCampgroundCurrencyLockReason } from "@/data/campgrounds/get-campgrou
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { getAllCommissionTypes } from "@/data/commission-types/get-commission-types";
 import { getOwners } from "@/data/profile/get-owners";
+import { DbErrorCode } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { requireParkOpsSession } from "@/lib/supabase/require-park-ops";
 import { generatePageMetadata } from "@/lib/utils";
@@ -26,10 +27,14 @@ export default async function CampgroundEditPage({
   const t = await getTranslations(PAGE_NAMESPACE);
 
   const params = await paramsPromise;
-  // Ownership gated by [id]/layout.tsx.
+  // Ownership gated by [id]/layout.tsx; session cached with layout lookup.
   const auth = await requireParkOpsSession();
   if (!auth.success) {
-    redirect(routes.home());
+    redirect(
+      auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
+        ? routes.auth()
+        : routes.home(),
+    );
   }
 
   const campgroundresult = await getCampgroundAdminById(params.id);

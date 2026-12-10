@@ -21,6 +21,7 @@ import {
   handleUnexpectedError,
 } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
+import { cache } from "react";
 
 export type ParkOpsContext = {
   userId: string;
@@ -36,38 +37,39 @@ export type ParkOpsContext = {
 
 /**
  * Session is a park-ops role (list entry). Does not check a specific park.
+ * Cached per request so layout + page share one getUser/role lookup.
  */
-export async function requireParkOpsSession(): Promise<
-  ActionResult<ParkOpsContext>
-> {
-  try {
-    const supabase = await createClient();
+export const requireParkOpsSession = cache(
+  async (): Promise<ActionResult<ParkOpsContext>> => {
+    try {
+      const supabase = await createClient();
 
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser();
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser();
 
-    if (error || !user) {
-      return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+      if (error || !user) {
+        return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+      }
+
+      const roleResult = await getUserRoleName(user.id);
+      if (!roleResult.success || !isParkOpsRole(roleResult.data)) {
+        return resultError(DbErrorCode.DB_PERMISSION_DENIED);
+      }
+
+      const roleName = roleResult.data;
+      return resultSuccess({
+        userId: user.id,
+        roleName,
+        elevated: isParkOpsElevatedRole(roleName),
+        isPlatformAdmin: roleName === USER_ROLE_PLATEFORMADMIN,
+      });
+    } catch (err) {
+      return handleUnexpectedError(err);
     }
-
-    const roleResult = await getUserRoleName(user.id);
-    if (!roleResult.success || !isParkOpsRole(roleResult.data)) {
-      return resultError(DbErrorCode.DB_PERMISSION_DENIED);
-    }
-
-    const roleName = roleResult.data;
-    return resultSuccess({
-      userId: user.id,
-      roleName,
-      elevated: isParkOpsElevatedRole(roleName),
-      isPlatformAdmin: roleName === USER_ROLE_PLATEFORMADMIN,
-    });
-  } catch (err) {
-    return handleUnexpectedError(err);
-  }
-}
+  },
+);
 
 /**
  * Ensures the session may manage a campground (Phase E park ops).

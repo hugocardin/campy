@@ -1,6 +1,7 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-amenities";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
+import { DbErrorCode } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { requireParkOpsSession } from "@/lib/supabase/require-park-ops";
 import { generatePageMetadata } from "@/lib/utils";
@@ -19,10 +20,14 @@ export default async function CampgroundDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const params = await paramsPromise;
-  // Ownership gated by [id]/layout.tsx; session only for platform UI flags.
+  // Ownership gated by [id]/layout.tsx; session cached with layout lookup.
   const auth = await requireParkOpsSession();
   if (!auth.success) {
-    redirect(routes.home());
+    redirect(
+      auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
+        ? routes.auth()
+        : routes.home(),
+    );
   }
 
   const [campgroundResult, amenitiesResult] = await Promise.all([
