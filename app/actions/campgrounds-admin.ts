@@ -220,7 +220,8 @@ async function changeCampgroundStatus(
   id: string,
   activeFlagToSet: boolean,
 ): Promise<ActionResult> {
-  const auth = await requireParkOps({ campgroundId: id });
+  // Hugo E1: activate/inactivate is platform_admin-only (not owner/admin).
+  const auth = await requirePlatformAdmin();
   if (!auth.success) {
     return auth;
   }

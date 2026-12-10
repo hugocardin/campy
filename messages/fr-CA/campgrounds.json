@@ -51,6 +51,7 @@
     "commissionValuePercentHint": "Pourcentage du total de la réservation (0–100).",
     "commissionValueFixedHint": "Montant fixe dans la devise des tarifs (0–999\u00A0999,99).",
     "commissionValueUnset": "—",
+    "commissionManagedByPlatform": "Géré par Campy",
     "active": "Actif",
     "inactive": "Inactif"
   },

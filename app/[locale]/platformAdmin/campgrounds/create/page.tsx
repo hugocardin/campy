@@ -48,6 +48,7 @@ export default async function CampgroundCreatePage() {
           owners={owners}
           commissionTypes={commissionTypes}
           onSubmit={createCampgroundAction}
+          allowPlatformFields
         />
       </Suspense>
     </div>

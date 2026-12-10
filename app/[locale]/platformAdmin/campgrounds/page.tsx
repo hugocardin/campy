@@ -2,7 +2,6 @@ import { BackHeader } from "@/components/layout/back-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCampgroundsAdmin } from "@/data/campgrounds/get-campgrounds-admin";
-import { USER_ROLE_PLATEFORMADMIN } from "@/lib/constants";
 import { DbErrorCode } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { requireParkOpsSession } from "@/lib/supabase/require-park-ops";
@@ -42,8 +41,7 @@ export default async function CampgroundsAdminPage() {
   }
 
   const campgrounds = campgroundsresult.data!;
-  const isPlatformAdmin =
-    auth.data.roleName === USER_ROLE_PLATEFORMADMIN;
+  const isPlatformAdmin = auth.data.isPlatformAdmin;
 
   return (
     <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">

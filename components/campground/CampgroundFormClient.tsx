@@ -51,8 +51,8 @@ type CampgroundFormProps = {
   /** When set on edit, listing currency control is disabled (#24/#51). */
   currencyLockReason?: CampgroundCurrencyLockState | null;
   /**
-   * Platform fields (owner picker + commission). Default true for create.
-   * Park-ops edit (E1) passes false — server keeps DB owner/commission.
+   * Platform fields (owner picker + commission). Required — default false
+   * (fail-closed). Create page must pass true explicitly (E1 / #140).
    */
   allowPlatformFields?: boolean;
 };
@@ -91,7 +91,7 @@ export default function CampgroundFormClient({
   initialData,
   onSubmit,
   currencyLockReason = null,
-  allowPlatformFields = true,
+  allowPlatformFields = false,
 }: CampgroundFormProps) {
   const tc = useTranslations("common");
   const t_errors = useTranslations("errors");

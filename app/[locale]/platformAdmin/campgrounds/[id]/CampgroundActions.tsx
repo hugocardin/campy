@@ -20,13 +20,16 @@ import { useState, useTransition } from "react";
 
 type CampgroundActionsProps = {
   campground: CampgroundAdmin;
-  /** Hard-delete stays platform_admin-only (E1). */
+  /** Hard-delete stays platform_admin-only (Hugo E1). */
   allowDelete?: boolean;
+  /** Activate/inactivate stays platform_admin-only (Hugo E1). */
+  allowActivate?: boolean;
 };
 
 export function CampgroundActions({
   campground,
   allowDelete = false,
+  allowActivate = false,
 }: CampgroundActionsProps) {
   const tc = useTranslations("common");
   const t_errors = useTranslations("errors");
@@ -103,23 +106,25 @@ export function CampgroundActions({
           />
         ) : null}
 
-        <Button
-          variant={campground.active ? "destructive" : "outline-success"}
-          onClick={handleToggleStatus}
-          disabled={isPending}
-        >
-          {campground.active ? (
-            <>
-              <PowerOff className="mr-2 h-4 w-4" />
-              {t_campgrounds("actions.deactivate")}
-            </>
-          ) : (
-            <>
-              <Power className="mr-2 h-4 w-4" />
-              {t_campgrounds("actions.activate")}
-            </>
-          )}
-        </Button>
+        {allowActivate ? (
+          <Button
+            variant={campground.active ? "destructive" : "outline-success"}
+            onClick={handleToggleStatus}
+            disabled={isPending}
+          >
+            {campground.active ? (
+              <>
+                <PowerOff className="mr-2 h-4 w-4" />
+                {t_campgrounds("actions.deactivate")}
+              </>
+            ) : (
+              <>
+                <Power className="mr-2 h-4 w-4" />
+                {t_campgrounds("actions.activate")}
+              </>
+            )}
+          </Button>
+        ) : null}
 
         <ManageAmenitiesButton
           href={routes.platformAdmin.campgroundAmenities(campground.id)}

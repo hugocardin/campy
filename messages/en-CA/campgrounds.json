@@ -51,6 +51,7 @@
     "commissionValuePercentHint": "Percent of booking total (0–100).",
     "commissionValueFixedHint": "Fixed amount in the listing currency (0–999,999.99).",
     "commissionValueUnset": "—",
+    "commissionManagedByPlatform": "Managed by Campy",
     "active": "Active",
     "inactive": "Inactive"
   },

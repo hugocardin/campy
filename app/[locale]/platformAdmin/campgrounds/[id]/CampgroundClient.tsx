@@ -17,9 +17,18 @@ import { useLocale, useTranslations } from "next-intl";
 type Props = {
   campground: CampgroundAdmin;
   amenities: Amenity[];
+  /**
+   * Commission terms: platform_admin only. Owner/admin see "Managed by Campy"
+   * (Hugo E1 — never show masked NULL as "None").
+   */
+  showCommission?: boolean;
 };
 
-export default function CampgroundDetail({ campground, amenities }: Props) {
+export default function CampgroundDetail({
+  campground,
+  amenities,
+  showCommission = false,
+}: Props) {
   const tc = useTranslations("common");
   const t_campgrounds = useTranslations("campgrounds");
   const t_amenities = useTranslations("amenities");
@@ -197,20 +206,29 @@ export default function CampgroundDetail({ campground, amenities }: Props) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-6">
+              {showCommission ? (
+                <div className="grid grid-cols-2 gap-6">
+                  <div>
+                    <h3 className="text-sm font-medium text-muted-foreground mb-1">
+                      {t_campgrounds("form.commissionTypeLabel")}
+                    </h3>
+                    <p>{commissionTypeLabel}</p>
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-medium text-muted-foreground mb-1">
+                      {commissionValueLabel}
+                    </h3>
+                    <p>{commissionValueDisplay}</p>
+                  </div>
+                </div>
+              ) : (
                 <div>
                   <h3 className="text-sm font-medium text-muted-foreground mb-1">
                     {t_campgrounds("form.commissionTypeLabel")}
                   </h3>
-                  <p>{commissionTypeLabel}</p>
+                  <p>{t_campgrounds("form.commissionManagedByPlatform")}</p>
                 </div>
-                <div>
-                  <h3 className="text-sm font-medium text-muted-foreground mb-1">
-                    {commissionValueLabel}
-                  </h3>
-                  <p>{commissionValueDisplay}</p>
-                </div>
-              </div>
+              )}
             </div>
           </div>
         </CardContent>

@@ -268,6 +268,7 @@ export async function updateSiteAction(
         .from("sites")
         .update(updatePayload)
         .eq("id", input.id)
+        .eq("campground_id", campgroundId)
         .select("id")
         .single(),
     );
@@ -467,6 +468,18 @@ export async function updateSiteAmenitiesAction({
 
   try {
     const supabase = await createClient();
+
+    const siteCheck = await handleDbSingle(
+      supabase
+        .from("sites")
+        .select("id")
+        .eq("id", siteId)
+        .eq("campground_id", campgroundId)
+        .single(),
+    );
+    if (!siteCheck.success) {
+      return siteCheck;
+    }
 
     // 1. Delete existing links. 0 rows is OK (empty list is valid).
     const resultDelete = await handleDbNoData(
