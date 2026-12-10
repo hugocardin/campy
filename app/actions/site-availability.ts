@@ -11,6 +11,8 @@ import { isUuid } from "@/lib/is-uuid";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
 import {
+  parseBulkBlockIds,
+  parseBulkSiteIds,
   parseSiteAvailabilityBlockInput,
   type ParseSiteAvailabilityBlockReason,
 } from "@/lib/site-availability-blocks";
@@ -30,6 +32,17 @@ function revalidateAvailabilityPages(campgroundId: string, siteId: string) {
   revalidateLocalizedPath(
     routes.platformAdmin.campgroundSiteView(campgroundId, siteId),
   );
+  revalidateLocalizedPath(
+    routes.platformAdmin.campgroundAvailability(campgroundId),
+  );
+}
+
+function revalidateParkAvailability(campgroundId: string) {
+  revalidateLocalizedPath(
+    routes.platformAdmin.campgroundAvailability(campgroundId),
+  );
+  revalidateLocalizedPath(routes.platformAdmin.campgroundSites(campgroundId));
+  revalidateLocalizedPath(routes.platformAdmin.campgroundView(campgroundId));
 }
 
 /** Server parse failure: reason in details for the same UI copy as client. */
@@ -163,6 +176,191 @@ export async function deleteSiteAvailabilityBlockAction(
 
     revalidateAvailabilityPages(campgroundId, siteId);
     return resultSuccess();
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+/**
+ * Block the same inclusive night range on many sites in one park (E2).
+ * All-or-nothing: multi-row insert fails together on overlap / booking conflict.
+ */
+export async function createBulkSiteAvailabilityBlocksAction(
+  campgroundId: string,
+  input: {
+    siteIds: string[];
+    firstNight: string;
+    lastNight: string;
+    note?: string | null;
+  },
+): Promise<ActionResult<{ created: number }>> {
+  try {
+    if (!isUuid(campgroundId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "campground_id",
+      });
+    }
+
+    const auth = await requireParkOps({ campgroundId });
+    if (!auth.success) {
+      return auth;
+    }
+
+    const sitesParsed = parseBulkSiteIds(input.siteIds, isUuid);
+    if (!sitesParsed.ok) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "site_ids",
+        reason: sitesParsed.reason,
+      });
+    }
+
+    const parsed = parseSiteAvailabilityBlockInput({
+      firstNight: input.firstNight,
+      lastNight: input.lastNight,
+      note: input.note,
+    });
+    if (!parsed.ok) {
+      return mapParseReason(parsed.reason);
+    }
+
+    const supabase = await createClient();
+
+    const owned = await handleDbResponse(
+      supabase
+        .from("sites")
+        .select("id")
+        .eq("campground_id", campgroundId)
+        .in("id", sitesParsed.siteIds),
+    );
+    if (!owned.success) {
+      return owned;
+    }
+
+    const ownedIds = new Set(
+      (owned.data as { id: string }[]).map((row) => row.id),
+    );
+    if (ownedIds.size !== sitesParsed.siteIds.length) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "site_ids",
+        reason: "not_in_campground",
+      });
+    }
+
+    const rows = sitesParsed.siteIds.map((siteId) => ({
+      site_id: siteId,
+      starts_on: parsed.startsOn,
+      ends_on: parsed.endsOn,
+      note: parsed.note,
+    }));
+
+    const insert = await handleDbResponse(
+      supabase.from("site_availability_blocks").insert(rows).select("id"),
+    );
+    if (!insert.success) {
+      return insert;
+    }
+
+    revalidateParkAvailability(campgroundId);
+    for (const siteId of sitesParsed.siteIds) {
+      revalidateLocalizedPath(
+        routes.platformAdmin.campgroundSiteAvailability(campgroundId, siteId),
+      );
+    }
+
+    return resultSuccess({
+      created: (insert.data as { id: string }[]).length,
+    });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+/**
+ * Remove many blocks in one park (E2 open). Verifies each block belongs to a
+ * site in the campground before delete.
+ */
+export async function deleteBulkSiteAvailabilityBlocksAction(
+  campgroundId: string,
+  blockIds: string[],
+): Promise<ActionResult<{ deleted: number }>> {
+  try {
+    if (!isUuid(campgroundId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "campground_id",
+      });
+    }
+
+    const auth = await requireParkOps({ campgroundId });
+    if (!auth.success) {
+      return auth;
+    }
+
+    const parsed = parseBulkBlockIds(blockIds, isUuid);
+    if (!parsed.ok) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "block_ids",
+        reason: parsed.reason,
+      });
+    }
+
+    const supabase = await createClient();
+
+    const sitesResult = await handleDbResponse(
+      supabase.from("sites").select("id").eq("campground_id", campgroundId),
+    );
+    if (!sitesResult.success) {
+      return sitesResult;
+    }
+
+    const siteIds = (sitesResult.data as { id: string }[]).map((s) => s.id);
+    if (siteIds.length === 0) {
+      return resultError(DbErrorCode.DB_NOT_FOUND);
+    }
+
+    const existing = await handleDbResponse(
+      supabase
+        .from("site_availability_blocks")
+        .select("id, site_id")
+        .in("id", parsed.blockIds)
+        .in("site_id", siteIds),
+    );
+    if (!existing.success) {
+      return existing;
+    }
+
+    const found = existing.data as { id: string; site_id: string }[];
+    if (found.length !== parsed.blockIds.length) {
+      return resultError(DbErrorCode.DB_NOT_FOUND);
+    }
+
+    const deleted = await handleDbResponse(
+      supabase
+        .from("site_availability_blocks")
+        .delete()
+        .in(
+          "id",
+          found.map((row) => row.id),
+        )
+        .select("id"),
+    );
+    if (!deleted.success) {
+      return deleted;
+    }
+
+    const deletedCount = (deleted.data as { id: string }[] | null)?.length ?? 0;
+    if (deletedCount === 0) {
+      return resultError(DbErrorCode.DB_NOT_FOUND);
+    }
+
+    revalidateParkAvailability(campgroundId);
+    const touchedSites = new Set(found.map((row) => row.site_id));
+    for (const siteId of touchedSites) {
+      revalidateLocalizedPath(
+        routes.platformAdmin.campgroundSiteAvailability(campgroundId, siteId),
+      );
+    }
+
+    return resultSuccess({ deleted: deletedCount });
   } catch (err) {
     return handleUnexpectedError(err);
   }

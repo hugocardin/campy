@@ -117,5 +117,8 @@ export const routes = {
       `/platformAdmin/campgrounds/${id}/sites/${siteId}/amenities`,
     campgroundSiteAvailability: (id: string, siteId: string) =>
       `/platformAdmin/campgrounds/${id}/sites/${siteId}/availability`,
+    /** Park-level bulk availability / calendar (E2). */
+    campgroundAvailability: (id: string) =>
+      `/platformAdmin/campgrounds/${id}/availability`,
   },
 } as const;

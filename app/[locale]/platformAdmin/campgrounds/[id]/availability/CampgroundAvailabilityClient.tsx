@@ -1,0 +1,629 @@
+"use client";
+
+import {
+  createBulkSiteAvailabilityBlocksAction,
+  deleteBulkSiteAvailabilityBlocksAction,
+} from "@/app/actions/site-availability";
+import { DeleteButtonWithConfirmation } from "@/components/dialogs/DeleteButtonWithConfirmation";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import type { SiteAvailabilityBlock } from "@/entities/site-availability-block";
+import { useRouter } from "@/i18n/navigation";
+import { translateErrorCode, withErrorReference } from "@/lib/errors";
+import { routes } from "@/lib/routes";
+import {
+  AVAILABILITY_PARSE_REASON_MESSAGE_KEY,
+  inclusiveLastNight,
+  nightIsBlocked,
+  nightsBetween,
+  parseSiteAvailabilityBlockInput,
+  shiftUtcMonth,
+  SITE_AVAILABILITY_BULK_MAX_DELETE,
+  SITE_AVAILABILITY_NOTE_MAX,
+  utcDaysInMonth,
+  utcYearMonth,
+  type ParseSiteAvailabilityBlockReason,
+} from "@/lib/site-availability-blocks";
+import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { useFormatter, useTranslations } from "next-intl";
+import { useMemo, useState, useTransition } from "react";
+
+type SiteOption = { id: string; name: string };
+
+type Props = {
+  campgroundId: string;
+  sites: SiteOption[];
+  blocks: SiteAvailabilityBlock[];
+};
+
+function parseIsoToUtcDate(iso: string): Date {
+  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+function isParseReason(
+  value: unknown,
+): value is ParseSiteAvailabilityBlockReason {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(
+      AVAILABILITY_PARSE_REASON_MESSAGE_KEY,
+      value,
+    )
+  );
+}
+
+export default function CampgroundAvailabilityClient({
+  campgroundId,
+  sites,
+  blocks,
+}: Props) {
+  const tc = useTranslations("common");
+  const t_errors = useTranslations("errors");
+  const t = useTranslations("sites.availability");
+  const tb = useTranslations("sites.availability.bulk");
+  const format = useFormatter();
+  const router = useRouter();
+
+  const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const [selectedSiteIds, setSelectedSiteIds] = useState<Set<string>>(
+    () => new Set(sites.map((s) => s.id)),
+  );
+  const [firstNight, setFirstNight] = useState("");
+  const [lastNight, setLastNight] = useState("");
+  const [note, setNote] = useState("");
+
+  const [selectedBlockIds, setSelectedBlockIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  const initialMonth = utcYearMonth();
+  const [viewYear, setViewYear] = useState(initialMonth.year);
+  const [viewMonth, setViewMonth] = useState(initialMonth.month);
+
+  const siteNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const site of sites) {
+      map.set(site.id, site.name);
+    }
+    return map;
+  }, [sites]);
+
+  const monthDays = useMemo(
+    () => utcDaysInMonth(viewYear, viewMonth),
+    [viewYear, viewMonth],
+  );
+
+  const monthLabel = format.dateTime(
+    new Date(Date.UTC(viewYear, viewMonth - 1, 1)),
+    { month: "long", year: "numeric", timeZone: "UTC" },
+  );
+
+  const formatUtcDay = (iso: string) =>
+    format.dateTime(parseIsoToUtcDate(iso), {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    });
+
+  const preview = useMemo(
+    () =>
+      parseSiteAvailabilityBlockInput({
+        firstNight,
+        lastNight,
+        note,
+      }),
+    [firstNight, lastNight, note],
+  );
+
+  const endMin = firstNight || undefined;
+  const allSitesSelected =
+    sites.length > 0 && selectedSiteIds.size === sites.length;
+  const someSitesSelected =
+    selectedSiteIds.size > 0 && selectedSiteIds.size < sites.length;
+
+  const messageForReason = (reason: ParseSiteAvailabilityBlockReason) => {
+    const key = AVAILABILITY_PARSE_REASON_MESSAGE_KEY[reason];
+    if (reason === "note_too_long") {
+      return t(key, { max: SITE_AVAILABILITY_NOTE_MAX });
+    }
+    return t(key);
+  };
+
+  const showActionError = (
+    errorCode: Parameters<typeof translateErrorCode>[0],
+    details?: Record<string, unknown>,
+  ) => {
+    if (details && isParseReason(details.reason)) {
+      setError(messageForReason(details.reason));
+      return;
+    }
+    if (details?.reason === "empty" && details.field === "site_ids") {
+      setError(tb("errors.noSites"));
+      return;
+    }
+    if (details?.reason === "too_many" && details.field === "site_ids") {
+      setError(tb("errors.tooManySites"));
+      return;
+    }
+    if (details?.reason === "empty" && details.field === "block_ids") {
+      setError(tb("errors.noBlocks"));
+      return;
+    }
+    if (details?.reason === "too_many" && details.field === "block_ids") {
+      setError(tb("errors.tooManyBlocks"));
+      return;
+    }
+    setError(
+      withErrorReference(
+        translateErrorCode(errorCode, t_errors, tc("error"), details),
+        details,
+        (errorId) => tc("errorReference", { errorId }),
+      ),
+    );
+  };
+
+  const toggleSite = (siteId: string, checked: boolean) => {
+    setSelectedSiteIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(siteId);
+      else next.delete(siteId);
+      return next;
+    });
+  };
+
+  const toggleAllSites = (checked: boolean) => {
+    setSelectedSiteIds(checked ? new Set(sites.map((s) => s.id)) : new Set());
+  };
+
+  const toggleBlock = (blockId: string, checked: boolean) => {
+    setSelectedBlockIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(blockId);
+      else next.delete(blockId);
+      return next;
+    });
+  };
+
+  const toggleAllBlocks = (checked: boolean) => {
+    if (!checked) {
+      setSelectedBlockIds(new Set());
+      return;
+    }
+    const ids = blocks
+      .slice(0, SITE_AVAILABILITY_BULK_MAX_DELETE)
+      .map((b) => b.id);
+    setSelectedBlockIds(new Set(ids));
+  };
+
+  const handleBulkCreate = () => {
+    setError(null);
+    setSuccess(null);
+    if (selectedSiteIds.size === 0) {
+      setError(tb("errors.noSites"));
+      return;
+    }
+    if (!preview.ok) {
+      setError(messageForReason(preview.reason));
+      return;
+    }
+
+    startTransition(async () => {
+      const result = await createBulkSiteAvailabilityBlocksAction(
+        campgroundId,
+        {
+          siteIds: Array.from(selectedSiteIds),
+          firstNight: preview.firstNight,
+          lastNight: preview.lastNight,
+          note: preview.note,
+        },
+      );
+      if (!result.success) {
+        showActionError(result.errorCode, result.details);
+        return;
+      }
+      setFirstNight("");
+      setLastNight("");
+      setNote("");
+      setSuccess(tb("created", { count: result.data.created }));
+      router.refresh();
+    });
+  };
+
+  const handleBulkDelete = () => {
+    setError(null);
+    setSuccess(null);
+    if (selectedBlockIds.size === 0) {
+      setError(tb("errors.noBlocks"));
+      return;
+    }
+
+    startTransition(async () => {
+      const result = await deleteBulkSiteAvailabilityBlocksAction(
+        campgroundId,
+        Array.from(selectedBlockIds),
+      );
+      if (!result.success) {
+        showActionError(result.errorCode, result.details);
+        return;
+      }
+      setSelectedBlockIds(new Set());
+      setSuccess(tb("deleted", { count: result.data.deleted }));
+      router.refresh();
+    });
+  };
+
+  const shiftMonth = (delta: number) => {
+    const next = shiftUtcMonth(viewYear, viewMonth, delta);
+    setViewYear(next.year);
+    setViewMonth(next.month);
+  };
+
+  return (
+    <div className="space-y-10">
+      <Card>
+        <CardHeader>
+          <CardTitle>{tb("calendarTitle")}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">{tb("calendarHint")}</p>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => shiftMonth(-1)}
+              disabled={isPending}
+              aria-label={tb("prevMonth")}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <p className="min-w-40 text-center font-medium">{monthLabel}</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => shiftMonth(1)}
+              disabled={isPending}
+              aria-label={tb("nextMonth")}
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+
+          {sites.length === 0 ? (
+            <p className="text-muted-foreground italic">{tb("noSites")}</p>
+          ) : (
+            <div className="overflow-x-auto rounded-md border">
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="border-b bg-muted/40">
+                    <th className="sticky left-0 z-10 bg-muted/40 px-2 py-2 text-left font-medium">
+                      {tb("siteColumn")}
+                    </th>
+                    {monthDays.map((day) => (
+                      <th
+                        key={day}
+                        className="px-0.5 py-2 text-center font-normal text-muted-foreground"
+                        title={formatUtcDay(day)}
+                      >
+                        {day.slice(8)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {sites.map((site) => {
+                    const siteBlocks = blocks.filter(
+                      (b) => b.site_id === site.id,
+                    );
+                    return (
+                      <tr key={site.id} className="border-b last:border-0">
+                        <td className="sticky left-0 z-10 max-w-40 truncate bg-background px-2 py-1.5 font-medium">
+                          <Link
+                            href={routes.platformAdmin.campgroundSiteAvailability(
+                              campgroundId,
+                              site.id,
+                            )}
+                            className="underline-offset-2 hover:underline"
+                          >
+                            {site.name}
+                          </Link>
+                        </td>
+                        {monthDays.map((day) => {
+                          const blocked = siteBlocks.some((b) =>
+                            nightIsBlocked(day, b.starts_on, b.ends_on),
+                          );
+                          return (
+                            <td key={day} className="px-0.5 py-1 text-center">
+                              <span
+                                className={
+                                  blocked
+                                    ? "mx-auto block h-4 w-4 rounded-sm bg-destructive/80"
+                                    : "mx-auto block h-4 w-4 rounded-sm bg-muted"
+                                }
+                                title={
+                                  blocked
+                                    ? tb("cellBlocked", {
+                                        site: site.name,
+                                        day: formatUtcDay(day),
+                                      })
+                                    : tb("cellOpen", {
+                                        site: site.name,
+                                        day: formatUtcDay(day),
+                                      })
+                                }
+                                aria-label={
+                                  blocked
+                                    ? tb("cellBlocked", {
+                                        site: site.name,
+                                        day: formatUtcDay(day),
+                                      })
+                                    : tb("cellOpen", {
+                                        site: site.name,
+                                        day: formatUtcDay(day),
+                                      })
+                                }
+                              />
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+            <span className="inline-flex items-center gap-2">
+              <span className="h-3 w-3 rounded-sm bg-destructive/80" />
+              {tb("legendBlocked")}
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <span className="h-3 w-3 rounded-sm bg-muted" />
+              {tb("legendOpen")}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{tb("blockTitle")}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">{tb("blockHint")}</p>
+
+          {sites.length === 0 ? (
+            <p className="text-muted-foreground italic">{tb("noSites")}</p>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="bulk-select-all-sites"
+                    checked={
+                      allSitesSelected
+                        ? true
+                        : someSitesSelected
+                          ? "indeterminate"
+                          : false
+                    }
+                    onCheckedChange={(value) =>
+                      toggleAllSites(value === true)
+                    }
+                    disabled={isPending}
+                  />
+                  <Label htmlFor="bulk-select-all-sites">
+                    {tb("selectAllSites", { count: sites.length })}
+                  </Label>
+                </div>
+                <ul className="max-h-56 space-y-2 overflow-y-auto rounded-md border p-3">
+                  {sites.map((site) => {
+                    const checked = selectedSiteIds.has(site.id);
+                    const inputId = `bulk-site-${site.id}`;
+                    return (
+                      <li key={site.id} className="flex items-center gap-2">
+                        <Checkbox
+                          id={inputId}
+                          checked={checked}
+                          onCheckedChange={(value) =>
+                            toggleSite(site.id, value === true)
+                          }
+                          disabled={isPending}
+                        />
+                        <Label htmlFor={inputId} className="font-normal">
+                          {site.name}
+                        </Label>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="text-sm text-muted-foreground">
+                  {tb("selectedSites", { count: selectedSiteIds.size })}
+                </p>
+              </div>
+
+              <p className="text-sm text-muted-foreground">{t("rangeHint")}</p>
+              <div className="grid max-w-xl grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="bulk-first-night">{t("firstNightLabel")}</Label>
+                  <Input
+                    id="bulk-first-night"
+                    type="date"
+                    value={firstNight}
+                    onChange={(e) => setFirstNight(e.target.value)}
+                    disabled={isPending}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="bulk-last-night">{t("lastNightLabel")}</Label>
+                  <Input
+                    id="bulk-last-night"
+                    type="date"
+                    value={lastNight}
+                    min={endMin}
+                    onChange={(e) => setLastNight(e.target.value)}
+                    disabled={isPending}
+                    required
+                  />
+                </div>
+              </div>
+              {preview.ok ? (
+                <p className="text-sm text-muted-foreground" aria-live="polite">
+                  {t("preview", {
+                    nights: preview.nights,
+                    first: formatUtcDay(preview.firstNight),
+                    last: formatUtcDay(preview.lastNight),
+                  })}
+                </p>
+              ) : null}
+              <div className="max-w-xl space-y-2">
+                <Label htmlFor="bulk-note">{t("noteLabel")}</Label>
+                <Input
+                  id="bulk-note"
+                  type="text"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  disabled={isPending}
+                  maxLength={SITE_AVAILABILITY_NOTE_MAX}
+                  placeholder={t("notePlaceholder")}
+                />
+              </div>
+              <Button
+                type="button"
+                onClick={handleBulkCreate}
+                disabled={isPending || selectedSiteIds.size === 0}
+              >
+                {isPending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : null}
+                {tb("addBlocks")}
+              </Button>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{tb("listTitle")}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">{tb("listHint")}</p>
+          {blocks.length === 0 ? (
+            <p className="text-muted-foreground italic">{tb("empty")}</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="bulk-select-all-blocks"
+                    checked={
+                      selectedBlockIds.size > 0 &&
+                      selectedBlockIds.size ===
+                        Math.min(blocks.length, SITE_AVAILABILITY_BULK_MAX_DELETE)
+                        ? true
+                        : selectedBlockIds.size > 0
+                          ? "indeterminate"
+                          : false
+                    }
+                    onCheckedChange={(value) =>
+                      toggleAllBlocks(value === true)
+                    }
+                    disabled={isPending}
+                  />
+                  <Label htmlFor="bulk-select-all-blocks">
+                    {tb("selectAllBlocks")}
+                  </Label>
+                </div>
+                <DeleteButtonWithConfirmation
+                  disabled={isPending || selectedBlockIds.size === 0}
+                  title={tb("deleteTitle")}
+                  description={tb("deleteDescription", {
+                    count: selectedBlockIds.size,
+                  })}
+                  onConfirm={handleBulkDelete}
+                />
+              </div>
+              <ul className="divide-y divide-border">
+                {blocks.map((block) => {
+                  const last = inclusiveLastNight(block.ends_on);
+                  const nights = nightsBetween(block.starts_on, block.ends_on);
+                  const siteName =
+                    siteNameById.get(block.site_id) ?? tb("unknownSite");
+                  const inputId = `bulk-block-${block.id}`;
+                  return (
+                    <li
+                      key={block.id}
+                      className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex items-start gap-3">
+                        <Checkbox
+                          id={inputId}
+                          checked={selectedBlockIds.has(block.id)}
+                          onCheckedChange={(value) =>
+                            toggleBlock(block.id, value === true)
+                          }
+                          disabled={isPending}
+                          className="mt-1"
+                        />
+                        <div className="space-y-1">
+                          <Label
+                            htmlFor={inputId}
+                            className="font-medium leading-snug"
+                          >
+                            {tb("blockRow", {
+                              site: siteName,
+                              first: formatUtcDay(block.starts_on),
+                              last: formatUtcDay(last),
+                              nights,
+                            })}
+                          </Label>
+                          {block.note ? (
+                            <p className="text-sm text-muted-foreground">
+                              {block.note}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                      <Button asChild variant="ghost" size="sm">
+                        <Link
+                          href={routes.platformAdmin.campgroundSiteAvailability(
+                            campgroundId,
+                            block.site_id,
+                          )}
+                        >
+                          {tb("openSite")}
+                        </Link>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {success ? (
+        <div className="text-sm text-green-700 dark:text-green-400" role="status">
+          {success}
+        </div>
+      ) : null}
+      {error ? (
+        <div className="whitespace-pre-line text-sm text-destructive">
+          {error}
+        </div>
+      ) : null}
+    </div>
+  );
+}
