@@ -5,8 +5,8 @@ import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-ame
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/utils";
-import { getTranslations } from "next-intl/server";
-import { redirect } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 import { Suspense } from "react";
 import CampgroundAmenitiesClient from "./CampgroundAmenitiesClient";
 
@@ -20,6 +20,7 @@ export default async function CampgroundAmenitiesPage({
   params: Promise<{ id: string }>;
 }) {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const locale = await getLocale();
 
   const params = await paramsPromise;
   const [campgroundResult, currentAmenitiesResult, allAmenitiesResult] =
@@ -34,7 +35,7 @@ export default async function CampgroundAmenitiesPage({
     !currentAmenitiesResult.success ||
     !allAmenitiesResult.success
   ) {
-    redirect(routes.platformAdmin.campgrounds());
+    return redirect({ href: routes.platformAdmin.campgrounds(), locale });
   }
 
   const campground = campgroundResult.data!;

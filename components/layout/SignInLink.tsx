@@ -1,12 +1,11 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { Link, usePathname } from "@/i18n/navigation";
 import { buildSignInHref } from "@/lib/auth-redirect";
 import { routes } from "@/lib/routes";
-import { usePathname } from "@/i18n/navigation";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import Link from "next/link";
 
 /** Sign In that returns to the current path + search after auth (D6). */
 export default function SignInLink() {

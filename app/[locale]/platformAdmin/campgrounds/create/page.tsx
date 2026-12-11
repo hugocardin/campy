@@ -6,8 +6,8 @@ import { getAllCommissionTypes } from "@/data/commission-types/get-commission-ty
 import { getOwners } from "@/data/profile/get-owners";
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/utils";
-import { getTranslations } from "next-intl/server";
-import { redirect } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 import { Suspense } from "react";
 
 const PAGE_NAMESPACE = "campgrounds.AdminCampgroundCreatePage" as const;
@@ -16,6 +16,7 @@ export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
 
 export default async function CampgroundCreatePage() {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const locale = await getLocale();
 
   const [ownersresult, commissionTypesResult] = await Promise.all([
     getOwners(),
@@ -23,7 +24,7 @@ export default async function CampgroundCreatePage() {
   ]);
 
   if (!ownersresult.success || !commissionTypesResult.success) {
-    redirect(routes.platformAdmin.campgrounds());
+    return redirect({ href: routes.platformAdmin.campgrounds(), locale });
   }
 
   const owners = ownersresult.data!;

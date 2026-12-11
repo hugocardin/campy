@@ -4,8 +4,8 @@ import { getAllAmenityCategories } from "@/data/amenities-categories/get-ameniti
 import { getAllAmenities } from "@/data/amenities/get-amenities";
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/utils";
-import { getTranslations } from "next-intl/server";
-import { redirect } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 import { Suspense } from "react";
 import AmenitiesClient from "./AmenitiesClient";
 
@@ -15,6 +15,7 @@ export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
 
 export default async function AmenitiesAdminPage() {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const locale = await getLocale();
 
   const [amenitiesResult, categoriesResult] = await Promise.all([
     getAllAmenities(),
@@ -22,7 +23,7 @@ export default async function AmenitiesAdminPage() {
   ]);
 
   if (!amenitiesResult.success || !categoriesResult.success) {
-    redirect(routes.platformAdmin.root());
+    return redirect({ href: routes.platformAdmin.root(), locale });
   }
 
   const amenities = amenitiesResult.data!;

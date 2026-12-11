@@ -8,8 +8,8 @@ import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin
 import { getAllSiteTypes } from "@/data/site-types/get-site-types";
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/utils";
-import { getTranslations } from "next-intl/server";
-import { redirect } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 import { Suspense } from "react";
 
 const PAGE_NAMESPACE = "sites.AdminSiteEditPage" as const;
@@ -22,6 +22,7 @@ export default async function SiteEditPage({
   params: Promise<{ id: string; siteId: string }>;
 }) {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const locale = await getLocale();
 
   const params = await paramsPromise;
 
@@ -36,7 +37,7 @@ export default async function SiteEditPage({
     !siteResult.success ||
     !siteTypesResult.success
   ) {
-    redirect(routes.platformAdmin.campgroundSites(params.id));
+    return redirect({ href: routes.platformAdmin.campgroundSites(params.id), locale });
   }
 
   const campground = campgroundresult.data!;

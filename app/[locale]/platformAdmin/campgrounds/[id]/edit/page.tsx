@@ -11,8 +11,8 @@ import { DbErrorCode } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { requireParkOpsSession } from "@/lib/supabase/require-park-ops";
 import { generatePageMetadata } from "@/lib/utils";
-import { getTranslations } from "next-intl/server";
-import { redirect } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 import { Suspense } from "react";
 
 const PAGE_NAMESPACE = "campgrounds.AdminCampgroundEditPage" as const;
@@ -25,21 +25,24 @@ export default async function CampgroundEditPage({
   params: Promise<{ id: string }>;
 }) {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const locale = await getLocale();
 
   const params = await paramsPromise;
   // Ownership gated by [id]/layout.tsx; session cached with layout lookup.
   const auth = await requireParkOpsSession();
   if (!auth.success) {
-    redirect(
-      auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
-        ? routes.auth()
-        : routes.home(),
-    );
+    return redirect({
+      href:
+        auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
+          ? routes.auth()
+          : routes.home(),
+      locale,
+    });
   }
 
   const campgroundresult = await getCampgroundAdminById(params.id);
   if (!campgroundresult.success) {
-    redirect(routes.platformAdmin.campgrounds());
+    return redirect({ href: routes.platformAdmin.campgrounds(), locale });
   }
 
   const campground = campgroundresult.data!;
@@ -56,7 +59,7 @@ export default async function CampgroundEditPage({
   ]);
 
   if (!ownersResult.success || !commissionTypesResult.success) {
-    redirect(routes.platformAdmin.campgrounds());
+    return redirect({ href: routes.platformAdmin.campgrounds(), locale });
   }
 
   const owners = ownersResult.data!;

@@ -3,8 +3,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getAllAmenityCategories } from "@/data/amenities-categories/get-amenities-categories";
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/utils";
-import { getTranslations } from "next-intl/server";
-import { redirect } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 import { Suspense } from "react";
 import AmenityCategoriesClient from "./AmenityCategoriesClient";
 
@@ -14,11 +14,12 @@ export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
 
 export default async function AmenityCategoriesAdminPage() {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const locale = await getLocale();
 
   const initialCategoriesResult = await getAllAmenityCategories();
 
   if (!initialCategoriesResult.success) {
-    redirect(routes.platformAdmin.root());
+    return redirect({ href: routes.platformAdmin.root(), locale });
   }
 
   const initialCategories = initialCategoriesResult.data!;

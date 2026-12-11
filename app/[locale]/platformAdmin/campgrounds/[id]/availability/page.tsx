@@ -2,11 +2,10 @@ import { BackHeader } from "@/components/layout/back-header";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { getAvailabilityBlocksForCampground } from "@/data/sites/get-site-availability-blocks";
-import { Link } from "@/i18n/navigation";
+import { Link, redirect } from "@/i18n/navigation";
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/utils";
-import { getTranslations } from "next-intl/server";
-import { redirect } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
 import CampgroundAvailabilityClient from "./CampgroundAvailabilityClient";
 
 const PAGE_NAMESPACE = "sites.AdminCampgroundAvailabilityPage" as const;
@@ -19,12 +18,13 @@ export default async function CampgroundAvailabilityPage({
   params: Promise<{ id: string }>;
 }) {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const locale = await getLocale();
   const tb = await getTranslations("sites.availability.bulk");
   const params = await paramsPromise;
 
   const campgroundResult = await getCampgroundAdminById(params.id);
   if (!campgroundResult.success) {
-    redirect(routes.platformAdmin.campgrounds());
+    return redirect({ href: routes.platformAdmin.campgrounds(), locale });
   }
 
   const [sitesResult, blocksResult] = await Promise.all([

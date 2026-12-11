@@ -13,6 +13,27 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
+  {
+    rules: {
+      // Prefer next-intl wrappers so locale prefixes stay on internal routes.
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "next/link",
+              message: "Use Link from @/i18n/navigation (locale-aware).",
+            },
+            {
+              name: "next/navigation",
+              importNames: ["redirect", "useRouter", "usePathname"],
+              message: "Use the @/i18n/navigation wrappers.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);
 
 export default eslintConfig;

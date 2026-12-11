@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { SiteAvailabilityBlock } from "@/entities/site-availability-block";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import {
@@ -32,7 +32,6 @@ import {
   isAvailabilityParseReason,
   parseIsoToUtcDate,
 } from "@/lib/site-availability-ui";
-import { Link } from "@/i18n/navigation";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState, useTransition } from "react";
