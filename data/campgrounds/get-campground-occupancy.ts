@@ -54,9 +54,10 @@ function mapSite(row: SiteRpcRow): OccupancySiteRow {
 }
 
 /**
- * Park occupancy stub for park ops (E3). One DEFINER RPC
+ * Park occupancy for park ops (E3/#143). One DEFINER RPC
  * (`campground_occupancy_by_site`); park totals are derived in TS so the
- * summary and table share one snapshot.
+ * summary and table share one snapshot. Capacity and revenue rules live in SQL;
+ * TS sums per-site capacity nights + revenue.
  */
 export const getCampgroundOccupancy = cache(
   async (

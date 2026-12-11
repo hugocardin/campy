@@ -30,7 +30,8 @@ describe("summarizeOccupancySites", () => {
         {
           siteId: "b",
           siteName: "B",
-          nightCount: 10,
+          // Site created mid-range → fewer capacity nights than the window.
+          nightCount: 4,
           bookedSiteNights: 0,
           pendingSiteNights: 0,
           blockedSiteNights: 3,
@@ -42,11 +43,11 @@ describe("summarizeOccupancySites", () => {
 
     assert.equal(summary.siteCount, 2);
     assert.equal(summary.nightCount, 10);
-    assert.equal(summary.capacitySiteNights, 20);
+    assert.equal(summary.capacitySiteNights, 14);
     assert.equal(summary.bookedSiteNights, 4);
     assert.equal(summary.pendingSiteNights, 1);
     assert.equal(summary.blockedSiteNights, 5);
-    assert.equal(summary.occupancyRate, 0.2);
+    assert.equal(summary.occupancyRate, 0.2857);
     assert.equal(summary.revenueConfirmed, 100.65);
   });
 
