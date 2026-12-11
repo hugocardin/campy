@@ -177,7 +177,7 @@
     "lastNightLabel": "Last night",
     "applyRange": "Show occupancy",
     "summaryTitle": "Park totals",
-    "summaryHint": "Nights of {first} through {last} (check-out on the day after the last night). Default month uses UTC, same as the park calendar.",
+    "summaryHint": "Nights of {first} through {last} (check-out on the day after the last night).",
     "siteCount": "Sites",
     "nightCount": "Nights in range",
     "capacity": "Capacity (site-nights)",

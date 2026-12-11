@@ -177,7 +177,7 @@
     "lastNightLabel": "Dernière nuit",
     "applyRange": "Afficher l'occupation",
     "summaryTitle": "Totaux du camping",
-    "summaryHint": "Nuits du {first} au {last} inclusivement (départ le lendemain de la dernière nuit). Le mois par défaut utilise l'UTC, comme le calendrier du camping.",
+    "summaryHint": "Nuits du {first} au {last} inclusivement (départ le lendemain de la dernière nuit).",
     "siteCount": "Emplacements",
     "nightCount": "Nuits dans la plage",
     "capacity": "Capacité (nuits-emplacement)",
