@@ -6,7 +6,11 @@
  * otherwise we fall back to the operator zone.
  */
 
-/** Operator fallback while campgrounds lack a timezone column. */
+/**
+ * Operator fallback while campgrounds lack a timezone column.
+ * Intentional Eastern-Canada operator zone (not Hugo's wall clock).
+ * TODO(#143): replace with per-park `campgrounds.timezone` (+ DB check).
+ */
 export const OPERATOR_FALLBACK_TIME_ZONE = "America/Toronto";
 
 export function isValidIanaTimeZone(timeZone: string): boolean {
@@ -19,16 +23,32 @@ export function isValidIanaTimeZone(timeZone: string): boolean {
   }
 }
 
+export type ResolveParkTimeZoneOptions = {
+  /** Defaults to `console.warn`. */
+  warn?: (...args: unknown[]) => void;
+};
+
 /**
  * Prefer a park IANA timezone when set and valid; otherwise operator fallback.
+ * Empty/null → silent fallback. Non-empty invalid → warn, then fallback.
  */
 export function resolveParkTimeZone(
   parkTimeZone?: string | null,
+  options: ResolveParkTimeZoneOptions = {},
 ): string {
   const trimmed = parkTimeZone?.trim();
-  if (trimmed && isValidIanaTimeZone(trimmed)) {
+  if (!trimmed) {
+    return OPERATOR_FALLBACK_TIME_ZONE;
+  }
+  if (isValidIanaTimeZone(trimmed)) {
     return trimmed;
   }
+  const warn = options.warn ?? console.warn;
+  warn(
+    "[park-timezone] invalid park IANA timezone; using operator fallback",
+    trimmed,
+    OPERATOR_FALLBACK_TIME_ZONE,
+  );
   return OPERATOR_FALLBACK_TIME_ZONE;
 }
 
@@ -36,6 +56,9 @@ export function resolveParkTimeZone(
  * Calendar Y-M-D in `timeZone` for `instant`, returned as a UTC-midnight
  * `Date` so existing helpers can read it via `getUTCFullYear` / `getUTCMonth`
  * / `getUTCDate` (E2 calendar inject-`now` pattern).
+ *
+ * Not a real instant — only the UTC Y/M/D components are meaningful. Do not
+ * format it in a local TZ or compare it to wall-clock `Date`s.
  */
 export function zonedCalendarNow(
   timeZone: string,
@@ -57,13 +80,8 @@ export function zonedCalendarNow(
     !Number.isInteger(month) ||
     !Number.isInteger(day)
   ) {
-    // Defensive: fall back to UTC calendar day of the instant.
-    return new Date(
-      Date.UTC(
-        instant.getUTCFullYear(),
-        instant.getUTCMonth(),
-        instant.getUTCDate(),
-      ),
+    throw new Error(
+      `zonedCalendarNow: Intl.DateTimeFormat failed for timeZone=${timeZone}`,
     );
   }
 

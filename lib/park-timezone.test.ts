@@ -15,12 +15,25 @@ describe("resolveParkTimeZone", () => {
     );
   });
 
-  it("falls back to the operator zone when park TZ is missing or invalid", () => {
+  it("falls back silently when park TZ is missing or empty", () => {
     assert.equal(resolveParkTimeZone(null), OPERATOR_FALLBACK_TIME_ZONE);
     assert.equal(resolveParkTimeZone(undefined), OPERATOR_FALLBACK_TIME_ZONE);
     assert.equal(resolveParkTimeZone(""), OPERATOR_FALLBACK_TIME_ZONE);
-    assert.equal(resolveParkTimeZone("Not/AZone"), OPERATOR_FALLBACK_TIME_ZONE);
+    assert.equal(resolveParkTimeZone("  "), OPERATOR_FALLBACK_TIME_ZONE);
     assert.equal(OPERATOR_FALLBACK_TIME_ZONE, "America/Toronto");
+  });
+
+  it("warns and falls back when a non-empty park TZ is invalid", () => {
+    const warnings: unknown[][] = [];
+    const resolved = resolveParkTimeZone("America/Vancover", {
+      warn: (...args) => {
+        warnings.push(args);
+      },
+    });
+    assert.equal(resolved, OPERATOR_FALLBACK_TIME_ZONE);
+    assert.equal(warnings.length, 1);
+    assert.match(String(warnings[0]?.[0]), /invalid park IANA timezone/);
+    assert.equal(warnings[0]?.[1], "America/Vancover");
   });
 });
 
@@ -49,5 +62,12 @@ describe("zonedCalendarNow", () => {
     assert.equal(zoned.getUTCFullYear(), 2026);
     assert.equal(zoned.getUTCMonth(), 2);
     assert.equal(zoned.getUTCDate(), 31);
+  });
+
+  it("throws when the timezone is not a valid IANA id", () => {
+    assert.throws(
+      () => zonedCalendarNow("Not/AZone", new Date("2026-04-01T03:30:00.000Z")),
+      /timeZone|RangeError|Invalid/i,
+    );
   });
 });

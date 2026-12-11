@@ -8,7 +8,6 @@ import {
   parseOccupancyRange,
   resolveOccupancyRangeFromSearchParams,
 } from "./campground-occupancy";
-import { OPERATOR_FALLBACK_TIME_ZONE } from "./park-timezone";
 import { addUtcDays } from "./site-availability-blocks";
 
 describe("defaultOccupancyRange", () => {
@@ -73,7 +72,6 @@ describe("resolveOccupancyRangeFromSearchParams", () => {
     if (!resolved.ok) return;
     assert.equal(resolved.from, "2026-03-01");
     assert.equal(resolved.lastNight, "2026-03-31");
-    assert.equal(OPERATOR_FALLBACK_TIME_ZONE, "America/Toronto");
   });
 
   it("prefers an explicit park timezone over the operator fallback", () => {
@@ -89,6 +87,36 @@ describe("resolveOccupancyRangeFromSearchParams", () => {
     if (!resolved.ok) return;
     assert.equal(resolved.from, "2026-03-01");
     assert.equal(resolved.lastNight, "2026-03-31");
+  });
+
+  it("defaults across a year rollover in Toronto", () => {
+    // 2026-12-31 23:30 America/Toronto = 2027-01-01 04:30 UTC
+    const resolved = resolveOccupancyRangeFromSearchParams(
+      {},
+      {
+        parkTimeZone: null,
+        now: new Date("2027-01-01T04:30:00.000Z"),
+      },
+    );
+    assert.equal(resolved.ok, true);
+    if (!resolved.ok) return;
+    assert.equal(resolved.from, "2026-12-01");
+    assert.equal(resolved.lastNight, "2026-12-31");
+  });
+
+  it("does not over-correct early morning on the 1st in Toronto", () => {
+    // 2026-04-01 00:30 EDT = 2026-04-01 04:30 UTC — already April locally.
+    const resolved = resolveOccupancyRangeFromSearchParams(
+      {},
+      {
+        parkTimeZone: null,
+        now: new Date("2026-04-01T04:30:00.000Z"),
+      },
+    );
+    assert.equal(resolved.ok, true);
+    if (!resolved.ok) return;
+    assert.equal(resolved.from, "2026-04-01");
+    assert.equal(resolved.lastNight, "2026-04-30");
   });
 
   it("requires both params when either is present", () => {

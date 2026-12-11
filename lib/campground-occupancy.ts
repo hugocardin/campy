@@ -56,10 +56,10 @@ export const OCCUPANCY_PARSE_REASON_MESSAGE_KEY = {
 
 /**
  * Default window: calendar month of `now` via UTC getters (first → last night).
- * Callers inject park/operator "today" with `zonedCalendarNow` (E2 inject-`now`
- * pattern) so Canadian evenings on month-end stay on the local month.
+ * `now` must already be a zoned calendar date from `zonedCalendarNow` (E2
+ * inject-`now` pattern) — no default, so callers cannot silently get UTC month.
  */
-export function defaultOccupancyRange(now = new Date()): OccupancyRange {
+export function defaultOccupancyRange(now: Date): OccupancyRange {
   const y = now.getUTCFullYear();
   const m = now.getUTCMonth();
   const fromDt = new Date(Date.UTC(y, m, 1));
@@ -74,9 +74,6 @@ export function defaultOccupancyRange(now = new Date()): OccupancyRange {
     nights: nightsBetween(from, toExclusive),
   };
 }
-
-/** Alias kept for older imports; same as {@link defaultOccupancyRange}. */
-export const defaultOccupancyRangeUtc = defaultOccupancyRange;
 
 function formatUtcIsoDate(dt: Date): string {
   const yyyy = dt.getUTCFullYear();
