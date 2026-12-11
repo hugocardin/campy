@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  defaultOccupancyRangeUtc,
+  defaultOccupancyRange,
   formatOccupancyPercent,
   OCCUPANCY_MAX_NIGHTS,
   overlapNights,
@@ -10,9 +10,9 @@ import {
 } from "./campground-occupancy";
 import { addUtcDays } from "./site-availability-blocks";
 
-describe("defaultOccupancyRangeUtc", () => {
-  it("uses the UTC calendar month", () => {
-    const range = defaultOccupancyRangeUtc(
+describe("defaultOccupancyRange", () => {
+  it("uses the calendar month of the injected now (UTC getters)", () => {
+    const range = defaultOccupancyRange(
       new Date(Date.UTC(2026, 2, 15, 12, 0, 0)),
     );
     assert.equal(range.from, "2026-03-01");
@@ -57,6 +57,81 @@ describe("resolveOccupancyRangeFromSearchParams", () => {
     assert.equal(resolved.ok, true);
     if (!resolved.ok) return;
     assert.equal("defaulted" in resolved && resolved.defaulted, true);
+  });
+
+  it("defaults to the park/operator local month on a Canadian month-end evening", () => {
+    // 2026-03-31 23:30 America/Toronto = 2026-04-01 03:30 UTC — UTC month would be April.
+    const resolved = resolveOccupancyRangeFromSearchParams(
+      {},
+      {
+        timeZone: "America/Toronto",
+        now: new Date("2026-04-01T03:30:00.000Z"),
+      },
+    );
+    assert.equal(resolved.ok, true);
+    if (!resolved.ok) return;
+    assert.equal(resolved.from, "2026-03-01");
+    assert.equal(resolved.lastNight, "2026-03-31");
+  });
+
+  it("uses an explicit park timezone", () => {
+    // Still March in Vancouver; would already be April in UTC.
+    const resolved = resolveOccupancyRangeFromSearchParams(
+      {},
+      {
+        timeZone: "America/Vancouver",
+        now: new Date("2026-04-01T04:30:00.000Z"),
+      },
+    );
+    assert.equal(resolved.ok, true);
+    if (!resolved.ok) return;
+    assert.equal(resolved.from, "2026-03-01");
+    assert.equal(resolved.lastNight, "2026-03-31");
+  });
+
+  it("falls back when timeZone is empty (no RangeError)", () => {
+    // Empty must go through resolveParkTimeZone, not straight into Intl.
+    const resolved = resolveOccupancyRangeFromSearchParams(
+      {},
+      {
+        timeZone: "",
+        now: new Date("2026-04-01T03:30:00.000Z"),
+      },
+    );
+    assert.equal(resolved.ok, true);
+    if (!resolved.ok) return;
+    assert.equal(resolved.from, "2026-03-01");
+    assert.equal(resolved.lastNight, "2026-03-31");
+  });
+
+  it("defaults across a year rollover in Toronto", () => {
+    // 2026-12-31 23:30 America/Toronto = 2027-01-01 04:30 UTC
+    const resolved = resolveOccupancyRangeFromSearchParams(
+      {},
+      {
+        timeZone: "America/Toronto",
+        now: new Date("2027-01-01T04:30:00.000Z"),
+      },
+    );
+    assert.equal(resolved.ok, true);
+    if (!resolved.ok) return;
+    assert.equal(resolved.from, "2026-12-01");
+    assert.equal(resolved.lastNight, "2026-12-31");
+  });
+
+  it("does not over-correct early morning on the 1st in Toronto", () => {
+    // 2026-04-01 00:30 EDT = 2026-04-01 04:30 UTC — already April locally.
+    const resolved = resolveOccupancyRangeFromSearchParams(
+      {},
+      {
+        timeZone: "America/Toronto",
+        now: new Date("2026-04-01T04:30:00.000Z"),
+      },
+    );
+    assert.equal(resolved.ok, true);
+    if (!resolved.ok) return;
+    assert.equal(resolved.from, "2026-04-01");
+    assert.equal(resolved.lastNight, "2026-04-30");
   });
 
   it("requires both params when either is present", () => {

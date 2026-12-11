@@ -8,6 +8,7 @@ import {
   OCCUPANCY_QUERY_LAST_NIGHT,
   resolveOccupancyRangeFromSearchParams,
 } from "@/lib/campground-occupancy";
+import { resolveParkTimeZone } from "@/lib/park-timezone";
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/utils";
 import { getTranslations } from "next-intl/server";
@@ -49,10 +50,19 @@ export default async function CampgroundOccupancyPage({
   }
 
   const campground = campgroundResult.data;
-  const rangeResult = resolveOccupancyRangeFromSearchParams({
-    from: searchParams[OCCUPANCY_QUERY_FROM],
-    lastNight: searchParams[OCCUPANCY_QUERY_LAST_NIGHT],
+  // TODO(#143): pass campgrounds.timezone once the column exists (+ DB check).
+  // Until then, intentional operator fallback America/Toronto (Eastern Canada).
+  const occupancyTimeZone = resolveParkTimeZone(null);
+  const pageDescription = t("pageHeader.description", {
+    timeZone: occupancyTimeZone,
   });
+  const rangeResult = resolveOccupancyRangeFromSearchParams(
+    {
+      from: searchParams[OCCUPANCY_QUERY_FROM],
+      lastNight: searchParams[OCCUPANCY_QUERY_LAST_NIGHT],
+    },
+    { timeZone: occupancyTimeZone },
+  );
 
   if (!rangeResult.ok) {
     const errorKey = OCCUPANCY_PARSE_REASON_MESSAGE_KEY[rangeResult.reason];
@@ -60,7 +70,7 @@ export default async function CampgroundOccupancyPage({
       <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-6">
         <BackHeader
           title={t("pageHeader.title", { name: campground.name })}
-          description={t("pageHeader.description")}
+          description={pageDescription}
           backTo={routes.platformAdmin.campgroundView(params.id)}
         />
         <p className="text-destructive">{to(`errors.${errorKey}`)}</p>
@@ -91,7 +101,7 @@ export default async function CampgroundOccupancyPage({
       <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-6">
         <BackHeader
           title={t("pageHeader.title", { name: campground.name })}
-          description={t("pageHeader.description")}
+          description={pageDescription}
           backTo={routes.platformAdmin.campgroundView(params.id)}
         />
         <p className="text-destructive">{to("loadError")}</p>
@@ -111,7 +121,7 @@ export default async function CampgroundOccupancyPage({
     <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-8">
       <BackHeader
         title={t("pageHeader.title", { name: campground.name })}
-        description={t("pageHeader.description")}
+        description={pageDescription}
         backTo={routes.platformAdmin.campgroundView(params.id)}
       />
 

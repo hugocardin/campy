@@ -4,6 +4,10 @@
  */
 
 import {
+  resolveParkTimeZone,
+  zonedCalendarNow,
+} from "@/lib/park-timezone";
+import {
   addUtcDays,
   isIsoDateString,
   nightsBetween,
@@ -51,9 +55,11 @@ export const OCCUPANCY_PARSE_REASON_MESSAGE_KEY = {
 } as const satisfies Record<ParseOccupancyRangeReason, string>;
 
 /**
- * Default window: current UTC calendar month (first night → last night of month).
+ * Default window: calendar month of `now` via UTC getters (first → last night).
+ * `now` must already be a zoned calendar date from `zonedCalendarNow` (E2
+ * inject-`now` pattern) — no default, so callers cannot silently get UTC month.
  */
-export function defaultOccupancyRangeUtc(now = new Date()): OccupancyRange {
+export function defaultOccupancyRange(now: Date): OccupancyRange {
   const y = now.getUTCFullYear();
   const m = now.getUTCMonth();
   const fromDt = new Date(Date.UTC(y, m, 1));
@@ -106,19 +112,35 @@ export function parseOccupancyRange(input: {
   };
 }
 
+export type ResolveOccupancyRangeOptions = {
+  /**
+   * IANA zone for the default month (park column or operator fallback).
+   * Always re-validated via `resolveParkTimeZone` (empty/invalid → fallback).
+   * Callers that also need the zone for UI should resolve once and pass it here.
+   */
+  timeZone?: string | null;
+  /** Override clock instant (tests). Zoned before default month. */
+  now?: Date;
+};
+
 /**
  * Resolve query params: missing both → default month; partial/invalid → error
  * when either param is present; empty → default.
  */
-export function resolveOccupancyRangeFromSearchParams(params: {
-  from?: string | string[] | undefined;
-  lastNight?: string | string[] | undefined;
-}): ParseOccupancyRangeResult | { ok: true; defaulted: true } & OccupancyRange {
+export function resolveOccupancyRangeFromSearchParams(
+  params: {
+    from?: string | string[] | undefined;
+    lastNight?: string | string[] | undefined;
+  },
+  options: ResolveOccupancyRangeOptions = {},
+): ParseOccupancyRangeResult | { ok: true; defaulted: true } & OccupancyRange {
   const fromRaw = firstParam(params.from);
   const lastRaw = firstParam(params.lastNight);
 
   if (!fromRaw && !lastRaw) {
-    return { ok: true, defaulted: true, ...defaultOccupancyRangeUtc() };
+    const timeZone = resolveParkTimeZone(options.timeZone);
+    const now = zonedCalendarNow(timeZone, options.now ?? new Date());
+    return { ok: true, defaulted: true, ...defaultOccupancyRange(now) };
   }
 
   return parseOccupancyRange({
