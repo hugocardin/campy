@@ -186,7 +186,7 @@
     "blocked": "Blocked site-nights",
     "occupancyRate": "Occupancy rate",
     "revenue": "Confirmed revenue",
-    "formulaNote": "Occupancy rate = booked site-nights ÷ capacity. Capacity counts nights on/after each site’s created date (UTC, with a one-day grace matching booking). Deleted sites are omitted (their bookings are removed with the site). Confirmed revenue for stays that cross the range edge is attributed using the booking’s create-time base price and pricing rules (plus guest count), scaled to the booking total (lodging only — no taxes/fees yet). Older bookings without a snapshot fall back to the site’s current rules. Pending excludes expired holds. Charts and CSV export come later.",
+    "formulaNote": "Occupancy rate = booked site-nights ÷ capacity. Capacity counts nights on/after each site’s created date (UTC, with a one-day grace matching booking). Deleted sites are omitted (their bookings are removed with the site). Confirmed revenue for stays that cross the range edge is attributed using the booking’s create-time base price and pricing rules (plus guest count), scaled to the booking total (lodging only — no taxes/fees yet). Bookings made before snapshots existed were backfilled once from the site’s then-current prices (frozen thereafter, not true book-time). Pending excludes expired holds. Charts and CSV export come later.",
     "bySiteTitle": "By site",
     "noSites": "This park has no sites yet.",
     "colSite": "Site",
