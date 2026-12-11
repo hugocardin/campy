@@ -114,15 +114,11 @@ export function parseOccupancyRange(input: {
 
 export type ResolveOccupancyRangeOptions = {
   /**
-   * Already-resolved IANA zone (prefer when the caller also needs it for UI,
-   * so `resolveParkTimeZone` runs once).
+   * IANA zone for the default month (park column or operator fallback).
+   * Always re-validated via `resolveParkTimeZone` (empty/invalid → fallback).
+   * Callers that also need the zone for UI should resolve once and pass it here.
    */
-  timeZone?: string;
-  /**
-   * Raw park column; used only when `timeZone` is omitted
-   * (invalid/empty → operator fallback).
-   */
-  parkTimeZone?: string | null;
+  timeZone?: string | null;
   /** Override clock instant (tests). Zoned before default month. */
   now?: Date;
 };
@@ -142,8 +138,7 @@ export function resolveOccupancyRangeFromSearchParams(
   const lastRaw = firstParam(params.lastNight);
 
   if (!fromRaw && !lastRaw) {
-    const timeZone =
-      options.timeZone ?? resolveParkTimeZone(options.parkTimeZone);
+    const timeZone = resolveParkTimeZone(options.timeZone);
     const now = zonedCalendarNow(timeZone, options.now ?? new Date());
     return { ok: true, defaulted: true, ...defaultOccupancyRange(now) };
   }
