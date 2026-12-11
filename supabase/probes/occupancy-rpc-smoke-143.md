@@ -26,9 +26,12 @@ Asserts:
 4. Grace-day booking + fully-inside stays use stored total even when ≠ current base
 5. Edge stay longer than `booking_max_nights()` → even-pro-rate fallback
 6. Live pending counted; expired pending excluded; cancelled ignored; edge block nights
-7. Exact `occupancy_rate` values; exactly 7 distinct site rows
+7. Exact `occupancy_rate` values; exactly 10 distinct site rows
 8. Anon EXECUTE denied; stranger / soft-deleted owner → `park_ops required`;
    support admin allowed; invalid range `22023`; unknown park `P0002` (admin)
+9. `create_booking` persists `price_base_snapshot` + `pricing_rules_snapshot` (#149)
+10. Edge revenue frozen after site base/rules flatten (snapshot path)
+11. NULL-snapshot edge row falls back to current site (reweights on flatten)
 
 ## Run
 

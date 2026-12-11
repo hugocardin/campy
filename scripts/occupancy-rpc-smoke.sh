@@ -28,7 +28,10 @@
 #                      (seed + ROLLBACK). Do NOT use SEARCH_RPC_SMOKE_DATABASE_URL
 #                      (read-only guest login). Generic $DATABASE_URL is ignored
 #                      unless --allow-database-url is passed. Non-local hosts
-#                      require --allow-remote (DSN parse + inet_server_addr).
+#                      require --allow-remote (DSN parse + inet_server_addr;
+#                      private/Docker-bridge server addrs OK when DSN authority
+#                      is loopback — supabase start / published Postgres).
+#                      Socket-only DSNs (postgresql:///db) count as local.
 #                      OCCUPANCY_RPC_SMOKE_LOCAL_DATABASE_URL (--local escape)
 #                      uses the same local/search_smoke guards.
 #
@@ -89,7 +92,7 @@ run_smoke_sql() {
     -v ON_ERROR_STOP=1 \
     -v QUIET=1 \
     -f "$SQL_FILE"
-  echo "occupancy RPC smoke passed (park_ops auth × mid/after/edge/grace/fallback)."
+  echo "occupancy RPC smoke passed (park_ops auth × mid/after/edge/grace/fallback/snapshots)."
 }
 
 refuse_search_smoke_url() {
@@ -102,6 +105,7 @@ refuse_search_smoke_url() {
 }
 
 # Reject URLs that look local in authority but override via query/hostaddr.
+# Accepts loopback hostnames and socket-only URLs (postgresql:///dbname).
 url_dsn_looks_local() {
   python3 - <<'PY' "$1"
 import sys, re
@@ -120,11 +124,17 @@ if "://" in u:
     if "host" in qs or "hostaddr" in qs:
         bad("URL query host/hostaddr overrides authority — refuse without --allow-remote")
     host = p.hostname
+    # postgresql:///postgres → no host = unix socket (local)
+    if host is None and not p.netloc:
+        raise SystemExit(0)
 else:
     if re.search(r"(?i)\bhostaddr\s*=", u):
         bad("keyword DSN hostaddr present — refuse without --allow-remote")
     m = re.search(r"(?i)\bhost\s*=\s*([^\s]+)", u)
     host = unquote(m.group(1).strip("'\"").strip("[]")) if m else None
+    if host is None:
+        # Keyword DSN with no host → libpq unix socket
+        raise SystemExit(0)
 
 if host in local:
     raise SystemExit(0)
@@ -132,7 +142,9 @@ bad(f"host {host!r} is not loopback")
 PY
 }
 
-# After connect: require unix socket (NULL) or loopback inet_server_addr.
+# After connect: unix socket (NULL), loopback, or private/Docker-bridge
+# (supabase start / published Postgres often report 172.x inside the container
+# even when the client DSN authority is 127.0.0.1). Public addresses still fail.
 assert_connected_server_is_local() {
   local db_url="$1"
   local addr
@@ -140,11 +152,21 @@ assert_connected_server_is_local() {
     "SELECT COALESCE(host(inet_server_addr()), '')")"
   case "$addr" in
     ""|127.0.0.1|::1) return 0 ;;
-    *)
-      echo "Connected server addr '$addr' is not local; pass --allow-remote for a dedicated smoke DB." >&2
-      exit 1
-      ;;
   esac
+  if python3 - <<'PY' "$addr"
+import ipaddress, sys
+a = sys.argv[1]
+try:
+    ip = ipaddress.ip_address(a)
+except ValueError:
+    raise SystemExit(1)
+raise SystemExit(0 if (ip.is_private or ip.is_loopback or ip.is_link_local) else 1)
+PY
+  then
+    return 0
+  fi
+  echo "Connected server addr '$addr' is not local/private; pass --allow-remote for a dedicated smoke DB." >&2
+  exit 1
 }
 
 guard_writable_smoke_url() {

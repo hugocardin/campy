@@ -1,4 +1,4 @@
--- Occupancy RPC smoke (#143 follow-up from #146).
+-- Occupancy RPC smoke (#143 follow-up from #146 / #149).
 --
 -- Seeds a park_ops-owned park inside one transaction, calls
 -- public.campground_occupancy_by_site as the live owner (JWT + SET LOCAL ROLE
@@ -12,6 +12,9 @@
 --      stays use stored total_price even when it differs from current pricing
 --   5) edge stay longer than booking_max_nights() → even-pro-rate fallback
 --   6) pending live vs expired; cancelled ignored; blocks; exact occupancy_rate
+--   7) create_booking persists price_base_snapshot + pricing_rules_snapshot
+--   8) edge revenue frozen after site base/rules change (snapshot path)
+--   9) NULL-snapshot edge row falls back to current site (reweights on change)
 -- Also: anon EXECUTE denied; non-owner / soft-deleted owner → park_ops required;
 -- support admin allowed; invalid range / unknown park errors.
 --
@@ -40,6 +43,9 @@ DECLARE
   v_site_edge uuid := 'a1430001-0000-4000-8000-000000000024';
   v_site_fall uuid := 'a1430001-0000-4000-8000-000000000025';
   v_site_holds uuid := 'a1430001-0000-4000-8000-000000000027';
+  v_site_create uuid := 'a1430001-0000-4000-8000-000000000028';
+  v_site_freeze uuid := 'a1430001-0000-4000-8000-000000000029';
+  v_site_nullfb uuid := 'a1430001-0000-4000-8000-00000000002a';
 
   v_owner_role_id integer;
   v_user_role_id integer;
@@ -62,12 +68,21 @@ DECLARE
   got_n bigint;
   got_distinct bigint;
 
+  v_create_id uuid;
+  v_snap_base numeric;
+  v_snap_rules jsonb;
+  v_create_in date;
+  v_create_out date;
+
   -- Helper stay total for edge nights = 700; stored total differs (promo).
   -- overlap_priced = 200 → expect 630 * 200/700 = 180; even pro-rate = 252.
+  -- Flat $50 reprice of the same stay → overlap 100 / stay 250 → 252.
   v_edge_total numeric := 630.00;
   v_edge_expect numeric := 180.00;
   v_edge_even numeric := 252.00;
   v_edge_helper_overlap numeric := 200.00;
+  v_edge_rules jsonb := '{"weekend":{"amount":200}}'::jsonb;
+  v_flat_rules jsonb := '{}'::jsonb;
 
   -- Fully-inside grace: current pricing would be 50; stored total 65.
   v_grace_total numeric := 65.00;
@@ -224,6 +239,48 @@ BEGIN
         driveway_type = EXCLUDED.driveway_type,
         max_rig_length = EXCLUDED.max_rig_length;
 
+  -- create_booking snapshot persist (future stay; outside occupancy window).
+  INSERT INTO public.sites (
+    id, campground_id, name, site_type_id, price_per_night_base,
+    pricing_rules, max_guests, driveway_type, max_rig_length, created_at
+  ) VALUES (
+    v_site_create, v_park, 'Occ-Create', v_site_type_id, 75,
+    '{"weekend":{"amount":150}}'::jsonb, 4, 'BACK_IN', 40,
+    TIMESTAMPTZ '2026-01-01 00:00:00+00'
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET price_per_night_base = EXCLUDED.price_per_night_base,
+        pricing_rules = EXCLUDED.pricing_rules,
+        driveway_type = EXCLUDED.driveway_type,
+        max_rig_length = EXCLUDED.max_rig_length;
+
+  -- Snapshot freeze + NULL-fallback siblings (same weekend edge shape as Occ-Edge).
+  INSERT INTO public.sites (
+    id, campground_id, name, site_type_id, price_per_night_base,
+    pricing_rules, max_guests, driveway_type, max_rig_length, created_at
+  ) VALUES (
+    v_site_freeze, v_park, 'Occ-Freeze', v_site_type_id, 100,
+    v_edge_rules, 4, 'PULL_THROUGH', 45, TIMESTAMPTZ '2026-01-01 00:00:00+00'
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET price_per_night_base = EXCLUDED.price_per_night_base,
+        pricing_rules = EXCLUDED.pricing_rules,
+        driveway_type = EXCLUDED.driveway_type,
+        max_rig_length = EXCLUDED.max_rig_length;
+
+  INSERT INTO public.sites (
+    id, campground_id, name, site_type_id, price_per_night_base,
+    pricing_rules, max_guests, driveway_type, max_rig_length, created_at
+  ) VALUES (
+    v_site_nullfb, v_park, 'Occ-NullFb', v_site_type_id, 100,
+    v_edge_rules, 4, 'PULL_THROUGH', 45, TIMESTAMPTZ '2026-01-01 00:00:00+00'
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET price_per_night_base = EXCLUDED.price_per_night_base,
+        pricing_rules = EXCLUDED.pricing_rules,
+        driveway_type = EXCLUDED.driveway_type,
+        max_rig_length = EXCLUDED.max_rig_length;
+
   -- Grace-day booking fully inside; total ≠ current base pricing.
   INSERT INTO public.bookings (
     id, user_id, site_id, check_in, check_out, total_price, status_id, guest_count
@@ -240,18 +297,60 @@ BEGIN
         status_id = EXCLUDED.status_id;
 
   INSERT INTO public.bookings (
-    id, user_id, site_id, check_in, check_out, total_price, status_id, guest_count
+    id, user_id, site_id, check_in, check_out, total_price, status_id, guest_count,
+    price_base_snapshot, pricing_rules_snapshot
   ) VALUES (
     'a1430001-0000-4000-8000-000000000032',
     v_guest, v_site_edge,
     DATE '2026-05-29', DATE '2026-06-03',
-    v_edge_total, v_confirmed_id, 2
+    v_edge_total, v_confirmed_id, 2,
+    100.00, v_edge_rules
   )
   ON CONFLICT (id) DO UPDATE
     SET check_in = EXCLUDED.check_in,
         check_out = EXCLUDED.check_out,
         total_price = EXCLUDED.total_price,
-        status_id = EXCLUDED.status_id;
+        status_id = EXCLUDED.status_id,
+        price_base_snapshot = EXCLUDED.price_base_snapshot,
+        pricing_rules_snapshot = EXCLUDED.pricing_rules_snapshot;
+
+  -- Freeze path: snapshots set to weekend inputs; site will be flattened later.
+  INSERT INTO public.bookings (
+    id, user_id, site_id, check_in, check_out, total_price, status_id, guest_count,
+    price_base_snapshot, pricing_rules_snapshot
+  ) VALUES (
+    'a1430001-0000-4000-8000-000000000038',
+    v_guest, v_site_freeze,
+    DATE '2026-05-29', DATE '2026-06-03',
+    v_edge_total, v_confirmed_id, 2,
+    100.00, v_edge_rules
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET check_in = EXCLUDED.check_in,
+        check_out = EXCLUDED.check_out,
+        total_price = EXCLUDED.total_price,
+        status_id = EXCLUDED.status_id,
+        price_base_snapshot = EXCLUDED.price_base_snapshot,
+        pricing_rules_snapshot = EXCLUDED.pricing_rules_snapshot;
+
+  -- NULL-snapshot fallback: both columns NULL (pair CHECK); reweights with site.
+  INSERT INTO public.bookings (
+    id, user_id, site_id, check_in, check_out, total_price, status_id, guest_count,
+    price_base_snapshot, pricing_rules_snapshot
+  ) VALUES (
+    'a1430001-0000-4000-8000-000000000039',
+    v_guest, v_site_nullfb,
+    DATE '2026-05-29', DATE '2026-06-03',
+    v_edge_total, v_confirmed_id, 2,
+    NULL, NULL
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET check_in = EXCLUDED.check_in,
+        check_out = EXCLUDED.check_out,
+        total_price = EXCLUDED.total_price,
+        status_id = EXCLUDED.status_id,
+        price_base_snapshot = NULL,
+        pricing_rules_snapshot = NULL;
 
   IF (DATE '2026-07-10' - DATE '2026-03-01') <= public.booking_max_nights() THEN
     RAISE EXCEPTION 'fallback fixture must exceed booking_max_nights()';
@@ -630,12 +729,108 @@ BEGIN
   SELECT count(*), count(DISTINCT o.site_id)
   INTO got_n, got_distinct
   FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o;
-  IF got_n IS DISTINCT FROM 7 OR got_distinct IS DISTINCT FROM 7 THEN
-    RAISE EXCEPTION 'want exactly 7 distinct site rows; got count=% distinct=%',
+  IF got_n IS DISTINCT FROM 10 OR got_distinct IS DISTINCT FROM 10 THEN
+    RAISE EXCEPTION 'want exactly 10 distinct site rows; got count=% distinct=%',
       got_n, got_distinct;
   END IF;
 
-  RAISE NOTICE 'occupancy RPC smoke passed (mid/after/edge/grace/fallback/holds + park_ops auth)';
+  -- (7) create_booking persists both snapshot columns (trusted writer path).
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  v_create_in := (timezone('utc', now()))::date + 21;
+  v_create_out := v_create_in + 2;
+  SELECT c.id
+  INTO v_create_id
+  FROM public.create_booking(
+    v_site_create, v_create_in, v_create_out, v_guest, 2
+  ) AS c;
+  IF v_create_id IS NULL THEN
+    RAISE EXCEPTION 'create_booking returned no row';
+  END IF;
+  SELECT b.price_base_snapshot, b.pricing_rules_snapshot
+  INTO v_snap_base, v_snap_rules
+  FROM public.bookings AS b
+  WHERE b.id = v_create_id;
+  IF v_snap_base IS DISTINCT FROM 75.00 THEN
+    RAISE EXCEPTION 'create_booking price_base_snapshot want 75 got %', v_snap_base;
+  END IF;
+  IF v_snap_rules IS DISTINCT FROM '{"weekend":{"amount":150}}'::jsonb THEN
+    RAISE EXCEPTION 'create_booking pricing_rules_snapshot want weekend 150 got %',
+      v_snap_rules;
+  END IF;
+  RAISE NOTICE 'ok create_booking snapshots base=% rules=%', v_snap_base, v_snap_rules;
+
+  -- Owner JWT again for freeze / NULL-fallback occupancy asserts.
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+
+  -- (8) Snapshot freeze: revenue stable after site flattened to $50.
+  SELECT o.revenue_confirmed
+  INTO got_rev
+  FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o
+  WHERE o.site_id = v_site_freeze;
+  IF got_rev IS DISTINCT FROM v_edge_expect THEN
+    RAISE EXCEPTION 'freeze pre-change revenue want % got %', v_edge_expect, got_rev;
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  UPDATE public.sites
+  SET price_per_night_base = 50, pricing_rules = v_flat_rules
+  WHERE id = v_site_freeze;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  SELECT o.revenue_confirmed
+  INTO got_rev
+  FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o
+  WHERE o.site_id = v_site_freeze;
+  IF got_rev IS DISTINCT FROM v_edge_expect THEN
+    RAISE EXCEPTION
+      'freeze post-change revenue want % (snapshot) got % (drifted toward flat?)',
+      v_edge_expect, got_rev;
+  END IF;
+  IF got_rev = v_edge_even THEN
+    RAISE EXCEPTION 'freeze revenue matched flat reprice % — snapshot ignored',
+      v_edge_even;
+  END IF;
+  RAISE NOTICE 'ok snapshot freeze revenue=% after site flatten', got_rev;
+
+  -- (9) NULL-snapshot fallback: same stay reweights when site flattens.
+  SELECT o.revenue_confirmed
+  INTO got_rev
+  FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o
+  WHERE o.site_id = v_site_nullfb;
+  IF got_rev IS DISTINCT FROM v_edge_expect THEN
+    RAISE EXCEPTION 'nullfb pre-change revenue want % got %', v_edge_expect, got_rev;
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  UPDATE public.sites
+  SET price_per_night_base = 50, pricing_rules = v_flat_rules
+  WHERE id = v_site_nullfb;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  SELECT o.revenue_confirmed
+  INTO got_rev
+  FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o
+  WHERE o.site_id = v_site_nullfb;
+  IF got_rev IS DISTINCT FROM v_edge_even THEN
+    RAISE EXCEPTION
+      'nullfb post-change revenue want % (flat fallback) got %',
+      v_edge_even, got_rev;
+  END IF;
+  IF got_rev = v_edge_expect THEN
+    RAISE EXCEPTION 'nullfb revenue stayed at weekend % — fallback not used',
+      v_edge_expect;
+  END IF;
+  RAISE NOTICE 'ok NULL-snapshot fallback reweighted to %', got_rev;
+
+  RAISE NOTICE
+    'occupancy RPC smoke passed (mid/after/edge/grace/fallback/holds/snapshots + park_ops auth)';
 END;
 $smoke$;
 
