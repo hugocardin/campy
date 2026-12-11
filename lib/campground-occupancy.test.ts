@@ -64,7 +64,7 @@ describe("resolveOccupancyRangeFromSearchParams", () => {
     const resolved = resolveOccupancyRangeFromSearchParams(
       {},
       {
-        parkTimeZone: null,
+        timeZone: "America/Toronto",
         now: new Date("2026-04-01T03:30:00.000Z"),
       },
     );
@@ -74,8 +74,22 @@ describe("resolveOccupancyRangeFromSearchParams", () => {
     assert.equal(resolved.lastNight, "2026-03-31");
   });
 
-  it("prefers an explicit park timezone over the operator fallback", () => {
+  it("uses an explicit resolved park timezone", () => {
     // Still March in Vancouver; would already be April in UTC.
+    const resolved = resolveOccupancyRangeFromSearchParams(
+      {},
+      {
+        timeZone: "America/Vancouver",
+        now: new Date("2026-04-01T04:30:00.000Z"),
+      },
+    );
+    assert.equal(resolved.ok, true);
+    if (!resolved.ok) return;
+    assert.equal(resolved.from, "2026-03-01");
+    assert.equal(resolved.lastNight, "2026-03-31");
+  });
+
+  it("falls back via parkTimeZone when timeZone is omitted", () => {
     const resolved = resolveOccupancyRangeFromSearchParams(
       {},
       {
@@ -94,7 +108,7 @@ describe("resolveOccupancyRangeFromSearchParams", () => {
     const resolved = resolveOccupancyRangeFromSearchParams(
       {},
       {
-        parkTimeZone: null,
+        timeZone: "America/Toronto",
         now: new Date("2027-01-01T04:30:00.000Z"),
       },
     );
@@ -109,7 +123,7 @@ describe("resolveOccupancyRangeFromSearchParams", () => {
     const resolved = resolveOccupancyRangeFromSearchParams(
       {},
       {
-        parkTimeZone: null,
+        timeZone: "America/Toronto",
         now: new Date("2026-04-01T04:30:00.000Z"),
       },
     );

@@ -52,8 +52,7 @@ export default async function CampgroundOccupancyPage({
   const campground = campgroundResult.data;
   // TODO(#143): pass campgrounds.timezone once the column exists (+ DB check).
   // Until then, intentional operator fallback America/Toronto (Eastern Canada).
-  const parkTimeZone = null;
-  const occupancyTimeZone = resolveParkTimeZone(parkTimeZone);
+  const occupancyTimeZone = resolveParkTimeZone(null);
   const pageDescription = t("pageHeader.description", {
     timeZone: occupancyTimeZone,
   });
@@ -62,7 +61,7 @@ export default async function CampgroundOccupancyPage({
       from: searchParams[OCCUPANCY_QUERY_FROM],
       lastNight: searchParams[OCCUPANCY_QUERY_LAST_NIGHT],
     },
-    { parkTimeZone },
+    { timeZone: occupancyTimeZone },
   );
 
   if (!rangeResult.ok) {

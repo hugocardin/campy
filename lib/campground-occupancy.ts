@@ -114,8 +114,13 @@ export function parseOccupancyRange(input: {
 
 export type ResolveOccupancyRangeOptions = {
   /**
-   * Park IANA timezone when a column exists; omitted/invalid → operator
-   * fallback (`America/Toronto`).
+   * Already-resolved IANA zone (prefer when the caller also needs it for UI,
+   * so `resolveParkTimeZone` runs once).
+   */
+  timeZone?: string;
+  /**
+   * Raw park column; used only when `timeZone` is omitted
+   * (invalid/empty → operator fallback).
    */
   parkTimeZone?: string | null;
   /** Override clock instant (tests). Zoned before default month. */
@@ -137,7 +142,8 @@ export function resolveOccupancyRangeFromSearchParams(
   const lastRaw = firstParam(params.lastNight);
 
   if (!fromRaw && !lastRaw) {
-    const timeZone = resolveParkTimeZone(options.parkTimeZone);
+    const timeZone =
+      options.timeZone ?? resolveParkTimeZone(options.parkTimeZone);
     const now = zonedCalendarNow(timeZone, options.now ?? new Date());
     return { ok: true, defaulted: true, ...defaultOccupancyRange(now) };
   }
