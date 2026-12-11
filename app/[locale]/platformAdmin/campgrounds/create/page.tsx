@@ -24,7 +24,10 @@ export default async function CampgroundCreatePage() {
   ]);
 
   if (!ownersresult.success || !commissionTypesResult.success) {
-    return redirect({ href: routes.platformAdmin.campgrounds(), locale });
+    return redirect({
+      href: routes.platformAdmin.campgrounds(),
+      locale,
+    });
   }
 
   const owners = ownersresult.data!;

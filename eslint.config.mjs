@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
   ]),
   {
     rules: {
+      // This block owns no-restricted-imports (flat config does not merge
+      // options — a later block would replace these paths entirely).
       // Prefer next-intl wrappers so locale prefixes stay on internal routes.
       "no-restricted-imports": [
         "error",
@@ -26,7 +28,12 @@ const eslintConfig = defineConfig([
             },
             {
               name: "next/navigation",
-              importNames: ["redirect", "useRouter", "usePathname"],
+              importNames: [
+                "redirect",
+                "permanentRedirect",
+                "useRouter",
+                "usePathname",
+              ],
               message: "Use the @/i18n/navigation wrappers.",
             },
           ],

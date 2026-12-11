@@ -23,7 +23,10 @@ export default async function AmenitiesAdminPage() {
   ]);
 
   if (!amenitiesResult.success || !categoriesResult.success) {
-    return redirect({ href: routes.platformAdmin.root(), locale });
+    return redirect({
+      href: routes.platformAdmin.root(),
+      locale,
+    });
   }
 
   const amenities = amenitiesResult.data!;

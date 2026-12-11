@@ -42,7 +42,10 @@ export default async function CampgroundEditPage({
 
   const campgroundresult = await getCampgroundAdminById(params.id);
   if (!campgroundresult.success) {
-    return redirect({ href: routes.platformAdmin.campgrounds(), locale });
+    return redirect({
+      href: routes.platformAdmin.campgrounds(),
+      locale,
+    });
   }
 
   const campground = campgroundresult.data!;
@@ -59,7 +62,10 @@ export default async function CampgroundEditPage({
   ]);
 
   if (!ownersResult.success || !commissionTypesResult.success) {
-    return redirect({ href: routes.platformAdmin.campgrounds(), locale });
+    return redirect({
+      href: routes.platformAdmin.campgrounds(),
+      locale,
+    });
   }
 
   const owners = ownersResult.data!;

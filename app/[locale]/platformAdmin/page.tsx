@@ -25,13 +25,19 @@ export default async function AdminDashboard() {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return redirect({ href: routes.auth(), locale });
+    return redirect({
+      href: routes.auth(),
+      locale,
+    });
   }
 
   const result = await getUserRoleName(user.id);
 
   if (!result.success || result.data !== USER_ROLE_PLATEFORMADMIN) {
-    return redirect({ href: routes.home(), locale });
+    return redirect({
+      href: routes.home(),
+      locale,
+    });
   }
 
   return (

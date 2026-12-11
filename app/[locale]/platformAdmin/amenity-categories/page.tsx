@@ -19,7 +19,10 @@ export default async function AmenityCategoriesAdminPage() {
   const initialCategoriesResult = await getAllAmenityCategories();
 
   if (!initialCategoriesResult.success) {
-    return redirect({ href: routes.platformAdmin.root(), locale });
+    return redirect({
+      href: routes.platformAdmin.root(),
+      locale,
+    });
   }
 
   const initialCategories = initialCategoriesResult.data!;

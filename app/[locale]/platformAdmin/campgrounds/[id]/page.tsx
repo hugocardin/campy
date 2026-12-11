@@ -40,7 +40,10 @@ export default async function CampgroundDetailPage({
   ]);
 
   if (!campgroundResult.success || !amenitiesResult.success) {
-    return redirect({ href: routes.platformAdmin.campgrounds(), locale });
+    return redirect({
+      href: routes.platformAdmin.campgrounds(),
+      locale,
+    });
   }
 
   const campground = campgroundResult.data!;

@@ -24,7 +24,10 @@ export default async function CampgroundAvailabilityPage({
 
   const campgroundResult = await getCampgroundAdminById(params.id);
   if (!campgroundResult.success) {
-    return redirect({ href: routes.platformAdmin.campgrounds(), locale });
+    return redirect({
+      href: routes.platformAdmin.campgrounds(),
+      locale,
+    });
   }
 
   const [sitesResult, blocksResult] = await Promise.all([

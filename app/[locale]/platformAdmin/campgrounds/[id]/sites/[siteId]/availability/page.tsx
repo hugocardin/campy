@@ -29,7 +29,10 @@ export default async function SiteAvailabilityPage({
   ]);
 
   if (!siteResult.success || !blocksResult.success) {
-    return redirect({ href: routes.platformAdmin.campgroundSites(params.id), locale });
+    return redirect({
+      href: routes.platformAdmin.campgroundSites(params.id),
+      locale,
+    });
   }
 
   const site = siteResult.data!;

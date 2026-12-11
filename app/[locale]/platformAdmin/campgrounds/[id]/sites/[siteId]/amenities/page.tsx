@@ -36,7 +36,10 @@ export default async function SiteAmenitiesPage({
     !currentAmenitiesResult.success ||
     !allAmenitiesResult.success
   ) {
-    return redirect({ href: routes.platformAdmin.campgroundSites(params.id), locale });
+    return redirect({
+      href: routes.platformAdmin.campgroundSites(params.id),
+      locale,
+    });
   }
 
   const site = siteResult.data!;

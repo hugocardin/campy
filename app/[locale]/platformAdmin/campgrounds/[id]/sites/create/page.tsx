@@ -30,7 +30,10 @@ export default async function SiteCreatePage({
   ]);
 
   if (!campgroundresult.success || !siteTypesResult.success) {
-    return redirect({ href: routes.platformAdmin.campgroundSites(params.id), locale });
+    return redirect({
+      href: routes.platformAdmin.campgroundSites(params.id),
+      locale,
+    });
   }
 
   const campground = campgroundresult.data!;

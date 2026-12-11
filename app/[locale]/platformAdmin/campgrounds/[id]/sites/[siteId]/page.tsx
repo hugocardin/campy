@@ -33,7 +33,10 @@ export default async function SiteViewPage({
     !siteResult.success ||
     !amenitiesResult.success
   ) {
-    return redirect({ href: routes.platformAdmin.campgroundSiteView(params.id, params.siteId), locale });
+    return redirect({
+      href: routes.platformAdmin.campgroundSites(params.id),
+      locale,
+    });
   }
 
   const campground = campgroundresult.data!;
