@@ -47,3 +47,7 @@ Run:
 ```bash
 ./scripts/search-rpc-sort-smoke.sh --local
 ```
+
+The occupancy RPC smoke (`scripts/occupancy-rpc-smoke.sh`, #143) reuses this
+same schema fixture + watermark; it seeds park_ops rows inside its SQL
+transaction and does not need a separate dump set.

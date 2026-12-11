@@ -98,6 +98,29 @@ jobs:
       - name: Run local search RPC sort-key smoke
         run: ./scripts/search-rpc-sort-smoke.sh --local
 
+  # #143: park_ops occupancy RPC (campground_occupancy_by_site) — lifetime clamp,
+  # weekend edge revenue, grace day, booking_max_nights fallback. Reuses the
+  # search-rpc schema fixture + watermark; no live secret.
+  occupancy-rpc-smoke:
+    name: Occupancy RPC smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Same PostGIS digest pin as search-rpc-smoke (#129).
+      OCCUPANCY_RPC_SMOKE_POSTGIS_IMAGE: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install PostgreSQL 17 client (PGDG)
+        run: ./scripts/ci/install-psql-17.sh
+
+      - name: Run local occupancy RPC smoke
+        run: ./scripts/occupancy-rpc-smoke.sh --local
+
   # Opt-in live SQL smoke: secret SEARCH_RPC_SMOKE_DATABASE_URL =
   # session-pooler URL for search_smoke LOGIN (NOINHERIT + guest SET ROLE only;
   # NOT postgres owner / service-role). See
