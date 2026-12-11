@@ -177,16 +177,16 @@
     "lastNightLabel": "Last night",
     "applyRange": "Show occupancy",
     "summaryTitle": "Park totals",
-    "summaryHint": "Half-open nights from {first} through {last} (same calendar rules as bookings).",
+    "summaryHint": "Nights of {first} through {last} (check-out on the day after the last night). Default month uses UTC, same as the park calendar.",
     "siteCount": "Sites",
     "nightCount": "Nights in range",
     "capacity": "Capacity (site-nights)",
     "booked": "Booked site-nights (confirmed)",
-    "pending": "Pending site-nights (holds)",
+    "pending": "Pending site-nights (live holds)",
     "blocked": "Blocked site-nights",
     "occupancyRate": "Occupancy rate",
-    "revenue": "Confirmed revenue (pro-rated)",
-    "formulaNote": "Occupancy rate = booked site-nights ÷ capacity. Revenue pro-rates each confirmed booking's total by overlapping nights. Charts and CSV export come later.",
+    "revenue": "Confirmed revenue (approx.)",
+    "formulaNote": "Occupancy rate = booked site-nights ÷ capacity (current sites × nights — historical capacity by site lifetime comes later). Revenue is evenly pro-rated across a stay (approximate; not per-night pricing). Pending excludes expired holds. Charts and CSV export come later.",
     "bySiteTitle": "By site",
     "noSites": "This park has no sites yet.",
     "colSite": "Site",
@@ -288,7 +288,7 @@
   "AdminCampgroundOccupancyPage": {
     "pageHeader": {
       "title": "Occupancy — {name}",
-      "description": "Raw site-night occupancy and confirmed revenue for a chosen date range."
+      "description": "Raw site-night occupancy and approximate confirmed revenue for a chosen date range (default month in UTC)."
     },
     "meta": {
       "title": "Park occupancy | Admin | Campy",

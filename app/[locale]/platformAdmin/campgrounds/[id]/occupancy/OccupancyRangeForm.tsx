@@ -8,6 +8,7 @@ import {
   OCCUPANCY_QUERY_LAST_NIGHT,
 } from "@/lib/campground-occupancy";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 
 type Props = {
   from: string;
@@ -19,6 +20,7 @@ type Props = {
  */
 export default function OccupancyRangeForm({ from, lastNight }: Props) {
   const t = useTranslations("sites.occupancy");
+  const [fromValue, setFromValue] = useState(from);
 
   return (
     <form method="get" className="flex flex-col gap-4 sm:flex-row sm:items-end">
@@ -29,7 +31,8 @@ export default function OccupancyRangeForm({ from, lastNight }: Props) {
           name={OCCUPANCY_QUERY_FROM}
           type="date"
           required
-          defaultValue={from}
+          value={fromValue}
+          onChange={(e) => setFromValue(e.target.value)}
         />
       </div>
       <div className="space-y-2">
@@ -40,6 +43,7 @@ export default function OccupancyRangeForm({ from, lastNight }: Props) {
           type="date"
           required
           defaultValue={lastNight}
+          min={fromValue || undefined}
         />
       </div>
       <Button type="submit">{t("applyRange")}</Button>

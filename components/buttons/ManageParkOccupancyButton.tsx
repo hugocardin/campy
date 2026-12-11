@@ -1,8 +1,8 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { Link } from "@/i18n/navigation";
 import { BarChart3 } from "lucide-react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 type ManageParkOccupancyButtonProps = {

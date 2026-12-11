@@ -4,6 +4,8 @@ import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin
 import { Link } from "@/i18n/navigation";
 import {
   OCCUPANCY_PARSE_REASON_MESSAGE_KEY,
+  OCCUPANCY_QUERY_FROM,
+  OCCUPANCY_QUERY_LAST_NIGHT,
   resolveOccupancyRangeFromSearchParams,
 } from "@/lib/campground-occupancy";
 import { routes } from "@/lib/routes";
@@ -17,12 +19,24 @@ const PAGE_NAMESPACE = "sites.AdminCampgroundOccupancyPage" as const;
 
 export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
 
+type OccupancySearchParams = Record<
+  string,
+  string | string[] | undefined
+>;
+
+function firstSearchParam(
+  value: string | string[] | undefined,
+): string {
+  if (Array.isArray(value)) return value[0] ?? "";
+  return value ?? "";
+}
+
 export default async function CampgroundOccupancyPage({
   params: paramsPromise,
   searchParams: searchParamsPromise,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ from?: string; lastNight?: string }>;
+  searchParams: Promise<OccupancySearchParams>;
 }) {
   const t = await getTranslations(PAGE_NAMESPACE);
   const to = await getTranslations("sites.occupancy");
@@ -35,7 +49,10 @@ export default async function CampgroundOccupancyPage({
   }
 
   const campground = campgroundResult.data;
-  const rangeResult = resolveOccupancyRangeFromSearchParams(searchParams);
+  const rangeResult = resolveOccupancyRangeFromSearchParams({
+    from: searchParams[OCCUPANCY_QUERY_FROM],
+    lastNight: searchParams[OCCUPANCY_QUERY_LAST_NIGHT],
+  });
 
   if (!rangeResult.ok) {
     const errorKey = OCCUPANCY_PARSE_REASON_MESSAGE_KEY[rangeResult.reason];
@@ -48,14 +65,10 @@ export default async function CampgroundOccupancyPage({
         />
         <p className="text-destructive">{to(`errors.${errorKey}`)}</p>
         <OccupancyRangeForm
-          from={
-            typeof searchParams.from === "string" ? searchParams.from : ""
-          }
-          lastNight={
-            typeof searchParams.lastNight === "string"
-              ? searchParams.lastNight
-              : ""
-          }
+          from={firstSearchParam(searchParams[OCCUPANCY_QUERY_FROM])}
+          lastNight={firstSearchParam(
+            searchParams[OCCUPANCY_QUERY_LAST_NIGHT],
+          )}
         />
         <Link
           href={routes.platformAdmin.campgroundView(params.id)}
@@ -70,6 +83,7 @@ export default async function CampgroundOccupancyPage({
   const occupancyResult = await getCampgroundOccupancy(
     params.id,
     rangeResult,
+    campground.currency,
   );
 
   if (!occupancyResult.success) {

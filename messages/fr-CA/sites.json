@@ -177,16 +177,16 @@
     "lastNightLabel": "Dernière nuit",
     "applyRange": "Afficher l'occupation",
     "summaryTitle": "Totaux du camping",
-    "summaryHint": "Nuits en demi-ouvert du {first} au {last} (mêmes règles de calendrier que les réservations).",
+    "summaryHint": "Nuits du {first} au {last} inclusivement (départ le lendemain de la dernière nuit). Le mois par défaut utilise l'UTC, comme le calendrier du camping.",
     "siteCount": "Emplacements",
     "nightCount": "Nuits dans la plage",
     "capacity": "Capacité (nuits-emplacement)",
     "booked": "Nuits réservées (confirmées)",
-    "pending": "Nuits en attente (holds)",
+    "pending": "Nuits en attente (holds actifs)",
     "blocked": "Nuits bloquées",
     "occupancyRate": "Taux d'occupation",
-    "revenue": "Revenus confirmés (proratisés)",
-    "formulaNote": "Taux d'occupation = nuits réservées ÷ capacité. Les revenus proratisent le total de chaque réservation confirmée selon les nuits qui chevauchent la plage. Graphiques et export CSV plus tard.",
+    "revenue": "Revenus confirmés (approx.)",
+    "formulaNote": "Taux d'occupation = nuits réservées ÷ capacité (emplacements actuels × nuits — la capacité historique par durée de vie d'emplacement viendra plus tard). Les revenus sont proratisés uniformément sur le séjour (approximation; pas le tarif par nuit). Les holds expirés sont exclus. Graphiques et export CSV plus tard.",
     "bySiteTitle": "Par emplacement",
     "noSites": "Ce camping n'a pas encore d'emplacements.",
     "colSite": "Emplacement",
@@ -288,7 +288,7 @@
   "AdminCampgroundOccupancyPage": {
     "pageHeader": {
       "title": "Occupation — {name}",
-      "description": "Occupation brute en nuits-emplacement et revenus confirmés pour une plage de dates."
+      "description": "Occupation brute en nuits-emplacement et revenus confirmés approximatifs pour une plage de dates (mois par défaut en UTC)."
     },
     "meta": {
       "title": "Occupation du camping | Administration | Campy",

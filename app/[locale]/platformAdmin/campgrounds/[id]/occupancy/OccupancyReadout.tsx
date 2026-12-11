@@ -4,7 +4,7 @@ import type {
 } from "@/data/campgrounds/get-campground-occupancy";
 import { formatOccupancyPercent } from "@/lib/campground-occupancy";
 import { resolveCampgroundPriceCurrency } from "@/lib/campground-price";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 
 type Props = {
   summary: CampgroundOccupancySummary;
@@ -27,6 +27,12 @@ function formatMoney(
   }).format(amount);
 }
 
+/** Interpret YYYY-MM-DD as a UTC calendar date for locale display. */
+function utcDateFromIso(iso: string): Date {
+  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
 export default async function OccupancyReadout({
   summary,
   sites,
@@ -35,15 +41,24 @@ export default async function OccupancyReadout({
 }: Props) {
   const t = await getTranslations("sites.occupancy");
   const locale = await getLocale();
+  const format = await getFormatter();
   const money = (n: number) => formatMoney(n, summary.currency, locale);
   const pct = (rate: number | null) => formatOccupancyPercent(rate, locale);
+  const dateLabel = (iso: string) =>
+    format.dateTime(utcDateFromIso(iso), {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    });
 
   return (
     <div className="space-y-8">
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">{t("summaryTitle")}</h2>
         <p className="text-sm text-muted-foreground">
-          {t("summaryHint", { first: firstNight, last: lastNight })}
+          {t("summaryHint", {
+            first: dateLabel(firstNight),
+            last: dateLabel(lastNight),
+          })}
         </p>
         <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-sm">
           <div>
