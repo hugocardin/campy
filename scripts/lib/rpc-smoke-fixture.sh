@@ -145,11 +145,15 @@ rpc_smoke_boot_local_postgis() {
   fi
 
   # Trap before run so a failed create/publish still cleans up.
+  # INT/TERM must exit (EXIT then cleans once); a shared handler that only
+  # cleans would let the readiness loop continue after Ctrl-C.
   rpc_smoke_cleanup_container() {
     # shellcheck disable=SC2086
     ${RPC_SMOKE_DOCKER:-docker} rm -f "${RPC_SMOKE_CONTAINER_NAME:-}" >/dev/null 2>&1 || true
   }
-  trap rpc_smoke_cleanup_container EXIT INT TERM
+  trap rpc_smoke_cleanup_container EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 
   echo "Starting $image as $RPC_SMOKE_CONTAINER_NAME (ephemeral host port)…"
   # shellcheck disable=SC2086

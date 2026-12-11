@@ -380,14 +380,16 @@ BEGIN
     RAISE EXCEPTION 'anon role should be denied EXECUTE';
   EXCEPTION
     WHEN insufficient_privilege THEN
-      NULL;
+      -- insufficient_privilege IS 42501 — must distinguish REVOKE vs park_ops.
+      GET STACKED DIAGNOSTICS err_msg = MESSAGE_TEXT;
+      IF err_msg = 'park_ops required'
+         OR err_msg NOT LIKE 'permission denied for function%' THEN
+        RAISE EXCEPTION
+          'anon want permission denied for function, got %', err_msg;
+      END IF;
     WHEN OTHERS THEN
       GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
-      IF err_state = '42501' AND err_msg IS DISTINCT FROM 'park_ops required' THEN
-        NULL; -- permission denied for function
-      ELSE
-        RAISE EXCEPTION 'anon denial unexpected % / %', err_state, err_msg;
-      END IF;
+      RAISE EXCEPTION 'anon denial unexpected % / %', err_state, err_msg;
   END;
 
   -- Stranger denied.

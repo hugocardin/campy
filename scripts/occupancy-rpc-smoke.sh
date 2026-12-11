@@ -28,7 +28,9 @@
 #                      (seed + ROLLBACK). Do NOT use SEARCH_RPC_SMOKE_DATABASE_URL
 #                      (read-only guest login). Generic $DATABASE_URL is ignored
 #                      unless --allow-database-url is passed. Non-local hosts
-#                      require --allow-remote.
+#                      require --allow-remote (DSN parse + inet_server_addr).
+#                      OCCUPANCY_RPC_SMOKE_LOCAL_DATABASE_URL (--local escape)
+#                      uses the same local/search_smoke guards.
 #
 # Note: Campy migrations are not an empty-DB bootstrap. Local CI reuses the
 # search-rpc schema fixture, then applies branch migrations after the watermark
@@ -90,25 +92,75 @@ run_smoke_sql() {
   echo "occupancy RPC smoke passed (park_ops auth × mid/after/edge/grace/fallback)."
 }
 
-url_host_is_local() {
+refuse_search_smoke_url() {
+  local db_url="$1"
+  if [[ "${db_url}" == *"search_smoke"* ]] \
+    || [[ -n "${SEARCH_RPC_SMOKE_DATABASE_URL:-}" && "$db_url" == "$SEARCH_RPC_SMOKE_DATABASE_URL" ]]; then
+    echo "Refusing search_smoke / SEARCH_RPC_SMOKE_DATABASE_URL for occupancy smoke (needs writable park_ops seed)." >&2
+    exit 1
+  fi
+}
+
+# Reject URLs that look local in authority but override via query/hostaddr.
+url_dsn_looks_local() {
   python3 - <<'PY' "$1"
 import sys, re
-from urllib.parse import urlparse, unquote
+from urllib.parse import urlparse, parse_qs, unquote
+
 u = sys.argv[1]
-host = None
+local = {"127.0.0.1", "localhost", "::1"}
+
+def bad(msg: str) -> None:
+    print(msg, file=sys.stderr)
+    raise SystemExit(1)
+
 if "://" in u:
-    host = urlparse(u).hostname
+    p = urlparse(u)
+    qs = parse_qs(p.query)
+    if "host" in qs or "hostaddr" in qs:
+        bad("URL query host/hostaddr overrides authority — refuse without --allow-remote")
+    host = p.hostname
 else:
+    if re.search(r"(?i)\bhostaddr\s*=", u):
+        bad("keyword DSN hostaddr present — refuse without --allow-remote")
     m = re.search(r"(?i)\bhost\s*=\s*([^\s]+)", u)
-    if m:
-        host = unquote(m.group(1).strip("'\"")).strip("[]")
-if host in ("127.0.0.1", "localhost", "::1"):
+    host = unquote(m.group(1).strip("'\"").strip("[]")) if m else None
+
+if host in local:
     raise SystemExit(0)
-raise SystemExit(1)
+bad(f"host {host!r} is not loopback")
 PY
 }
 
+# After connect: require unix socket (NULL) or loopback inet_server_addr.
+assert_connected_server_is_local() {
+  local db_url="$1"
+  local addr
+  addr="$(psql "$db_url" -v ON_ERROR_STOP=1 -Atc \
+    "SELECT COALESCE(host(inet_server_addr()), '')")"
+  case "$addr" in
+    ""|127.0.0.1|::1) return 0 ;;
+    *)
+      echo "Connected server addr '$addr' is not local; pass --allow-remote for a dedicated smoke DB." >&2
+      exit 1
+      ;;
+  esac
+}
+
+guard_writable_smoke_url() {
+  local db_url="$1"
+  refuse_search_smoke_url "$db_url"
+  if (( ALLOW_REMOTE == 0 )); then
+    url_dsn_looks_local "$db_url"
+    assert_connected_server_is_local "$db_url"
+  fi
+}
+
 run_local() {
+  if [[ -n "${OCCUPANCY_RPC_SMOKE_LOCAL_DATABASE_URL:-}" ]]; then
+    # Escape hatch must still be a throwaway local DB (same guards as --live).
+    guard_writable_smoke_url "$OCCUPANCY_RPC_SMOKE_LOCAL_DATABASE_URL"
+  fi
   rpc_smoke_boot_local_postgis \
     "$POSTGIS_IMAGE" \
     "$CONTAINER_NAME" \
@@ -152,17 +204,7 @@ run_live() {
     exit 1
   fi
 
-  if [[ "${db_url}" == *"search_smoke"* ]] || [[ -n "${SEARCH_RPC_SMOKE_DATABASE_URL:-}" && "$db_url" == "$SEARCH_RPC_SMOKE_DATABASE_URL" ]]; then
-    echo "Refusing search_smoke / SEARCH_RPC_SMOKE_DATABASE_URL for occupancy smoke (needs writable park_ops seed)." >&2
-    exit 1
-  fi
-
-  if (( ALLOW_REMOTE == 0 )) && ! url_host_is_local "$db_url"; then
-    echo "Refusing non-local --live host without --allow-remote (seed inserts take locks / fire triggers)." >&2
-    echo "Pass --allow-remote only for a dedicated writable smoke DB." >&2
-    exit 1
-  fi
-
+  guard_writable_smoke_url "$db_url"
   run_smoke_sql "$db_url" "$db_source"
 }
 
