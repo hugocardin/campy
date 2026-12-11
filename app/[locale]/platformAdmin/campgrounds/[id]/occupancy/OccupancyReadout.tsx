@@ -120,6 +120,9 @@ export default async function OccupancyReadout({
                 <tr className="border-b text-left">
                   <th className="py-2 pr-3 font-medium">{t("colSite")}</th>
                   <th className="py-2 pr-3 font-medium tabular-nums">
+                    {t("colCapacity")}
+                  </th>
+                  <th className="py-2 pr-3 font-medium tabular-nums">
                     {t("colBooked")}
                   </th>
                   <th className="py-2 pr-3 font-medium tabular-nums">
@@ -140,6 +143,9 @@ export default async function OccupancyReadout({
                 {sites.map((row) => (
                   <tr key={row.siteId} className="border-b border-border/60">
                     <td className="py-2 pr-3">{row.siteName}</td>
+                    <td className="py-2 pr-3 tabular-nums">
+                      {row.capacityNights}
+                    </td>
                     <td className="py-2 pr-3 tabular-nums">
                       {row.bookedSiteNights}
                     </td>

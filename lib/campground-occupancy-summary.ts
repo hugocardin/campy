@@ -8,8 +8,8 @@ import type { OccupancyRange } from "@/lib/campground-occupancy";
 export type OccupancySiteRow = {
   siteId: string;
   siteName: string;
-  /** Capacity site-nights in range (clamped to nights on/after site created_at). */
-  nightCount: number;
+  /** Capacity site-nights in range (lifetime-clamped; SQL `capacity_site_nights`). */
+  capacityNights: number;
   bookedSiteNights: number;
   pendingSiteNights: number;
   blockedSiteNights: number;
@@ -23,6 +23,7 @@ export type OccupancySummary = {
   rangeTo: string;
   currency: string;
   siteCount: number;
+  /** Calendar nights in the requested window (`range.nights`). */
   nightCount: number;
   capacitySiteNights: number;
   bookedSiteNights: number;
@@ -48,7 +49,7 @@ export function summarizeOccupancySites(options: {
     sites.reduce((n, s) => n + s.revenueConfirmed, 0),
   );
   // Sum per-site capacity (lifetime-clamped), not siteCount × window nights.
-  const capacitySiteNights = sites.reduce((n, s) => n + s.nightCount, 0);
+  const capacitySiteNights = sites.reduce((n, s) => n + s.capacityNights, 0);
 
   return {
     campgroundId,
