@@ -6,8 +6,8 @@ import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/utils";
 import { Plus } from "lucide-react";
+import { Link } from "@/i18n/navigation";
 import { getTranslations } from "next-intl/server";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import SitesClient from "./SitesClient";

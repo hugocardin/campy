@@ -32,8 +32,8 @@ import {
   isAvailabilityParseReason,
   parseIsoToUtcDate,
 } from "@/lib/site-availability-ui";
+import { Link } from "@/i18n/navigation";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
-import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState, useTransition } from "react";
 
