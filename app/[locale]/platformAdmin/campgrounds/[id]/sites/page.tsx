@@ -32,7 +32,7 @@ export default async function CampgroundEditPage({
   ]);
 
   if (!campgroundresult.success || !sitesResult.success) {
-    redirect({
+    return redirect({
       href: routes.platformAdmin.campgroundView(params.id),
       locale,
     });

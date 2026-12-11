@@ -23,7 +23,7 @@ export default async function CampgroundsAdminPage() {
 
   const auth = await requireParkOpsSession();
   if (!auth.success) {
-    redirect({
+    return redirect({
       href:
         auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
           ? routes.auth()
@@ -35,7 +35,7 @@ export default async function CampgroundsAdminPage() {
   const campgroundsresult = await getCampgroundsAdmin();
 
   if (!campgroundsresult.success) {
-    redirect({
+    return redirect({
       href: auth.data.isPlatformAdmin
         ? routes.platformAdmin.root()
         : routes.home(),
