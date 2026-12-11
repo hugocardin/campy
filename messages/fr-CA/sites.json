@@ -288,7 +288,7 @@
   "AdminCampgroundOccupancyPage": {
     "pageHeader": {
       "title": "Occupation — {name}",
-      "description": "Occupation brute en nuits-emplacement et revenus confirmés approximatifs pour une plage de dates (mois par défaut en UTC)."
+      "description": "Occupation brute en nuits-emplacement et revenus confirmés approximatifs pour une plage de dates (mois par défaut dans le fuseau du camping/opérateur)."
     },
     "meta": {
       "title": "Occupation du camping | Administration | Campy",

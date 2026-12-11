@@ -288,7 +288,7 @@
   "AdminCampgroundOccupancyPage": {
     "pageHeader": {
       "title": "Occupancy — {name}",
-      "description": "Raw site-night occupancy and approximate confirmed revenue for a chosen date range (default month in UTC)."
+      "description": "Raw site-night occupancy and approximate confirmed revenue for a chosen date range (default month in the park/operator timezone)."
     },
     "meta": {
       "title": "Park occupancy | Admin | Campy",

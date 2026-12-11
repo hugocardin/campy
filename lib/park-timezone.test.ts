@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  OPERATOR_FALLBACK_TIME_ZONE,
+  isValidIanaTimeZone,
+  resolveParkTimeZone,
+  zonedCalendarNow,
+} from "./park-timezone";
+
+describe("resolveParkTimeZone", () => {
+  it("uses a valid park timezone when provided", () => {
+    assert.equal(
+      resolveParkTimeZone("America/Vancouver"),
+      "America/Vancouver",
+    );
+  });
+
+  it("falls back to the operator zone when park TZ is missing or invalid", () => {
+    assert.equal(resolveParkTimeZone(null), OPERATOR_FALLBACK_TIME_ZONE);
+    assert.equal(resolveParkTimeZone(undefined), OPERATOR_FALLBACK_TIME_ZONE);
+    assert.equal(resolveParkTimeZone(""), OPERATOR_FALLBACK_TIME_ZONE);
+    assert.equal(resolveParkTimeZone("Not/AZone"), OPERATOR_FALLBACK_TIME_ZONE);
+    assert.equal(OPERATOR_FALLBACK_TIME_ZONE, "America/Toronto");
+  });
+});
+
+describe("isValidIanaTimeZone", () => {
+  it("accepts IANA ids and rejects junk", () => {
+    assert.equal(isValidIanaTimeZone("America/Toronto"), true);
+    assert.equal(isValidIanaTimeZone("UTC"), true);
+    assert.equal(isValidIanaTimeZone("nope"), false);
+  });
+});
+
+describe("zonedCalendarNow", () => {
+  it("keeps the local calendar day on the last evening of a Canadian month", () => {
+    // 2026-03-31 23:30 America/Toronto = 2026-04-01 03:30 UTC
+    const instant = new Date("2026-04-01T03:30:00.000Z");
+    const zoned = zonedCalendarNow("America/Toronto", instant);
+    assert.equal(zoned.getUTCFullYear(), 2026);
+    assert.equal(zoned.getUTCMonth(), 2); // March
+    assert.equal(zoned.getUTCDate(), 31);
+  });
+
+  it("uses the Vancouver calendar day west of Toronto", () => {
+    // 2026-03-31 21:30 America/Vancouver = 2026-04-01 04:30 UTC
+    const instant = new Date("2026-04-01T04:30:00.000Z");
+    const zoned = zonedCalendarNow("America/Vancouver", instant);
+    assert.equal(zoned.getUTCFullYear(), 2026);
+    assert.equal(zoned.getUTCMonth(), 2);
+    assert.equal(zoned.getUTCDate(), 31);
+  });
+});

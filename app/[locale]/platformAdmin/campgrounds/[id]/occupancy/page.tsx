@@ -49,6 +49,8 @@ export default async function CampgroundOccupancyPage({
   }
 
   const campground = campgroundResult.data;
+  // No campgrounds.timezone column yet → operator fallback America/Toronto.
+  // When a park TZ column exists, pass it as options.parkTimeZone.
   const rangeResult = resolveOccupancyRangeFromSearchParams({
     from: searchParams[OCCUPANCY_QUERY_FROM],
     lastNight: searchParams[OCCUPANCY_QUERY_LAST_NIGHT],

@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  defaultOccupancyRangeUtc,
+  defaultOccupancyRange,
   formatOccupancyPercent,
   OCCUPANCY_MAX_NIGHTS,
   overlapNights,
   parseOccupancyRange,
   resolveOccupancyRangeFromSearchParams,
 } from "./campground-occupancy";
+import { OPERATOR_FALLBACK_TIME_ZONE } from "./park-timezone";
 import { addUtcDays } from "./site-availability-blocks";
 
-describe("defaultOccupancyRangeUtc", () => {
-  it("uses the UTC calendar month", () => {
-    const range = defaultOccupancyRangeUtc(
+describe("defaultOccupancyRange", () => {
+  it("uses the calendar month of the injected now (UTC getters)", () => {
+    const range = defaultOccupancyRange(
       new Date(Date.UTC(2026, 2, 15, 12, 0, 0)),
     );
     assert.equal(range.from, "2026-03-01");
@@ -57,6 +58,37 @@ describe("resolveOccupancyRangeFromSearchParams", () => {
     assert.equal(resolved.ok, true);
     if (!resolved.ok) return;
     assert.equal("defaulted" in resolved && resolved.defaulted, true);
+  });
+
+  it("defaults to the park/operator local month on a Canadian month-end evening", () => {
+    // 2026-03-31 23:30 America/Toronto = 2026-04-01 03:30 UTC — UTC month would be April.
+    const resolved = resolveOccupancyRangeFromSearchParams(
+      {},
+      {
+        parkTimeZone: null,
+        now: new Date("2026-04-01T03:30:00.000Z"),
+      },
+    );
+    assert.equal(resolved.ok, true);
+    if (!resolved.ok) return;
+    assert.equal(resolved.from, "2026-03-01");
+    assert.equal(resolved.lastNight, "2026-03-31");
+    assert.equal(OPERATOR_FALLBACK_TIME_ZONE, "America/Toronto");
+  });
+
+  it("prefers an explicit park timezone over the operator fallback", () => {
+    // Still March in Vancouver; would already be April in UTC.
+    const resolved = resolveOccupancyRangeFromSearchParams(
+      {},
+      {
+        parkTimeZone: "America/Vancouver",
+        now: new Date("2026-04-01T04:30:00.000Z"),
+      },
+    );
+    assert.equal(resolved.ok, true);
+    if (!resolved.ok) return;
+    assert.equal(resolved.from, "2026-03-01");
+    assert.equal(resolved.lastNight, "2026-03-31");
   });
 
   it("requires both params when either is present", () => {
