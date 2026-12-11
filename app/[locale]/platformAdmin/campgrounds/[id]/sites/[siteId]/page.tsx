@@ -4,7 +4,8 @@ import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin
 import { getAmenitiesForSite } from "@/data/sites/get-site-amenities";
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/utils";
-import { redirect } from "next/navigation";
+import { redirect } from "@/i18n/navigation";
+import { getLocale } from "next-intl/server";
 import { Suspense } from "react";
 import { SiteHeader } from "./SiteHeader";
 import SiteViewClient from "./SiteViewClient";
@@ -18,6 +19,7 @@ export default async function SiteViewPage({
 }: {
   params: Promise<{ id: string; siteId: string }>;
 }) {
+  const locale = await getLocale();
   const params = await paramsPromise;
 
   const [campgroundresult, siteResult, amenitiesResult] = await Promise.all([
@@ -31,7 +33,10 @@ export default async function SiteViewPage({
     !siteResult.success ||
     !amenitiesResult.success
   ) {
-    redirect(routes.platformAdmin.campgroundSiteView(params.id, params.siteId));
+    return redirect({
+      href: routes.platformAdmin.campgroundSites(params.id),
+      locale,
+    });
   }
 
   const campground = campgroundresult.data!;

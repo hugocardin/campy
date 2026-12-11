@@ -1,7 +1,7 @@
 "use client";
 
 import { AmenityCategory } from "@/entities/amenity-categories";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { useState } from "react";
 
 import {

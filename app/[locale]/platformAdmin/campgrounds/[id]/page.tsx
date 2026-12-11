@@ -5,7 +5,8 @@ import { DbErrorCode } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { requireParkOpsSession } from "@/lib/supabase/require-park-ops";
 import { generatePageMetadata } from "@/lib/utils";
-import { redirect } from "next/navigation";
+import { redirect } from "@/i18n/navigation";
+import { getLocale } from "next-intl/server";
 import { Suspense } from "react";
 import CampgroundClient from "./CampgroundClient";
 import { CampgroundHeader } from "./CampgroundHeader";
@@ -19,15 +20,18 @@ export default async function CampgroundDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const locale = await getLocale();
   const params = await paramsPromise;
   // Ownership gated by [id]/layout.tsx; session cached with layout lookup.
   const auth = await requireParkOpsSession();
   if (!auth.success) {
-    redirect(
-      auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
-        ? routes.auth()
-        : routes.home(),
-    );
+    return redirect({
+      href:
+        auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
+          ? routes.auth()
+          : routes.home(),
+      locale,
+    });
   }
 
   const [campgroundResult, amenitiesResult] = await Promise.all([
@@ -36,7 +40,10 @@ export default async function CampgroundDetailPage({
   ]);
 
   if (!campgroundResult.success || !amenitiesResult.success) {
-    redirect(routes.platformAdmin.campgrounds());
+    return redirect({
+      href: routes.platformAdmin.campgrounds(),
+      locale,
+    });
   }
 
   const campground = campgroundResult.data!;

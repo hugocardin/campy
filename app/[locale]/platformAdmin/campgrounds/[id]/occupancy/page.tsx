@@ -1,7 +1,7 @@
 import { BackHeader } from "@/components/layout/back-header";
 import { getCampgroundOccupancy } from "@/data/campgrounds/get-campground-occupancy";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
-import { Link } from "@/i18n/navigation";
+import { Link, redirect } from "@/i18n/navigation";
 import {
   OCCUPANCY_PARSE_REASON_MESSAGE_KEY,
   OCCUPANCY_QUERY_FROM,
@@ -11,8 +11,7 @@ import {
 import { resolveParkTimeZone } from "@/lib/park-timezone";
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/utils";
-import { getTranslations } from "next-intl/server";
-import { redirect } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
 import OccupancyRangeForm from "./OccupancyRangeForm";
 import OccupancyReadout from "./OccupancyReadout";
 
@@ -40,13 +39,17 @@ export default async function CampgroundOccupancyPage({
   searchParams: Promise<OccupancySearchParams>;
 }) {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const locale = await getLocale();
   const to = await getTranslations("sites.occupancy");
   const params = await paramsPromise;
   const searchParams = await searchParamsPromise;
 
   const campgroundResult = await getCampgroundAdminById(params.id);
   if (!campgroundResult.success) {
-    redirect(routes.platformAdmin.campgrounds());
+    return redirect({
+      href: routes.platformAdmin.campgrounds(),
+      locale,
+    });
   }
 
   const campground = campgroundResult.data;

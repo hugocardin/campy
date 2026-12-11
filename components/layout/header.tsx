@@ -1,11 +1,10 @@
 "use client";
 
 import { signOutAction } from "@/app/actions/auth";
-import { usePathname } from "@/i18n/navigation";
+import { Link, usePathname } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { User } from "@supabase/supabase-js";
 import Image from "next/image";
-import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";

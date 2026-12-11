@@ -11,8 +11,8 @@ import {
 import { routes } from "@/lib/routes";
 import { requireSupportAdmin } from "@/lib/supabase/require-support-admin";
 import { generatePageMetadata } from "@/lib/utils";
-import { getTranslations } from "next-intl/server";
-import { redirect } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 import FlaggedReviewsClient from "./FlaggedReviewsClient";
 
 const PAGE_NAMESPACE = "flaggedReviews.AdminFlaggedReviewsPage" as const;
@@ -21,16 +21,19 @@ export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
 
 export default async function FlaggedReviewsAdminPage() {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const locale = await getLocale();
   const tc = await getTranslations("common");
   const t_errors = await getTranslations("errors");
 
   const auth = await requireSupportAdmin();
   if (!auth.success) {
-    redirect(
-      auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
-        ? routes.auth()
-        : routes.home(),
-    );
+    return redirect({
+      href:
+        auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
+          ? routes.auth()
+          : routes.home(),
+      locale,
+    });
   }
 
   const flagsResult = await getOpenFlaggedReviews();
