@@ -122,7 +122,7 @@
     "bulk": {
       "manage": "Calendar",
       "calendarTitle": "Park availability calendar",
-      "calendarHint": "Owner/admin blocks across sites for the selected month (UTC). Bookings are not shown here yet (occupancy comes later). Open a site name for single-site edits. Days before the loaded range are greyed as not loaded.",
+      "calendarHint": "Owner/admin blocks across sites for the selected month (UTC). Bookings are not shown on this calendar — open Occupancy for site-night totals. Open a site name for single-site edits. Days before the loaded range are greyed as not loaded.",
       "prevMonth": "Previous month",
       "nextMonth": "Next month",
       "siteColumn": "Site",
@@ -168,6 +168,40 @@
         "overlapSites": "{count, plural, one {# site already has a blocked range in these dates} other {# sites already have a blocked range in these dates}}: {sites}",
         "bookingSites": "{count, plural, one {# site already has a pending or confirmed booking in these dates} other {# sites already have a pending or confirmed booking in these dates}}: {sites}"
       }
+    }
+  },
+
+  "occupancy": {
+    "manage": "Occupancy",
+    "fromLabel": "First night",
+    "lastNightLabel": "Last night",
+    "applyRange": "Show occupancy",
+    "summaryTitle": "Park totals",
+    "summaryHint": "Half-open nights from {first} through {last} (same calendar rules as bookings).",
+    "siteCount": "Sites",
+    "nightCount": "Nights in range",
+    "capacity": "Capacity (site-nights)",
+    "booked": "Booked site-nights (confirmed)",
+    "pending": "Pending site-nights (holds)",
+    "blocked": "Blocked site-nights",
+    "occupancyRate": "Occupancy rate",
+    "revenue": "Confirmed revenue (pro-rated)",
+    "formulaNote": "Occupancy rate = booked site-nights ÷ capacity. Revenue pro-rates each confirmed booking's total by overlapping nights. Charts and CSV export come later.",
+    "bySiteTitle": "By site",
+    "noSites": "This park has no sites yet.",
+    "colSite": "Site",
+    "colBooked": "Booked",
+    "colPending": "Pending",
+    "colBlocked": "Blocked",
+    "colRate": "Occupancy",
+    "colRevenue": "Revenue",
+    "loadError": "Couldn't load occupancy for this park. Try again.",
+    "loadErrorBack": "Back to campground",
+    "errors": {
+      "invalidFrom": "Enter a valid first night.",
+      "invalidLast": "Enter a valid last night.",
+      "range": "Last night must be on or after the first night.",
+      "tooLong": "That range is too long (max 366 nights). Narrow the dates and try again."
     }
   },
 
@@ -248,6 +282,17 @@
     "meta": {
       "title": "Park availability | Admin | Campy",
       "description": "Bulk manage blocked dates for a campground"
+    }
+  },
+
+  "AdminCampgroundOccupancyPage": {
+    "pageHeader": {
+      "title": "Occupancy — {name}",
+      "description": "Raw site-night occupancy and confirmed revenue for a chosen date range."
+    },
+    "meta": {
+      "title": "Park occupancy | Admin | Campy",
+      "description": "Occupancy totals for a campground"
     }
   },
 

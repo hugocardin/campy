@@ -120,5 +120,8 @@ export const routes = {
     /** Park-level bulk availability / calendar (E2). */
     campgroundAvailability: (id: string) =>
       `/platformAdmin/campgrounds/${id}/availability`,
+    /** Park occupancy analytics stub (E3). */
+    campgroundOccupancy: (id: string) =>
+      `/platformAdmin/campgrounds/${id}/occupancy`,
   },
 } as const;

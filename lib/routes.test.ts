@@ -92,3 +92,13 @@ describe("routes.platformAdmin.campgroundAvailability", () => {
     );
   });
 });
+
+describe("routes.platformAdmin.campgroundOccupancy", () => {
+  it("is the park occupancy analytics stub (E3)", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    assert.equal(
+      routes.platformAdmin.campgroundOccupancy(id),
+      `/platformAdmin/campgrounds/${id}/occupancy`,
+    );
+  });
+});
