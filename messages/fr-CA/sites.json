@@ -122,7 +122,7 @@
     "bulk": {
       "manage": "Calendrier",
       "calendarTitle": "Calendrier de disponibilité du camping",
-      "calendarHint": "Blocages propriétaire/admin par emplacement pour le mois sélectionné (UTC). Les réservations ne s'affichent pas encore ici (l'occupation viendra plus tard). Ouvrez un nom d'emplacement pour les modifications unitaires. Les jours avant la plage chargée sont grisés comme non chargés.",
+      "calendarHint": "Blocages propriétaire/admin par emplacement pour le mois sélectionné (UTC). Les réservations n'apparaissent pas sur ce calendrier — ouvrez Occupation pour les totaux de nuits. Ouvrez un nom d'emplacement pour les modifications unitaires. Les jours avant la plage chargée sont grisés comme non chargés.",
       "prevMonth": "Mois précédent",
       "nextMonth": "Mois suivant",
       "siteColumn": "Emplacement",
@@ -168,6 +168,40 @@
         "overlapSites": "{count, plural, one {# emplacement a déjà une plage bloquée sur ces dates} many {# emplacements ont déjà une plage bloquée sur ces dates} other {# emplacements ont déjà une plage bloquée sur ces dates}}\u00A0: {sites}",
         "bookingSites": "{count, plural, one {# emplacement a déjà une réservation en attente ou confirmée sur ces dates} many {# emplacements ont déjà une réservation en attente ou confirmée sur ces dates} other {# emplacements ont déjà une réservation en attente ou confirmée sur ces dates}}\u00A0: {sites}"
       }
+    }
+  },
+
+  "occupancy": {
+    "manage": "Occupation",
+    "fromLabel": "Première nuit",
+    "lastNightLabel": "Dernière nuit",
+    "applyRange": "Afficher l'occupation",
+    "summaryTitle": "Totaux du camping",
+    "summaryHint": "Nuits du {first} au {last} inclusivement (départ le lendemain de la dernière nuit).",
+    "siteCount": "Emplacements",
+    "nightCount": "Nuits dans la plage",
+    "capacity": "Capacité (nuits-emplacement)",
+    "booked": "Nuits réservées (confirmées)",
+    "pending": "Nuits en attente (holds actifs)",
+    "blocked": "Nuits bloquées",
+    "occupancyRate": "Taux d'occupation",
+    "revenue": "Revenus confirmés (approx.)",
+    "formulaNote": "Taux d'occupation = nuits réservées ÷ capacité (emplacements actuels × nuits — la capacité historique par durée de vie d'emplacement viendra plus tard). Les revenus sont proratisés uniformément sur le séjour (approximation; pas le tarif par nuit). Les holds expirés sont exclus. Graphiques et export CSV plus tard.",
+    "bySiteTitle": "Par emplacement",
+    "noSites": "Ce camping n'a pas encore d'emplacements.",
+    "colSite": "Emplacement",
+    "colBooked": "Réservées",
+    "colPending": "En attente",
+    "colBlocked": "Bloquées",
+    "colRate": "Occupation",
+    "colRevenue": "Revenus",
+    "loadError": "Impossible de charger l'occupation pour ce camping. Réessayez.",
+    "loadErrorBack": "Retour au camping",
+    "errors": {
+      "invalidFrom": "Entrez une première nuit valide.",
+      "invalidLast": "Entrez une dernière nuit valide.",
+      "range": "La dernière nuit doit être le même jour ou après la première nuit.",
+      "tooLong": "Cette plage est trop longue (max. 366 nuits). Resserrez les dates et réessayez."
     }
   },
 
@@ -248,6 +282,17 @@
     "meta": {
       "title": "Disponibilité du camping | Administration | Campy",
       "description": "Gérer en lot les dates bloquées d'un camping"
+    }
+  },
+
+  "AdminCampgroundOccupancyPage": {
+    "pageHeader": {
+      "title": "Occupation — {name}",
+      "description": "Occupation brute en nuits-emplacement et revenus confirmés approximatifs pour une plage de dates (mois par défaut en UTC)."
+    },
+    "meta": {
+      "title": "Occupation du camping | Administration | Campy",
+      "description": "Totaux d'occupation d'un camping"
     }
   },
 

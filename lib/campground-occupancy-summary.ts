@@ -1,0 +1,76 @@
+/**
+ * Derive park occupancy totals from per-site rows (E3).
+ * Keeps the UI on one RPC snapshot so park totals match the table.
+ */
+
+import type { OccupancyRange } from "@/lib/campground-occupancy";
+
+export type OccupancySiteRow = {
+  siteId: string;
+  siteName: string;
+  nightCount: number;
+  bookedSiteNights: number;
+  pendingSiteNights: number;
+  blockedSiteNights: number;
+  occupancyRate: number | null;
+  revenueConfirmed: number;
+};
+
+export type OccupancySummary = {
+  campgroundId: string;
+  rangeFrom: string;
+  rangeTo: string;
+  currency: string;
+  siteCount: number;
+  nightCount: number;
+  capacitySiteNights: number;
+  bookedSiteNights: number;
+  pendingSiteNights: number;
+  blockedSiteNights: number;
+  occupancyRate: number | null;
+  revenueConfirmed: number;
+};
+
+export function summarizeOccupancySites(options: {
+  campgroundId: string;
+  currency: string;
+  range: OccupancyRange;
+  sites: OccupancySiteRow[];
+}): OccupancySummary {
+  const { campgroundId, currency, range, sites } = options;
+  const siteCount = sites.length;
+  const nightCount = range.nights;
+  const bookedSiteNights = sites.reduce((n, s) => n + s.bookedSiteNights, 0);
+  const pendingSiteNights = sites.reduce((n, s) => n + s.pendingSiteNights, 0);
+  const blockedSiteNights = sites.reduce((n, s) => n + s.blockedSiteNights, 0);
+  const revenueConfirmed = roundMoney(
+    sites.reduce((n, s) => n + s.revenueConfirmed, 0),
+  );
+  const capacitySiteNights = siteCount * nightCount;
+
+  return {
+    campgroundId,
+    rangeFrom: range.from,
+    rangeTo: range.toExclusive,
+    currency,
+    siteCount,
+    nightCount,
+    capacitySiteNights,
+    bookedSiteNights,
+    pendingSiteNights,
+    blockedSiteNights,
+    occupancyRate:
+      capacitySiteNights === 0
+        ? null
+        : roundRate(bookedSiteNights / capacitySiteNights),
+    revenueConfirmed,
+  };
+}
+
+function roundRate(value: number): number {
+  return Math.round(value * 10000) / 10000;
+}
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
+}
