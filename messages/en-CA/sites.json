@@ -185,8 +185,8 @@
     "pending": "Pending site-nights (live holds)",
     "blocked": "Blocked site-nights",
     "occupancyRate": "Occupancy rate",
-    "revenue": "Confirmed revenue (approx.)",
-    "formulaNote": "Occupancy rate = booked site-nights ÷ capacity. Capacity counts nights on/after each site’s created date (UTC, with a one-day grace matching booking). Deleted sites are omitted (their bookings are removed with the site). Confirmed revenue for stays that cross the range edge is attributed using the site’s current pricing rules, scaled to the booking total (lodging only — no taxes/fees yet; approximate when rules change after booking). Pending excludes expired holds. Charts and CSV export come later.",
+    "revenue": "Confirmed revenue",
+    "formulaNote": "Occupancy rate = booked site-nights ÷ capacity. Capacity counts nights on/after each site’s created date (UTC, with a one-day grace matching booking). Deleted sites are omitted (their bookings are removed with the site). Confirmed revenue for stays that cross the range edge is attributed using the booking’s create-time base price and pricing rules (plus guest count), scaled to the booking total (lodging only — no taxes/fees yet). Bookings made before snapshots existed were backfilled once from the site’s then-current prices (frozen thereafter, not true book-time). Pending excludes expired holds. Charts and CSV export come later.",
     "bySiteTitle": "By site",
     "noSites": "This park has no sites yet.",
     "colSite": "Site",
@@ -289,7 +289,7 @@
   "AdminCampgroundOccupancyPage": {
     "pageHeader": {
       "title": "Occupancy — {name}",
-      "description": "Raw site-night occupancy and approximate confirmed revenue for a chosen date range (default month in {timeZone})."
+      "description": "Raw site-night occupancy and confirmed revenue for a chosen date range (default month in {timeZone})."
     },
     "meta": {
       "title": "Park occupancy | Admin | Campy",
