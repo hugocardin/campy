@@ -7,9 +7,8 @@ import { routes } from "@/lib/routes";
 import { requireParkOpsSession } from "@/lib/supabase/require-park-ops";
 import { generatePageMetadata } from "@/lib/utils";
 import { Plus } from "lucide-react";
-import { getTranslations } from "next-intl/server";
-import Link from "next/link";
-import { redirect } from "next/navigation";
+import { Link, redirect } from "@/i18n/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import CampgroundsClient from "./CampgroundsClient";
 
@@ -20,24 +19,28 @@ export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
 export default async function CampgroundsAdminPage() {
   const t = await getTranslations(PAGE_NAMESPACE);
   const t_campgrounds = await getTranslations("campgrounds");
+  const locale = await getLocale();
 
   const auth = await requireParkOpsSession();
   if (!auth.success) {
-    redirect(
-      auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
-        ? routes.auth()
-        : routes.home(),
-    );
+    return redirect({
+      href:
+        auth.errorCode === DbErrorCode.DB_SESSION_EXPIRED
+          ? routes.auth()
+          : routes.home(),
+      locale,
+    });
   }
 
   const campgroundsresult = await getCampgroundsAdmin();
 
   if (!campgroundsresult.success) {
-    redirect(
-      auth.data.isPlatformAdmin
+    return redirect({
+      href: auth.data.isPlatformAdmin
         ? routes.platformAdmin.root()
         : routes.home(),
-    );
+      locale,
+    });
   }
 
   const campgrounds = campgroundsresult.data!;

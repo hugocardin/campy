@@ -6,9 +6,8 @@ import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/utils";
 import { Plus } from "lucide-react";
-import { getTranslations } from "next-intl/server";
-import Link from "next/link";
-import { redirect } from "next/navigation";
+import { Link, redirect } from "@/i18n/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import SitesClient from "./SitesClient";
 
@@ -23,6 +22,7 @@ export default async function CampgroundEditPage({
 }) {
   const t = await getTranslations(PAGE_NAMESPACE);
   const t_sites = await getTranslations("sites");
+  const locale = await getLocale();
 
   const params = await paramsPromise;
 
@@ -32,7 +32,10 @@ export default async function CampgroundEditPage({
   ]);
 
   if (!campgroundresult.success || !sitesResult.success) {
-    redirect(routes.platformAdmin.campgroundView(params.id));
+    return redirect({
+      href: routes.platformAdmin.campgroundView(params.id),
+      locale,
+    });
   }
 
   const campground = campgroundresult.data!;
