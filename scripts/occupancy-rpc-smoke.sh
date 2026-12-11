@@ -28,10 +28,13 @@
 #                      (seed + ROLLBACK). Do NOT use SEARCH_RPC_SMOKE_DATABASE_URL
 #                      (read-only guest login). Generic $DATABASE_URL is ignored
 #                      unless --allow-database-url is passed. Non-local hosts
-#                      require --allow-remote (DSN parse + inet_server_addr;
-#                      private/Docker-bridge server addrs OK when DSN authority
-#                      is loopback — supabase start / published Postgres).
-#                      Socket-only DSNs (postgresql:///db) count as local.
+#                      require --allow-remote (DSN parse + best-effort
+#                      inet_server_addr). When DSN authority is loopback,
+#                      private/Docker-bridge server addrs are accepted so
+#                      `supabase start` / published Postgres work; this does
+#                      NOT block SSH/port-forward tunnels to hosted DBs that
+#                      report a private VPC address. Socket-only DSNs
+#                      (postgresql:///db) count as local.
 #                      OCCUPANCY_RPC_SMOKE_LOCAL_DATABASE_URL (--local escape)
 #                      uses the same local/search_smoke guards.
 #
@@ -142,9 +145,11 @@ bad(f"host {host!r} is not loopback")
 PY
 }
 
-# After connect: unix socket (NULL), loopback, or private/Docker-bridge
-# (supabase start / published Postgres often report 172.x inside the container
-# even when the client DSN authority is 127.0.0.1). Public addresses still fail.
+# After connect: unix socket (NULL), loopback, or private/Docker-bridge.
+# supabase start / published Postgres often report 172.x inside the container
+# even when the client DSN authority is 127.0.0.1. Best-effort only: a tunnel
+# to a hosted DB that binds a private VPC address will also pass; public
+# server addresses still fail without --allow-remote.
 assert_connected_server_is_local() {
   local db_url="$1"
   local addr
