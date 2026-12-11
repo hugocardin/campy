@@ -185,8 +185,8 @@
     "pending": "Nuits en attente (holds actifs)",
     "blocked": "Nuits bloquées",
     "occupancyRate": "Taux d'occupation",
-    "revenue": "Revenus confirmés (approx.)",
-    "formulaNote": "Taux d'occupation = nuits réservées ÷ capacité. La capacité compte les nuits à partir de la date de création de chaque emplacement (UTC, avec un jour de grâce comme pour les réservations). Les emplacements supprimés sont omis (leurs réservations partent avec l'emplacement). Pour un séjour qui chevauche le bord de la plage, les revenus confirmés sont attribués selon les règles de tarification actuelles de l'emplacement, ramenées au total de la réservation (hébergement seulement — pas encore de taxes/frais; approximation si les règles changent après la réservation). Les holds expirés sont exclus. Graphiques et export CSV plus tard.",
+    "revenue": "Revenus confirmés",
+    "formulaNote": "Taux d'occupation = nuits réservées ÷ capacité. La capacité compte les nuits à partir de la date de création de chaque emplacement (UTC, avec un jour de grâce comme pour les réservations). Les emplacements supprimés sont omis (leurs réservations partent avec l'emplacement). Pour un séjour qui chevauche le bord de la plage, les revenus confirmés sont attribués selon le prix de base et les règles de tarification figés à la création de la réservation (plus le nombre de personnes), ramenés au total de la réservation (hébergement seulement — pas encore de taxes/frais). Les anciennes réservations sans instantané utilisent les règles actuelles de l'emplacement. Les holds expirés sont exclus. Graphiques et export CSV plus tard.",
     "bySiteTitle": "Par emplacement",
     "noSites": "Ce camping n'a pas encore d'emplacements.",
     "colSite": "Emplacement",
@@ -289,7 +289,7 @@
   "AdminCampgroundOccupancyPage": {
     "pageHeader": {
       "title": "Occupation — {name}",
-      "description": "Occupation brute en nuits-emplacement et revenus confirmés approximatifs pour une plage de dates (mois par défaut selon le fuseau horaire {timeZone})."
+      "description": "Occupation brute en nuits-emplacement et revenus confirmés pour une plage de dates (mois par défaut selon le fuseau horaire {timeZone})."
     },
     "meta": {
       "title": "Occupation du camping | Administration | Campy",
