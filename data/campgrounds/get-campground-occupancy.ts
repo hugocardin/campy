@@ -26,7 +26,7 @@ export type CampgroundOccupancyPayload = {
 type SiteRpcRow = {
   site_id: string;
   site_name: string;
-  night_count: number;
+  capacity_site_nights: number;
   booked_site_nights: number;
   pending_site_nights: number;
   blocked_site_nights: number;
@@ -44,7 +44,7 @@ function mapSite(row: SiteRpcRow): OccupancySiteRow {
   return {
     siteId: row.site_id,
     siteName: row.site_name,
-    nightCount: row.night_count,
+    capacityNights: row.capacity_site_nights,
     bookedSiteNights: row.booked_site_nights,
     pendingSiteNights: row.pending_site_nights,
     blockedSiteNights: row.blocked_site_nights,
@@ -54,9 +54,10 @@ function mapSite(row: SiteRpcRow): OccupancySiteRow {
 }
 
 /**
- * Park occupancy stub for park ops (E3). One DEFINER RPC
+ * Park occupancy for park ops (E3/#143). One DEFINER RPC
  * (`campground_occupancy_by_site`); park totals are derived in TS so the
- * summary and table share one snapshot.
+ * summary and table share one snapshot. Capacity and revenue rules live in SQL;
+ * TS sums per-site capacity nights + revenue.
  */
 export const getCampgroundOccupancy = cache(
   async (
