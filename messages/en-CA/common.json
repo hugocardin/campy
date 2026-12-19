@@ -27,10 +27,16 @@
   },
 
   "header": {
-    "profile": "Profile",
+    "accountMenu": "Account menu",
+    "profile": "Profile & preferences",
     "myBookings": "My bookings",
+    "savedCampgrounds": "Saved campgrounds",
+    "parkOpsDashboard": "Park ops dashboard",
     "plateformAdminDashboard": "Plateform Admin Dashboard",
-    "manageParks": "Manage parks",
-    "flaggedReviews": "Flagged reviews"
+    "flaggedReviews": "Flagged reviews",
+    "themeToggle": "Switch light or dark mode",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "localeToggle": "Change language"
   }
 }

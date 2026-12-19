@@ -16,9 +16,20 @@ export default function SignInLink() {
   const href = buildSignInHref(pathname, search ? `?${search}` : "");
 
   return (
-    <Button variant="default" size="sm" asChild>
-      <Link href={href}>
-        {t_auth("signIn")} / {t_auth("signUp")}
+    <Button
+      variant="default"
+      size="sm"
+      className="px-1.5 text-[11px] sm:px-3 sm:text-xs"
+      asChild
+    >
+      <Link
+        href={href}
+        aria-label={`${t_auth("signIn")} / ${t_auth("signUp")}`}
+      >
+        <span>
+          {t_auth("signIn")}
+          <span className="hidden sm:inline"> / {t_auth("signUp")}</span>
+        </span>
       </Link>
     </Button>
   );
@@ -28,9 +39,20 @@ export default function SignInLink() {
 export function SignInLinkFallback() {
   const t_auth = useTranslations("auth");
   return (
-    <Button variant="default" size="sm" asChild>
-      <Link href={routes.auth()}>
-        {t_auth("signIn")} / {t_auth("signUp")}
+    <Button
+      variant="default"
+      size="sm"
+      className="px-1.5 text-[11px] sm:px-3 sm:text-xs"
+      asChild
+    >
+      <Link
+        href={routes.auth()}
+        aria-label={`${t_auth("signIn")} / ${t_auth("signUp")}`}
+      >
+        <span>
+          {t_auth("signIn")}
+          <span className="hidden sm:inline"> / {t_auth("signUp")}</span>
+        </span>
       </Link>
     </Button>
   );

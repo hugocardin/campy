@@ -1,35 +1,29 @@
 "use client";
 
 import { signOutAction } from "@/app/actions/auth";
-import { Link, usePathname } from "@/i18n/navigation";
+import { usePathname } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { User } from "@supabase/supabase-js";
-import Image from "next/image";
 import { useEffect, useRef, useState, useTransition } from "react";
 
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import HeaderAccountMenu from "@/components/layout/HeaderAccountMenu";
+import HeaderBrand from "@/components/layout/HeaderBrand";
 import SignInLink, { SignInLinkFallback } from "@/components/layout/SignInLink";
-import { USER_ROLE_PLATEFORMADMIN } from "@/lib/constants";
+import { headerDisplayName } from "@/lib/header-display-name";
 import { useUserRole } from "@/lib/hooks/use-user-role";
-import { isParkOpsRole } from "@/lib/park-ops-role";
-import { routes } from "@/lib/routes";
-import { isSupportAdminRole } from "@/lib/support-admin-role";
 import { unstable_rethrow } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 import { toast } from "sonner";
 import LocaleSwitcher from "../LocaleSwitcher";
 import ThemeToggle from "../ThemeToggle";
+
+const TOP_BAR_CLASS =
+  "sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60";
+
+const TOP_BAR_ROW_CLASS =
+  "flex h-12 items-center justify-between gap-1.5 px-2 sm:gap-3 sm:px-4";
 
 export default function Header() {
   const tc = useTranslations("common");
@@ -119,27 +113,24 @@ export default function Header() {
     });
   };
 
-  const { roleName, isLoading: roleLoading } = useUserRole(user?.id);
+  const {
+    roleName,
+    fullName,
+    isLoading: accountLoading,
+  } = useUserRole(user?.id, pathname);
+  const displayName = accountLoading
+    ? ""
+    : headerDisplayName(fullName, user?.email);
 
   if (loading) {
     return (
-      <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60">
-        <div className="flex h-16 items-center justify-between">
-          <Link href={routes.home()} className="flex items-center gap-3">
-            <div className="relative h-10 w-40">
-              <Image
-                src="/logo.png"
-                alt={tc("logoAlt")}
-                fill
-                className="object-contain"
-                priority
-              />
-            </div>
-          </Link>
-
-          <div className="flex items-center gap-6">
+      <header className={TOP_BAR_CLASS}>
+        <div className={TOP_BAR_ROW_CLASS}>
+          <HeaderBrand brand={tc("brand")} />
+          <div className="flex items-center gap-1 sm:gap-2">
             <ThemeToggle />
-            <Skeleton className="h-9 w-28 rounded-full" />
+            <LocaleSwitcher />
+            <Skeleton className="h-8 w-8 rounded-full sm:w-24" />
           </div>
         </div>
       </header>
@@ -147,101 +138,26 @@ export default function Header() {
   }
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60">
-      <div className="flex h-16 items-center justify-between">
-        {/* Logo */}
-        <Link href={routes.home()} className="flex items-center gap-3">
-          <div className="relative h-10 w-40 md:w-48">
-            <Image
-              src="/logo.png"
-              alt={tc("logoAlt")}
-              fill
-              className="object-contain"
-              priority
-            />
-          </div>
-          <span className="text-xl font-bold text-primary hidden md:block">
-            {tc("brand")}
-          </span>
-        </Link>
+    <header className={TOP_BAR_CLASS}>
+      <div className={TOP_BAR_ROW_CLASS}>
+        <HeaderBrand brand={tc("brand")} />
 
-        {/* Right side: Theme + Auth */}
-        <div className="flex items-center gap-4 md:gap-6">
+        <div className="flex items-center gap-1 sm:gap-2">
           <ThemeToggle />
-
           <LocaleSwitcher />
 
-          {user ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  className="relative h-10 w-10 rounded-full"
-                >
-                  <Avatar className="h-10 w-10">
-                    <AvatarFallback className="bg-primary/10 text-primary">
-                      {user.email?.[0]?.toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
-                </Button>
-              </DropdownMenuTrigger>
-
-              <DropdownMenuContent className="w-56" align="end">
-                <DropdownMenuLabel>
-                  <div className="flex flex-col space-y-1">
-                    <p className="text-xs leading-none text-muted-foreground">
-                      {user.email}
-                    </p>
-                  </div>
-                </DropdownMenuLabel>
-
-                <DropdownMenuSeparator />
-
-                <DropdownMenuItem asChild>
-                  <Link href={routes.profile()}>{tc("header.profile")}</Link>
-                </DropdownMenuItem>
-
-                <DropdownMenuItem asChild>
-                  <Link href={routes.profileBookings()}>
-                    {tc("header.myBookings")}
-                  </Link>
-                </DropdownMenuItem>
-
-                {!roleLoading && roleName === USER_ROLE_PLATEFORMADMIN && (
-                  <DropdownMenuItem asChild>
-                    <Link href={routes.platformAdmin.root()}>
-                      {tc("header.plateformAdminDashboard")}
-                    </Link>
-                  </DropdownMenuItem>
-                )}
-
-                {!roleLoading && isParkOpsRole(roleName) && (
-                  <DropdownMenuItem asChild>
-                    <Link href={routes.platformAdmin.campgrounds()}>
-                      {tc("header.manageParks")}
-                    </Link>
-                  </DropdownMenuItem>
-                )}
-
-                {!roleLoading && isSupportAdminRole(roleName) && (
-                  <DropdownMenuItem asChild>
-                    <Link href={routes.platformAdmin.flaggedReviews()}>
-                      {tc("header.flaggedReviews")}
-                    </Link>
-                  </DropdownMenuItem>
-                )}
-
-                <DropdownMenuSeparator />
-
-                <DropdownMenuItem
-                  className="text-destructive focus:bg-destructive/10 focus:text-destructive"
-                  disabled={isSigningOut}
-                  onClick={handleSignOut}
-                >
-                  {t_auth("signOut")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+          {user && accountLoading ? (
+            <Skeleton className="h-8 w-8 rounded-full sm:w-24" />
+          ) : user ? (
+            <HeaderAccountMenu
+              email={user.email}
+              fullName={fullName}
+              displayName={displayName}
+              roleName={roleName}
+              roleLoading={accountLoading}
+              isSigningOut={isSigningOut}
+              onSignOut={handleSignOut}
+            />
           ) : (
             <Suspense fallback={<SignInLinkFallback />}>
               <SignInLink />

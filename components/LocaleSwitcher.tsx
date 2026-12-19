@@ -10,43 +10,82 @@ import {
 import { Link, usePathname } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { Globe } from "lucide-react";
-import { useLocale } from "next-intl";
+import { useSearchParams } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
+import { Suspense } from "react";
 
 const localeNames: Record<string, string> = {
   "en-CA": "English",
   "fr-CA": "Français",
 };
 
-export default function LocaleSwitcher() {
-  const currentLocale = useLocale();
-  const pathname = usePathname();
+function localeCode(locale: string): string {
+  return locale.toUpperCase();
+}
 
-  // Other locales (exclude current)
-  const otherLocales = routing.locales.filter((l) => l !== currentLocale);
+function LocaleSwitcherMenu({ hrefForPath }: { hrefForPath: string }) {
+  const currentLocale = useLocale();
+  const t = useTranslations("common");
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative">
-          <Globe className="h-5 w-5" />
-          <span className="sr-only">Change language</span>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 gap-1 rounded-full px-1.5 text-xs font-medium sm:gap-1.5 sm:px-2.5 [&_svg]:size-3.5"
+          aria-label={t("header.localeToggle")}
+        >
+          <Globe className="h-3.5 w-3.5" aria-hidden />
+          <span>{localeCode(currentLocale)}</span>
         </Button>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end" className="w-40">
-        {/* Current locale shown as disabled/selected */}
-        <DropdownMenuItem disabled className="font-medium">
-          {localeNames[currentLocale] || currentLocale.toUpperCase()}
-        </DropdownMenuItem>
-
-        {otherLocales.map((locale) => (
-          <DropdownMenuItem key={locale} asChild>
-            <Link href={pathname} locale={locale} className="cursor-pointer">
-              {localeNames[locale] || locale.toUpperCase()}
-            </Link>
+        {routing.locales.map((locale) => (
+          <DropdownMenuItem
+            key={locale}
+            asChild={locale !== currentLocale}
+            disabled={locale === currentLocale}
+            className={locale === currentLocale ? "font-medium" : undefined}
+          >
+            {locale === currentLocale ? (
+              localeNames[locale] || localeCode(locale)
+            ) : (
+              <Link
+                href={hrefForPath}
+                locale={locale}
+                className="cursor-pointer"
+              >
+                {localeNames[locale] || localeCode(locale)}
+              </Link>
+            )}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function LocaleSwitcherWithSearch() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const search = searchParams.toString();
+  const hrefForPath = search ? `${pathname}?${search}` : pathname;
+
+  return <LocaleSwitcherMenu hrefForPath={hrefForPath} />;
+}
+
+/** SSR-safe fallback while search params resolve — path only, no query. */
+function LocaleSwitcherFallback() {
+  const pathname = usePathname();
+  return <LocaleSwitcherMenu hrefForPath={pathname} />;
+}
+
+export default function LocaleSwitcher() {
+  return (
+    <Suspense fallback={<LocaleSwitcherFallback />}>
+      <LocaleSwitcherWithSearch />
+    </Suspense>
   );
 }
