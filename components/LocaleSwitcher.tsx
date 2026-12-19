@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Link, usePathname } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
+import { Globe } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Suspense } from "react";
@@ -32,10 +33,11 @@ function LocaleSwitcherMenu({ hrefForPath }: { hrefForPath: string }) {
         <Button
           variant="outline"
           size="sm"
-          className="h-8 rounded-full px-2.5 text-xs font-medium"
+          className="h-8 gap-1 rounded-full px-1.5 text-xs font-medium sm:gap-1.5 sm:px-2.5"
           aria-label={t("header.localeToggle")}
         >
-          {localeCode(currentLocale)}
+          <Globe className="h-3.5 w-3.5" aria-hidden />
+          <span>{localeCode(currentLocale)}</span>
         </Button>
       </DropdownMenuTrigger>
 

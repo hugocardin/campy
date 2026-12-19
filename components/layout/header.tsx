@@ -23,7 +23,7 @@ const TOP_BAR_CLASS =
   "sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60";
 
 const TOP_BAR_ROW_CLASS =
-  "flex h-12 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4";
+  "flex h-12 items-center justify-between gap-1.5 px-2 sm:gap-3 sm:px-4";
 
 export default function Header() {
   const tc = useTranslations("common");
@@ -127,7 +127,7 @@ export default function Header() {
       <header className={TOP_BAR_CLASS}>
         <div className={TOP_BAR_ROW_CLASS}>
           <HeaderBrand brand={tc("brand")} />
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             <ThemeToggle />
             <LocaleSwitcher />
             <Skeleton className="h-8 w-8 rounded-full sm:w-24" />
@@ -142,7 +142,7 @@ export default function Header() {
       <div className={TOP_BAR_ROW_CLASS}>
         <HeaderBrand brand={tc("brand")} />
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
           <ThemeToggle />
           <LocaleSwitcher />
 

@@ -11,7 +11,7 @@ export default function HeaderBrand({ brand }: HeaderBrandProps) {
   return (
     <Link
       href={routes.home()}
-      className="flex min-w-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className="flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       <span className="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-foreground">
         <Image

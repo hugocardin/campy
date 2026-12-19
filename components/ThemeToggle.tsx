@@ -33,14 +33,14 @@ export default function ThemeToggle() {
       size="sm"
       onClick={() => setTheme(isDark ? "light" : "dark")}
       aria-label={t("header.themeToggle")}
-      className="h-8 gap-1.5 rounded-full px-2.5 text-xs font-medium"
+      className="h-8 gap-1 rounded-full px-1.5 text-xs font-medium sm:gap-1.5 sm:px-2.5"
     >
       {isDark ? (
         <Moon className="h-3.5 w-3.5" aria-hidden />
       ) : (
         <Sun className="h-3.5 w-3.5" aria-hidden />
       )}
-      <span className="hidden sm:inline">{label}</span>
+      <span>{label}</span>
     </Button>
   );
 }
