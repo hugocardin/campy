@@ -22,8 +22,12 @@ export default function SignInLink() {
       className="px-1.5 text-[11px] sm:px-3 sm:text-xs"
       asChild
     >
-      <Link href={href}>
-        {t_auth("signIn")} / {t_auth("signUp")}
+      <Link
+        href={href}
+        aria-label={`${t_auth("signIn")} / ${t_auth("signUp")}`}
+      >
+        {t_auth("signIn")}
+        <span className="hidden sm:inline"> / {t_auth("signUp")}</span>
       </Link>
     </Button>
   );
@@ -39,8 +43,12 @@ export function SignInLinkFallback() {
       className="px-1.5 text-[11px] sm:px-3 sm:text-xs"
       asChild
     >
-      <Link href={routes.auth()}>
-        {t_auth("signIn")} / {t_auth("signUp")}
+      <Link
+        href={routes.auth()}
+        aria-label={`${t_auth("signIn")} / ${t_auth("signUp")}`}
+      >
+        {t_auth("signIn")}
+        <span className="hidden sm:inline"> / {t_auth("signUp")}</span>
       </Link>
     </Button>
   );

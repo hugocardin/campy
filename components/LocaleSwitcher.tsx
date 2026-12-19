@@ -33,7 +33,7 @@ function LocaleSwitcherMenu({ hrefForPath }: { hrefForPath: string }) {
         <Button
           variant="outline"
           size="sm"
-          className="h-8 gap-1 rounded-full px-1.5 text-xs font-medium sm:gap-1.5 sm:px-2.5"
+          className="h-8 gap-1 rounded-full px-1.5 text-xs font-medium sm:gap-1.5 sm:px-2.5 [&_svg]:size-3.5"
           aria-label={t("header.localeToggle")}
         >
           <Globe className="h-3.5 w-3.5" aria-hidden />
