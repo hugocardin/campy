@@ -5,6 +5,7 @@ import type { CampgroundDetailQuery } from "@/lib/routes";
 import {
   resolveSearchHover,
   shouldScrollListOnMapHover,
+  SEARCH_SIDE_BY_SIDE_GRID_CLASS,
   SIDE_BY_SIDE_MEDIA_QUERY,
   type SearchHoverState,
 } from "@/lib/search-hover-sync";
@@ -72,7 +73,7 @@ export default function SearchResultsPanel({
   );
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 flex-1 min-h-0">
+    <div className={SEARCH_SIDE_BY_SIDE_GRID_CLASS}>
       <div className="flex flex-col min-h-75 lg:min-h-0 rounded-xl border border-border overflow-hidden">
         <div className="flex-1 relative min-h-75">
           <CampgroundsMapDynamic

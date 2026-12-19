@@ -3,10 +3,14 @@
  */
 
 /**
- * Mirrors Tailwind `lg:` on SearchResultsPanel (`lg:grid-cols-2`).
- * Keep in sync if that layout breakpoint changes.
+ * Tailwind default `lg` breakpoint (64rem / 1024px). SearchResultsPanel's
+ * side-by-side grid class and this media query share this source.
  */
-export const SIDE_BY_SIDE_MEDIA_QUERY = "(min-width: 1024px)";
+export const SEARCH_LG_MIN_PX = 1024;
+export const SIDE_BY_SIDE_MEDIA_QUERY = `(min-width: ${SEARCH_LG_MIN_PX}px)`;
+/** List ↔ map split on SearchResultsPanel. Must stay `lg:` while SEARCH_LG_MIN_PX is 1024. */
+export const SEARCH_SIDE_BY_SIDE_GRID_CLASS =
+  "grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 flex-1 min-h-0";
 
 export type SearchHoverSource = "list" | "map";
 

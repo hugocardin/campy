@@ -1,52 +1,24 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { provinceFilterKey } from "@/lib/canadian-provinces";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  isCanadianProvinceCode,
-  provinceFilterKey,
-} from "@/lib/canadian-provinces";
-import SearchSuggestInput from "@/components/search/SearchSuggestInput";
-import RigLengthInput from "@/components/rig-length/RigLengthInput";
-import {
-  CAMPGROUND_RADIUS_KM_PRESETS,
   CampgroundRadiusKm,
   type CampgroundSiteFilters,
   DEFAULT_CAMPGROUND_RADIUS_KM,
-  HookupAmenityFilterKey,
-  anySiteFilterActive,
   parseCampgroundGeo,
   parseCampgroundPlaceLabel,
   parseCampgroundSiteFilters,
   parseCampgroundSort,
-  stayDatesHintKey,
   roundCampgroundCoord,
 } from "@/lib/campground-search";
-import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/create";
+import { isIsoDateString } from "@/lib/site-availability-blocks";
 import {
-  addUtcDays,
-  isIsoDateString,
-} from "@/lib/site-availability-blocks";
-import {
-  GUEST_MAX_PRICE_CAP,
-  GUEST_PRICE_CURRENCIES,
   GUEST_PRICE_CURRENCY,
   formatGuestMaxPriceParam,
   parseGuestMaxPrice,
-  parseGuestPriceCurrency,
+  type GuestPriceCurrency,
 } from "@/lib/campground-price";
 import {
-  GUEST_COUNT_MAX,
-  GUEST_COUNT_MIN,
   formatGuestCountParam,
   parseGuestCount,
 } from "@/lib/guest-count";
@@ -79,8 +51,6 @@ import {
   lodgingCodesFromOptions,
   normalizeGuestSiteTypes,
 } from "@/lib/guest-site-types";
-import { siteTypeLabel } from "@/lib/site-types/attributes";
-import { PASSWORD_MANAGER_IGNORE_PROPS } from "@/lib/password-manager-ignore";
 import { routes } from "@/lib/routes";
 import {
   convertRigDraftOnUnitChange,
@@ -93,9 +63,7 @@ import {
   type RigLengthUnit,
 } from "@/lib/site-rig-length";
 import type { StayKind } from "@/lib/stay-kind";
-import { translateCode } from "@/lib/translate-code";
 import { usePathname, useRouter } from "@/i18n/navigation";
-import { LocateFixed } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import {
@@ -107,6 +75,11 @@ import {
   useTransition,
   type MutableRefObject,
 } from "react";
+import CampgroundSearchFilters, {
+  type GuestAmenityOption,
+} from "./CampgroundSearchFilters";
+
+export type { GuestAmenityOption };
 
 function clearTimeoutRef(ref: MutableRefObject<number | null>) {
   if (ref.current != null) {
@@ -114,10 +87,6 @@ function clearTimeoutRef(ref: MutableRefObject<number | null>) {
     ref.current = null;
   }
 }
-
-export type GuestAmenityOption = {
-  code: string;
-};
 
 type Props = {
   resultCount: number;
@@ -155,10 +124,6 @@ type Props = {
   earliestCheckInUtc: string;
 };
 
-const ALL_PROVINCES = "__all__";
-const STAY_ANY = "__any__";
-const DRIVEWAY_ANY = "__any__";
-
 /** Debounce for free-text search / leave-place URL push. */
 const SEARCH_INPUT_DEBOUNCE_MS = 300;
 /**
@@ -169,28 +134,6 @@ const SEARCH_INPUT_DEBOUNCE_MS = 300;
  * controls show an aria-live status plus Apply now (`flushPending`).
  */
 const FILTER_NAV_DEBOUNCE_MS = 2500;
-
-const AMP_FILTERS: {
-  value: ElectricityAmpFilterOption;
-  labelKey:
-    | "filterAmpNone"
-    | "filterAmp15"
-    | "filterAmp30"
-    | "filterAmp50";
-}[] = [
-  { value: ELECTRICITY_AMP_NONE, labelKey: "filterAmpNone" },
-  { value: 15, labelKey: "filterAmp15" },
-  { value: 30, labelKey: "filterAmp30" },
-  { value: 50, labelKey: "filterAmp50" },
-];
-
-const HOOKUP_AMENITY_FILTERS: {
-  key: HookupAmenityFilterKey;
-  labelKey: "filterWater" | "filterSewer";
-}[] = [
-  { key: "water", labelKey: "filterWater" },
-  { key: "sewer", labelKey: "filterSewer" },
-];
 
 function toggleAmpFilter(
   current: ElectricityAmpFilterOption[],
@@ -288,8 +231,6 @@ export default function CampgroundListControls({
   earliestCheckInUtc,
 }: Props) {
   const t = useTranslations("search.controls");
-  const tAmenities = useTranslations("amenities");
-  const tProvinces = useTranslations("search.provinces");
   const locale = useLocale();
   const lodgingCodes = useMemo(
     () => lodgingCodesFromOptions(siteTypeOptions),
@@ -1195,67 +1136,11 @@ export default function CampgroundListControls({
     );
   }
 
-  // Known code from URL/alias may not be in the distinct list yet (empty catalog
-  // for that province); still show it. Never inject arbitrary unknown URL text.
-  const provinceKeys =
-    provinceParam &&
-    isCanadianProvinceCode(provinceParam) &&
-    !provinces.includes(provinceParam)
-      ? [...provinces, provinceParam]
-      : provinces;
-  const provinceOptions = provinceKeys
-    .map((key) => ({
-      key,
-      label: isCanadianProvinceCode(key) ? tProvinces(key) : key,
-    }))
-    .sort((a, b) =>
-      a.label.localeCompare(b.label, locale, { sensitivity: "base" }),
-    );
-
-  const hasFilters = Boolean(
-    search ||
-      placeLabel ||
-      provinceParam ||
-      geo ||
-      anySiteFilterActive(localFilters, { earliestCheckInUtc }),
-  );
-  // Disable discrete controls during isListPending so a late URL echo cannot race a
-  // mid-click localFilters update (render-time sync adopts URL when keys diverge).
-  // Keep them enabled while only filterNavPending so multi-select can continue.
-  // Search input stays enabled during isListPending so typing is not blurred/lost.
-  const discreteControlsDisabled = geoBusy || isListPending;
-  const stayDatesHint = stayDatesHintKey({
-    checkIn: checkInDraft,
-    lastNight: lastNightDraft,
-    earliestCheckInUtc,
-  });
   // Status through quiet period + any list reload (search typing included).
   const showFilterUpdateStatus = filterNavPending || isListPending;
   // Apply now only for filter-debounce quiet/flush — not search-text reloads.
   const showFilterApplyNow =
     filterNavPending || (filterListFlush && isListPending);
-  const selectedAmps = new Set(localFilters.amps);
-  const selectedSiteTypes = new Set(localFilters.siteTypes);
-  const selectedAmenityKeys = new Set(
-    normalizeGuestAmenityCodes(localFilters.amenityCodes),
-  );
-  const sortedAmenityOptions = [...amenityOptions].sort((a, b) => {
-    const la = translateCode(tAmenities, "codes", a.code);
-    const lb = translateCode(tAmenities, "codes", b.code);
-    return la.localeCompare(lb, locale, { sensitivity: "base" });
-  });
-  // Rig + driveway are camping/RV site attributes (hidden for lodging searches).
-  const showCampingSiteAttrs = campingSiteAttrsAllowed(
-    localFilters.stayKind,
-    localFilters.siteTypes,
-    lodgingCodes,
-  );
-  // Fine site-type checkboxes: hide lodging types when stay=camping and vice versa.
-  const visibleSiteTypes = siteTypeOptions.filter((opt) => {
-    if (localFilters.stayKind === "lodging") return opt.is_lodging;
-    if (localFilters.stayKind === "camping") return !opt.is_lodging;
-    return true;
-  });
 
   // Timer/transition end can hide Apply now while focused — move before paint
   // (passive useEffect runs too late; Chromium already dropped focus to body).
@@ -1266,773 +1151,299 @@ export default function CampgroundListControls({
     }
   }, [showFilterApplyNow]);
 
+  function onApplyPendingFilters() {
+    // Move focus off the button before it becomes inert after flush.
+    filterStatusRef.current?.focus({ preventScroll: true });
+    filterNav.flushPending();
+  }
+
+  function onSortChange(sort: ReturnType<typeof parseCampgroundSort>) {
+    replaceWithFilters({
+      q: search,
+      sort,
+    });
+  }
+
+  function onProvinceChange(province: string) {
+    replaceWithFilters({
+      q: search,
+      sort: latestParamsRef.current.sort,
+      province,
+    });
+  }
+
+  function onStayKindChange(stayKind: StayKind | undefined) {
+    replaceWithFilters({
+      q: search,
+      sort: latestParamsRef.current.sort,
+      stayKind,
+    });
+  }
+
+  function onRadiusChange(radiusKm: CampgroundRadiusKm) {
+    setPreferredRadius(radiusKm);
+    replaceWithFilters({
+      q: search,
+      sort: latestParamsRef.current.sort,
+      radiusKm,
+    });
+  }
+
+  function onClearFilters() {
+    clearSearchDebounce();
+    filterNav.cancel();
+    setLeavePlacePending(false);
+    clearTimeoutRef(rigDebounceRef);
+    clearTimeoutRef(maxPriceDebounceRef);
+    cancelGeolocation();
+    searchRef.current = "";
+    setSearch("");
+    setActivePlace(undefined);
+    // Explicit clear when a profile default would otherwise reapply.
+    updateRigDraft("");
+    updateMaxPriceDraft("");
+    updateStayDrafts({ checkIn: "", lastNight: "" });
+    updateGuestsDraft("");
+    setGeoError(null);
+    replaceQuery({
+      ...clearedCampgroundQueryState(),
+      rigLength: guestRigLengthToUrlState(null, defaultRigLength),
+    });
+  }
+
+  function onCheckInChange(checkIn: string) {
+    let lastNight = lastNightDraftRef.current;
+    // Clear last night when a new check-in moves past it.
+    if (
+      isIsoDateString(checkIn) &&
+      isIsoDateString(lastNight) &&
+      lastNight < checkIn
+    ) {
+      lastNight = "";
+    }
+    updateStayDrafts({ checkIn, lastNight });
+    replaceWithFilters({
+      q: search,
+      sort: currentQueryBase().sort,
+      checkIn: isIsoDateString(checkIn) ? checkIn : undefined,
+      lastNight: isIsoDateString(lastNight) ? lastNight : undefined,
+    });
+  }
+
+  function onLastNightChange(lastNight: string) {
+    updateStayDrafts({ lastNight });
+    const checkIn = checkInDraftRef.current;
+    replaceWithFilters({
+      q: search,
+      sort: currentQueryBase().sort,
+      checkIn: isIsoDateString(checkIn) ? checkIn : undefined,
+      lastNight: isIsoDateString(lastNight) ? lastNight : undefined,
+    });
+  }
+
+  function onGuestsChange(value: string) {
+    updateGuestsDraft(value);
+    clearTimeoutRef(guestsDebounceRef);
+    guestsDebounceRef.current = window.setTimeout(() => {
+      guestsDebounceRef.current = null;
+      replaceWithFilters({
+        q: search,
+        sort: currentQueryBase().sort,
+        guests: parseGuestCount(guestsDraftRef.current),
+      });
+    }, SEARCH_INPUT_DEBOUNCE_MS);
+  }
+
+  function onGuestsBlur() {
+    clearTimeoutRef(guestsDebounceRef);
+    replaceWithFilters({
+      q: search,
+      sort: currentQueryBase().sort,
+      guests: resolveGuestsDraft(),
+    });
+  }
+
+  function onSiteTypeToggle(code: GuestSiteTypeCode, checked: boolean) {
+    const latest = currentQueryBase();
+    replaceWithFilters(
+      {
+        q: search,
+        sort: latest.sort,
+        siteTypes: toggleSiteTypeFilter(latest.siteTypes, code, checked),
+      },
+      { debounce: true },
+    );
+  }
+
+  function onAmpToggle(value: ElectricityAmpFilterOption, checked: boolean) {
+    const latest = currentQueryBase();
+    // Checking None clears Full hookup; withLatest normalizes.
+    replaceWithFilters(
+      {
+        q: search,
+        sort: latest.sort,
+        amps: toggleAmpFilter(latest.amps, value, checked),
+        ...(checked && value === ELECTRICITY_AMP_NONE
+          ? { fullHookup: false }
+          : {}),
+      },
+      { debounce: true },
+    );
+  }
+
+  function onFullHookupToggle(checked: boolean) {
+    // Own flag only — water/sewer stay as stored; normalize strips
+    // amp None. RPC ORs water/sewer; UI shows them checked+disabled.
+    replaceWithFilters(
+      {
+        q: search,
+        sort: currentQueryBase().sort,
+        fullHookup: checked,
+      },
+      { debounce: true },
+    );
+  }
+
+  function onHookupToggle(key: "water" | "sewer", checked: boolean) {
+    replaceWithFilters(
+      {
+        q: search,
+        sort: currentQueryBase().sort,
+        [key]: checked,
+      },
+      { debounce: true },
+    );
+  }
+
+  function onDrivewayChange(drivewayType: DrivewayType | undefined) {
+    replaceWithFilters({
+      q: search,
+      sort: latestParamsRef.current.sort,
+      drivewayType,
+    });
+  }
+
+  function onRigDraftChange(value: string) {
+    updateRigDraft(value);
+    clearTimeoutRef(rigDebounceRef);
+    rigDebounceRef.current = window.setTimeout(() => {
+      rigDebounceRef.current = null;
+      const latest = currentQueryBase();
+      replaceQuery(
+        withLatestCampgroundFilters(latest, {
+          q: liveSearchQ(latest.place),
+          sort: latest.sort,
+          rigLength: resolveRigDraft(),
+          rigUnit: rigUnitRef.current,
+        }, lodgingCodes),
+      );
+    }, SEARCH_INPUT_DEBOUNCE_MS);
+  }
+
+  function onMaxPriceDraftChange(value: string) {
+    updateMaxPriceDraft(value);
+    clearTimeoutRef(maxPriceDebounceRef);
+    maxPriceDebounceRef.current = window.setTimeout(() => {
+      maxPriceDebounceRef.current = null;
+      const latest = currentQueryBase();
+      replaceQuery(
+        withLatestCampgroundFilters(latest, {
+          q: liveSearchQ(latest.place),
+          sort: latest.sort,
+          maxPrice: resolveMaxPriceDraft(),
+          priceCurrency: latest.priceCurrency ?? GUEST_PRICE_CURRENCY,
+        }, lodgingCodes),
+      );
+    }, SEARCH_INPUT_DEBOUNCE_MS);
+  }
+
+  function onPriceCurrencyChange(priceCurrency: GuestPriceCurrency) {
+    replaceWithFilters({
+      q: search,
+      sort: latestParamsRef.current.sort,
+      maxPrice: resolveMaxPriceDraft(),
+      priceCurrency,
+    });
+  }
+
+  function onDumpStationToggle(checked: boolean) {
+    replaceWithFilters(
+      {
+        q: search,
+        sort: currentQueryBase().sort,
+        dumpStation: checked,
+      },
+      { debounce: true },
+    );
+  }
+
+  function onAmenityToggle(code: string, checked: boolean) {
+    const latest = currentQueryBase();
+    replaceWithFilters(
+      {
+        q: search,
+        sort: latest.sort,
+        amenityCodes: toggleAmenityFilter(latest.amenityCodes, code, checked),
+      },
+      { debounce: true },
+    );
+  }
+
   return (
-    // Password managers (e.g. Proton Pass) inject attrs like `data-protonpass-form`
-    // onto this shell before hydration. suppressHydrationWarning only silences THIS
-    // node's attributes. Keep its className/attrs derived from SSR-safe state only
-    // (URL + server props), or remove the flag and re-check the console.
-    <div
-      className={`space-y-4 ${
-        isListPending || geoBusy || filterNavPending ? "opacity-80" : ""
-      }`}
-      suppressHydrationWarning
-    >
-      {/* Always mounted: reserves height (no checkbox jump) and keeps the live
-          region in the DOM so AT announces text changes. */}
-      <div className="flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-        <p
-          ref={filterStatusRef}
-          tabIndex={-1}
-          role="status"
-          aria-live="polite"
-          className="outline-none"
-        >
-          {showFilterUpdateStatus ? t("filtersUpdating") : ""}
-        </p>
-        <Button
-          ref={filterApplyNowRef}
-          type="button"
-          variant="ghost"
-          size="sm"
-          tabIndex={showFilterApplyNow ? 0 : -1}
-          aria-hidden={!showFilterApplyNow}
-          className={`h-auto px-0 text-foreground underline-offset-4 hover:bg-transparent hover:underline ${
-            showFilterApplyNow ? "" : "invisible pointer-events-none"
-          }`}
-          onClick={() => {
-            // Move focus off the button before it becomes inert after flush.
-            filterStatusRef.current?.focus({ preventScroll: true });
-            filterNav.flushPending();
-          }}
-        >
-          {t("filtersApplyNow")}
-        </Button>
-      </div>
-      <div className="md:flex md:flex-wrap md:items-end md:gap-4 lg:gap-6 space-y-4 md:space-y-0">
-        <SearchSuggestInput
-          value={search}
-          onChange={onSearchInputChange}
-          onSelectPlace={onSelectPlace}
-          onSelectCampground={onSelectCampground}
-          disabled={geoBusy}
-        />
-
-        <Select
-          value={sortParam}
-          disabled={discreteControlsDisabled}
-          onValueChange={(value) => {
-            replaceWithFilters({
-              q: search,
-              sort: parseCampgroundSort(value, { geoActive: Boolean(geo) }),
-            });
-          }}
-        >
-          <SelectTrigger className="w-45">
-            <SelectValue placeholder={t("sortLabel")} />
-          </SelectTrigger>
-          <SelectContent>
-            {geo ? (
-              <SelectItem value="distance">{t("sortDistance")}</SelectItem>
-            ) : null}
-            <SelectItem value="name">{t("sortNameAsc")}</SelectItem>
-            <SelectItem value="name-desc">{t("sortNameDesc")}</SelectItem>
-            <SelectItem value="price">{t("sortPriceAsc")}</SelectItem>
-            <SelectItem value="price-desc">{t("sortPriceDesc")}</SelectItem>
-            <SelectItem value="rating">{t("sortRating")}</SelectItem>
-            <SelectItem value="city">{t("sortCity")}</SelectItem>
-            <SelectItem value="province">{t("sortProvince")}</SelectItem>
-          </SelectContent>
-        </Select>
-
-        <Select
-          value={provinceParam || ALL_PROVINCES}
-          disabled={discreteControlsDisabled}
-          onValueChange={(value) => {
-            replaceWithFilters({
-              q: search,
-              sort: latestParamsRef.current.sort,
-              province: value === ALL_PROVINCES ? "" : value,
-            });
-          }}
-        >
-          <SelectTrigger className="w-56">
-            <SelectValue placeholder={t("provinceLabel")} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_PROVINCES}>{t("provinceAll")}</SelectItem>
-            {provinceOptions.map(({ key, label }) => (
-              <SelectItem key={key} value={key}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select
-          value={localFilters.stayKind ?? STAY_ANY}
-          disabled={discreteControlsDisabled}
-          onValueChange={(value) => {
-            const stayKind: StayKind | undefined =
-              value === STAY_ANY ? undefined : (value as StayKind);
-            replaceWithFilters({
-              q: search,
-              sort: latestParamsRef.current.sort,
-              stayKind,
-            });
-          }}
-        >
-          <SelectTrigger className="w-44" aria-label={t("stayKindLabel")}>
-            <SelectValue placeholder={t("stayKindLabel")} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={STAY_ANY}>{t("stayKindAny")}</SelectItem>
-            <SelectItem value="camping">{t("stayKindCamping")}</SelectItem>
-            <SelectItem value="lodging">{t("stayKindLodging")}</SelectItem>
-          </SelectContent>
-        </Select>
-
-        {geo ? (
-          <Select
-            value={String(geo.radiusKm)}
-            disabled={discreteControlsDisabled}
-            onValueChange={(value) => {
-              const nextRadius = (CAMPGROUND_RADIUS_KM_PRESETS as readonly number[]).includes(
-                Number(value),
-              )
-                ? (Number(value) as CampgroundRadiusKm)
-                : DEFAULT_CAMPGROUND_RADIUS_KM;
-              setPreferredRadius(nextRadius);
-              replaceWithFilters({
-                q: search,
-                sort: latestParamsRef.current.sort,
-                radiusKm: nextRadius,
-              });
-            }}
-          >
-            <SelectTrigger className="w-40" aria-label={t("radiusLabel")}>
-              <SelectValue placeholder={t("radiusLabel")} />
-            </SelectTrigger>
-            <SelectContent>
-              {CAMPGROUND_RADIUS_KM_PRESETS.map((km) => (
-                <SelectItem key={km} value={String(km)}>
-                  {t("radiusKm", { km })}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
-
-        <Button
-          type="button"
-          variant={geo ? "default" : "outline"}
-          onClick={onNearMe}
-          disabled={discreteControlsDisabled}
-          aria-label={t("nearMe")}
-        >
-          <LocateFixed className="h-4 w-4" />
-          {geoBusy ? t("nearMeLocating") : t("nearMe")}
-        </Button>
-
-        {hasFilters || geoBusy ? (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={discreteControlsDisabled}
-            onClick={() => {
-              clearSearchDebounce();
-              filterNav.cancel();
-              setLeavePlacePending(false);
-              clearTimeoutRef(rigDebounceRef);
-              clearTimeoutRef(maxPriceDebounceRef);
-              cancelGeolocation();
-              searchRef.current = "";
-              setSearch("");
-              setActivePlace(undefined);
-              // Explicit clear when a profile default would otherwise reapply.
-              updateRigDraft("");
-              updateMaxPriceDraft("");
-              updateStayDrafts({ checkIn: "", lastNight: "" });
-              updateGuestsDraft("");
-              setGeoError(null);
-              replaceQuery({
-                ...clearedCampgroundQueryState(),
-                rigLength: guestRigLengthToUrlState(null, defaultRigLength),
-              });
-            }}
-          >
-            {t("clearFilters")}
-          </Button>
-        ) : null}
-
-        <div className="text-sm text-muted-foreground md:ml-auto space-y-0.5">
-          <p>{t("resultCount", { count: resultCount })}</p>
-          {resultsTruncated ? (
-            <p className="text-xs">{t("resultsTruncated")}</p>
-          ) : null}
-        </div>
-      </div>
-
-      <div
-        className="space-y-3"
-        role="group"
-        aria-labelledby="site-filters-label"
-        aria-describedby="site-filters-hint"
-      >
-        <p
-          id="site-filters-label"
-          className="text-sm font-medium text-foreground"
-        >
-          {t("siteFiltersLabel")}
-        </p>
-        <div
-          className="flex flex-wrap items-end gap-x-5 gap-y-3"
-          role="group"
-          aria-labelledby="stay-dates-label"
-          aria-describedby="stay-dates-hint"
-        >
-          <p
-            id="stay-dates-label"
-            className="sr-only"
-          >
-            {t("stayDatesLabel")}
-          </p>
-          <div>
-            <Label
-              htmlFor="search-check-in"
-              className="text-sm font-medium text-muted-foreground"
-            >
-              {t("checkInLabel")}
-            </Label>
-            <Input
-              id="search-check-in"
-              type="date"
-              className="mt-1.5 w-44"
-              value={checkInDraft}
-              min={earliestCheckInUtc}
-              // Same race guard as other discrete site filters (isListPending).
-              disabled={discreteControlsDisabled}
-              autoComplete="off"
-              {...PASSWORD_MANAGER_IGNORE_PROPS}
-              onChange={(e) => {
-                const checkIn = e.target.value;
-                let lastNight = lastNightDraftRef.current;
-                // Clear last night when a new check-in moves past it.
-                if (
-                  isIsoDateString(checkIn) &&
-                  isIsoDateString(lastNight) &&
-                  lastNight < checkIn
-                ) {
-                  lastNight = "";
-                }
-                updateStayDrafts({ checkIn, lastNight });
-                replaceWithFilters({
-                  q: search,
-                  sort: currentQueryBase().sort,
-                  checkIn: isIsoDateString(checkIn) ? checkIn : undefined,
-                  lastNight: isIsoDateString(lastNight) ? lastNight : undefined,
-                });
-              }}
-            />
-          </div>
-          <div>
-            <Label
-              htmlFor="search-last-night"
-              className="text-sm font-medium text-muted-foreground"
-            >
-              {t("lastNightLabel")}
-            </Label>
-            <Input
-              id="search-last-night"
-              type="date"
-              className="mt-1.5 w-44"
-              value={lastNightDraft}
-              min={checkInDraft || earliestCheckInUtc}
-              max={
-                isIsoDateString(checkInDraft)
-                  ? addUtcDays(checkInDraft, BOOKING_MAX_NIGHTS - 1)
-                  : undefined
-              }
-              disabled={discreteControlsDisabled}
-              autoComplete="off"
-              {...PASSWORD_MANAGER_IGNORE_PROPS}
-              onChange={(e) => {
-                const lastNight = e.target.value;
-                updateStayDrafts({ lastNight });
-                const checkIn = checkInDraftRef.current;
-                replaceWithFilters({
-                  q: search,
-                  sort: currentQueryBase().sort,
-                  checkIn: isIsoDateString(checkIn) ? checkIn : undefined,
-                  lastNight: isIsoDateString(lastNight)
-                    ? lastNight
-                    : undefined,
-                });
-              }}
-            />
-          </div>
-          <div>
-            <Label
-              htmlFor="search-guests"
-              className="text-sm font-medium text-muted-foreground"
-            >
-              {t("guestsLabel")}
-            </Label>
-            <Input
-              id="search-guests"
-              type="number"
-              inputMode="numeric"
-              min={GUEST_COUNT_MIN}
-              max={GUEST_COUNT_MAX}
-              step={1}
-              className="mt-1.5 w-28"
-              placeholder={t("guestsPlaceholder")}
-              value={guestsDraft}
-              disabled={discreteControlsDisabled}
-              autoComplete="off"
-              {...PASSWORD_MANAGER_IGNORE_PROPS}
-              onChange={(e) => {
-                const value = e.target.value;
-                updateGuestsDraft(value);
-                clearTimeoutRef(guestsDebounceRef);
-                guestsDebounceRef.current = window.setTimeout(() => {
-                  guestsDebounceRef.current = null;
-                  replaceWithFilters({
-                    q: search,
-                    sort: currentQueryBase().sort,
-                    guests: parseGuestCount(guestsDraftRef.current),
-                  });
-                }, SEARCH_INPUT_DEBOUNCE_MS);
-              }}
-              onBlur={() => {
-                clearTimeoutRef(guestsDebounceRef);
-                replaceWithFilters({
-                  q: search,
-                  sort: currentQueryBase().sort,
-                  guests: resolveGuestsDraft(),
-                });
-              }}
-            />
-          </div>
-          <p id="stay-dates-hint" className="text-xs text-muted-foreground basis-full">
-            {stayDatesHint === "stayDatesErrorTooLong"
-              ? t(stayDatesHint, { max: BOOKING_MAX_NIGHTS })
-              : t(stayDatesHint)}
-          </p>
-          <p className="text-xs text-muted-foreground basis-full">
-            {t("guestsHint", { min: GUEST_COUNT_MIN, max: GUEST_COUNT_MAX })}
-          </p>
-        </div>
-        <fieldset
-          className="flex flex-wrap items-center gap-x-5 gap-y-2 border-0 p-0 m-0"
-          disabled={discreteControlsDisabled}
-        >
-          <legend className="text-sm font-medium text-muted-foreground mr-1 float-left">
-            {t("siteTypesLabel")}
-          </legend>
-          {visibleSiteTypes.map((opt) => {
-            const code = opt.code;
-            const id = `site-type-${code}`;
-            return (
-              <div key={code} className="flex items-center gap-2">
-                <Checkbox
-                  id={id}
-                  checked={selectedSiteTypes.has(code)}
-                  disabled={discreteControlsDisabled}
-                  onCheckedChange={(checked) => {
-                    const latest = currentQueryBase();
-                    replaceWithFilters(
-                      {
-                        q: search,
-                        sort: latest.sort,
-                        siteTypes: toggleSiteTypeFilter(
-                          latest.siteTypes,
-                          code,
-                          checked === true,
-                        ),
-                      },
-                      { debounce: true },
-                    );
-                  }}
-                />
-                <Label htmlFor={id} className="font-normal cursor-pointer">
-                  {siteTypeLabel(opt, locale)}
-                </Label>
-              </div>
-            );
-          })}
-        </fieldset>
-
-        <fieldset
-          className="flex flex-wrap items-center gap-x-5 gap-y-2 border-0 p-0 m-0"
-          disabled={discreteControlsDisabled}
-        >
-          <legend className="text-sm font-medium text-muted-foreground mr-1 float-left">
-            {t("electricityAmpsLabel")}
-          </legend>
-          {AMP_FILTERS.map(({ value, labelKey }) => {
-            const id = `amp-${value}`;
-            return (
-              <div key={String(value)} className="flex items-center gap-2">
-                <Checkbox
-                  id={id}
-                  checked={selectedAmps.has(value)}
-                  disabled={discreteControlsDisabled}
-                  onCheckedChange={(checked) => {
-                    const latest = currentQueryBase();
-                    const on = checked === true;
-                    // Checking None clears Full hookup; withLatest normalizes.
-                    replaceWithFilters(
-                      {
-                        q: search,
-                        sort: latest.sort,
-                        amps: toggleAmpFilter(latest.amps, value, on),
-                        ...(on && value === ELECTRICITY_AMP_NONE
-                          ? { fullHookup: false }
-                          : {}),
-                      },
-                      { debounce: true },
-                    );
-                  }}
-                />
-                <Label htmlFor={id} className="font-normal cursor-pointer">
-                  {t(labelKey)}
-                </Label>
-              </div>
-            );
-          })}
-        </fieldset>
-
-        <fieldset
-          className="flex flex-wrap items-center gap-x-5 gap-y-2 border-0 p-0 m-0"
-          disabled={discreteControlsDisabled}
-        >
-          <legend className="text-sm font-medium text-muted-foreground mr-1 float-left">
-            {t("waterSewerLabel")}
-          </legend>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="hookup-fullHookup"
-              checked={localFilters.fullHookup}
-              disabled={discreteControlsDisabled}
-              aria-describedby="full-hookup-hint"
-              onCheckedChange={(checked) => {
-                // Own flag only — water/sewer stay as stored; normalize strips
-                // amp None. RPC ORs water/sewer; UI shows them checked+disabled.
-                replaceWithFilters(
-                  {
-                    q: search,
-                    sort: currentQueryBase().sort,
-                    fullHookup: checked === true,
-                  },
-                  { debounce: true },
-                );
-              }}
-            />
-            <Label
-              htmlFor="hookup-fullHookup"
-              className="font-normal cursor-pointer"
-            >
-              {t("filterFullHookup")}
-            </Label>
-          </div>
-          {HOOKUP_AMENITY_FILTERS.map(({ key, labelKey }) => {
-            const id = `hookup-${key}`;
-            const impliedByFullHookup = localFilters.fullHookup;
-            return (
-              <div key={key} className="flex items-center gap-2">
-                <Checkbox
-                  id={id}
-                  checked={localFilters[key] || impliedByFullHookup}
-                  disabled={
-                    discreteControlsDisabled || impliedByFullHookup
-                  }
-                  onCheckedChange={(checked) => {
-                    replaceWithFilters(
-                      {
-                        q: search,
-                        sort: currentQueryBase().sort,
-                        [key]: checked === true,
-                      },
-                      { debounce: true },
-                    );
-                  }}
-                />
-                <Label htmlFor={id} className="font-normal cursor-pointer">
-                  {t(labelKey)}
-                </Label>
-              </div>
-            );
-          })}
-        </fieldset>
-        <p
-          id="full-hookup-hint"
-          className="text-xs text-muted-foreground"
-        >
-          {t("fullHookupHint")}
-        </p>
-
-        <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
-          {showCampingSiteAttrs ? (
-          <div>
-            <Label
-              htmlFor="driveway-filter"
-              className="text-sm font-medium text-muted-foreground"
-            >
-              {t("drivewayLabel")}
-            </Label>
-            <Select
-              value={localFilters.drivewayType ?? DRIVEWAY_ANY}
-              disabled={discreteControlsDisabled}
-              onValueChange={(value) => {
-                const drivewayType: DrivewayType | undefined =
-                  value === DRIVEWAY_ANY
-                    ? undefined
-                    : (value as DrivewayType);
-                replaceWithFilters({
-                  q: search,
-                  sort: latestParamsRef.current.sort,
-                  drivewayType,
-                });
-              }}
-            >
-              <SelectTrigger
-                id="driveway-filter"
-                className="w-48 mt-1.5"
-                aria-label={t("drivewayLabel")}
-              >
-                <SelectValue placeholder={t("drivewayLabel")} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={DRIVEWAY_ANY}>
-                  {t("drivewayAny")}
-                </SelectItem>
-                <SelectItem value="PULL_THROUGH">
-                  {t("drivewayPullThrough")}
-                </SelectItem>
-                <SelectItem value="BACK_IN">{t("drivewayBackIn")}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          ) : null}
-
-          {showCampingSiteAttrs ? (
-            <div>
-              <Label
-                htmlFor="rig-length-filter"
-                className="text-sm font-medium text-muted-foreground"
-              >
-                {t("rigLengthLabel")}
-              </Label>
-              <RigLengthInput
-                id="rig-length-filter"
-                className="mt-1.5"
-                inputClassName="w-28"
-                value={rigDraft}
-                disabled={geoBusy}
-                autoComplete="off"
-                onChange={(value) => {
-                  updateRigDraft(value);
-                  clearTimeoutRef(rigDebounceRef);
-                  rigDebounceRef.current = window.setTimeout(() => {
-                    rigDebounceRef.current = null;
-                    const latest = currentQueryBase();
-                    replaceQuery(
-                      withLatestCampgroundFilters(latest, {
-                        q: liveSearchQ(latest.place),
-                        sort: latest.sort,
-                        rigLength: resolveRigDraft(),
-                        rigUnit: rigUnitRef.current,
-                      }, lodgingCodes),
-                    );
-                  }, SEARCH_INPUT_DEBOUNCE_MS);
-                }}
-                unit={rigUnit}
-                onUnitChange={onRigUnitChange}
-                groupLabel={t("rigLengthUnitGroupLabel")}
-                placeholderFt={t("rigLengthPlaceholderFt")}
-                placeholderM={t("rigLengthPlaceholderM")}
-              />
-            </div>
-          ) : null}
-
-          <div>
-            <Label
-              htmlFor="max-price-filter"
-              className="text-sm font-medium text-muted-foreground"
-            >
-              {t("maxPriceLabel")}
-            </Label>
-            <div className="mt-1.5 flex items-center gap-2">
-              <Input
-                id="max-price-filter"
-                type="number"
-                min={1}
-                max={GUEST_MAX_PRICE_CAP}
-                step="any"
-                inputMode="decimal"
-                autoComplete="off"
-                {...PASSWORD_MANAGER_IGNORE_PROPS}
-                className="w-28"
-                placeholder={t("maxPricePlaceholder")}
-                value={maxPriceDraft}
-                disabled={geoBusy}
-                aria-describedby="max-price-hint"
-                onChange={(e) => {
-                  const value = e.target.value;
-                  updateMaxPriceDraft(value);
-                  clearTimeoutRef(maxPriceDebounceRef);
-                  maxPriceDebounceRef.current = window.setTimeout(() => {
-                    maxPriceDebounceRef.current = null;
-                    const latest = currentQueryBase();
-                    replaceQuery(
-                      withLatestCampgroundFilters(latest, {
-                        q: liveSearchQ(latest.place),
-                        sort: latest.sort,
-                        maxPrice: resolveMaxPriceDraft(),
-                        priceCurrency:
-                          latest.priceCurrency ?? GUEST_PRICE_CURRENCY,
-                      }, lodgingCodes),
-                    );
-                  }, SEARCH_INPUT_DEBOUNCE_MS);
-                }}
-              />
-              <Select
-                value={urlFilters.priceCurrency ?? GUEST_PRICE_CURRENCY}
-                disabled={geoBusy || discreteControlsDisabled}
-                onValueChange={(value) => {
-                  const priceCurrency =
-                    parseGuestPriceCurrency(value) ?? GUEST_PRICE_CURRENCY;
-                  replaceWithFilters({
-                    q: search,
-                    sort: latestParamsRef.current.sort,
-                    maxPrice: resolveMaxPriceDraft(),
-                    priceCurrency,
-                  });
-                }}
-              >
-                <SelectTrigger
-                  className="w-24"
-                  aria-label={t("priceCurrencyLabel")}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {GUEST_PRICE_CURRENCIES.map((code) => (
-                    <SelectItem key={code} value={code}>
-                      {code}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <p
-              id="max-price-hint"
-              className={
-                urlFilters.maxPrice != null
-                  ? "mt-1 text-xs text-muted-foreground"
-                  : "sr-only"
-              }
-            >
-              {urlFilters.maxPrice != null
-                ? t("priceCurrencyScopeNote", {
-                    currency:
-                      urlFilters.priceCurrency ?? GUEST_PRICE_CURRENCY,
-                  })
-                : t("maxPriceHint")}
-            </p>
-          </div>
-        </div>
-        <p id="site-filters-hint" className="text-xs text-muted-foreground">
-          {t("siteFiltersHint")}
-        </p>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="dump-station"
-            checked={localFilters.dumpStation}
-            disabled={discreteControlsDisabled}
-            onCheckedChange={(checked) => {
-              replaceWithFilters(
-                {
-                  q: search,
-                  sort: currentQueryBase().sort,
-                  dumpStation: checked === true,
-                },
-                { debounce: true },
-              );
-            }}
-          />
-          <Label htmlFor="dump-station" className="font-normal cursor-pointer">
-            {t("filterDumpStation")}
-          </Label>
-        </div>
-        <p className="text-xs text-muted-foreground w-full sm:w-auto">
-          {t("dumpStationHint")}
-        </p>
-      </div>
-
-      {amenityOptions.length > 0 ? (
-        <div
-          className="space-y-2"
-          role="group"
-          aria-labelledby="park-amenities-label"
-          aria-describedby="park-amenities-hint"
-        >
-          <fieldset
-            className="flex flex-wrap items-center gap-x-5 gap-y-2 border-0 p-0 m-0"
-            disabled={discreteControlsDisabled}
-          >
-            <legend
-              id="park-amenities-label"
-              className="text-sm font-medium text-muted-foreground mr-1 float-left"
-            >
-              {t("amenitiesLabel")}
-            </legend>
-            {sortedAmenityOptions.map((opt) => {
-              const key = amenityCodeCanonicalKey(opt.code);
-              const id = `amenity-${key}`;
-              return (
-                <div key={key} className="flex items-center gap-2">
-                  <Checkbox
-                    id={id}
-                    checked={selectedAmenityKeys.has(key)}
-                    disabled={discreteControlsDisabled}
-                    onCheckedChange={(checked) => {
-                      const latest = currentQueryBase();
-                      replaceWithFilters(
-                        {
-                          q: search,
-                          sort: latest.sort,
-                          amenityCodes: toggleAmenityFilter(
-                            latest.amenityCodes,
-                            opt.code,
-                            checked === true,
-                          ),
-                        },
-                        { debounce: true },
-                      );
-                    }}
-                  />
-                  <Label htmlFor={id} className="font-normal cursor-pointer">
-                    {translateCode(tAmenities, "codes", opt.code)}
-                  </Label>
-                </div>
-              );
-            })}
-          </fieldset>
-          <p id="park-amenities-hint" className="text-xs text-muted-foreground">
-            {t("amenitiesHint")}
-          </p>
-        </div>
-      ) : null}
-
-      {geoError ? (
-        <p className="text-sm text-destructive" role="status">
-          {geoError}
-        </p>
-      ) : null}
-    </div>
+    <CampgroundSearchFilters
+      resultCount={resultCount}
+      resultsTruncated={resultsTruncated}
+      provinces={provinces}
+      amenityOptions={amenityOptions}
+      siteTypeOptions={siteTypeOptions}
+      earliestCheckInUtc={earliestCheckInUtc}
+      search={search}
+      sortParam={sortParam}
+      provinceParam={provinceParam}
+      geo={geo}
+      placeLabel={placeLabel}
+      localFilters={localFilters}
+      urlMaxPrice={urlFilters.maxPrice}
+      urlPriceCurrency={urlFilters.priceCurrency}
+      checkInDraft={checkInDraft}
+      lastNightDraft={lastNightDraft}
+      guestsDraft={guestsDraft}
+      maxPriceDraft={maxPriceDraft}
+      rigDraft={rigDraft}
+      rigUnit={rigUnit}
+      geoBusy={geoBusy}
+      isListPending={isListPending}
+      filterNavPending={filterNavPending}
+      showFilterUpdateStatus={showFilterUpdateStatus}
+      showFilterApplyNow={showFilterApplyNow}
+      geoError={geoError}
+      filterStatusRef={filterStatusRef}
+      filterApplyNowRef={filterApplyNowRef}
+      onSearchInputChange={onSearchInputChange}
+      onSelectPlace={onSelectPlace}
+      onSelectCampground={onSelectCampground}
+      onSortChange={onSortChange}
+      onProvinceChange={onProvinceChange}
+      onStayKindChange={onStayKindChange}
+      onRadiusChange={onRadiusChange}
+      onNearMe={onNearMe}
+      onClearFilters={onClearFilters}
+      onApplyPendingFilters={onApplyPendingFilters}
+      onCheckInChange={onCheckInChange}
+      onLastNightChange={onLastNightChange}
+      onGuestsChange={onGuestsChange}
+      onGuestsBlur={onGuestsBlur}
+      onSiteTypeToggle={onSiteTypeToggle}
+      onAmpToggle={onAmpToggle}
+      onFullHookupToggle={onFullHookupToggle}
+      onHookupToggle={onHookupToggle}
+      onDrivewayChange={onDrivewayChange}
+      onRigDraftChange={onRigDraftChange}
+      onRigUnitChange={onRigUnitChange}
+      onMaxPriceDraftChange={onMaxPriceDraftChange}
+      onPriceCurrencyChange={onPriceCurrencyChange}
+      onDumpStationToggle={onDumpStationToggle}
+      onAmenityToggle={onAmenityToggle}
+    />
   );
 }
