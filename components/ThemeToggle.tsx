@@ -1,39 +1,45 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { Moon, Sun } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
+import { useSyncExternalStore } from "react";
+
+function subscribe() {
+  return () => {};
+}
+
+function useMounted() {
+  return useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+}
 
 export default function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
+  const t = useTranslations("common");
+  const { resolvedTheme, setTheme } = useTheme();
+  const mounted = useMounted();
 
-  const isDark = theme === "dark";
+  const isDark = mounted && resolvedTheme === "dark";
+  const label = isDark ? t("header.themeLight") : t("header.themeDark");
 
   return (
     <Button
-      variant="ghost"
-      size="icon"
+      variant="outline"
+      size="sm"
       onClick={() => setTheme(isDark ? "light" : "dark")}
-      aria-label={`Switch mode`}
-      className="relative overflow-hidden"
+      aria-label={t("header.themeToggle")}
+      className="h-8 gap-1.5 rounded-full px-2.5 text-xs font-medium"
     >
-      {/* Sun Icon - shown in light mode */}
-      <Sun
-        className={cn(
-          "h-5 w-5 text-yellow-500 absolute transition-all duration-1000",
-          "dark:opacity-0 dark:scale-75 dark:rotate-90",
-        )}
-      />
-
-      {/* Moon Icon - shown in dark mode */}
-      <Moon
-        className={cn(
-          "h-5 w-5 text-slate-700 absolute transition-all duration-1000",
-          "dark:text-slate-300",
-          "opacity-0 scale-75 -rotate-90 dark:opacity-100 dark:scale-100 dark:rotate-0",
-        )}
-      />
+      {isDark ? (
+        <Moon className="h-3.5 w-3.5" aria-hidden />
+      ) : (
+        <Sun className="h-3.5 w-3.5" aria-hidden />
+      )}
+      <span className="hidden sm:inline">{label}</span>
     </Button>
   );
 }

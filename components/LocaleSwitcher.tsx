@@ -9,41 +9,50 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Link, usePathname } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
-import { Globe } from "lucide-react";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 const localeNames: Record<string, string> = {
   "en-CA": "English",
   "fr-CA": "Français",
 };
 
+function localeCode(locale: string): string {
+  return locale.toUpperCase();
+}
+
 export default function LocaleSwitcher() {
   const currentLocale = useLocale();
   const pathname = usePathname();
-
-  // Other locales (exclude current)
-  const otherLocales = routing.locales.filter((l) => l !== currentLocale);
+  const t = useTranslations("common");
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative">
-          <Globe className="h-5 w-5" />
-          <span className="sr-only">Change language</span>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 rounded-full px-2.5 text-xs font-medium"
+          aria-label={t("header.localeToggle")}
+        >
+          {localeCode(currentLocale)}
         </Button>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end" className="w-40">
-        {/* Current locale shown as disabled/selected */}
-        <DropdownMenuItem disabled className="font-medium">
-          {localeNames[currentLocale] || currentLocale.toUpperCase()}
-        </DropdownMenuItem>
-
-        {otherLocales.map((locale) => (
-          <DropdownMenuItem key={locale} asChild>
-            <Link href={pathname} locale={locale} className="cursor-pointer">
-              {localeNames[locale] || locale.toUpperCase()}
-            </Link>
+        {routing.locales.map((locale) => (
+          <DropdownMenuItem
+            key={locale}
+            asChild={locale !== currentLocale}
+            disabled={locale === currentLocale}
+            className={locale === currentLocale ? "font-medium" : undefined}
+          >
+            {locale === currentLocale ? (
+              localeNames[locale] || localeCode(locale)
+            ) : (
+              <Link href={pathname} locale={locale} className="cursor-pointer">
+                {localeNames[locale] || localeCode(locale)}
+              </Link>
+            )}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
