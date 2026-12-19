@@ -57,6 +57,7 @@ import {
   SEARCH_QUERY_SITE_BUCKETS,
   expandSearchSiteBuckets,
   formatSearchSiteBucketsParam,
+  siteBucketsForStayKind,
   type SearchSiteBucket,
 } from "@/lib/search-site-buckets";
 
@@ -131,10 +132,12 @@ export function withLatestCampgroundFilters(
     "siteBucketsActive" in patch
       ? Boolean(patch.siteBucketsActive)
       : Boolean(latest.siteBucketsActive);
-  const siteBucketsForTypes =
+  const siteBucketsForTypes = siteBucketsForStayKind(
     "siteBuckets" in patch
       ? (patch.siteBuckets ?? [])
-      : (latest.siteBuckets ?? []);
+      : (latest.siteBuckets ?? []),
+    stayKind,
+  );
   const siteTypesRaw = siteBucketsActiveForTypes
     ? expandSearchSiteBuckets(siteBucketsForTypes)
     : "siteTypes" in patch
@@ -171,10 +174,7 @@ export function withLatestCampgroundFilters(
     "siteBucketsActive" in patch
       ? Boolean(patch.siteBucketsActive)
       : latest.siteBucketsActive;
-  const siteBucketsRaw =
-    "siteBuckets" in patch
-      ? (patch.siteBuckets ?? [])
-      : (latest.siteBuckets ?? []);
+  const siteBucketsRaw = siteBucketsForTypes;
   const partyExplicit =
     "partyExplicit" in patch
       ? Boolean(patch.partyExplicit)
@@ -395,7 +395,9 @@ export function buildCampgroundSearchParams(
     params.set("rigUnit", unitParam);
   }
   if (next.siteBucketsActive) {
-    const bucketsParam = formatSearchSiteBucketsParam(next.siteBuckets ?? []);
+    const bucketsParam = formatSearchSiteBucketsParam(
+      siteBucketsForStayKind(next.siteBuckets ?? [], next.stayKind),
+    );
     if (bucketsParam) params.set(SEARCH_QUERY_SITE_BUCKETS, bucketsParam);
   } else {
     const typesParam = formatGuestSiteTypesParam(
@@ -457,7 +459,9 @@ export function siteTypesForSearchQuery(
   lodgingCodes?: ReadonlySet<string> | null,
 ): GuestSiteTypeCode[] {
   const codes = state.siteBucketsActive
-    ? expandSearchSiteBuckets(state.siteBuckets ?? [])
+    ? expandSearchSiteBuckets(
+        siteBucketsForStayKind(state.siteBuckets ?? [], state.stayKind),
+      )
     : state.siteTypes;
   return siteTypesForStayKind(codes, state.stayKind, lodgingCodes);
 }

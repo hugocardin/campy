@@ -413,6 +413,29 @@ describe("buildCampgroundSearchParams / clear", () => {
     assert.equal(next.sewer, true);
   });
 
+  it("drops cabin buckets when stay switches to camping", () => {
+    const next = withLatestCampgroundFilters(
+      {
+        ...base,
+        stayKind: undefined,
+        siteTypes: ["LODGING"],
+        siteBuckets: ["cabin"],
+        siteBucketsActive: true,
+      },
+      {
+        q: "lake",
+        sort: "name",
+        stayKind: "camping",
+      },
+      SEED_LODGING_CODES,
+    );
+    assert.deepEqual(next.siteBuckets, []);
+    assert.equal(
+      buildCampgroundSearchParams(next, SEED_LODGING_CODES).get("siteTypes"),
+      null,
+    );
+  });
+
   it("clears camping site types when switching to lodging", () => {
     const next = withLatestCampgroundFilters(
       base,

@@ -9,6 +9,7 @@ import type { SearchSuggestion } from "@/lib/geocoding/types";
 import type { SearchParty } from "@/lib/search-party";
 import type { SearchSiteBucket } from "@/lib/search-site-buckets";
 import { PASSWORD_MANAGER_IGNORE_PROPS } from "@/lib/password-manager-ignore";
+import { addUtcDays } from "@/lib/site-availability-blocks";
 import { LocateFixed } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -33,6 +34,7 @@ type Props = {
   onCheckOutChange: (value: string) => void;
   onSiteBucketToggle: (bucket: SearchSiteBucket, checked: boolean) => void;
   onPartyChange: (party: SearchParty) => void;
+  onPartyClear: () => void;
   onSearch: () => void;
 };
 
@@ -55,9 +57,11 @@ export default function BaseSearchBar({
   onCheckOutChange,
   onSiteBucketToggle,
   onPartyChange,
+  onPartyClear,
   onSearch,
 }: Props) {
   const t = useTranslations("search.controls");
+  const checkOutMin = addUtcDays(checkIn || earliestCheckInUtc, 1);
 
   return (
     <div className="space-y-1">
@@ -117,7 +121,7 @@ export default function BaseSearchBar({
               aria-label={t("checkOutShort")}
               className="mt-0.5 h-8 border-0 px-0 shadow-none focus-visible:ring-0"
               value={checkOut}
-              min={checkIn || earliestCheckInUtc}
+              min={checkOutMin}
               disabled={disabled}
               autoComplete="off"
               {...PASSWORD_MANAGER_IGNORE_PROPS}
@@ -139,6 +143,7 @@ export default function BaseSearchBar({
             party={party}
             disabled={disabled}
             onChange={onPartyChange}
+            onClear={onPartyClear}
           />
         </div>
 

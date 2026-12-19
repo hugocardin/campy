@@ -1,3 +1,5 @@
+import type { StayKind } from "@/lib/stay-kind";
+
 /**
  * Base-search site type buckets (issue #152 slice 2).
  * UI options are RV, Tent, and Cabin / Lodging. `RV_AND_TENT` stays hidden.
@@ -89,4 +91,22 @@ export function siteBucketsFromLegacyTypes(
   if (codes.has("TENT") || codes.has("RV_AND_TENT")) buckets.push("tent");
   if (codes.has("LODGING") || codes.has("CABIN")) buckets.push("cabin");
   return buckets;
+}
+
+/**
+ * Drop buckets that conflict with coarse stay: cabin is lodging-only;
+ * RV and Tent are camping-only.
+ */
+export function siteBucketsForStayKind(
+  buckets: readonly SearchSiteBucket[] | undefined | null,
+  stayKind: StayKind | undefined | null,
+): SearchSiteBucket[] {
+  const normalized = normalizeSearchSiteBuckets(buckets);
+  if (stayKind === "camping") {
+    return normalized.filter((bucket) => bucket !== "cabin");
+  }
+  if (stayKind === "lodging") {
+    return normalized.filter((bucket) => bucket === "cabin");
+  }
+  return normalized;
 }

@@ -1,6 +1,10 @@
 import type { CampgroundSiteFilters } from "@/lib/campground-search";
 import { parseCampgroundSiteFilters } from "@/lib/campground-search";
 import {
+  campingSiteAttrsAllowed,
+  siteTypesForStayKind,
+} from "@/lib/guest-site-types";
+import {
   partyFromSearchParams,
   partyNeedsPetFriendly,
   partyPeopleCount,
@@ -9,9 +13,11 @@ import {
 import {
   expandSearchSiteBuckets,
   parseSearchSiteBuckets,
+  siteBucketsForStayKind,
   siteBucketsFromLegacyTypes,
   type SearchSiteBucket,
 } from "@/lib/search-site-buckets";
+import type { StayKind } from "@/lib/stay-kind";
 
 export type BaseSearchUrl = {
   siteBuckets: SearchSiteBucket[];
@@ -27,17 +33,21 @@ export function readBaseSearchUrl(params: {
   childAges?: string | null;
   pets?: string | null;
   guests?: string | null;
+  stayKind?: StayKind | null;
 }): BaseSearchUrl {
   const siteTypesRaw = params.siteTypes?.trim() ?? "";
   const siteBucketsActive = siteTypesRaw !== "";
-  const siteBuckets = siteBucketsActive
-    ? parseSearchSiteBuckets(siteTypesRaw)
-    : siteBucketsFromLegacyTypes(
-        (params.types ?? "")
-          .split(",")
-          .map((part) => part.trim())
-          .filter(Boolean),
-      );
+  const siteBuckets = siteBucketsForStayKind(
+    siteBucketsActive
+      ? parseSearchSiteBuckets(siteTypesRaw)
+      : siteBucketsFromLegacyTypes(
+          (params.types ?? "")
+            .split(",")
+            .map((part) => part.trim())
+            .filter(Boolean),
+        ),
+    params.stayKind,
+  );
   const { party, explicit } = partyFromSearchParams(params);
   return {
     siteBuckets,
@@ -51,10 +61,21 @@ export function readBaseSearchUrl(params: {
 export function applyBaseSearchToSiteFilters(
   filters: CampgroundSiteFilters,
   base: BaseSearchUrl,
+  lodgingCodes?: ReadonlySet<string> | null,
 ): CampgroundSiteFilters {
-  const siteTypes = base.siteBucketsActive
+  const expanded = base.siteBucketsActive
     ? expandSearchSiteBuckets(base.siteBuckets)
     : filters.siteTypes;
+  const siteTypes = siteTypesForStayKind(
+    expanded,
+    filters.stayKind,
+    lodgingCodes,
+  );
+  const campingOk = campingSiteAttrsAllowed(
+    filters.stayKind,
+    siteTypes,
+    lodgingCodes,
+  );
   const guests = base.partyExplicit
     ? partyPeopleCount(base.party)
     : filters.guests;
@@ -67,6 +88,8 @@ export function applyBaseSearchToSiteFilters(
     siteTypes,
     guests,
     amenityCodes,
+    drivewayType: campingOk ? filters.drivewayType : undefined,
+    rigLength: campingOk ? filters.rigLength : undefined,
   };
 }
 
@@ -80,9 +103,12 @@ export function parseSiteFiltersWithBaseSearch(
   lodgingCodes?: ReadonlySet<string> | null,
 ): { filters: CampgroundSiteFilters; base: BaseSearchUrl } {
   const parsed = parseCampgroundSiteFilters(params, lodgingCodes);
-  const base = readBaseSearchUrl(params);
+  const base = readBaseSearchUrl({
+    ...params,
+    stayKind: parsed.stayKind,
+  });
   return {
-    filters: applyBaseSearchToSiteFilters(parsed, base),
+    filters: applyBaseSearchToSiteFilters(parsed, base, lodgingCodes),
     base,
   };
 }

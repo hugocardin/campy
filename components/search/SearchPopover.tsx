@@ -26,17 +26,39 @@ export default function SearchPopover({
 
   useEffect(() => {
     if (!open) return;
+    function nestedOverlayOpen() {
+      return Boolean(
+        document.querySelector(
+          "[data-radix-popper-content-wrapper] [data-state='open']",
+        ),
+      );
+    }
+    function eventInsideNestedOverlay(event: Event) {
+      const target = event.target;
+      if (!(target instanceof Element)) return false;
+      return Boolean(
+        target.closest(
+          "[data-radix-popper-content-wrapper], [data-radix-select-content]",
+        ),
+      );
+    }
     function onPointerDown(event: PointerEvent) {
+      // Radix Select portals render outside this root. A click on a child-age
+      // option must not dismiss Guests before the value commits.
+      if (eventInsideNestedOverlay(event)) return;
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      // Nested Select handles Escape first; leave Guests open until it closes.
+      if (event.defaultPrevented || nestedOverlayOpen()) return;
+      setOpen(false);
     }
     document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", onKeyDown, true);
     };
   }, [open]);
 

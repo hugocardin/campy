@@ -26,6 +26,7 @@ type Props = {
   party: SearchParty;
   disabled?: boolean;
   onChange: (party: SearchParty) => void;
+  onClear: () => void;
 };
 
 function Stepper({
@@ -80,7 +81,12 @@ function Stepper({
   );
 }
 
-export default function GuestsPopover({ party, disabled, onChange }: Props) {
+export default function GuestsPopover({
+  party,
+  disabled,
+  onChange,
+  onClear,
+}: Props) {
   const t = useTranslations("search.controls");
   const people = partyPeopleCount(party);
   const summary = t("guestsSummary", {
@@ -175,9 +181,7 @@ export default function GuestsPopover({ party, disabled, onChange }: Props) {
           variant="ghost"
           size="sm"
           disabled={disabled}
-          onClick={() =>
-            commit({ adults: 2, childAges: [], pets: 0 })
-          }
+          onClick={onClear}
         >
           {t("guestsClear")}
         </Button>

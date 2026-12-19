@@ -4,6 +4,7 @@ import {
   expandSearchSiteBuckets,
   formatSearchSiteBucketsParam,
   parseSearchSiteBuckets,
+  siteBucketsForStayKind,
   siteBucketsFromLegacyTypes,
 } from "./search-site-buckets";
 
@@ -40,5 +41,18 @@ describe("search site buckets", () => {
       "tent",
     ]);
     assert.deepEqual(siteBucketsFromLegacyTypes(["LODGING"]), ["cabin"]);
+  });
+
+  it("drops buckets that conflict with stay kind", () => {
+    assert.deepEqual(siteBucketsForStayKind(["rv", "cabin"], "camping"), [
+      "rv",
+    ]);
+    assert.deepEqual(siteBucketsForStayKind(["rv", "tent", "cabin"], "lodging"), [
+      "cabin",
+    ]);
+    assert.deepEqual(siteBucketsForStayKind(["rv", "cabin"], undefined), [
+      "rv",
+      "cabin",
+    ]);
   });
 });

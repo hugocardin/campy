@@ -7,7 +7,6 @@ import {
   DEFAULT_CAMPGROUND_RADIUS_KM,
   parseCampgroundGeo,
   parseCampgroundPlaceLabel,
-  parseCampgroundSiteFilters,
   parseCampgroundSort,
   roundCampgroundCoord,
 } from "@/lib/campground-search";
@@ -77,7 +76,7 @@ import {
 } from "react";
 import BaseSearchBar from "@/components/search/BaseSearchBar";
 import { addUtcDays } from "@/lib/site-availability-blocks";
-import { readBaseSearchUrl } from "@/lib/search-base-query";
+import { parseSiteFiltersWithBaseSearch } from "@/lib/search-base-query";
 import {
   DEFAULT_SEARCH_PARTY,
   type SearchParty,
@@ -179,7 +178,7 @@ function queryStateFromFilters(
     | "lastNight"
     | "guests"
   >,
-  filters: ReturnType<typeof parseCampgroundSiteFilters>,
+  filters: CampgroundSiteFilters,
   rigUnit: RigLengthUnit | undefined,
   /** URL tri-state from {@link resolveGuestRigLengthState} / local pushes. */
   rigLengthUrlState: number | null | undefined,
@@ -238,6 +237,20 @@ function toggleAmenityFilter(
   return normalizeGuestAmenityCodes([...set]);
 }
 
+/** Pets imply pet-friendly. Drop that amenity when the party no longer has pets. */
+function amenityCodesForPets(
+  codes: string[],
+  pets: number,
+  previousPets: number,
+): string[] {
+  const next = normalizeGuestAmenityCodes(codes);
+  if (pets > 0) return normalizeGuestAmenityCodes([...next, "PET_FRIENDLY"]);
+  if (previousPets > 0) {
+    return next.filter((code) => code !== "PET_FRIENDLY");
+  }
+  return next;
+}
+
 const EMPTY_AMENITY_OPTIONS: never[] = [];
 const EMPTY_SITE_TYPE_OPTIONS: GuestSiteTypeOption[] = [];
 
@@ -289,27 +302,32 @@ export default function CampgroundListControls({
   );
   // Place label only meaningful with active geo.
   const placeLabel = geo ? placeParam : undefined;
-  const urlFiltersParsed = parseCampgroundSiteFilters(
-    {
-      amps: searchParams.get("amps") ?? undefined,
-      electricity: searchParams.get("electricity") ?? undefined,
-      water: searchParams.get("water") ?? undefined,
-      sewer: searchParams.get("sewer") ?? undefined,
-      fullHookup: searchParams.get("fullHookup") ?? undefined,
-      dump: searchParams.get("dump") ?? undefined,
-      driveway: searchParams.get("driveway") ?? undefined,
-      rigLength: searchParams.get("rigLength") ?? undefined,
-      stay: searchParams.get("stay") ?? undefined,
-      types: searchParams.get("types") ?? undefined,
-      maxPrice: searchParams.get("maxPrice") ?? undefined,
-      currency: searchParams.get("currency") ?? undefined,
-      amenities: searchParams.get("amenities") ?? undefined,
-      checkIn: searchParams.get("checkIn") ?? undefined,
-      lastNight: searchParams.get("lastNight") ?? undefined,
-      guests: searchParams.get("guests") ?? undefined,
-    },
-    lodgingCodes,
-  );
+  const { filters: urlFiltersParsed, base: urlBaseSearch } =
+    parseSiteFiltersWithBaseSearch(
+      {
+        amps: searchParams.get("amps") ?? undefined,
+        electricity: searchParams.get("electricity") ?? undefined,
+        water: searchParams.get("water") ?? undefined,
+        sewer: searchParams.get("sewer") ?? undefined,
+        fullHookup: searchParams.get("fullHookup") ?? undefined,
+        dump: searchParams.get("dump") ?? undefined,
+        driveway: searchParams.get("driveway") ?? undefined,
+        rigLength: searchParams.get("rigLength") ?? undefined,
+        stay: searchParams.get("stay") ?? undefined,
+        types: searchParams.get("types") ?? undefined,
+        siteTypes: searchParams.get("siteTypes") ?? undefined,
+        maxPrice: searchParams.get("maxPrice") ?? undefined,
+        currency: searchParams.get("currency") ?? undefined,
+        amenities: searchParams.get("amenities") ?? undefined,
+        checkIn: searchParams.get("checkIn") ?? undefined,
+        lastNight: searchParams.get("lastNight") ?? undefined,
+        guests: searchParams.get("guests") ?? undefined,
+        adults: searchParams.get("adults") ?? undefined,
+        childAges: searchParams.get("childAges") ?? undefined,
+        pets: searchParams.get("pets") ?? undefined,
+      },
+      lodgingCodes,
+    );
   // Same precedence as the server (`resolveGuestRigLengthUnit` / State).
   const urlRigUnit = resolveGuestRigLengthUnit(
     searchParams.get("rigUnit"),
@@ -334,14 +352,6 @@ export default function CampgroundListControls({
     ...urlFiltersParsed,
     rigLength: urlRigLength,
   };
-  const urlBaseSearch = readBaseSearchUrl({
-    siteTypes: searchParams.get("siteTypes"),
-    types: searchParams.get("types"),
-    adults: searchParams.get("adults"),
-    childAges: searchParams.get("childAges"),
-    pets: searchParams.get("pets"),
-    guests: searchParams.get("guests"),
-  });
   const urlFiltersKey = `${siteFiltersKey(urlFilters, { earliestCheckInUtc })}|${
     urlBaseSearch.siteBucketsActive ? urlBaseSearch.siteBuckets.join(",") : ""
   }|${urlBaseSearch.partyExplicit ? "1" : "0"}|${urlBaseSearch.party.adults}|${
@@ -1165,13 +1175,16 @@ export default function CampgroundListControls({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce on `search` / leavePlacePending
   }, [search, qParam, lastPushedQ, activePlace, leavePlacePending]);
 
+  const nearMeActive = Boolean(geo && !placeLabel);
+
   function onNearMe() {
     setGeoError(null);
-    if (geo) {
+    if (nearMeActive) {
       cancelGeolocation();
+      const currentSort = currentQueryBase().sort;
       replaceWithFilters({
         q: search,
-        sort: "name",
+        sort: currentSort === "distance" ? "name" : currentSort,
         place: undefined,
         lat: undefined,
         lng: undefined,
@@ -1340,6 +1353,29 @@ export default function CampgroundListControls({
       sort: currentQueryBase().sort,
       party,
       partyExplicit: true,
+      amenityCodes: amenityCodesForPets(
+        currentQueryBase().amenityCodes,
+        party.pets,
+        partyDraft.pets,
+      ),
+    });
+  }
+
+  function onPartyClear() {
+    const party = { ...DEFAULT_SEARCH_PARTY, childAges: [] };
+    setPartyDraft(party);
+    setPartyExplicit(false);
+    replaceWithFilters({
+      q: search,
+      sort: currentQueryBase().sort,
+      party,
+      partyExplicit: false,
+      guests: undefined,
+      amenityCodes: amenityCodesForPets(
+        currentQueryBase().amenityCodes,
+        0,
+        partyDraft.pets,
+      ),
     });
   }
 
@@ -1354,18 +1390,16 @@ export default function CampgroundListControls({
       isIsoDateString(checkIn) &&
       isIsoDateString(lastNight) &&
       checkOutDraft > checkIn;
-    setSiteBucketsActive(true);
-    setPartyExplicit(true);
     replaceWithFilters({
       q: activePlace ? "" : search.trim(),
       sort: currentQueryBase().sort,
       checkIn: datesValid ? checkIn : undefined,
       lastNight: datesValid ? lastNight : undefined,
       siteBuckets: siteBucketsDraft,
-      siteBucketsActive: siteBucketsDraft.length > 0 || siteBucketsActive,
-      siteTypes: siteBucketsDraft.length > 0 ? [] : currentQueryBase().siteTypes,
+      siteBucketsActive,
+      siteTypes: siteBucketsActive ? [] : currentQueryBase().siteTypes,
       party: partyDraft,
-      partyExplicit: true,
+      partyExplicit,
     });
   }
 
@@ -1573,7 +1607,7 @@ export default function CampgroundListControls({
     <div className="space-y-4">
       <BaseSearchBar
         search={search}
-        nearMeActive={Boolean(geo)}
+        nearMeActive={nearMeActive}
         geoBusy={geoBusy}
         checkIn={checkInDraft}
         checkOut={checkOutDraft}
@@ -1590,6 +1624,7 @@ export default function CampgroundListControls({
         onCheckOutChange={onBaseCheckOutChange}
         onSiteBucketToggle={onSiteBucketToggle}
         onPartyChange={onPartyChange}
+        onPartyClear={onPartyClear}
         onSearch={onBaseSearch}
       />
     <CampgroundSearchFilters
