@@ -21,6 +21,10 @@ type Props = {
     campground: Extract<SearchSuggestion, { kind: "campground" }>,
   ) => void;
   disabled?: boolean;
+  /** Enter with no highlighted suggestion runs the base search. */
+  onSubmit?: () => void;
+  /** Hide the leading search icon when the field sits in the base bar. */
+  plain?: boolean;
 };
 
 type SuggestErrorKind = "places" | "campgrounds" | "all" | null;
@@ -31,6 +35,8 @@ export default function SearchSuggestInput({
   onSelectPlace,
   onSelectCampground,
   disabled,
+  onSubmit,
+  plain = false,
 }: Props) {
   const t = useTranslations("search.controls");
   const locale = useLocale();
@@ -134,6 +140,10 @@ export default function SearchSuggestInput({
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (!open || visibleSuggestions.length === 0) {
       if (event.key === "Escape") setOpen(false);
+      if (event.key === "Enter" && onSubmit) {
+        event.preventDefault();
+        onSubmit();
+      }
       return;
     }
     if (event.key === "ArrowDown") {
@@ -146,6 +156,12 @@ export default function SearchSuggestInput({
       setHighlight((h) =>
         h <= 0 ? visibleSuggestions.length - 1 : h - 1,
       );
+      return;
+    }
+    if (event.key === "Enter" && highlight < 0 && onSubmit) {
+      event.preventDefault();
+      setOpen(false);
+      onSubmit();
       return;
     }
     if (event.key === "Enter" && highlight >= 0) {
@@ -171,12 +187,14 @@ export default function SearchSuggestInput({
     showList && highlight >= 0 ? `${listId}-opt-${highlight}` : undefined;
 
   return (
-    <div ref={rootRef} className="relative flex-1 min-w-48">
-      <Search className="absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+    <div ref={rootRef} className="relative min-w-0 flex-1">
+      {plain ? null : (
+        <Search className="absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      )}
       <Input
         ref={inputRef}
         placeholder={t("searchPlaceholder")}
-        className="pl-10"
+        className={plain ? "h-9 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0" : "pl-10"}
         value={value}
         onChange={(e) => {
           setUserTyped(true);
