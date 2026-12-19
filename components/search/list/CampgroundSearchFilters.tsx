@@ -142,6 +142,8 @@ export type CampgroundSearchFiltersProps = {
   onPriceCurrencyChange: (currency: GuestPriceCurrency) => void;
   onDumpStationToggle: (checked: boolean) => void;
   onAmenityToggle: (code: string, checked: boolean) => void;
+  /** Base search bar owns Where, dates, site type, guests, and Near me. */
+  hideBaseSearch?: boolean;
 };
 
 /**
@@ -202,6 +204,7 @@ export default function CampgroundSearchFilters({
   onPriceCurrencyChange,
   onDumpStationToggle,
   onAmenityToggle,
+  hideBaseSearch = false,
 }: CampgroundSearchFiltersProps) {
   const t = useTranslations("search.controls");
   const tAmenities = useTranslations("amenities");
@@ -295,6 +298,7 @@ export default function CampgroundSearchFilters({
         </Button>
       </div>
       <div className="md:flex md:flex-wrap md:items-end md:gap-4 lg:gap-6 space-y-4 md:space-y-0">
+        {hideBaseSearch ? null : (
         <SearchSuggestInput
           value={search}
           onChange={onSearchInputChange}
@@ -302,6 +306,7 @@ export default function CampgroundSearchFilters({
           onSelectCampground={onSelectCampground}
           disabled={geoBusy}
         />
+        )}
 
         <Select
           value={sortParam}
@@ -392,6 +397,7 @@ export default function CampgroundSearchFilters({
           </Select>
         ) : null}
 
+        {hideBaseSearch ? null : (
         <Button
           type="button"
           variant={geo ? "default" : "outline"}
@@ -402,6 +408,7 @@ export default function CampgroundSearchFilters({
           <LocateFixed className="h-4 w-4" />
           {geoBusy ? t("nearMeLocating") : t("nearMe")}
         </Button>
+        )}
 
         {hasFilters || geoBusy ? (
           <Button
@@ -434,6 +441,7 @@ export default function CampgroundSearchFilters({
         >
           {t("siteFiltersLabel")}
         </p>
+        {hideBaseSearch ? null : (
         <div
           className="flex flex-wrap items-end gap-x-5 gap-y-3"
           role="group"
@@ -522,6 +530,8 @@ export default function CampgroundSearchFilters({
             {t("guestsHint", { min: GUEST_COUNT_MIN, max: GUEST_COUNT_MAX })}
           </p>
         </div>
+        )}
+        {hideBaseSearch ? null : (
         <fieldset
           className="flex flex-wrap items-center gap-x-5 gap-y-2 border-0 p-0 m-0"
           disabled={discreteControlsDisabled}
@@ -549,6 +559,7 @@ export default function CampgroundSearchFilters({
             );
           })}
         </fieldset>
+        )}
 
         <fieldset
           className="flex flex-wrap items-center gap-x-5 gap-y-2 border-0 p-0 m-0"

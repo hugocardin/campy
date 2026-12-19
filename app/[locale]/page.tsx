@@ -12,10 +12,10 @@ import { bookingEarliestCheckInUtcDate } from "@/lib/bookings/create";
 import { resolveGuestPriceCurrencyFilter } from "@/lib/campground-price";
 import {
   parseCampgroundGeo,
-  parseCampgroundSiteFilters,
   parseCampgroundSort,
 } from "@/lib/campground-search";
 import { campgroundSearchKey } from "@/lib/campground-search-query";
+import { parseSiteFiltersWithBaseSearch } from "@/lib/search-base-query";
 import { getActionErrorId, translateErrorCode } from "@/lib/errors";
 import { guestAmenityOptionsFromCatalogAndSelection } from "@/lib/guest-amenity-codes";
 import {
@@ -89,7 +89,7 @@ export default async function Home({ searchParams }: PageProps) {
   }
   const siteTypeCatalog = siteTypesResult.success ? siteTypesResult.data : [];
   const lodgingCodes = lodgingCodesFromOptions(siteTypeCatalog);
-  const siteFiltersParsed = parseCampgroundSiteFilters(
+  const { filters: siteFiltersParsed } = parseSiteFiltersWithBaseSearch(
     {
       amps: firstParam(params.amps),
       electricity: firstParam(params.electricity),
@@ -101,12 +101,16 @@ export default async function Home({ searchParams }: PageProps) {
       rigLength: firstParam(params.rigLength),
       stay: firstParam(params.stay),
       types: typesParamRaw,
+      siteTypes: firstParam(params.siteTypes),
       maxPrice: firstParam(params.maxPrice),
       currency: firstParam(params.currency),
       amenities: firstParam(params.amenities),
       checkIn: firstParam(params.checkIn),
       lastNight: firstParam(params.lastNight),
       guests: firstParam(params.guests),
+      adults: firstParam(params.adults),
+      childAges: firstParam(params.childAges),
+      pets: firstParam(params.pets),
     },
     lodgingCodes,
   );

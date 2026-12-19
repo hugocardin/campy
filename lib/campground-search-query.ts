@@ -44,6 +44,21 @@ import {
 import { isIsoDateString } from "@/lib/site-availability-blocks";
 import type { StayKind } from "@/lib/stay-kind";
 import { formatStayKindParam } from "@/lib/stay-kind";
+import {
+  DEFAULT_SEARCH_PARTY,
+  SEARCH_QUERY_ADULTS,
+  SEARCH_QUERY_CHILD_AGES,
+  SEARCH_QUERY_PETS,
+  formatChildAgesParam,
+  partyPeopleCount,
+  type SearchParty,
+} from "@/lib/search-party";
+import {
+  SEARCH_QUERY_SITE_BUCKETS,
+  expandSearchSiteBuckets,
+  formatSearchSiteBucketsParam,
+  type SearchSiteBucket,
+} from "@/lib/search-site-buckets";
 
 export type CampgroundQueryState = {
   q: string;
@@ -91,6 +106,17 @@ export type CampgroundQueryState = {
   lastNight?: string;
   /** Party size (URL `guests`); A23 — drives per-person pricing. */
   guests?: number;
+  /**
+   * Base-bar site buckets (URL `siteTypes`). When {@link siteBucketsActive},
+   * these replace legacy exact `types` codes.
+   */
+  siteBuckets?: SearchSiteBucket[];
+  /** True once the guest search uses bucket semantics (`siteTypes` URL). */
+  siteBucketsActive?: boolean;
+  /** Base-bar party. Written when {@link partyExplicit}. */
+  party?: SearchParty;
+  /** True when adults / child ages / pets / guests should filter. */
+  partyExplicit?: boolean;
 };
 
 /** Merge a partial update onto the latest query state (hookups / geo / province). */
@@ -101,8 +127,19 @@ export function withLatestCampgroundFilters(
 ): CampgroundQueryState {
   const stayKind =
     "stayKind" in patch ? patch.stayKind : latest.stayKind;
-  const siteTypesRaw =
-    "siteTypes" in patch ? (patch.siteTypes ?? []) : latest.siteTypes;
+  const siteBucketsActiveForTypes =
+    "siteBucketsActive" in patch
+      ? Boolean(patch.siteBucketsActive)
+      : Boolean(latest.siteBucketsActive);
+  const siteBucketsForTypes =
+    "siteBuckets" in patch
+      ? (patch.siteBuckets ?? [])
+      : (latest.siteBuckets ?? []);
+  const siteTypesRaw = siteBucketsActiveForTypes
+    ? expandSearchSiteBuckets(siteBucketsForTypes)
+    : "siteTypes" in patch
+      ? (patch.siteTypes ?? [])
+      : latest.siteTypes;
   const siteTypes = siteTypesForStayKind(
     siteTypesRaw,
     stayKind,
@@ -130,6 +167,22 @@ export function withLatestCampgroundFilters(
   const lastNightRaw =
     "lastNight" in patch ? patch.lastNight : latest.lastNight;
   const guestsRaw = "guests" in patch ? patch.guests : latest.guests;
+  const siteBucketsActive =
+    "siteBucketsActive" in patch
+      ? Boolean(patch.siteBucketsActive)
+      : latest.siteBucketsActive;
+  const siteBucketsRaw =
+    "siteBuckets" in patch
+      ? (patch.siteBuckets ?? [])
+      : (latest.siteBuckets ?? []);
+  const partyExplicit =
+    "partyExplicit" in patch
+      ? Boolean(patch.partyExplicit)
+      : latest.partyExplicit;
+  const partyRaw =
+    "party" in patch && patch.party
+      ? patch.party
+      : (latest.party ?? { ...DEFAULT_SEARCH_PARTY, childAges: [] });
   const hookups = normalizeHookupFilters({
     amps: "amps" in patch ? (patch.amps ?? []) : latest.amps,
     water: patch.water ?? latest.water,
@@ -163,7 +216,13 @@ export function withLatestCampgroundFilters(
     checkIn: checkInRaw && isIsoDateString(checkInRaw) ? checkInRaw : undefined,
     lastNight:
       lastNightRaw && isIsoDateString(lastNightRaw) ? lastNightRaw : undefined,
-    guests: normalizeGuestCount(guestsRaw),
+    guests: partyExplicit
+      ? normalizeGuestCount(partyPeopleCount(partyRaw))
+      : normalizeGuestCount(guestsRaw),
+    siteBuckets: siteBucketsRaw,
+    siteBucketsActive,
+    party: partyRaw,
+    partyExplicit,
   };
 }
 
@@ -199,14 +258,12 @@ export function siteFiltersFromQueryState(
     | "checkIn"
     | "lastNight"
     | "guests"
+    | "siteBuckets"
+    | "siteBucketsActive"
   >,
   lodgingCodes?: ReadonlySet<string> | null,
 ): CampgroundSiteFilters {
-  const siteTypes = siteTypesForStayKind(
-    state.siteTypes,
-    state.stayKind,
-    lodgingCodes,
-  );
+  const siteTypes = siteTypesForSearchQuery(state, lodgingCodes);
   const campingOk = campingSiteAttrsAllowed(
     state.stayKind,
     siteTypes,
@@ -337,10 +394,15 @@ export function buildCampgroundSearchParams(
   if (unitParam) {
     params.set("rigUnit", unitParam);
   }
-  const typesParam = formatGuestSiteTypesParam(
-    siteTypesForStayKind(next.siteTypes, next.stayKind, lodgingCodes),
-  );
-  if (typesParam) params.set("types", typesParam);
+  if (next.siteBucketsActive) {
+    const bucketsParam = formatSearchSiteBucketsParam(next.siteBuckets ?? []);
+    if (bucketsParam) params.set(SEARCH_QUERY_SITE_BUCKETS, bucketsParam);
+  } else {
+    const typesParam = formatGuestSiteTypesParam(
+      siteTypesForStayKind(next.siteTypes, next.stayKind, lodgingCodes),
+    );
+    if (typesParam) params.set("types", typesParam);
+  }
   const maxPriceParam = formatGuestMaxPriceParam(next.maxPrice);
   if (maxPriceParam) params.set("maxPrice", maxPriceParam);
   // Emit currency when maxPrice scopes amounts, when price-sorting (preference
@@ -370,9 +432,34 @@ export function buildCampgroundSearchParams(
     params.set(SEARCH_QUERY_CHECK_IN, stay.checkIn);
     params.set(SEARCH_QUERY_LAST_NIGHT, stay.lastNight);
   }
-  const guestsParam = formatGuestCountParam(next.guests);
-  if (guestsParam) params.set(SEARCH_QUERY_GUESTS, guestsParam);
+  if (next.partyExplicit && next.party) {
+    params.set(SEARCH_QUERY_ADULTS, String(next.party.adults));
+    const agesParam = formatChildAgesParam(next.party.childAges);
+    if (agesParam) params.set(SEARCH_QUERY_CHILD_AGES, agesParam);
+    if (next.party.pets > 0) {
+      params.set(SEARCH_QUERY_PETS, String(next.party.pets));
+    }
+    const guestsParam = formatGuestCountParam(partyPeopleCount(next.party));
+    if (guestsParam) params.set(SEARCH_QUERY_GUESTS, guestsParam);
+  } else {
+    const guestsParam = formatGuestCountParam(next.guests);
+    if (guestsParam) params.set(SEARCH_QUERY_GUESTS, guestsParam);
+  }
   return params;
+}
+
+/** RPC site-type codes for the current query (buckets expand; legacy stays exact). */
+export function siteTypesForSearchQuery(
+  state: Pick<
+    CampgroundQueryState,
+    "siteTypes" | "siteBuckets" | "siteBucketsActive" | "stayKind"
+  >,
+  lodgingCodes?: ReadonlySet<string> | null,
+): GuestSiteTypeCode[] {
+  const codes = state.siteBucketsActive
+    ? expandSearchSiteBuckets(state.siteBuckets ?? [])
+    : state.siteTypes;
+  return siteTypesForStayKind(codes, state.stayKind, lodgingCodes);
 }
 
 /** Empty filters after Clear (non-geo name sort). */
@@ -389,6 +476,10 @@ export function clearedCampgroundQueryState(): CampgroundQueryState {
     dumpStation: false,
     siteTypes: [],
     amenityCodes: [],
+    siteBuckets: [],
+    siteBucketsActive: false,
+    party: { ...DEFAULT_SEARCH_PARTY, childAges: [] },
+    partyExplicit: false,
   };
 }
 
