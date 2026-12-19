@@ -83,6 +83,9 @@ import {
 } from "@/lib/search-party";
 import {
   normalizeSearchSiteBuckets,
+  parseSearchSiteBuckets,
+  siteBucketsForStayKind,
+  siteBucketsFromLegacyTypes,
   type SearchSiteBucket,
 } from "@/lib/search-site-buckets";
 import { stayDatesHintKey } from "@/lib/campground-search";
@@ -715,6 +718,40 @@ export default function CampgroundListControls({
     isListPending,
   ]);
 
+  // Stay filtering already drops incompatible buckets from parsed state and
+  // results, but a shared URL can still carry them (e.g. stay=camping&siteTypes=cabin).
+  // Rewrite that query to the same canonical params the next filter write would emit.
+  useEffect(() => {
+    const rawSiteTypes = searchParams.get("siteTypes")?.trim() ?? "";
+    if (rawSiteTypes === "") return;
+    const requested = parseSearchSiteBuckets(rawSiteTypes);
+    const allowed = siteBucketsForStayKind(requested, urlFilters.stayKind);
+    if (requested.join(",") === allowed.join(",")) return;
+    if (filterNavPending || isListPending) return;
+
+    const canonical = buildListSearchParams({
+      ...latestParamsRef.current,
+      q: latestParamsRef.current.place ? "" : latestParamsRef.current.q,
+      siteBuckets: allowed,
+      siteBucketsActive: allowed.length > 0,
+    });
+    if (
+      campgroundSearchParamsEqual(
+        canonical,
+        new URLSearchParams(searchParams.toString()),
+      )
+    ) {
+      return;
+    }
+    lastReplacedParamsRef.current = new URLSearchParams(canonical.toString());
+    const query = canonical.toString();
+    startListTransition(() => {
+      router.replace(query ? `${pathname}?${query}` : pathname);
+    });
+    // Compare the live URL to stay-filtered buckets; replaceQuery is not involved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rewrite only when the URL buckets disagree with stay
+  }, [searchParams, urlFilters.stayKind, filterNavPending, isListPending]);
+
   // Cancel pending debounced pushes after external URL sync (back/forward).
   // Layout effect keyed only on the epoch signal — not live searchParams — so our
   // own pushes landing do not cancel a filter/search debounce armed mid-flight.
@@ -979,6 +1016,14 @@ export default function CampgroundListControls({
     setLocalFilters(filtersForKey);
     setRigLengthUrlState(normalized.rigLength);
     updateRigUnit(nextUnit);
+    // Stay-kind filtering can drop a bucket that the popover just checked.
+    // Own URL echoes skip the external sync, so adopt the normalized buckets here.
+    setSiteBucketsDraft(
+      normalized.siteBucketsActive
+        ? (normalized.siteBuckets ?? [])
+        : siteBucketsFromLegacyTypes(normalized.siteTypes),
+    );
+    setSiteBucketsActive(Boolean(normalized.siteBucketsActive));
     // Do not overwrite mid-typing drafts here — external URL sync does that.
     if (!campingAttrsOk) {
       updateRigDraft("");
@@ -1329,10 +1374,14 @@ export default function CampgroundListControls({
   }
 
   function onSiteBucketToggle(bucket: SearchSiteBucket, checked: boolean) {
-    const next = normalizeSearchSiteBuckets(
-      checked
-        ? [...siteBucketsDraft, bucket]
-        : siteBucketsDraft.filter((item) => item !== bucket),
+    const stayKind = currentQueryBase().stayKind;
+    const next = siteBucketsForStayKind(
+      normalizeSearchSiteBuckets(
+        checked
+          ? [...siteBucketsDraft, bucket]
+          : siteBucketsDraft.filter((item) => item !== bucket),
+      ),
+      stayKind,
     );
     setSiteBucketsDraft(next);
     setSiteBucketsActive(true);
