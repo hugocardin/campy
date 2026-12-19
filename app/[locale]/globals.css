@@ -8,6 +8,9 @@
    Core theme variables – light mode first
 ───────────────────────────────────────────────── */
 @theme {
+  --font-sans: "Geist Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+
   --background: oklch(0.98 0.008 150);
   --foreground: oklch(0.2 0.04 140);
 
@@ -44,6 +47,10 @@
 
   --radius: 0.625rem;
 
+  /* Guest search map circle / pin highlight. Leaflet reads the computed values. */
+  --map-accent-stroke: #0f766e;
+  --map-accent-fill: #14b8a6;
+
   /* Optional charts – feel free to adjust or remove */
   --chart-1: oklch(0.65 0.2 140);
   --chart-2: oklch(0.75 0.18 100);
@@ -72,6 +79,11 @@
 
   --primary-soft: #2e7d32;
   --primary-muted: #388e3c;
+  --primary-border: #388e3c;
+
+  /* Same teal as light mode until a restyle picks dark-map accents. */
+  --map-accent-stroke: #0f766e;
+  --map-accent-fill: #14b8a6;
 
   --secondary: oklch(0.25 0.03 145);
   --secondary-foreground: var(--foreground);
@@ -109,6 +121,14 @@
 
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-dark: var(--primary-dark);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-muted: var(--primary-muted);
+  --color-primary-border: var(--primary-border);
+
+  --color-map-accent-stroke: var(--map-accent-stroke);
+  --color-map-accent-fill: var(--map-accent-fill);
 
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -162,7 +182,7 @@
  * Guest search list ↔ map hover (list card or map pin → same highlightedId).
  * DivIcon root is Leaflet-positioned (translate3d); never scale/transform-origin
  * that root or the tip jumps. Scale + glow the inner pin from its tip instead.
- * Drop-shadow teal matches MAP_ACCENT_STROKE (#0f766e) in CampgroundsMap.tsx.
+ * Drop-shadow uses --map-accent-stroke from this file.
  */
 .campground-marker {
   /* className replaces leaflet-div-icon; reset is a safeguard if that changes. */
@@ -188,5 +208,7 @@
 
 .campground-marker--highlighted .campground-marker__pin {
   transform: scale(1.12);
-  filter: drop-shadow(0 0 6px rgba(15, 118, 110, 0.85));
+  filter: drop-shadow(
+    0 0 6px color-mix(in srgb, var(--map-accent-stroke) 85%, transparent)
+  );
 }

@@ -4,13 +4,17 @@ import {
   resolveSearchHover,
   scrollChildIntoContainer,
   shouldScrollListOnMapHover,
+  SEARCH_LG_MIN_PX,
+  SEARCH_SIDE_BY_SIDE_GRID_CLASS,
   SIDE_BY_SIDE_MEDIA_QUERY,
   type SearchHoverState,
 } from "./search-hover-sync";
 
 describe("SIDE_BY_SIDE_MEDIA_QUERY", () => {
-  it("matches Tailwind lg (1024px) used by SearchResultsPanel", () => {
+  it("matches Tailwind lg used by SearchResultsPanel", () => {
+    assert.equal(SEARCH_LG_MIN_PX, 1024);
     assert.equal(SIDE_BY_SIDE_MEDIA_QUERY, "(min-width: 1024px)");
+    assert.match(SEARCH_SIDE_BY_SIDE_GRID_CLASS, /\blg:grid-cols-2\b/);
   });
 });
 

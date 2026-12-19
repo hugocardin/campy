@@ -5,9 +5,14 @@ import { ThemeProvider } from "next-themes";
 import { notFound } from "next/navigation";
 
 import "@fontsource/geist-mono";
+import "@fontsource/geist-mono/500.css";
 import "@fontsource/geist-sans";
+import "@fontsource/geist-sans/500.css";
+import "@fontsource/geist-sans/600.css";
+import "@fontsource/geist-sans/700.css";
 
 import Header from "@/components/layout/header";
+import MainScrollReset from "@/components/layout/MainScrollReset";
 import { getMessages } from "next-intl/server";
 import { Toaster } from "sonner";
 import "./globals.css";
@@ -47,7 +52,11 @@ export default async function LocaleLayout({
           <NextIntlClientProvider locale={locale} messages={messages}>
             <Header />
 
-            <main className="flex-1 flex flex-col overflow-hidden">
+            <main
+              id="app-main"
+              className="flex-1 flex flex-col min-h-0 overflow-y-auto"
+            >
+              <MainScrollReset />
               {children}
             </main>
 
