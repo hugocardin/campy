@@ -39,7 +39,12 @@ export function useMapAccentPathOptions() {
   const [accent, setAccent] = useState(readMapAccent);
 
   useEffect(() => {
-    const sync = () => setAccent(readMapAccent());
+    const sync = () => {
+      const next = readMapAccent();
+      setAccent((prev) =>
+        prev.stroke === next.stroke && prev.fill === next.fill ? prev : next,
+      );
+    };
     sync();
     const observer = new MutationObserver(sync);
     observer.observe(document.documentElement, {
@@ -49,20 +54,23 @@ export function useMapAccentPathOptions() {
     return () => observer.disconnect();
   }, []);
 
-  return {
-    circle: {
-      color: accent.stroke,
-      fillColor: accent.fill,
-      fillOpacity: 0.08,
-      weight: 1.5,
-    },
-    center: {
-      color: accent.stroke,
-      fillColor: accent.fill,
-      fillOpacity: 0.85,
-      weight: 2,
-    },
-  };
+  return useMemo(
+    () => ({
+      circle: {
+        color: accent.stroke,
+        fillColor: accent.fill,
+        fillOpacity: 0.08,
+        weight: 1.5,
+      },
+      center: {
+        color: accent.stroke,
+        fillColor: accent.fill,
+        fillOpacity: 0.85,
+        weight: 2,
+      },
+    }),
+    [accent.stroke, accent.fill],
+  );
 }
 
 export type LocatedCampground = Campground & {
