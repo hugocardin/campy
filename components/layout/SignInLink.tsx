@@ -26,8 +26,10 @@ export default function SignInLink() {
         href={href}
         aria-label={`${t_auth("signIn")} / ${t_auth("signUp")}`}
       >
-        {t_auth("signIn")}
-        <span className="hidden sm:inline"> / {t_auth("signUp")}</span>
+        <span>
+          {t_auth("signIn")}
+          <span className="hidden sm:inline"> / {t_auth("signUp")}</span>
+        </span>
       </Link>
     </Button>
   );
@@ -47,8 +49,10 @@ export function SignInLinkFallback() {
         href={routes.auth()}
         aria-label={`${t_auth("signIn")} / ${t_auth("signUp")}`}
       >
-        {t_auth("signIn")}
-        <span className="hidden sm:inline"> / {t_auth("signUp")}</span>
+        <span>
+          {t_auth("signIn")}
+          <span className="hidden sm:inline"> / {t_auth("signUp")}</span>
+        </span>
       </Link>
     </Button>
   );
