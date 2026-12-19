@@ -35,8 +35,7 @@ import {
   MapSearchAreaButton,
   MapSearchCenterPopup,
   MapStatusLiveRegion,
-  MAP_SEARCH_CENTER_PATH,
-  MAP_SEARCH_CIRCLE_PATH,
+  useMapAccentPathOptions,
   type LocatedCampground,
 } from "./CampgroundsMapChrome";
 
@@ -307,6 +306,7 @@ export default function CampgroundsMap({
   const showSearchArea = movedForKey === searchKey;
   const [pendingArea, startAreaTransition] = useTransition();
   const suppressUserMoveRef = useRef(false);
+  const mapAccent = useMapAccentPathOptions();
 
   function onSearchThisArea() {
     if (!mapInstance) return;
@@ -362,14 +362,14 @@ export default function CampgroundsMap({
           <Circle
             center={centerTuple}
             radius={radiusMeters}
-            pathOptions={MAP_SEARCH_CIRCLE_PATH}
+            pathOptions={mapAccent.circle}
           />
         ) : null}
         {centerTuple ? (
           <CircleMarker
             center={centerTuple}
             radius={8}
-            pathOptions={MAP_SEARCH_CENTER_PATH}
+            pathOptions={mapAccent.center}
           >
             <MapSearchCenterPopup label={t("searchCenter")} />
           </CircleMarker>

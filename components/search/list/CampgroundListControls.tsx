@@ -1195,6 +1195,7 @@ export default function CampgroundListControls({
     setLeavePlacePending(false);
     clearTimeoutRef(rigDebounceRef);
     clearTimeoutRef(maxPriceDebounceRef);
+    clearTimeoutRef(guestsDebounceRef);
     cancelGeolocation();
     searchRef.current = "";
     setSearch("");
@@ -1246,9 +1247,10 @@ export default function CampgroundListControls({
     clearTimeoutRef(guestsDebounceRef);
     guestsDebounceRef.current = window.setTimeout(() => {
       guestsDebounceRef.current = null;
+      const latest = currentQueryBase();
       replaceWithFilters({
-        q: search,
-        sort: currentQueryBase().sort,
+        q: liveSearchQ(latest.place),
+        sort: latest.sort,
         guests: parseGuestCount(guestsDraftRef.current),
       });
     }, SEARCH_INPUT_DEBOUNCE_MS);

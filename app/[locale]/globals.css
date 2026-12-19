@@ -47,7 +47,7 @@
 
   --radius: 0.625rem;
 
-  /* Guest search map circle / pin highlight. Keep in sync with Leaflet pathOptions. */
+  /* Guest search map circle / pin highlight. Leaflet reads the computed values. */
   --map-accent-stroke: #0f766e;
   --map-accent-fill: #14b8a6;
 
@@ -81,6 +81,7 @@
   --primary-muted: #388e3c;
   --primary-border: #388e3c;
 
+  /* Same teal as light mode until a restyle picks dark-map accents. */
   --map-accent-stroke: #0f766e;
   --map-accent-fill: #14b8a6;
 
@@ -121,6 +122,7 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-hover: var(--primary-hover);
+  --color-primary-dark: var(--primary-dark);
   --color-primary-soft: var(--primary-soft);
   --color-primary-muted: var(--primary-muted);
   --color-primary-border: var(--primary-border);

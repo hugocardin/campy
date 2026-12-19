@@ -10,25 +10,60 @@ import { Marker, Popup } from "react-leaflet";
 
 /**
  * Search-center / accent colours (circle + marker highlight).
- * Tokens live in globals.css (`--map-accent-stroke` / `--map-accent-fill`)
- * so a restyle can change the map without touching Leaflet behavior.
+ * Tokens live in globals.css (`--map-accent-stroke` / `--map-accent-fill`).
+ * Leaflet `pathOptions` need computed color strings: SVG can take `var()`,
+ * but canvas (`preferCanvas`) cannot.
  */
-export const MAP_ACCENT_STROKE = "var(--map-accent-stroke)";
-export const MAP_ACCENT_FILL = "var(--map-accent-fill)";
+const MAP_ACCENT_STROKE_FALLBACK = "#0f766e";
+const MAP_ACCENT_FILL_FALLBACK = "#14b8a6";
 
-export const MAP_SEARCH_CIRCLE_PATH = {
-  color: MAP_ACCENT_STROKE,
-  fillColor: MAP_ACCENT_FILL,
-  fillOpacity: 0.08,
-  weight: 1.5,
-} as const;
+function readMapAccent(): { stroke: string; fill: string } {
+  if (typeof document === "undefined") {
+    return {
+      stroke: MAP_ACCENT_STROKE_FALLBACK,
+      fill: MAP_ACCENT_FILL_FALLBACK,
+    };
+  }
+  const styles = getComputedStyle(document.documentElement);
+  return {
+    stroke:
+      styles.getPropertyValue("--map-accent-stroke").trim() ||
+      MAP_ACCENT_STROKE_FALLBACK,
+    fill:
+      styles.getPropertyValue("--map-accent-fill").trim() ||
+      MAP_ACCENT_FILL_FALLBACK,
+  };
+}
 
-export const MAP_SEARCH_CENTER_PATH = {
-  color: MAP_ACCENT_STROKE,
-  fillColor: MAP_ACCENT_FILL,
-  fillOpacity: 0.85,
-  weight: 2,
-} as const;
+export function useMapAccentPathOptions() {
+  const [accent, setAccent] = useState(readMapAccent);
+
+  useEffect(() => {
+    const sync = () => setAccent(readMapAccent());
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  return {
+    circle: {
+      color: accent.stroke,
+      fillColor: accent.fill,
+      fillOpacity: 0.08,
+      weight: 1.5,
+    },
+    center: {
+      color: accent.stroke,
+      fillColor: accent.fill,
+      fillOpacity: 0.85,
+      weight: 2,
+    },
+  };
+}
 
 export type LocatedCampground = Campground & {
   location: { lat: number; lng: number };
