@@ -9,7 +9,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Link, usePathname } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
+import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
+import { Suspense } from "react";
 
 const localeNames: Record<string, string> = {
   "en-CA": "English",
@@ -20,9 +22,8 @@ function localeCode(locale: string): string {
   return locale.toUpperCase();
 }
 
-export default function LocaleSwitcher() {
+function LocaleSwitcherMenu({ hrefForPath }: { hrefForPath: string }) {
   const currentLocale = useLocale();
-  const pathname = usePathname();
   const t = useTranslations("common");
 
   return (
@@ -49,7 +50,11 @@ export default function LocaleSwitcher() {
             {locale === currentLocale ? (
               localeNames[locale] || localeCode(locale)
             ) : (
-              <Link href={pathname} locale={locale} className="cursor-pointer">
+              <Link
+                href={hrefForPath}
+                locale={locale}
+                className="cursor-pointer"
+              >
                 {localeNames[locale] || localeCode(locale)}
               </Link>
             )}
@@ -57,5 +62,28 @@ export default function LocaleSwitcher() {
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function LocaleSwitcherWithSearch() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const search = searchParams.toString();
+  const hrefForPath = search ? `${pathname}?${search}` : pathname;
+
+  return <LocaleSwitcherMenu hrefForPath={hrefForPath} />;
+}
+
+/** SSR-safe fallback while search params resolve — path only, no query. */
+function LocaleSwitcherFallback() {
+  const pathname = usePathname();
+  return <LocaleSwitcherMenu hrefForPath={pathname} />;
+}
+
+export default function LocaleSwitcher() {
+  return (
+    <Suspense fallback={<LocaleSwitcherFallback />}>
+      <LocaleSwitcherWithSearch />
+    </Suspense>
   );
 }

@@ -67,12 +67,20 @@ export default function HeaderAccountMenu({
 
       <DropdownMenuContent className="w-56" align="end">
         <DropdownMenuLabel>
-          <div className="flex flex-col space-y-1">
-            {displayName ? (
-              <p className="text-sm font-medium leading-none">{displayName}</p>
+          <div className="flex min-w-0 flex-col space-y-1">
+            {fullName ? (
+              <p className="truncate text-sm font-medium leading-none">
+                {fullName}
+              </p>
             ) : null}
             {email ? (
-              <p className="text-xs leading-none text-muted-foreground">
+              <p
+                className={
+                  fullName
+                    ? "truncate text-xs leading-none text-muted-foreground"
+                    : "truncate text-sm font-medium leading-none"
+                }
+              >
                 {email}
               </p>
             ) : null}

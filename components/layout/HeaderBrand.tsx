@@ -4,11 +4,10 @@ import Image from "next/image";
 
 type HeaderBrandProps = {
   brand: string;
-  logoAlt: string;
 };
 
 /** Compact brand mark + wordmark for the sticky top bar. */
-export default function HeaderBrand({ brand, logoAlt }: HeaderBrandProps) {
+export default function HeaderBrand({ brand }: HeaderBrandProps) {
   return (
     <Link
       href={routes.home()}
@@ -27,7 +26,6 @@ export default function HeaderBrand({ brand, logoAlt }: HeaderBrandProps) {
       <span className="truncate text-sm font-semibold tracking-tight">
         {brand}
       </span>
-      <span className="sr-only">{logoAlt}</span>
     </Link>
   );
 }

@@ -11,7 +11,6 @@ import HeaderAccountMenu from "@/components/layout/HeaderAccountMenu";
 import HeaderBrand from "@/components/layout/HeaderBrand";
 import SignInLink, { SignInLinkFallback } from "@/components/layout/SignInLink";
 import { headerDisplayName } from "@/lib/header-display-name";
-import { useHeaderProfile } from "@/lib/hooks/use-header-profile";
 import { useUserRole } from "@/lib/hooks/use-user-role";
 import { unstable_rethrow } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -114,15 +113,20 @@ export default function Header() {
     });
   };
 
-  const { roleName, isLoading: roleLoading } = useUserRole(user?.id);
-  const { fullName } = useHeaderProfile(user?.id);
-  const displayName = headerDisplayName(fullName, user?.email);
+  const {
+    roleName,
+    fullName,
+    isLoading: accountLoading,
+  } = useUserRole(user?.id, pathname);
+  const displayName = accountLoading
+    ? ""
+    : headerDisplayName(fullName, user?.email);
 
   if (loading) {
     return (
       <header className={TOP_BAR_CLASS}>
         <div className={TOP_BAR_ROW_CLASS}>
-          <HeaderBrand brand={tc("brand")} logoAlt={tc("logoAlt")} />
+          <HeaderBrand brand={tc("brand")} />
           <div className="flex items-center gap-1.5 sm:gap-2">
             <ThemeToggle />
             <LocaleSwitcher />
@@ -136,19 +140,21 @@ export default function Header() {
   return (
     <header className={TOP_BAR_CLASS}>
       <div className={TOP_BAR_ROW_CLASS}>
-        <HeaderBrand brand={tc("brand")} logoAlt={tc("logoAlt")} />
+        <HeaderBrand brand={tc("brand")} />
 
         <div className="flex items-center gap-1.5 sm:gap-2">
           <ThemeToggle />
           <LocaleSwitcher />
 
-          {user ? (
+          {user && accountLoading ? (
+            <Skeleton className="h-8 w-8 rounded-full sm:w-24" />
+          ) : user ? (
             <HeaderAccountMenu
               email={user.email}
               fullName={fullName}
               displayName={displayName}
               roleName={roleName}
-              roleLoading={roleLoading}
+              roleLoading={accountLoading}
               isSigningOut={isSigningOut}
               onSignOut={handleSignOut}
             />

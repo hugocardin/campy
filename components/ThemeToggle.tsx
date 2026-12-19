@@ -24,7 +24,8 @@ export default function ThemeToggle() {
   const mounted = useMounted();
 
   const isDark = mounted && resolvedTheme === "dark";
-  const label = isDark ? t("header.themeLight") : t("header.themeDark");
+  // Icon and label both name the current mode.
+  const label = isDark ? t("header.themeDark") : t("header.themeLight");
 
   return (
     <Button
