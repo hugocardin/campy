@@ -15,7 +15,6 @@ import {
   GUEST_PRICE_CURRENCY,
   formatGuestMaxPriceParam,
   parseGuestMaxPrice,
-  type GuestPriceCurrency,
 } from "@/lib/campground-price";
 import {
   formatGuestCountParam,
@@ -25,34 +24,24 @@ import {
   CampgroundQueryState,
   buildCampgroundSearchParams,
   campgroundSearchParamsEqual,
-  clearedCampgroundQueryState,
   siteFiltersFromQueryState,
   siteFiltersKey,
   withLatestCampgroundFilters,
 } from "@/lib/campground-search-query";
 import { createDebouncedNavigation } from "@/lib/debounced-navigation";
-import type { DrivewayType } from "@/lib/driveway-type";
 import { stripLocalePrefix } from "@/lib/locale-path";
-import {
-  ELECTRICITY_AMP_NONE,
-  type ElectricityAmpFilterOption,
-  normalizeElectricityAmpFilters,
-} from "@/lib/electricity-amps";
 import type { SearchSuggestion } from "@/lib/geocoding/types";
 import {
   amenityCodeCanonicalKey,
   normalizeGuestAmenityCodes,
 } from "@/lib/guest-amenity-codes";
 import {
-  type GuestSiteTypeCode,
   type GuestSiteTypeOption,
   campingSiteAttrsAllowed,
   lodgingCodesFromOptions,
-  normalizeGuestSiteTypes,
 } from "@/lib/guest-site-types";
 import { routes } from "@/lib/routes";
 import {
-  convertRigDraftOnUnitChange,
   feetFromRigLengthUrlState,
   formatRigLengthForDisplay,
   guestRigLengthToUrlState,
@@ -61,9 +50,22 @@ import {
   resolveGuestRigLengthUnit,
   type RigLengthUnit,
 } from "@/lib/site-rig-length";
-import type { StayKind } from "@/lib/stay-kind";
+import {
+  POPULAR_SEARCH_AMENITY_KEYS,
+  advancedFilterCount,
+  amenityCodesPreservingPets,
+  type PopularSearchAmenityKey,
+} from "@/lib/search-advanced-filters";
+import {
+  toggleFullHookupPreset,
+  type FullHookupPreset,
+} from "@/lib/search-hookup-preset";
+import {
+  draftFromApplied,
+  type AdvancedFiltersDraft,
+} from "@/components/search/AdvancedFiltersDrawer";
 import { usePathname, useRouter } from "@/i18n/navigation";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import {
   useEffect,
@@ -139,27 +141,12 @@ type Props = {
   earliestCheckInUtc: string;
 };
 
-/** Debounce for free-text search / leave-place URL push. */
-const SEARCH_INPUT_DEBOUNCE_MS = 300;
 /**
  * Quiet period before starting a search navigation for discrete filter
- * checkboxes (site types, amps, hookups, dump-station, amenities). Chosen at
- * 2.5s so a typical multi-select pass can finish without a reload per click;
- * single-choice selects stay immediate (see replaceQuery). While pending,
- * controls show an aria-live status plus Apply now (`flushPending`).
+ * checkboxes. Slice 3 quick filters and the drawer apply immediately; this
+ * remains for any leftover debounced navigation / leave flush.
  */
 const FILTER_NAV_DEBOUNCE_MS = 2500;
-
-function toggleAmpFilter(
-  current: ElectricityAmpFilterOption[],
-  value: ElectricityAmpFilterOption,
-  checked: boolean,
-): ElectricityAmpFilterOption[] {
-  const set = new Set(normalizeElectricityAmpFilters(current));
-  if (checked) set.add(value);
-  else set.delete(value);
-  return normalizeElectricityAmpFilters([...set]);
-}
 
 function queryStateFromFilters(
   base: Omit<
@@ -217,17 +204,6 @@ function queryStateFromFilters(
   };
 }
 
-function toggleSiteTypeFilter(
-  current: GuestSiteTypeCode[],
-  value: GuestSiteTypeCode,
-  checked: boolean,
-): GuestSiteTypeCode[] {
-  const set = new Set(normalizeGuestSiteTypes(current));
-  if (checked) set.add(value);
-  else set.delete(value);
-  return normalizeGuestSiteTypes([...set]);
-}
-
 function toggleAmenityFilter(
   current: string[],
   code: string,
@@ -270,11 +246,19 @@ export default function CampgroundListControls({
   earliestCheckInUtc,
 }: Props) {
   const t = useTranslations("search.controls");
-  const locale = useLocale();
   const lodgingCodes = useMemo(
     () => lodgingCodesFromOptions(siteTypeOptions),
     [siteTypeOptions],
   );
+  const drawerAmenityOptions = useMemo(() => {
+    const seen = new Set(
+      amenityOptions.map((opt) => amenityCodeCanonicalKey(opt.code)),
+    );
+    const extras = POPULAR_SEARCH_AMENITY_KEYS.filter(
+      (key) => !seen.has(key),
+    ).map((code) => ({ code }));
+    return [...amenityOptions, ...extras];
+  }, [amenityOptions]);
   function buildListSearchParams(next: CampgroundQueryState) {
     return buildCampgroundSearchParams(next, lodgingCodes, {
       earliestCheckInUtc,
@@ -443,6 +427,20 @@ export default function CampgroundListControls({
     lat: number;
     lng: number;
   } | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerDraft, setDrawerDraft] = useState<AdvancedFiltersDraft>(() =>
+    draftFromApplied({
+      province: provinceParam,
+      filters: urlFilters,
+      siteBuckets: urlBaseSearch.siteBuckets,
+      rigDraft: formatRigLengthForDisplay(
+        initialRigLength ?? urlRigLength,
+        initialRigUnit,
+      ),
+      rigUnit: initialRigUnit,
+      maxPriceDraft: formatGuestMaxPriceParam(urlFilters.maxPrice) ?? "",
+    }),
+  );
   // Ref so search debounce flush never reads a stale rigDraft closure.
   const rigDraftRef = useRef(rigDraft);
   const rigUnitRef = useRef(rigUnit);
@@ -968,24 +966,6 @@ export default function CampgroundListControls({
     return latestParamsRef.current.maxPrice;
   }
 
-  function updateStayDrafts(next: { checkIn?: string; lastNight?: string }) {
-    if ("checkIn" in next) {
-      const value = next.checkIn ?? "";
-      checkInDraftRef.current = value;
-      setCheckInDraft(value);
-    }
-    if ("lastNight" in next) {
-      const value = next.lastNight ?? "";
-      lastNightDraftRef.current = value;
-      setLastNightDraft(value);
-    }
-  }
-
-  function updateGuestsDraft(value: string) {
-    guestsDraftRef.current = value;
-    setGuestsDraft(value);
-  }
-
   function resolveGuestsDraft(): number | undefined {
     const draft = guestsDraftRef.current.trim();
     if (draft === "") return undefined;
@@ -1156,34 +1136,6 @@ export default function CampgroundListControls({
     });
   }
 
-  function onRigUnitChange(nextUnit: RigLengthUnit) {
-    const fromUnit = rigUnitRef.current;
-    if (nextUnit === fromUnit) return;
-    clearSearchDebounce();
-    // Cancel pending rig debounce and flush the draft in the *current* unit
-    // before flipping (avoids a stale timer re-parsing metres as a new feet value).
-    const feet = takePendingRigLength();
-    const converted = convertRigDraftOnUnitChange(
-      rigDraftRef.current,
-      fromUnit,
-      nextUnit,
-      locale,
-    );
-    updateRigUnit(nextUnit);
-    updateRigDraft(converted);
-    const latest = currentQueryBase();
-    // Leaving place or near-me stays local until Search / Enter.
-    const placeAfter = latest.place;
-    replaceQuery(
-      withLatestCampgroundFilters(latest, {
-        q: placeAfter ? "" : latest.q,
-        sort: latest.sort,
-        rigLength: feet,
-        rigUnit: nextUnit,
-      }, lodgingCodes),
-    );
-  }
-
   /**
    * Apply a filter patch; flush pending rig / max-price drafts so they are not
    * dropped. Pass `{ debounce: true }` for filter checkboxes only —
@@ -1272,48 +1224,10 @@ export default function CampgroundListControls({
     );
   }
 
-  // Status through quiet period + any list reload (search typing included).
-  const showFilterUpdateStatus = filterNavPending || isListPending;
-  // Apply now only for filter-debounce quiet/flush — not search-text reloads.
-  const showFilterApplyNow =
-    filterNavPending || (filterListFlush && isListPending);
-
-  // Timer/transition end can hide Apply now while focused — move before paint
-  // (passive useEffect runs too late; Chromium already dropped focus to body).
-  useLayoutEffect(() => {
-    if (showFilterApplyNow) return;
-    if (document.activeElement === filterApplyNowRef.current) {
-      filterStatusRef.current?.focus({ preventScroll: true });
-    }
-  }, [showFilterApplyNow]);
-
-  function onApplyPendingFilters() {
-    // Move focus off the button before it becomes inert after flush.
-    filterStatusRef.current?.focus({ preventScroll: true });
-    filterNav.flushPending();
-  }
-
   function onSortChange(sort: ReturnType<typeof parseCampgroundSort>) {
     replaceWithFilters({
       q: search,
       sort,
-    });
-  }
-
-  function onProvinceChange(province: string) {
-    replaceWithFilters({
-      q: search,
-      sort: latestParamsRef.current.sort,
-      province,
-    });
-  }
-
-  function onStayKindChange(stayKind: StayKind | undefined) {
-    setSiteBucketsDraft((current) => siteBucketsForStayKind(current, stayKind));
-    replaceWithFilters({
-      q: latestParamsRef.current.place ? "" : latestParamsRef.current.q,
-      sort: latestParamsRef.current.sort,
-      stayKind,
     });
   }
 
@@ -1323,41 +1237,6 @@ export default function CampgroundListControls({
       q: search,
       sort: latestParamsRef.current.sort,
       radiusKm,
-    });
-  }
-
-  function onClearFilters() {
-    clearSearchDebounce();
-    filterNav.cancel();
-    setLeavePlacePending(false);
-    clearTimeoutRef(rigDebounceRef);
-    clearTimeoutRef(maxPriceDebounceRef);
-    clearTimeoutRef(guestsDebounceRef);
-    cancelGeolocation();
-    searchRef.current = "";
-    setSearch("");
-    setActivePlace(undefined);
-    // Explicit clear when a profile default would otherwise reapply.
-    updateRigDraft("");
-    updateMaxPriceDraft("");
-    updateStayDrafts({ checkIn: "", lastNight: "" });
-    setCheckOutDraft("");
-    updateGuestsDraft("");
-    setSiteBucketsDraft([]);
-    setSiteBucketsActive(false);
-    setPartyDraft({ ...DEFAULT_SEARCH_PARTY, childAges: [] });
-    setPartyExplicit(false);
-    setAppliedSiteBuckets([]);
-    setAppliedSiteBucketsActive(false);
-    setAppliedParty({ ...DEFAULT_SEARCH_PARTY, childAges: [] });
-    setAppliedPartyExplicit(false);
-    setNearMePending(false);
-    setPendingPlace(null);
-    setNearMeCoords(null);
-    setGeoError(null);
-    replaceQuery({
-      ...clearedCampgroundQueryState(),
-      rigLength: guestRigLengthToUrlState(null, defaultRigLength),
     });
   }
 
@@ -1389,6 +1268,9 @@ export default function CampgroundListControls({
     );
     setSiteBucketsDraft(next);
     setSiteBucketsActive(true);
+    if (drawerOpen) {
+      setDrawerDraft((current) => ({ ...current, siteBuckets: next }));
+    }
   }
 
   function onPartyChange(party: SearchParty) {
@@ -1484,183 +1366,151 @@ export default function CampgroundListControls({
     );
   }
 
-  function onCheckInChange(checkIn: string) {
-    let lastNight = lastNightDraftRef.current;
-    // Clear last night when a new check-in moves past it.
-    if (
-      isIsoDateString(checkIn) &&
-      isIsoDateString(lastNight) &&
-      lastNight < checkIn
-    ) {
-      lastNight = "";
-    }
-    updateStayDrafts({ checkIn, lastNight });
-    replaceWithFilters({
-      q: search,
-      sort: currentQueryBase().sort,
-      checkIn: isIsoDateString(checkIn) ? checkIn : undefined,
-      lastNight: isIsoDateString(lastNight) ? lastNight : undefined,
-    });
-  }
-
-  function onLastNightChange(lastNight: string) {
-    updateStayDrafts({ lastNight });
-    const checkIn = checkInDraftRef.current;
-    replaceWithFilters({
-      q: search,
-      sort: currentQueryBase().sort,
-      checkIn: isIsoDateString(checkIn) ? checkIn : undefined,
-      lastNight: isIsoDateString(lastNight) ? lastNight : undefined,
-    });
-  }
-
-  function onGuestsChange(value: string) {
-    updateGuestsDraft(value);
-    clearTimeoutRef(guestsDebounceRef);
-    guestsDebounceRef.current = window.setTimeout(() => {
-      guestsDebounceRef.current = null;
-      const latest = currentQueryBase();
-      replaceWithFilters({
-        q: latest.place ? "" : latest.q,
-        sort: latest.sort,
-        guests: parseGuestCount(guestsDraftRef.current),
-      });
-    }, SEARCH_INPUT_DEBOUNCE_MS);
-  }
-
-  function onGuestsBlur() {
-    clearTimeoutRef(guestsDebounceRef);
-    replaceWithFilters({
-      q: search,
-      sort: currentQueryBase().sort,
-      guests: resolveGuestsDraft(),
-    });
-  }
-
-  function onSiteTypeToggle(code: GuestSiteTypeCode, checked: boolean) {
-    const latest = currentQueryBase();
-    replaceWithFilters(
-      {
-        q: search,
-        sort: latest.sort,
-        siteTypes: toggleSiteTypeFilter(latest.siteTypes, code, checked),
-      },
-      { debounce: true },
-    );
-  }
-
-  function onAmpToggle(value: ElectricityAmpFilterOption, checked: boolean) {
-    const latest = currentQueryBase();
-    // Checking None clears Full hookup; withLatest normalizes.
-    replaceWithFilters(
-      {
-        q: search,
-        sort: latest.sort,
-        amps: toggleAmpFilter(latest.amps, value, checked),
-        ...(checked && value === ELECTRICITY_AMP_NONE
-          ? { fullHookup: false }
-          : {}),
-      },
-      { debounce: true },
-    );
-  }
-
-  function onFullHookupToggle(checked: boolean) {
-    // Own flag only — water/sewer stay as stored; normalize strips
-    // amp None. RPC ORs water/sewer; UI shows them checked+disabled.
-    replaceWithFilters(
-      {
-        q: search,
-        sort: currentQueryBase().sort,
-        fullHookup: checked,
-      },
-      { debounce: true },
-    );
-  }
-
-  function onHookupToggle(key: "water" | "sewer", checked: boolean) {
-    replaceWithFilters(
-      {
-        q: search,
-        sort: currentQueryBase().sort,
-        [key]: checked,
-      },
-      { debounce: true },
-    );
-  }
-
-  function onDrivewayChange(drivewayType: DrivewayType | undefined) {
-    replaceWithFilters({
-      q: search,
-      sort: latestParamsRef.current.sort,
-      drivewayType,
-    });
-  }
-
-  function onRigDraftChange(value: string) {
-    updateRigDraft(value);
-    clearTimeoutRef(rigDebounceRef);
-    rigDebounceRef.current = window.setTimeout(() => {
-      rigDebounceRef.current = null;
-      const latest = currentQueryBase();
-      replaceQuery(
-        withLatestCampgroundFilters(latest, {
-          q: latest.place ? "" : latest.q,
-          sort: latest.sort,
-          rigLength: resolveRigDraft(),
-          rigUnit: rigUnitRef.current,
-        }, lodgingCodes),
-      );
-    }, SEARCH_INPUT_DEBOUNCE_MS);
-  }
-
-  function onMaxPriceDraftChange(value: string) {
-    updateMaxPriceDraft(value);
-    clearTimeoutRef(maxPriceDebounceRef);
-    maxPriceDebounceRef.current = window.setTimeout(() => {
-      maxPriceDebounceRef.current = null;
-      const latest = currentQueryBase();
-      replaceQuery(
-        withLatestCampgroundFilters(latest, {
-          q: latest.place ? "" : latest.q,
-          sort: latest.sort,
-          maxPrice: resolveMaxPriceDraft(),
-          priceCurrency: latest.priceCurrency ?? GUEST_PRICE_CURRENCY,
-        }, lodgingCodes),
-      );
-    }, SEARCH_INPUT_DEBOUNCE_MS);
-  }
-
-  function onPriceCurrencyChange(priceCurrency: GuestPriceCurrency) {
-    replaceWithFilters({
-      q: search,
-      sort: latestParamsRef.current.sort,
-      maxPrice: resolveMaxPriceDraft(),
-      priceCurrency,
-    });
-  }
-
-  function onDumpStationToggle(checked: boolean) {
-    replaceWithFilters(
-      {
-        q: search,
-        sort: currentQueryBase().sort,
-        dumpStation: checked,
-      },
-      { debounce: true },
-    );
-  }
-
   function onAmenityToggle(code: string, checked: boolean) {
     const latest = currentQueryBase();
-    replaceWithFilters(
-      {
-        q: search,
-        sort: latest.sort,
-        amenityCodes: toggleAmenityFilter(latest.amenityCodes, code, checked),
-      },
-      { debounce: true },
+    replaceWithFilters({
+      q: latest.place ? "" : latest.q,
+      sort: latest.sort,
+      amenityCodes: amenityCodesPreservingPets(
+        toggleAmenityFilter(latest.amenityCodes, code, checked),
+        appliedParty.pets,
+      ),
+    });
+  }
+
+  function appliedDrawerDraft(): AdvancedFiltersDraft {
+    return draftFromApplied({
+      province: provinceParam,
+      filters: localFilters,
+      siteBuckets: siteBucketsDraft,
+      rigDraft,
+      rigUnit,
+      maxPriceDraft,
+    });
+  }
+
+  function onOpenFilters() {
+    setDrawerDraft(appliedDrawerDraft());
+    setDrawerOpen(true);
+  }
+
+  function onCloseFilters() {
+    setDrawerOpen(false);
+  }
+
+  function onDrawerDraftChange(next: AdvancedFiltersDraft) {
+    setDrawerDraft(next);
+    if (next.siteBuckets.join(",") !== siteBucketsDraft.join(",")) {
+      setSiteBucketsDraft(next.siteBuckets);
+      setSiteBucketsActive(true);
+    }
+  }
+
+  function onDrawerClearAll() {
+    setDrawerDraft(
+      draftFromApplied({
+        province: "",
+        filters: {
+          amps: [],
+          water: false,
+          sewer: false,
+          fullHookup: false,
+          dumpStation: false,
+          siteTypes: [],
+          amenityCodes: [],
+        },
+        siteBuckets: [],
+        rigDraft: "",
+        rigUnit: drawerDraft.rigUnit,
+        maxPriceDraft: "",
+      }),
     );
+    setSiteBucketsDraft([]);
+    setSiteBucketsActive(true);
+  }
+
+  function resolveDrawerRigLength(draft: AdvancedFiltersDraft) {
+    if (draft.rigDraft.trim() === "") {
+      return guestRigLengthToUrlState(null, defaultRigLength);
+    }
+    const parsed = parseGuestRigLength(draft.rigDraft, draft.rigUnit);
+    if (parsed == null) {
+      return guestRigLengthToUrlState(null, defaultRigLength);
+    }
+    return guestRigLengthToUrlState(parsed, defaultRigLength);
+  }
+
+  function onDrawerShowResults() {
+    const maxPrice = parseGuestMaxPrice(drawerDraft.maxPriceDraft);
+    const latest = currentQueryBase();
+    replaceQuery(
+      withLatestCampgroundFilters(
+        latest,
+        {
+          q: latest.place ? "" : latest.q,
+          sort: latest.sort,
+          province: drawerDraft.province,
+          stayKind: drawerDraft.stayKind,
+          siteBuckets: drawerDraft.siteBuckets,
+          siteBucketsActive: true,
+          amps: drawerDraft.amps,
+          water: drawerDraft.water,
+          sewer: drawerDraft.sewer,
+          fullHookup: drawerDraft.fullHookup,
+          dumpStation: drawerDraft.dumpStation,
+          drivewayType: drawerDraft.drivewayType,
+          rigLength: resolveDrawerRigLength(drawerDraft),
+          rigUnit: drawerDraft.rigUnit,
+          maxPrice,
+          priceCurrency: maxPrice != null ? GUEST_PRICE_CURRENCY : undefined,
+          amenityCodes: amenityCodesPreservingPets(
+            drawerDraft.amenityCodes,
+            appliedParty.pets,
+          ),
+        },
+        lodgingCodes,
+      ),
+      { syncBaseDrafts: true },
+    );
+    updateRigUnit(drawerDraft.rigUnit);
+    updateRigDraft(drawerDraft.rigDraft);
+    updateMaxPriceDraft(drawerDraft.maxPriceDraft);
+    setDrawerOpen(false);
+  }
+
+  function onFullHookupPreset(preset: FullHookupPreset) {
+    const latest = currentQueryBase();
+    const next = toggleFullHookupPreset(latest, preset);
+    replaceWithFilters({
+      q: latest.place ? "" : latest.q,
+      sort: latest.sort,
+      amps: next.amps,
+      water: next.water,
+      sewer: next.sewer,
+      fullHookup: next.fullHookup,
+    });
+    if (drawerOpen) {
+      setDrawerDraft((current) => ({
+        ...current,
+        amps: next.amps,
+        water: next.water,
+        sewer: next.sewer,
+        fullHookup: next.fullHookup,
+      }));
+    }
+  }
+
+  function onPopularAmenityToggle(
+    code: PopularSearchAmenityKey,
+    checked: boolean,
+  ) {
+    onAmenityToggle(code, checked);
+    if (drawerOpen) {
+      setDrawerDraft((current) => ({
+        ...current,
+        amenityCodes: toggleAmenityFilter(current.amenityCodes, code, checked),
+      }));
+    }
   }
 
   const baseLastNight = isIsoDateString(checkOutDraft)
@@ -1709,60 +1559,33 @@ export default function CampgroundListControls({
         onSearch={onBaseSearch}
       />
     <CampgroundSearchFilters
-      hideBaseSearch
       resultCount={resultCount}
       resultsTruncated={resultsTruncated}
       provinces={provinces}
-      amenityOptions={amenityOptions}
+      amenityOptions={drawerAmenityOptions}
       siteTypeOptions={siteTypeOptions}
-      earliestCheckInUtc={earliestCheckInUtc}
-      search={search}
       sortParam={sortParam}
       provinceParam={provinceParam}
       geo={geo}
-      placeLabel={placeLabel}
       localFilters={localFilters}
-      urlMaxPrice={urlFilters.maxPrice}
-      urlPriceCurrency={urlFilters.priceCurrency}
-      checkInDraft={checkInDraft}
-      lastNightDraft={lastNightDraft}
-      guestsDraft={guestsDraft}
-      maxPriceDraft={maxPriceDraft}
-      rigDraft={rigDraft}
-      rigUnit={rigUnit}
+      advancedCount={advancedFilterCount({
+        province: provinceParam,
+        filters: localFilters,
+      })}
+      drawerOpen={drawerOpen}
+      drawerDraft={drawerDraft}
       geoBusy={geoBusy}
       isListPending={isListPending}
-      filterNavPending={filterNavPending}
-      showFilterUpdateStatus={showFilterUpdateStatus}
-      showFilterApplyNow={showFilterApplyNow}
       geoError={geoError}
-      filterStatusRef={filterStatusRef}
-      filterApplyNowRef={filterApplyNowRef}
-      onSearchInputChange={onSearchInputChange}
-      onSelectPlace={onSelectPlace}
-      onSelectCampground={onSelectCampground}
       onSortChange={onSortChange}
-      onProvinceChange={onProvinceChange}
-      onStayKindChange={onStayKindChange}
       onRadiusChange={onRadiusChange}
-      onNearMe={onNearMe}
-      onClearFilters={onClearFilters}
-      onApplyPendingFilters={onApplyPendingFilters}
-      onCheckInChange={onCheckInChange}
-      onLastNightChange={onLastNightChange}
-      onGuestsChange={onGuestsChange}
-      onGuestsBlur={onGuestsBlur}
-      onSiteTypeToggle={onSiteTypeToggle}
-      onAmpToggle={onAmpToggle}
-      onFullHookupToggle={onFullHookupToggle}
-      onHookupToggle={onHookupToggle}
-      onDrivewayChange={onDrivewayChange}
-      onRigDraftChange={onRigDraftChange}
-      onRigUnitChange={onRigUnitChange}
-      onMaxPriceDraftChange={onMaxPriceDraftChange}
-      onPriceCurrencyChange={onPriceCurrencyChange}
-      onDumpStationToggle={onDumpStationToggle}
-      onAmenityToggle={onAmenityToggle}
+      onFullHookupPreset={onFullHookupPreset}
+      onPopularAmenityToggle={onPopularAmenityToggle}
+      onOpenFilters={onOpenFilters}
+      onCloseFilters={onCloseFilters}
+      onDrawerDraftChange={onDrawerDraftChange}
+      onDrawerClearAll={onDrawerClearAll}
+      onDrawerShowResults={onDrawerShowResults}
     />
     </div>
   );

@@ -32,6 +32,7 @@ const IDENTICAL_VALUE_ALLOWLIST = new Set([
   "search.controls.filterAmp15",
   "search.controls.filterAmp30",
   "search.controls.filterAmp50",
+  "search.controls.popularWifi",
   "sites.electricityAmps.amp15",
   "sites.electricityAmps.amp30",
   "sites.electricityAmps.amp50",
