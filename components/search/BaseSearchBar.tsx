@@ -66,7 +66,7 @@ export default function BaseSearchBar({
   return (
     <div className="space-y-1">
       <div className="flex flex-col gap-2 rounded-2xl border border-border bg-background p-2 shadow-sm lg:flex-row lg:items-stretch lg:gap-0 lg:divide-x lg:divide-border">
-        <div className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1">
+        <div className="flex min-w-0 items-center gap-2 px-3 py-1 lg:w-56 lg:shrink xl:w-64">
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-medium text-muted-foreground">
               {t("whereLabel")}
@@ -95,37 +95,49 @@ export default function BaseSearchBar({
           </Button>
         </div>
 
-        <div className="grid min-w-0 grid-cols-2 gap-2 px-1 lg:w-72 lg:px-2">
-          <label className="min-w-0 px-2 py-1">
+        <div className="grid min-w-0 grid-cols-2 gap-2 px-1 lg:w-[22rem] lg:shrink-0 lg:px-2">
+          <label className="min-w-0 px-1 py-1 sm:px-2">
             <span className="text-[11px] font-medium text-muted-foreground">
               {t("checkInShort")}
             </span>
             <Input
               type="date"
               aria-label={t("checkInShort")}
-              className="mt-0.5 h-8 border-0 px-0 shadow-none focus-visible:ring-0"
+              className="mt-0.5 h-8 min-w-[9.5rem] border-0 px-0 shadow-none focus-visible:ring-0"
               value={checkIn}
               min={earliestCheckInUtc}
               disabled={disabled}
               autoComplete="off"
               {...PASSWORD_MANAGER_IGNORE_PROPS}
               onChange={(event) => onCheckInChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  onSearch();
+                }
+              }}
             />
           </label>
-          <label className="min-w-0 px-2 py-1">
+          <label className="min-w-0 px-1 py-1 sm:px-2">
             <span className="text-[11px] font-medium text-muted-foreground">
               {t("checkOutShort")}
             </span>
             <Input
               type="date"
               aria-label={t("checkOutShort")}
-              className="mt-0.5 h-8 border-0 px-0 shadow-none focus-visible:ring-0"
+              className="mt-0.5 h-8 min-w-[9.5rem] border-0 px-0 shadow-none focus-visible:ring-0"
               value={checkOut}
               min={checkOutMin}
               disabled={disabled}
               autoComplete="off"
               {...PASSWORD_MANAGER_IGNORE_PROPS}
               onChange={(event) => onCheckOutChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  onSearch();
+                }
+              }}
             />
           </label>
         </div>

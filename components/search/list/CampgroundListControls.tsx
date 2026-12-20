@@ -419,6 +419,27 @@ export default function CampgroundListControls({
   );
   const [partyDraft, setPartyDraft] = useState<SearchParty>(urlBaseSearch.party);
   const [partyExplicit, setPartyExplicit] = useState(urlBaseSearch.partyExplicit);
+  // Last searched base-bar values. Drafts above stay local until Search / Enter.
+  const [appliedSiteBuckets, setAppliedSiteBuckets] = useState<SearchSiteBucket[]>(
+    urlBaseSearch.siteBuckets,
+  );
+  const [appliedSiteBucketsActive, setAppliedSiteBucketsActive] = useState(
+    urlBaseSearch.siteBucketsActive,
+  );
+  const [appliedParty, setAppliedParty] = useState<SearchParty>(urlBaseSearch.party);
+  const [appliedPartyExplicit, setAppliedPartyExplicit] = useState(
+    urlBaseSearch.partyExplicit,
+  );
+  const [nearMePending, setNearMePending] = useState(false);
+  const [pendingPlace, setPendingPlace] = useState<{
+    label: string;
+    lat: number;
+    lng: number;
+  } | null>(null);
+  const [nearMeCoords, setNearMeCoords] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
   // Ref so search debounce flush never reads a stale rigDraft closure.
   const rigDraftRef = useRef(rigDraft);
   const rigUnitRef = useRef(rigUnit);
@@ -484,10 +505,6 @@ export default function CampgroundListControls({
   const searchRef = useRef(search);
   const pathnameRef = useRef(pathname);
   /** Place-centered search: keep q empty so RPC does not also ILIKE the label. */
-  function liveSearchQ(place: string | undefined): string {
-    return place ? "" : searchRef.current;
-  }
-
   /**
    * Commit a pending filter debounce before leaving the page.
    *
@@ -655,6 +672,13 @@ export default function CampgroundListControls({
       setSiteBucketsActive(urlBaseSearch.siteBucketsActive);
       setPartyDraft(urlBaseSearch.party);
       setPartyExplicit(urlBaseSearch.partyExplicit);
+      setAppliedSiteBuckets(urlBaseSearch.siteBuckets);
+      setAppliedSiteBucketsActive(urlBaseSearch.siteBucketsActive);
+      setAppliedParty(urlBaseSearch.party);
+      setAppliedPartyExplicit(urlBaseSearch.partyExplicit);
+      setNearMePending(false);
+      setPendingPlace(null);
+      setNearMeCoords(null);
     }
     setLocalFilters(urlFilters);
   }
@@ -668,39 +692,39 @@ export default function CampgroundListControls({
   }
 
   useEffect(() => {
-    const liveQ = activePlace ? "" : search;
-    // Hold URL-derived fields until the URL catches up — but keep free-text q live
-    // so a checkbox click cannot drop mid-typing search text.
+    // Base-bar drafts stay out of this ref. Quick filters and sort reuse the
+    // last searched q / place / buckets / party until Search or Enter.
+    const committedQ = placeLabel ? "" : lastPushedQ;
     if (filterNavPending || isListPending) {
-      latestParamsRef.current = { ...latestParamsRef.current, q: liveQ };
+      latestParamsRef.current = { ...latestParamsRef.current, q: committedQ };
       return;
     }
-    // Build from local state only — do not re-seed from URL here (avoids a race
+    // Build from applied state only — do not re-seed from URL here (avoids a race
     // where a pending clear is overwritten before router.replace lands).
     latestParamsRef.current = queryStateFromFilters(
       {
         // Place-centered search: keep q empty so RPC does not also ILIKE the label.
-        q: liveQ,
+        q: committedQ,
         sort: sortParam,
         province: provinceParam,
         lat: geo?.lat,
         lng: geo?.lng,
         radiusKm: geo?.radiusKm ?? preferredRadius,
-        place: activePlace,
+        place: placeLabel,
       },
       localFilters,
       rigUnit,
       rigLengthUrlState,
       {
-        siteBuckets: siteBucketsDraft,
-        siteBucketsActive,
-        party: partyDraft,
-        partyExplicit,
+        siteBuckets: appliedSiteBuckets,
+        siteBucketsActive: appliedSiteBucketsActive,
+        party: appliedParty,
+        partyExplicit: appliedPartyExplicit,
       },
     );
   }, [
-    search,
-    activePlace,
+    lastPushedQ,
+    placeLabel,
     sortParam,
     provinceParam,
     geo?.lat,
@@ -710,10 +734,10 @@ export default function CampgroundListControls({
     localFilters,
     rigUnit,
     rigLengthUrlState,
-    siteBucketsDraft,
-    siteBucketsActive,
-    partyDraft,
-    partyExplicit,
+    appliedSiteBuckets,
+    appliedSiteBucketsActive,
+    appliedParty,
+    appliedPartyExplicit,
     filterNavPending,
     isListPending,
   ]);
@@ -954,11 +978,10 @@ export default function CampgroundListControls({
     checkIn?: string;
     lastNight?: string;
   } {
-    const checkIn = checkInDraftRef.current.trim();
-    const lastNight = lastNightDraftRef.current.trim();
+    // Base-bar dates stay local until Search. Quick filters keep the last search.
     return {
-      checkIn: isIsoDateString(checkIn) ? checkIn : undefined,
-      lastNight: isIsoDateString(lastNight) ? lastNight : undefined,
+      checkIn: latestParamsRef.current.checkIn,
+      lastNight: latestParamsRef.current.lastNight,
     };
   }
 
@@ -975,7 +998,7 @@ export default function CampgroundListControls({
    */
   function replaceQuery(
     next: CampgroundQueryState,
-    options?: { debounce?: boolean },
+    options?: { debounce?: boolean; syncBaseDrafts?: boolean },
   ) {
     // Normalize place-mode q before tracking / scheduling (matches navigate).
     const normalized: CampgroundQueryState = {
@@ -1016,14 +1039,21 @@ export default function CampgroundListControls({
     setLocalFilters(filtersForKey);
     setRigLengthUrlState(normalized.rigLength);
     updateRigUnit(nextUnit);
-    // Stay-kind filtering can drop a bucket that the popover just checked.
-    // Own URL echoes skip the external sync, so adopt the normalized buckets here.
-    setSiteBucketsDraft(
-      normalized.siteBucketsActive
-        ? (normalized.siteBuckets ?? [])
-        : siteBucketsFromLegacyTypes(normalized.siteTypes),
-    );
-    setSiteBucketsActive(Boolean(normalized.siteBucketsActive));
+    const appliedBuckets = normalized.siteBucketsActive
+      ? (normalized.siteBuckets ?? [])
+      : siteBucketsFromLegacyTypes(normalized.siteTypes);
+    setAppliedSiteBuckets(appliedBuckets);
+    setAppliedSiteBucketsActive(Boolean(normalized.siteBucketsActive));
+    setAppliedParty(normalized.party ?? { ...DEFAULT_SEARCH_PARTY, childAges: [] });
+    setAppliedPartyExplicit(Boolean(normalized.partyExplicit));
+    // Quick filters must not clobber unsent base-bar drafts. Search, Clear,
+    // and stay filtering of a just-written query adopt the normalized buckets.
+    if (options?.syncBaseDrafts) {
+      setSiteBucketsDraft(appliedBuckets);
+      setSiteBucketsActive(Boolean(normalized.siteBucketsActive));
+      if (normalized.party) setPartyDraft(normalized.party);
+      setPartyExplicit(Boolean(normalized.partyExplicit));
+    }
     // Do not overwrite mid-typing drafts here — external URL sync does that.
     if (!campingAttrsOk) {
       updateRigDraft("");
@@ -1040,10 +1070,11 @@ export default function CampgroundListControls({
   function onSearchInputChange(nextValue: string) {
     searchRef.current = nextValue;
     setSearch(nextValue);
-    // Leaving place mode: clear local place flag only. The sync effect rebuilds
-    // latestParamsRef from the still-geo URL, so geo/sort are fixed in the
-    // debounced replaceQuery below (single navigation; no catalog flash).
-    if (activePlace && nextValue !== activePlace) {
+    setNearMePending(false);
+    setNearMeCoords(null);
+    setPendingPlace(null);
+    // Leaving place or near-me stays local until Search clears geo with the text.
+    if ((activePlace && nextValue !== activePlace) || (geo && !placeLabel)) {
       setActivePlace(undefined);
       setLeavePlacePending(true);
     }
@@ -1061,18 +1092,15 @@ export default function CampgroundListControls({
     searchRef.current = label;
     setSearch(label);
     setGeoError(null);
-    const latest = currentQueryBase();
-    const radiusKm = latest.radiusKm ?? preferredRadius;
-    replaceQuery(
-      withLatestCampgroundFilters(latest, {
-        q: "",
-        sort: "distance",
-        place: label,
-        lat: roundCampgroundCoord(place.lat),
-        lng: roundCampgroundCoord(place.lng),
-        radiusKm,
-      }, lodgingCodes),
-    );
+    setActivePlace(label);
+    setLeavePlacePending(false);
+    setNearMePending(false);
+    setNearMeCoords(null);
+    setPendingPlace({
+      label,
+      lat: roundCampgroundCoord(place.lat),
+      lng: roundCampgroundCoord(place.lng),
+    });
   }
 
   function onSelectCampground(
@@ -1119,7 +1147,7 @@ export default function CampgroundListControls({
     replaceQuery(
       withLatestCampgroundFilters(latest, {
         ...leavePatch,
-        q: liveSearchQ(placeAfter),
+        q: placeAfter ? "" : latest.q,
         sort: leavePatch?.sort ?? latest.sort,
         rigLength: feet,
         rigUnit: nextUnit,
@@ -1163,8 +1191,9 @@ export default function CampgroundListControls({
       withLatestCampgroundFilters(latest, {
         ...leavePatch,
         ...patch,
-        // Prefer explicit patch.q, else live search text (not a frozen pending q).
-        q: patch.q ?? liveSearchQ(placeAfter),
+        // Base-bar text is applied only by Search / Enter. Quick filters keep
+        // the last searched query even if the Where field has unsent edits.
+        q: placeAfter ? "" : latest.q,
         sort: patch.sort ?? leavePatch?.sort ?? latest.sort,
         // Flush only when camping stays allowed; lodging clears via withLatest.
         ...("rigLength" in patch ? {} : { rigLength }),
@@ -1176,65 +1205,16 @@ export default function CampgroundListControls({
     );
   }
 
-  useEffect(() => {
-    // Place mode owns the URL via lat/lng/place — do not debounce q.
-    if (activePlace) return;
-    const trimmed = search.trim();
-    // When leaving place mode, always push once (even if q stays empty) so geo
-    // clears in the same navigation as the typed text.
-    if (
-      !leavePlacePending &&
-      (trimmed === qParam || trimmed === lastPushedQ)
-    ) {
-      return;
-    }
-
-    clearSearchDebounce();
-    const leavingPlace = leavePlacePending;
-    debounceTimeoutRef.current = window.setTimeout(() => {
-      debounceTimeoutRef.current = null;
-      setLeavePlacePending(false);
-      const latest = currentQueryBase();
-      const rigLength = takePendingRigLength();
-      const maxPrice = takePendingMaxPrice();
-      const stayDates = takePendingStayDates();
-      const guests = takePendingGuests();
-      // Sync effect may have restored URL geo + distance sort into the ref;
-      // when leaving place, clear those here in the same navigation as typed q.
-      const leavePatch = leavingPlace ? leavePlaceUrlPatch(latest) : {};
-      replaceQuery({
-        ...latest,
-        q: search,
-        ...leavePatch,
-        place: undefined,
-        rigLength: campingSiteAttrsAllowed(latest.stayKind, latest.siteTypes, lodgingCodes)
-          ? rigLength
-          : undefined,
-        maxPrice,
-        ...stayDates,
-        guests,
-      });
-    }, SEARCH_INPUT_DEBOUNCE_MS);
-
-    return clearSearchDebounce;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce on `search` / leavePlacePending
-  }, [search, qParam, lastPushedQ, activePlace, leavePlacePending]);
-
-  const nearMeActive = Boolean(geo && !placeLabel);
+  const nearMeActive =
+    nearMePending || (Boolean(geo && !placeLabel) && !leavePlacePending);
 
   function onNearMe() {
     setGeoError(null);
     if (nearMeActive) {
       cancelGeolocation();
-      const currentSort = currentQueryBase().sort;
-      replaceWithFilters({
-        q: search,
-        sort: currentSort === "distance" ? "name" : currentSort,
-        place: undefined,
-        lat: undefined,
-        lng: undefined,
-        radiusKm: undefined,
-      });
+      setNearMePending(false);
+      setNearMeCoords(null);
+      setLeavePlacePending(true);
       return;
     }
     if (!navigator.geolocation) {
@@ -1251,15 +1231,14 @@ export default function CampgroundListControls({
         setGeoBusy(false);
         searchRef.current = "";
         setSearch("");
-        replaceWithFilters({
-          q: "",
-          sort: "distance",
-          place: undefined,
+        setActivePlace(undefined);
+        setLeavePlacePending(false);
+        setPendingPlace(null);
+        setNearMeCoords({
           lat: roundCampgroundCoord(pos.coords.latitude),
           lng: roundCampgroundCoord(pos.coords.longitude),
-          radiusKm:
-            latestParamsRef.current.radiusKm ?? preferredRadius,
         });
+        setNearMePending(true);
       },
       (err) => {
         if (cancelledRef.current || requestId !== geoRequestIdRef.current) {
@@ -1313,8 +1292,9 @@ export default function CampgroundListControls({
   }
 
   function onStayKindChange(stayKind: StayKind | undefined) {
+    setSiteBucketsDraft((current) => siteBucketsForStayKind(current, stayKind));
     replaceWithFilters({
-      q: search,
+      q: latestParamsRef.current.place ? "" : latestParamsRef.current.q,
       sort: latestParamsRef.current.sort,
       stayKind,
     });
@@ -1350,6 +1330,13 @@ export default function CampgroundListControls({
     setSiteBucketsActive(false);
     setPartyDraft({ ...DEFAULT_SEARCH_PARTY, childAges: [] });
     setPartyExplicit(false);
+    setAppliedSiteBuckets([]);
+    setAppliedSiteBucketsActive(false);
+    setAppliedParty({ ...DEFAULT_SEARCH_PARTY, childAges: [] });
+    setAppliedPartyExplicit(false);
+    setNearMePending(false);
+    setPendingPlace(null);
+    setNearMeCoords(null);
     setGeoError(null);
     replaceQuery({
       ...clearedCampgroundQueryState(),
@@ -1385,47 +1372,16 @@ export default function CampgroundListControls({
     );
     setSiteBucketsDraft(next);
     setSiteBucketsActive(true);
-    replaceWithFilters({
-      q: search,
-      sort: currentQueryBase().sort,
-      siteBuckets: next,
-      siteBucketsActive: true,
-      siteTypes: [],
-    });
   }
 
   function onPartyChange(party: SearchParty) {
     setPartyDraft(party);
     setPartyExplicit(true);
-    replaceWithFilters({
-      q: search,
-      sort: currentQueryBase().sort,
-      party,
-      partyExplicit: true,
-      amenityCodes: amenityCodesForPets(
-        currentQueryBase().amenityCodes,
-        party.pets,
-        partyDraft.pets,
-      ),
-    });
   }
 
   function onPartyClear() {
-    const party = { ...DEFAULT_SEARCH_PARTY, childAges: [] };
-    setPartyDraft(party);
+    setPartyDraft({ ...DEFAULT_SEARCH_PARTY, childAges: [] });
     setPartyExplicit(false);
-    replaceWithFilters({
-      q: search,
-      sort: currentQueryBase().sort,
-      party,
-      partyExplicit: false,
-      guests: undefined,
-      amenityCodes: amenityCodesForPets(
-        currentQueryBase().amenityCodes,
-        0,
-        partyDraft.pets,
-      ),
-    });
   }
 
   function onBaseSearch() {
@@ -1439,9 +1395,14 @@ export default function CampgroundListControls({
       isIsoDateString(checkIn) &&
       isIsoDateString(lastNight) &&
       checkOutDraft > checkIn;
-    replaceWithFilters({
-      q: activePlace ? "" : search.trim(),
-      sort: currentQueryBase().sort,
+    const nearCoords = nearMeCoords;
+    const radiusKm = latestParamsRef.current.radiusKm ?? preferredRadius;
+    const petAmenityCodes = amenityCodesForPets(
+      currentQueryBase().amenityCodes,
+      partyExplicit ? partyDraft.pets : 0,
+      appliedParty.pets,
+    );
+    const basePatch = {
       checkIn: datesValid ? checkIn : undefined,
       lastNight: datesValid ? lastNight : undefined,
       siteBuckets: siteBucketsDraft,
@@ -1449,7 +1410,68 @@ export default function CampgroundListControls({
       siteTypes: siteBucketsActive ? [] : currentQueryBase().siteTypes,
       party: partyDraft,
       partyExplicit,
-    });
+      amenityCodes: petAmenityCodes,
+    };
+    setLeavePlacePending(false);
+    setNearMePending(false);
+    setPendingPlace(null);
+    setNearMeCoords(null);
+    if (pendingPlace && search === pendingPlace.label) {
+      replaceQuery(
+        withLatestCampgroundFilters(currentQueryBase(), {
+          ...basePatch,
+          q: "",
+          sort: "distance",
+          place: pendingPlace.label,
+          lat: pendingPlace.lat,
+          lng: pendingPlace.lng,
+          radiusKm,
+        }, lodgingCodes),
+        { syncBaseDrafts: true },
+      );
+      return;
+    }
+    if (nearMePending && nearCoords) {
+      replaceQuery(
+        withLatestCampgroundFilters(currentQueryBase(), {
+          ...basePatch,
+          q: "",
+          sort: "distance",
+          place: undefined,
+          lat: nearCoords.lat,
+          lng: nearCoords.lng,
+          radiusKm,
+        }, lodgingCodes),
+        { syncBaseDrafts: true },
+      );
+      return;
+    }
+    const text = search.trim();
+    const keepPlace = Boolean(placeLabel) && text === placeLabel && !leavePlacePending;
+    const keepNear =
+      Boolean(geo && !placeLabel) && !leavePlacePending && text === "";
+    const clearGeo = Boolean(geo) && !keepPlace && !keepNear;
+    replaceQuery(
+      withLatestCampgroundFilters(currentQueryBase(), {
+        ...basePatch,
+        q: keepPlace || keepNear ? "" : text,
+        sort:
+          clearGeo && currentQueryBase().sort === "distance"
+            ? "name"
+            : keepPlace || keepNear
+              ? currentQueryBase().sort
+              : currentQueryBase().sort,
+        ...(clearGeo
+          ? {
+              place: undefined,
+              lat: undefined,
+              lng: undefined,
+              radiusKm: undefined,
+            }
+          : {}),
+      }, lodgingCodes),
+      { syncBaseDrafts: true },
+    );
   }
 
   function onCheckInChange(checkIn: string) {
@@ -1489,7 +1511,7 @@ export default function CampgroundListControls({
       guestsDebounceRef.current = null;
       const latest = currentQueryBase();
       replaceWithFilters({
-        q: liveSearchQ(latest.place),
+        q: latest.place ? "" : latest.q,
         sort: latest.sort,
         guests: parseGuestCount(guestsDraftRef.current),
       });
@@ -1573,7 +1595,7 @@ export default function CampgroundListControls({
       const latest = currentQueryBase();
       replaceQuery(
         withLatestCampgroundFilters(latest, {
-          q: liveSearchQ(latest.place),
+          q: latest.place ? "" : latest.q,
           sort: latest.sort,
           rigLength: resolveRigDraft(),
           rigUnit: rigUnitRef.current,
@@ -1590,7 +1612,7 @@ export default function CampgroundListControls({
       const latest = currentQueryBase();
       replaceQuery(
         withLatestCampgroundFilters(latest, {
-          q: liveSearchQ(latest.place),
+          q: latest.place ? "" : latest.q,
           sort: latest.sort,
           maxPrice: resolveMaxPriceDraft(),
           priceCurrency: latest.priceCurrency ?? GUEST_PRICE_CURRENCY,

@@ -168,7 +168,7 @@ export const SEARCH_CAMPGROUNDS_LIMIT = 200;
 export const SEARCH_CAMPGROUNDS_RPC_MAX = 500;
 
 /** Allowed Near-me radius presets (km). */
-export const CAMPGROUND_RADIUS_KM_PRESETS = [25, 50, 100] as const;
+export const CAMPGROUND_RADIUS_KM_PRESETS = [25, 50, 100, 200, 500, 1000] as const;
 export type CampgroundRadiusKm = (typeof CAMPGROUND_RADIUS_KM_PRESETS)[number];
 export const DEFAULT_CAMPGROUND_RADIUS_KM: CampgroundRadiusKm = 50;
 

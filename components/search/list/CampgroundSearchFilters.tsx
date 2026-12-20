@@ -384,7 +384,7 @@ export default function CampgroundSearchFilters({
               onRadiusChange(nextRadius);
             }}
           >
-            <SelectTrigger className="w-40" aria-label={t("radiusLabel")}>
+            <SelectTrigger className="w-44" aria-label={t("radiusLabel")}>
               <SelectValue placeholder={t("radiusLabel")} />
             </SelectTrigger>
             <SelectContent>
