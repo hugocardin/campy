@@ -373,6 +373,9 @@ export default function CampgroundListControls({
     geo?.radiusKm ?? DEFAULT_CAMPGROUND_RADIUS_KM,
   );
   const [prevGeoRadius, setPrevGeoRadius] = useState(geo?.radiusKm);
+  const geoKey = geo ? `${geo.lat}|${geo.lng}|${geo.radiusKm}` : "";
+  const [prevGeoKey, setPrevGeoKey] = useState(geoKey);
+  const [lastPushedGeoKey, setLastPushedGeoKey] = useState(geoKey);
   // Input shows place label when a place centers the map; otherwise free-text q.
   const displayFromUrl = placeLabel ?? qParam;
   const [search, setSearch] = useState(displayFromUrl);
@@ -525,7 +528,9 @@ export default function CampgroundListControls({
     }
     const next: CampgroundQueryState = {
       ...pending,
-      q: pending.place ? "" : searchRef.current,
+      // Unsent Where text stays local until Search / Enter, including when a
+      // debounced filter flush writes history on the way out of the page.
+      q: pending.place ? "" : pending.q,
     };
     latestParamsRef.current = next;
     const params = buildListSearchParams(next);
@@ -682,8 +687,29 @@ export default function CampgroundListControls({
       setNearMePending(false);
       setPendingPlace(null);
       setNearMeCoords(null);
+      // Filter-only Back/Forward leaves q/place unchanged, so the display sync
+      // above does not run. Drop a local Near-me toggle so the URL geo wins.
+      setLeavePlacePending(false);
+      setLastPushedGeoKey(geoKey);
     }
     setLocalFilters(urlFilters);
+  }
+
+  // Radius-only (or other geo-only) Back/Forward keeps q, place, and filters.
+  // Adopt that URL and clear a local leave-place toggle the same way.
+  if (geoKey !== prevGeoKey) {
+    setPrevGeoKey(geoKey);
+    if (geoKey !== lastPushedGeoKey) {
+      setLastPushedGeoKey(geoKey);
+      setExternalUrlSignal((prev) => ({
+        epoch: prev.epoch + 1,
+        query: searchParams.toString(),
+      }));
+      setLeavePlacePending(false);
+      setNearMePending(false);
+      setPendingPlace(null);
+      setNearMeCoords(null);
+    }
   }
 
   // Keep preferred radius in sync when geo URL changes (e.g. back/forward).
@@ -1039,6 +1065,11 @@ export default function CampgroundListControls({
     }|${normalized.party?.pets ?? ""}`;
     setLastPushedFiltersKey(nextKey);
     setLastPushedRigUnit(nextUnit);
+    setLastPushedGeoKey(
+      normalized.lat != null && normalized.lng != null
+        ? `${normalized.lat}|${normalized.lng}|${normalized.radiusKm ?? ""}`
+        : "",
+    );
     setLocalFilters(filtersForKey);
     setRigLengthUrlState(normalized.rigLength);
     updateRigUnit(nextUnit);

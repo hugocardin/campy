@@ -95,7 +95,7 @@ export default function BaseSearchBar({
           </Button>
         </div>
 
-        <div className="grid w-full min-w-0 grid-cols-2 gap-2 px-1 lg:w-[23rem] lg:shrink-0 lg:px-2">
+        <div className="grid w-full min-w-0 grid-cols-2 gap-2 px-1 lg:w-[19rem] lg:shrink-0 lg:px-2 xl:w-[23rem]">
           <label className="min-w-0 px-1 py-1">
             <span className="text-[11px] font-medium text-muted-foreground">
               {t("checkInShort")}
@@ -142,7 +142,7 @@ export default function BaseSearchBar({
           </label>
         </div>
 
-        <div className="min-w-0 lg:w-44 lg:shrink-0">
+        <div className="min-w-0 lg:w-28 lg:shrink-0 xl:w-44">
           <SiteTypePopover
             selected={siteBuckets}
             disabled={disabled}
@@ -150,7 +150,7 @@ export default function BaseSearchBar({
           />
         </div>
 
-        <div className="min-w-0 lg:w-44 lg:shrink-0">
+        <div className="min-w-0 lg:w-28 lg:shrink-0 xl:w-44">
           <GuestsPopover
             party={party}
             disabled={disabled}
@@ -159,7 +159,7 @@ export default function BaseSearchBar({
           />
         </div>
 
-        <div className="flex items-center px-2 py-1 lg:w-28 lg:shrink-0">
+        <div className="flex items-center px-2 py-1 lg:w-36 lg:shrink-0">
           <Button
             type="button"
             className="h-10 w-full rounded-full px-5"
