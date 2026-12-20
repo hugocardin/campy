@@ -69,6 +69,7 @@ function CampgroundCard({
     campground.minPricePerNight,
     locale,
     campground.priceCurrency,
+    { currencyDisplay: "narrowSymbol" },
   );
   const cardRef = useRef<HTMLDivElement>(null);
   const detailHref = routes.campgroundDetail(campground.id, detailQuery);

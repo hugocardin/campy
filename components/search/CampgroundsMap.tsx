@@ -148,9 +148,15 @@ function MapInvalidateSize() {
     });
     const onResize = () => map.invalidateSize();
     window.addEventListener("resize", onResize);
+    const container = map.getContainer();
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize();
+    });
+    observer.observe(container);
     return () => {
       window.cancelAnimationFrame(frame);
       window.removeEventListener("resize", onResize);
+      observer.disconnect();
     };
   }, [map]);
   return null;

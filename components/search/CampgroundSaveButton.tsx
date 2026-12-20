@@ -2,11 +2,16 @@
 
 import { setCampgroundBookmarkAction } from "@/app/actions/bookmarks";
 import { Link } from "@/i18n/navigation";
+import {
+  translateErrorCode,
+  withErrorReference,
+} from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { Heart } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
+import { toast } from "sonner";
 
 type Props = {
   campgroundId: string;
@@ -28,8 +33,23 @@ export default function CampgroundSaveButton({
   className,
 }: Props) {
   const t = useTranslations("campgrounds.CampgroundDetailsPage.bookmark");
-  const [bookmarked, setBookmarked] = useState(initialBookmarked === true);
+  const tc = useTranslations("common");
+  const tErrors = useTranslations("errors");
+  const bookmarkedProp = initialBookmarked === true;
+  const [bookmarked, setBookmarked] = useState(bookmarkedProp);
+  const [syncedBookmark, setSyncedBookmark] = useState({
+    campgroundId,
+    bookmarkedProp,
+  });
   const [isPending, startTransition] = useTransition();
+
+  if (
+    syncedBookmark.campgroundId !== campgroundId ||
+    syncedBookmark.bookmarkedProp !== bookmarkedProp
+  ) {
+    setSyncedBookmark({ campgroundId, bookmarkedProp });
+    setBookmarked(bookmarkedProp);
+  }
 
   const buttonClass = cn(
     "inline-flex h-8 w-8 items-center justify-center rounded-full border border-border/70 bg-background/90 text-foreground shadow-sm hover:bg-background",
@@ -69,14 +89,28 @@ export default function CampgroundSaveButton({
       className={buttonClass}
       disabled={isPending}
       aria-pressed={bookmarked}
-      aria-label={bookmarked ? t("saved") : t("save")}
+      aria-label={t("save")}
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
         const next = !bookmarked;
         startTransition(async () => {
           const result = await setCampgroundBookmarkAction(campgroundId, next);
-          if (!result.success) return;
+          if (!result.success) {
+            toast.error(
+              withErrorReference(
+                translateErrorCode(
+                  result.errorCode,
+                  tErrors,
+                  tc("error"),
+                  result.details,
+                ),
+                result.details,
+                (errorId) => tc("errorReference", { errorId }),
+              ),
+            );
+            return;
+          }
           setBookmarked(result.data.bookmarked);
         });
       }}

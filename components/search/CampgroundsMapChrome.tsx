@@ -97,12 +97,10 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function pricePinIcon(label: string, highlighted: boolean): L.DivIcon {
+function pricePinIcon(label: string): L.DivIcon {
   const safe = escapeHtml(label);
   return L.divIcon({
-    className: highlighted
-      ? "campground-price-marker campground-price-marker--highlighted"
-      : "campground-price-marker",
+    className: "campground-price-marker",
     html: `<span class="campground-price-marker__label">${safe}</span>`,
     iconSize: [Math.max(44, label.length * 8 + 16), PRICE_PIN_H],
     iconAnchor: [Math.max(22, (label.length * 8 + 16) / 2), PRICE_PIN_H],
@@ -135,10 +133,10 @@ export const CampgroundMarker = memo(function CampgroundMarker({
   onSelect,
 }: CampgroundMarkerProps) {
   const markerRef = useRef<L.Marker | null>(null);
-  const icon = useMemo(
-    () => pricePinIcon(priceLabel, isHighlighted),
-    [priceLabel, isHighlighted],
-  );
+  // Keep the DivIcon stable across highlight changes. React-Leaflet calls
+  // setIcon when the icon identity changes, which replaces the marker DOM
+  // and drops keyboard focus. Highlight is a class toggle on the existing node.
+  const icon = useMemo(() => pricePinIcon(priceLabel), [priceLabel]);
 
   const eventHandlers = useMemo(
     () => ({
@@ -176,22 +174,38 @@ export const CampgroundMarker = memo(function CampgroundMarker({
     return () => {
       marker.off("add", apply);
     };
-  }, [isHighlighted]);
+  }, [isHighlighted, icon]);
 
   // Keyboard parity: Leaflet markers are focusable by default.
+  // Re-bind when the price label recreates the icon, and on Leaflet `add`.
   useEffect(() => {
     if (faded || !onHover) return;
-    const el = markerRef.current?.getElement();
-    if (!el) return;
+    const marker = markerRef.current;
+    if (!marker) return;
     const onFocus = () => onHover(campground.id);
     const onBlur = () => onHover(null);
-    el.addEventListener("focus", onFocus);
-    el.addEventListener("blur", onBlur);
-    return () => {
-      el.removeEventListener("focus", onFocus);
-      el.removeEventListener("blur", onBlur);
+    let bound: HTMLElement | null = null;
+    const bind = () => {
+      const el = marker.getElement();
+      if (!el || el === bound) return;
+      if (bound) {
+        bound.removeEventListener("focus", onFocus);
+        bound.removeEventListener("blur", onBlur);
+      }
+      bound = el;
+      el.addEventListener("focus", onFocus);
+      el.addEventListener("blur", onBlur);
     };
-  }, [campground.id, faded, onHover]);
+    bind();
+    marker.on("add", bind);
+    return () => {
+      marker.off("add", bind);
+      if (bound) {
+        bound.removeEventListener("focus", onFocus);
+        bound.removeEventListener("blur", onBlur);
+      }
+    };
+  }, [campground.id, faded, onHover, icon]);
 
   return (
     <Marker

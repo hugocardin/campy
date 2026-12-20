@@ -115,7 +115,7 @@ export default function SearchResultsPanel({
           className={cn(
             "flex flex-col rounded-xl border border-border overflow-hidden",
             viewMode === "map"
-              ? "min-h-[70vh] flex-1"
+              ? "min-h-[70vh] flex-1 lg:min-h-0"
               : "min-h-64 lg:h-full lg:min-h-0",
           )}
         >

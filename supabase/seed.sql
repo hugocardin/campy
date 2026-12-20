@@ -110,3 +110,61 @@ FROM (
 JOIN public.campgrounds AS c ON c.name = v.park
 WHERE s.campground_id = c.id
   AND s.name = v.site;
+
+-- Demo ratings for search cards. Ratings are public.campground_reviews
+-- aggregates (hidden_at IS NULL AND booking_confirmed), not a campground column.
+-- Leave Green Point unrated. Do not touch inactive parks.
+-- Requires the demo guest user@user.com and a confirmed stay that has ended.
+-- Review insert checks auth.uid(), so this block sets the guest JWT claim for
+-- the transaction. Idempotent on the fixed booking / review ids.
+DO $$
+DECLARE
+  v_guest uuid;
+  v_confirmed integer;
+BEGIN
+  SELECT id INTO v_guest FROM auth.users WHERE email = 'user@user.com';
+  IF v_guest IS NULL THEN
+    RAISE NOTICE 'demo ratings skipped: user@user.com is missing';
+    RETURN;
+  END IF;
+
+  v_confirmed := public._campy_booking_status_id('confirmed');
+
+  INSERT INTO public.bookings (
+    id, user_id, site_id, check_in, check_out, total_price, status_id,
+    confirmation_email_sent_at, guest_count
+  )
+  SELECT v.booking_id, v_guest, s.id, v.check_in, v.check_out, v.total_price,
+         v_confirmed, now(), 2
+  FROM (
+    VALUES
+      ('a1000000-0000-4000-8000-000000000001'::uuid, 'Alice Lake Provincial Park', 'AL-1', DATE '2026-11-10', DATE '2026-11-12', 56.00),
+      ('a1000000-0000-4000-8000-000000000002'::uuid, 'Emerald Lake Campground', 'E-2', DATE '2026-11-10', DATE '2026-11-12', 30.00),
+      ('a1000000-0000-4000-8000-000000000003'::uuid, 'Gold Creek Campground – Golden Ears', 'A1', DATE '2026-11-10', DATE '2026-11-12', 124.00)
+  ) AS v(booking_id, park, site, check_in, check_out, total_price)
+  JOIN public.campgrounds AS c ON c.name = v.park
+  JOIN public.sites AS s ON s.campground_id = c.id AND s.name = v.site
+  WHERE c.active
+  ON CONFLICT (id) DO NOTHING;
+
+  PERFORM set_config('request.jwt.claim.sub', v_guest::text, true);
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object('sub', v_guest::text, 'role', 'authenticated')::text,
+    true
+  );
+
+  INSERT INTO public.campground_reviews (id, booking_id, rating, body)
+  SELECT v.review_id, v.booking_id, v.rating, v.body
+  FROM (
+    VALUES
+      ('b1000000-0000-4000-8000-000000000001'::uuid, 'a1000000-0000-4000-8000-000000000001'::uuid, 5::smallint, 'Quiet lakeside sites and an easy loop.'),
+      ('b1000000-0000-4000-8000-000000000002'::uuid, 'a1000000-0000-4000-8000-000000000002'::uuid, 4::smallint, 'Good base for the lake, a little busy at dusk.'),
+      ('b1000000-0000-4000-8000-000000000003'::uuid, 'a1000000-0000-4000-8000-000000000003'::uuid, 5::smallint, 'Spacious site and a short walk to the river.')
+  ) AS v(review_id, booking_id, rating, body)
+  WHERE EXISTS (SELECT 1 FROM public.bookings b WHERE b.id = v.booking_id)
+    AND NOT EXISTS (
+      SELECT 1 FROM public.campground_reviews r
+      WHERE r.id = v.review_id OR r.booking_id = v.booking_id
+    );
+END $$;

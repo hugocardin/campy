@@ -202,19 +202,22 @@ export default async function Home({ searchParams }: PageProps) {
   }
 
   const { truncated } = campgroundsResult.data;
-  const campgroundsWithExtras = await withSearchCardExtras(
-    campgroundsResult.data.campgrounds,
-  );
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const bookmarkIds = user
-    ? await getBookmarkedCampgroundIds(
-        user.id,
-        campgroundsWithExtras.map((campground) => campground.id),
-      )
-    : null;
+  const baseCampgrounds = campgroundsResult.data.campgrounds;
+  const campgroundIds = baseCampgrounds.map((campground) => campground.id);
+  const [campgroundsWithExtras, bookmarkState] = await Promise.all([
+    withSearchCardExtras(baseCampgrounds),
+    (async () => {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const bookmarkIds = user
+        ? await getBookmarkedCampgroundIds(user.id, campgroundIds)
+        : null;
+      return { user, bookmarkIds };
+    })(),
+  ]);
+  const { user, bookmarkIds } = bookmarkState;
   const campgrounds = campgroundsWithExtras.map((campground) => ({
     ...campground,
     bookmarked: user
@@ -237,6 +240,7 @@ export default async function Home({ searchParams }: PageProps) {
   });
 
   return (
+    <Suspense>
     <SearchViewProvider initialViewMode={viewMode}>
     <div className="flex flex-col lg:h-full">
       <div className="flex flex-col flex-1 px-4 sm:px-6 lg:px-8 py-4 lg:min-h-0 lg:overflow-hidden">
@@ -299,5 +303,6 @@ export default async function Home({ searchParams }: PageProps) {
       </div>
     </div>
     </SearchViewProvider>
+    </Suspense>
   );
 }

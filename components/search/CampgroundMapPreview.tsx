@@ -29,6 +29,7 @@ export default function CampgroundMapPreview({
     campground.minPricePerNight,
     locale,
     campground.priceCurrency,
+    { currencyDisplay: "narrowSymbol" },
   );
   const showRating = shouldShowReviewSummary(
     campground.averageRating,

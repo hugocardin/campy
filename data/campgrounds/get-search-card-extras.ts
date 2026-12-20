@@ -14,6 +14,9 @@ import {
 import { createClient } from "@/lib/supabase/server";
 
 const ID_CHUNK = 80;
+/** PostgREST default max rows. Page until a short page so extras are not truncated. */
+const PAGE_SIZE = 1000;
+const HOOKUP_CODES = ["WATER", "SEWER"] as const;
 
 type SiteRow = {
   id: string;
@@ -24,6 +27,7 @@ type SiteRow = {
 
 type SiteAmenityRow = {
   site_id: string;
+  amenity_id: string;
   amenities: { code: string } | { code: string }[] | null;
 };
 
@@ -40,22 +44,40 @@ function amenityCode(
   return code ? code : null;
 }
 
+async function fetchAllPages<T>(
+  loadPage: (
+    from: number,
+    to: number,
+  ) => Parameters<typeof handleDbResponse<T>>[0],
+): Promise<T[] | null> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const result = await handleDbResponse(loadPage(from, from + PAGE_SIZE - 1));
+    if (!result.success) return null;
+    const page = result.data ?? [];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) return rows;
+  }
+}
+
 async function loadSites(
   campgroundIds: readonly string[],
 ): Promise<SiteRow[] | null> {
   const supabase = await createClient();
-  const rows: SiteRow[] = [];
-  for (const chunk of chunkIds(campgroundIds, ID_CHUNK)) {
-    const result = await handleDbResponse(
-      supabase
-        .from("sites")
-        .select("id, campground_id, max_rig_length, electricity_amps")
-        .in("campground_id", chunk),
-    );
-    if (!result.success) return null;
-    rows.push(...((result.data as SiteRow[]) ?? []));
-  }
-  return rows;
+  const pages = await Promise.all(
+    chunkIds(campgroundIds, ID_CHUNK).map((chunk) =>
+      fetchAllPages<SiteRow>((from, to) =>
+        supabase
+          .from("sites")
+          .select("id, campground_id, max_rig_length, electricity_amps")
+          .in("campground_id", chunk)
+          .order("id")
+          .range(from, to),
+      ),
+    ),
+  );
+  if (pages.some((page) => page == null)) return null;
+  return pages.flatMap((page) => page ?? []);
 }
 
 async function loadSiteHookups(
@@ -63,26 +85,34 @@ async function loadSiteHookups(
 ): Promise<Map<string, { water: boolean; sewer: boolean }> | null> {
   const hookups = new Map<string, { water: boolean; sewer: boolean }>();
   if (siteIds.length === 0) return hookups;
+
   const supabase = await createClient();
-  for (const chunk of chunkIds(siteIds, ID_CHUNK)) {
-    const result = await handleDbResponse(
-      supabase
-        .from("site_amenities")
-        .select("site_id, amenities!inner(code)")
-        .in("site_id", chunk),
-    );
-    if (!result.success) return null;
-    for (const row of (result.data as SiteAmenityRow[]) ?? []) {
-      const code = amenityCode(row.amenities)?.toUpperCase();
-      if (code !== "WATER" && code !== "SEWER") continue;
-      const current = hookups.get(row.site_id) ?? {
-        water: false,
-        sewer: false,
-      };
-      if (code === "WATER") current.water = true;
-      if (code === "SEWER") current.sewer = true;
-      hookups.set(row.site_id, current);
-    }
+  const pages = await Promise.all(
+    chunkIds(siteIds, ID_CHUNK).map((chunk) =>
+      fetchAllPages<SiteAmenityRow>((from, to) =>
+        supabase
+          .from("site_amenities")
+          .select("site_id, amenity_id, amenities!inner(code)")
+          .in("site_id", chunk)
+          .in("amenities.code", [...HOOKUP_CODES])
+          .order("site_id")
+          .order("amenity_id")
+          .range(from, to),
+      ),
+    ),
+  );
+  if (pages.some((page) => page == null)) return null;
+
+  for (const row of pages.flatMap((page) => page ?? [])) {
+    const code = amenityCode(row.amenities)?.toUpperCase();
+    if (code !== "WATER" && code !== "SEWER") continue;
+    const current = hookups.get(row.site_id) ?? {
+      water: false,
+      sewer: false,
+    };
+    if (code === "WATER") current.water = true;
+    if (code === "SEWER") current.sewer = true;
+    hookups.set(row.site_id, current);
   }
   return hookups;
 }
@@ -91,20 +121,26 @@ async function loadParkAmenities(
   campgroundIds: readonly string[],
 ): Promise<SearchCardParkAmenityInput[] | null> {
   const supabase = await createClient();
+  const pages = await Promise.all(
+    chunkIds(campgroundIds, ID_CHUNK).map((chunk) =>
+      fetchAllPages<ParkAmenityRow>((from, to) =>
+        supabase
+          .from("campground_amenities")
+          .select("campground_id, amenities!inner(code)")
+          .in("campground_id", chunk)
+          .order("campground_id")
+          .order("amenity_id")
+          .range(from, to),
+      ),
+    ),
+  );
+  if (pages.some((page) => page == null)) return null;
+
   const rows: SearchCardParkAmenityInput[] = [];
-  for (const chunk of chunkIds(campgroundIds, ID_CHUNK)) {
-    const result = await handleDbResponse(
-      supabase
-        .from("campground_amenities")
-        .select("campground_id, amenities!inner(code)")
-        .in("campground_id", chunk),
-    );
-    if (!result.success) return null;
-    for (const row of (result.data as ParkAmenityRow[]) ?? []) {
-      const code = amenityCode(row.amenities);
-      if (!code) continue;
-      rows.push({ campgroundId: row.campground_id, code });
-    }
+  for (const row of pages.flatMap((page) => page ?? [])) {
+    const code = amenityCode(row.amenities);
+    if (!code) continue;
+    rows.push({ campgroundId: row.campground_id, code });
   }
   return rows;
 }
@@ -119,12 +155,13 @@ export async function withSearchCardExtras(
   if (campgrounds.length === 0) return campgrounds;
   try {
     const ids = campgrounds.map((campground) => campground.id);
-    const sites = await loadSites(ids);
-    if (sites == null) return campgrounds;
+    const [sites, parkAmenities] = await Promise.all([
+      loadSites(ids),
+      loadParkAmenities(ids),
+    ]);
+    if (sites == null || parkAmenities == null) return campgrounds;
     const hookups = await loadSiteHookups(sites.map((site) => site.id));
     if (hookups == null) return campgrounds;
-    const parkAmenities = await loadParkAmenities(ids);
-    if (parkAmenities == null) return campgrounds;
 
     const siteInputs: SearchCardSiteInput[] = sites.map((site) => {
       const flags = hookups.get(site.id);

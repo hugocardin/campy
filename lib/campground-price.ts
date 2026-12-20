@@ -104,6 +104,11 @@ export function formatGuestMaxPriceParam(
 export type FormatCampgroundPriceOptions = {
   /** Force fraction digits (e.g. 2 for aligned tables). Default: 0 for whole amounts. */
   fractionDigits?: number;
+  /**
+   * `narrowSymbol` keeps `$` for USD/MXN so a following currency code is not
+   * duplicated (`US$40 USD`). Default leaves Intl's locale currency form.
+   */
+  currencyDisplay?: "symbol" | "narrowSymbol" | "code" | "name";
 };
 
 /**
@@ -123,6 +128,7 @@ export function formatCampgroundPricePerNight(
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency: code,
+    currencyDisplay: options?.currencyDisplay,
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
   }).format(amount);

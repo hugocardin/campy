@@ -48,6 +48,27 @@ describe("formatGuestMaxPriceParam / display", () => {
       /40/,
     );
   });
+
+  it("uses a narrow symbol when the card appends the currency code", () => {
+    assert.equal(
+      formatCampgroundPricePerNight(40, "en-CA", "USD", {
+        currencyDisplay: "narrowSymbol",
+      }),
+      "$40",
+    );
+    assert.equal(
+      formatCampgroundPricePerNight(40, "en-CA", "CAD", {
+        currencyDisplay: "narrowSymbol",
+      }),
+      "$40",
+    );
+    assert.equal(
+      formatCampgroundPricePerNight(40, "fr-CA", "USD", {
+        currencyDisplay: "narrowSymbol",
+      }),
+      "40\u00a0$",
+    );
+  });
 });
 
 describe("guest price currency", () => {
