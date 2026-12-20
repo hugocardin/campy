@@ -16,7 +16,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "@supabase/supabase-js";
 
-type EmailLocale = "en-CA" | "fr-CA";
+type EmailLocale = "en" | "fr";
 
 type BookingRow = {
   id: string;
@@ -121,8 +121,12 @@ function isAuthorized(req: Request): boolean {
 }
 
 function resolveLocale(rowLocale: string | null | undefined): EmailLocale {
-  if (rowLocale === "fr-CA" || rowLocale === "en-CA") return rowLocale;
-  return "en-CA";
+  if (rowLocale === "fr" || rowLocale === "en") return rowLocale;
+  return "en";
+}
+
+function intlLocale(locale: EmailLocale): "en-CA" | "fr-CA" {
+  return locale === "fr" ? "fr-CA" : "en-CA";
 }
 
 function isUuid(value: unknown): value is string {
@@ -165,7 +169,7 @@ function formatDay(isoDate: string, locale: EmailLocale): string {
     number,
     number,
   ];
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     dateStyle: "long",
     timeZone: "UTC",
   }).format(new Date(Date.UTC(y, m - 1, d)));
@@ -177,7 +181,7 @@ function formatMoney(
   locale: EmailLocale,
 ): string {
   const code = /^[A-Z]{3}$/i.test(currency) ? currency.toUpperCase() : "CAD";
-  return new Intl.NumberFormat(locale, {
+  return new Intl.NumberFormat(intlLocale(locale), {
     style: "currency",
     currency: code,
     minimumFractionDigits: amount % 1 === 0 ? 0 : 2,
@@ -206,7 +210,7 @@ function buildEmail(input: {
   totalLabel: string;
   bookingId: string;
 }): { subject: string; html: string; text: string } {
-  const fr = input.locale === "fr-CA";
+  const fr = input.locale === "fr";
   const greeting = input.guestName
     ? fr
       ? `Bonjour ${input.guestName},`
@@ -404,9 +408,9 @@ Deno.serve(async (req) => {
   // stamp missed). Do not stamp a guessed default yet — that happens at claim
   // time with the locale we're actually about to send (locks Idempotency-Key).
   if (
-    row.confirmation_locale !== "en-CA" &&
-    row.confirmation_locale !== "fr-CA" &&
-    (record.locale === "en-CA" || record.locale === "fr-CA")
+    row.confirmation_locale !== "en" &&
+    row.confirmation_locale !== "fr" &&
+    (record.locale === "en" || record.locale === "fr")
   ) {
     row.confirmation_locale = record.locale;
   }

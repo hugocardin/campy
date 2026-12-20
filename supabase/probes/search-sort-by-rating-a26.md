@@ -18,7 +18,7 @@ Depends on L2 `#102` @ `41306b2` (`booking_confirmed` stats view, anon-readable)
 | Nulls / ties | `NULLS LAST`, then `review_count DESC`, then name / id |
 | Ranking | Plain average intentional A26 MVP (no Bayesian) |
 | Cards | Bare sort option intentional; show avg on cards parked |
-| i18n | en-CA “Highest rated” / fr-CA “Mieux notés” |
+| i18n | en “Highest rated” / fr “Mieux notés” |
 
 ## Live smoke (as callers — not postgres)
 

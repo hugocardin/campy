@@ -4,7 +4,7 @@ import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin
 import { DbErrorCode } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { requireParkOpsSession } from "@/lib/supabase/require-park-ops";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { redirect } from "@/i18n/navigation";
 import { getLocale } from "next-intl/server";
 import { Suspense } from "react";
@@ -13,7 +13,14 @@ import { CampgroundHeader } from "./CampgroundHeader";
 
 const PAGE_NAMESPACE = "campgrounds.AdminCampgroundDetailsPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  return generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgroundView(id));
+}
 
 export default async function CampgroundDetailPage({
   params: paramsPromise,

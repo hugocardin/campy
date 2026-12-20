@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getAllAmenityCategories } from "@/data/amenities-categories/get-amenities-categories";
 import { getAllAmenities } from "@/data/amenities/get-amenities";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import { Suspense } from "react";
@@ -11,7 +11,7 @@ import AmenitiesClient from "./AmenitiesClient";
 
 const PAGE_NAMESPACE = "amenities.AdminAmenitiesPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.amenities());
 
 export default async function AmenitiesAdminPage() {
   const t = await getTranslations(PAGE_NAMESPACE);

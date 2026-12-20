@@ -157,8 +157,8 @@ describe("roundAverageRating", () => {
 
 describe("formatAverageRating", () => {
   it("keeps one decimal for whole numbers", () => {
-    assert.equal(formatAverageRating("en-CA", 5), "5.0");
-    assert.equal(formatAverageRating("en-CA", 4.5), "4.5");
+    assert.equal(formatAverageRating("en", 5), "5.0");
+    assert.equal(formatAverageRating("en", 4.5), "4.5");
   });
 });
 

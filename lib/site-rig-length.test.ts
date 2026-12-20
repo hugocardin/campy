@@ -86,8 +86,8 @@ describe("site-rig-length", () => {
       ok: false,
       reason: "invalid",
     });
-    assert.equal(formatRigLengthForDisplay(35, "m", "fr-CA"), "10,67");
-    assert.equal(formatRigLengthForDisplay(35, "m", "en-CA"), "10.67");
+    assert.equal(formatRigLengthForDisplay(35, "m", "fr"), "10,67");
+    assert.equal(formatRigLengthForDisplay(35, "m", "en"), "10.67");
   });
 
   it("rejects non-decimal Number() forms in string input", () => {
@@ -234,9 +234,9 @@ describe("site-rig-length", () => {
 
   it("converts typed drafts on unit toggle (strict parse + locale)", () => {
     assert.equal(convertRigDraftOnUnitChange("35", "ft", "m"), "10.67");
-    assert.equal(convertRigDraftOnUnitChange("10,67", "m", "ft", "fr-CA"), "35");
+    assert.equal(convertRigDraftOnUnitChange("10,67", "m", "ft", "fr"), "35");
     assert.equal(
-      convertRigDraftOnUnitChange("35", "ft", "m", "fr-CA"),
+      convertRigDraftOnUnitChange("35", "ft", "m", "fr"),
       "10,67",
     );
     assert.equal(convertRigDraftOnUnitChange("", "ft", "m"), "");
@@ -251,28 +251,28 @@ describe("site-rig-length", () => {
     const fr = { ft: "pi", m: "m" };
     // 11 m stored as 36.1 ft (1-decimal metres→feet).
     assert.equal(
-      formatRigLength(36.1, { labels: en, locale: "en-CA" }),
+      formatRigLength(36.1, { labels: en, locale: "en" }),
       "36.1 ft (11 m)",
     );
     assert.equal(
-      formatRigLength(36.1, { labels: fr, locale: "fr-CA" }),
+      formatRigLength(36.1, { labels: fr, locale: "fr" }),
       "36,1 pi (11 m)",
     );
     assert.equal(
       formatRigLength(36.1, {
         labels: en,
-        locale: "en-CA",
+        locale: "en",
         primaryUnit: "m",
       }),
       "11 m (36.1 ft)",
     );
     // 36 ft is 10.9728 m — 2-decimal display must not overstate as 11 m.
     assert.equal(
-      formatRigLength(36, { labels: en, locale: "en-CA" }),
+      formatRigLength(36, { labels: en, locale: "en" }),
       "36 ft (10.97 m)",
     );
     assert.equal(
-      formatRigLength(35, { labels: en, locale: "en-CA" }),
+      formatRigLength(35, { labels: en, locale: "en" }),
       "35 ft (10.67 m)",
     );
     assert.equal(formatRigLength(null, { labels: en }), null);

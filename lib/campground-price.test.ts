@@ -37,33 +37,33 @@ describe("formatGuestMaxPriceParam / display", () => {
   });
 
   it("formats CAD for cards by default", () => {
-    assert.equal(formatCampgroundPricePerNight(48, "en-CA"), "$48");
-    assert.equal(formatCampgroundPricePerNight(null, "en-CA"), null);
+    assert.equal(formatCampgroundPricePerNight(48, "en"), "$48");
+    assert.equal(formatCampgroundPricePerNight(null, "en"), null);
   });
 
   it("formats USD / MXN when provided", () => {
-    assert.equal(formatCampgroundPricePerNight(40, "en-CA", "USD"), "US$40");
+    assert.equal(formatCampgroundPricePerNight(40, "en", "USD"), "US$40");
     assert.match(
-      formatCampgroundPricePerNight(40, "en-CA", "MXN") ?? "",
+      formatCampgroundPricePerNight(40, "en", "MXN") ?? "",
       /40/,
     );
   });
 
   it("uses a narrow symbol when the card appends the currency code", () => {
     assert.equal(
-      formatCampgroundPricePerNight(40, "en-CA", "USD", {
+      formatCampgroundPricePerNight(40, "en", "USD", {
         currencyDisplay: "narrowSymbol",
       }),
       "$40",
     );
     assert.equal(
-      formatCampgroundPricePerNight(40, "en-CA", "CAD", {
+      formatCampgroundPricePerNight(40, "en", "CAD", {
         currencyDisplay: "narrowSymbol",
       }),
       "$40",
     );
     assert.equal(
-      formatCampgroundPricePerNight(40, "fr-CA", "USD", {
+      formatCampgroundPricePerNight(40, "fr", "USD", {
         currencyDisplay: "narrowSymbol",
       }),
       "40\u00a0$",

@@ -3,7 +3,7 @@ import { getSiteOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { getAmenitiesForSite } from "@/data/sites/get-site-amenities";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { redirect } from "@/i18n/navigation";
 import { getLocale } from "next-intl/server";
 import { Suspense } from "react";
@@ -12,7 +12,14 @@ import SiteViewClient from "./SiteViewClient";
 
 const PAGE_NAMESPACE = "sites.AdminSiteDetailsPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string; siteId: string }>;
+}) {
+  const { id, siteId } = await params;
+  return generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgroundSiteView(id, siteId));
+}
 
 export default async function SiteViewPage({
   params: paramsPromise,

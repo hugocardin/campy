@@ -157,7 +157,7 @@ describe("overlapNights", () => {
 
 describe("formatOccupancyPercent", () => {
   it("formats finite rates and dashes null", () => {
-    assert.equal(formatOccupancyPercent(0.125, "en-CA"), "12.5%");
-    assert.equal(formatOccupancyPercent(null, "en-CA"), "—");
+    assert.equal(formatOccupancyPercent(0.125, "en"), "12.5%");
+    assert.equal(formatOccupancyPercent(null, "en"), "—");
   });
 });

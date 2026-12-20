@@ -99,13 +99,13 @@ describe("isProtectedSiteTypeCode", () => {
 });
 
 describe("formatProtectedSiteTypeCodes", () => {
-  it("formats a conjunction list for en-CA and fr-CA", () => {
+  it("formats a conjunction list for en and fr", () => {
     assert.equal(
-      formatProtectedSiteTypeCodes("en-CA"),
+      formatProtectedSiteTypeCodes("en"),
       "TENT, RV, RV_AND_TENT and LODGING",
     );
     assert.equal(
-      formatProtectedSiteTypeCodes("fr-CA"),
+      formatProtectedSiteTypeCodes("fr"),
       "TENT, RV, RV_AND_TENT et LODGING",
     );
   });

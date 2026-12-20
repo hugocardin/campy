@@ -5,14 +5,21 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { getAllSiteTypes } from "@/data/site-types/get-site-types";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import { Suspense } from "react";
 
 const PAGE_NAMESPACE = "sites.AdminSiteCreatePage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  return generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgroundSiteCreate(id));
+}
 
 export default async function SiteCreatePage({
   params: paramsPromise,

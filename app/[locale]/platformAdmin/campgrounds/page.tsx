@@ -5,7 +5,7 @@ import { getCampgroundsAdmin } from "@/data/campgrounds/get-campgrounds-admin";
 import { DbErrorCode } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { requireParkOpsSession } from "@/lib/supabase/require-park-ops";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { Plus } from "lucide-react";
 import { Link, redirect } from "@/i18n/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -14,7 +14,7 @@ import CampgroundsClient from "./CampgroundsClient";
 
 const PAGE_NAMESPACE = "campgrounds.AdminCampgroundsPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgrounds());
 
 export default async function CampgroundsAdminPage() {
   const t = await getTranslations(PAGE_NAMESPACE);

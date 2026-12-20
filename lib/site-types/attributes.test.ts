@@ -11,14 +11,13 @@ import {
 describe("siteTypeLabel", () => {
   it("picks fr vs en by locale prefix", () => {
     const labels = { label_en: "Tent", label_fr: "Tente" };
-    assert.equal(siteTypeLabel(labels, "en-CA"), "Tent");
-    assert.equal(siteTypeLabel(labels, "fr-CA"), "Tente");
+    assert.equal(siteTypeLabel(labels, "en"), "Tent");
     assert.equal(siteTypeLabel(labels, "fr"), "Tente");
   });
 
   it("falls back across locales when primary is blank", () => {
     assert.equal(
-      siteTypeLabel({ label_en: "Tent", label_fr: "  " }, "fr-CA"),
+      siteTypeLabel({ label_en: "Tent", label_fr: "  " }, "fr"),
       "Tent",
     );
   });

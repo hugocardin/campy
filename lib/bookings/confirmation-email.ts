@@ -8,7 +8,7 @@ import { routing } from "@/i18n/routing";
 export const BOOKING_CONFIRMATION_FUNCTION =
   "send-booking-confirmation" as const;
 
-export type BookingConfirmationLocale = "en-CA" | "fr-CA";
+export type BookingConfirmationLocale = "en" | "fr";
 
 export type BookingConfirmationInvokeBody = {
   booking_id: string;
@@ -16,17 +16,17 @@ export type BookingConfirmationInvokeBody = {
   locale?: BookingConfirmationLocale;
 };
 
-/** Map next-intl locale → email template locale (default en-CA). */
+/** Map next-intl locale → email template locale (default en). */
 export function normalizeBookingConfirmationLocale(
   locale: string | null | undefined,
 ): BookingConfirmationLocale {
-  if (locale === "fr-CA") return "fr-CA";
-  if (locale === "en-CA") return "en-CA";
+  if (locale === "fr") return "fr";
+  if (locale === "en") return "en";
   const allowed = routing.locales as readonly string[];
   if (locale && allowed.includes(locale) && locale.startsWith("fr")) {
-    return "fr-CA";
+    return "fr";
   }
-  return "en-CA";
+  return "en";
 }
 
 export function buildBookingConfirmationInvokeBody(input: {
@@ -37,7 +37,7 @@ export function buildBookingConfirmationInvokeBody(input: {
     booking_id: input.bookingId,
   };
   // Omit locale when unknown so the Edge Function does not permanently stamp
-  // a guessed en-CA default onto bookings.confirmation_locale.
+  // a guessed en default onto bookings.confirmation_locale.
   if (input.locale != null && input.locale !== "") {
     body.locale = normalizeBookingConfirmationLocale(input.locale);
   }

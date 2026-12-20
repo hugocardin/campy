@@ -3,12 +3,12 @@ import { BackHeader } from "@/components/layout/back-header";
 import ProfileFormClient from "@/components/profile/ProfileFormClient";
 import { requireCurrentProfile } from "@/data/profile/require-current-profile";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getTranslations } from "next-intl/server";
 
 const PAGE_NAMESPACE = "profile.ProfileEditPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.profileEdit());
 
 export default async function ProfileEditPage() {
   const t = await getTranslations(PAGE_NAMESPACE);

@@ -1,3 +1,4 @@
+import { canadianIntlLocale } from "@/lib/format-locale";
 import { normalizeLookupCode } from "@/lib/lookup-code";
 
 /**
@@ -60,10 +61,12 @@ export function isProtectedSiteTypeCode(
 
 /**
  * Locale-aware conjunction list of protected codes for admin copy (`{codes}`).
- * Pass a BCP 47 locale (e.g. `en-CA` / `fr-CA`) so fr gets "et", en gets "and".
+ * Pass a UI locale (`en` / `fr`) so French gets "et" and English gets "and".
  */
 export function formatProtectedSiteTypeCodes(locale: string): string {
-  return new Intl.ListFormat(locale, { type: "conjunction" }).format(
+  return new Intl.ListFormat(canadianIntlLocale(locale), {
+    type: "conjunction",
+  }).format(
     PROTECTED_SITE_TYPE_CODES,
   );
 }

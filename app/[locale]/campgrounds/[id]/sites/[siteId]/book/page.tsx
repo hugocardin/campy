@@ -7,6 +7,7 @@ import { parseBookStayQuery } from "@/lib/bookings/book-query";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { resolveCampgroundPriceCurrency } from "@/lib/campground-price";
 import { isUuid } from "@/lib/is-uuid";
+import { bilingualAlternates } from "@/lib/locale-alternates";
 import { routes } from "@/lib/routes";
 import { createClient } from "@/lib/supabase/server";
 import { getTranslations } from "next-intl/server";
@@ -52,6 +53,9 @@ export async function generateMetadata({ params }: PageProps) {
       site: site.data.name,
       campground: campground.data.name,
     }),
+    alternates: await bilingualAlternates(
+      routes.campgroundSiteBook(id, siteId),
+    ),
   };
 }
 

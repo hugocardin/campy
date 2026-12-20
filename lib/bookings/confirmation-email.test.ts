@@ -6,14 +6,14 @@ import {
 } from "./confirmation-email";
 
 describe("normalizeBookingConfirmationLocale", () => {
-  it("keeps en-CA / fr-CA", () => {
-    assert.equal(normalizeBookingConfirmationLocale("en-CA"), "en-CA");
-    assert.equal(normalizeBookingConfirmationLocale("fr-CA"), "fr-CA");
+  it("keeps en / fr", () => {
+    assert.equal(normalizeBookingConfirmationLocale("en"), "en");
+    assert.equal(normalizeBookingConfirmationLocale("fr"), "fr");
   });
 
-  it("defaults unknown to en-CA", () => {
-    assert.equal(normalizeBookingConfirmationLocale(undefined), "en-CA");
-    assert.equal(normalizeBookingConfirmationLocale("es"), "en-CA");
+  it("defaults unknown to en", () => {
+    assert.equal(normalizeBookingConfirmationLocale(undefined), "en");
+    assert.equal(normalizeBookingConfirmationLocale("es"), "en");
   });
 });
 
@@ -22,11 +22,11 @@ describe("buildBookingConfirmationInvokeBody", () => {
     assert.deepEqual(
       buildBookingConfirmationInvokeBody({
         bookingId: "11111111-1111-4111-8111-111111111111",
-        locale: "fr-CA",
+        locale: "fr",
       }),
       {
         booking_id: "11111111-1111-4111-8111-111111111111",
-        locale: "fr-CA",
+        locale: "fr",
       },
     );
   });

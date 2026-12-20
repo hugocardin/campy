@@ -7,14 +7,14 @@ import { Link } from "@/i18n/navigation";
 import { formatCampgroundLocation } from "@/lib/format-campground-location";
 import { resolveCampgroundCoverSrc } from "@/lib/park-media";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { Bookmark } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import Image from "next/image";
 
 const PAGE_NAMESPACE = "profile.BookmarksPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.profileBookmarks());
 
 function BookmarksEmptyState({
   title,

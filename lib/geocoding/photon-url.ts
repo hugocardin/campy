@@ -47,7 +47,7 @@ export function buildPhotonSearchUrl(
   const q = query.trim().slice(0, 100);
   if (q.length < 3) return null;
 
-  const lang = photonLangFromLocale(options?.locale ?? "en-CA");
+  const lang = photonLangFromLocale(options?.locale ?? "en");
   const limit = clampPhotonLimit(options?.limit);
 
   const url = new URL(`${photonBaseUrl()}/api/`);

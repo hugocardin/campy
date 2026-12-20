@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getSiteOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { getAvailabilityBlocksForSite } from "@/data/sites/get-site-availability-blocks";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import { Suspense } from "react";
@@ -11,7 +11,14 @@ import SiteAvailabilityClient from "./SiteAvailabilityClient";
 
 const PAGE_NAMESPACE = "sites.AdminSiteAvailabilityPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string; siteId: string }>;
+}) {
+  const { id, siteId } = await params;
+  return generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgroundSiteAvailability(id, siteId));
+}
 
 export default async function SiteAvailabilityPage({
   params: paramsPromise,

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { UserProfile } from "@/entities/user-profile";
 import { Link } from "@/i18n/navigation";
+import { canadianIntlLocale } from "@/lib/format-locale";
 import { getInitials } from "@/lib/person-initials";
 import { routes } from "@/lib/routes";
 import { User } from "@supabase/supabase-js";
@@ -26,7 +27,7 @@ export default function ProfileClient({ profile, user }: Props) {
 
   const currentLocale = useLocale();
   const joinedDate = new Date(user.created_at).toLocaleDateString(
-    currentLocale,
+    canadianIntlLocale(currentLocale),
     {
       year: "numeric",
       month: "long",

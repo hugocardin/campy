@@ -375,9 +375,9 @@ describe("withErrorReference", () => {
 });
 
 describe("amenity form label reuse", () => {
-  it("required/too-long messages equal visible form labels + fixed en-CA wording", () => {
+  it("required/too-long messages equal visible form labels + fixed en wording", () => {
     const amenities = JSON.parse(
-      readFileSync(join(messagesRoot, "en-CA/amenities.json"), "utf8"),
+      readFileSync(join(messagesRoot, "en/amenities.json"), "utf8"),
     ) as {
       form: { amenityLabel: string };
       errors: {
@@ -387,7 +387,7 @@ describe("amenity form label reuse", () => {
       };
     };
     const amenityCategories = JSON.parse(
-      readFileSync(join(messagesRoot, "en-CA/amenityCategories.json"), "utf8"),
+      readFileSync(join(messagesRoot, "en/amenityCategories.json"), "utf8"),
     ) as { form: { categoryLabel: string } };
 
     assert.equal(
@@ -405,9 +405,9 @@ describe("amenity form label reuse", () => {
   });
 });
 
-describe("en-CA errors catalogue", () => {
+describe("en errors catalogue", () => {
   it("formats every key via createTranslator without malformed ICU", () => {
-    const errorsPath = join(messagesRoot, "en-CA/errors.json");
+    const errorsPath = join(messagesRoot, "en/errors.json");
     const errors = JSON.parse(readFileSync(errorsPath, "utf8")) as Record<
       string,
       unknown
@@ -424,7 +424,7 @@ describe("en-CA errors catalogue", () => {
     }
 
     const t = createTranslator({
-      locale: "en-CA",
+      locale: "en",
       messages: { errors },
       namespace: "errors",
     });
@@ -466,20 +466,20 @@ describe("en-CA errors catalogue", () => {
 
   it("maps COMMON_MISSING_FIELD through amenity form messages", () => {
     const errors = JSON.parse(
-      readFileSync(join(messagesRoot, "en-CA/errors.json"), "utf8"),
+      readFileSync(join(messagesRoot, "en/errors.json"), "utf8"),
     ) as Record<string, unknown>;
     const amenities = JSON.parse(
-      readFileSync(join(messagesRoot, "en-CA/amenities.json"), "utf8"),
+      readFileSync(join(messagesRoot, "en/amenities.json"), "utf8"),
     ) as {
       form: { amenityLabel: string };
       errors: { codeRequired: string; categoryRequired: string };
     };
     const amenityCategories = JSON.parse(
-      readFileSync(join(messagesRoot, "en-CA/amenityCategories.json"), "utf8"),
+      readFileSync(join(messagesRoot, "en/amenityCategories.json"), "utf8"),
     ) as { form: { categoryLabel: string } };
 
     const t = createTranslator({
-      locale: "en-CA",
+      locale: "en",
       messages: { errors },
       namespace: "errors",
     }) as ErrorTranslator;
@@ -527,7 +527,7 @@ describe("en-CA errors catalogue", () => {
 
   it("createTranslator unsubstituted {field} falls back (never shows amenity.code)", () => {
     const t = createTranslator({
-      locale: "en-CA",
+      locale: "en",
       messages: {
         errors: {
           DB_DUPLICATE_VALUE: "{field} already exists.",

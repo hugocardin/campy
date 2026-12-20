@@ -10,14 +10,14 @@ import {
 } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { requireSupportAdmin } from "@/lib/supabase/require-support-admin";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import FlaggedReviewsClient from "./FlaggedReviewsClient";
 
 const PAGE_NAMESPACE = "flaggedReviews.AdminFlaggedReviewsPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.flaggedReviews());
 
 export default async function FlaggedReviewsAdminPage() {
   const t = await getTranslations(PAGE_NAMESPACE);

@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { SiteAvailabilityBlock } from "@/entities/site-availability-block";
 import { Link, useRouter } from "@/i18n/navigation";
+import { formatCanadianDateTime } from "@/lib/format-locale";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import {
@@ -33,7 +34,7 @@ import {
   parseIsoToUtcDate,
 } from "@/lib/site-availability-ui";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState, useTransition } from "react";
 
 type SiteOption = { id: string; name: string };
@@ -76,7 +77,7 @@ export default function CampgroundAvailabilityClient({
   const t_errors = useTranslations("errors");
   const t = useTranslations("sites.availability");
   const tb = useTranslations("sites.availability.bulk");
-  const format = useFormatter();
+  const locale = useLocale();
   const router = useRouter();
 
   const [isPending, startTransition] = useTransition();
@@ -116,14 +117,14 @@ export default function CampgroundAvailabilityClient({
     for (const day of monthDays) {
       map.set(
         day,
-        format.dateTime(parseIsoToUtcDate(day), {
+        formatCanadianDateTime(locale, parseIsoToUtcDate(day), {
           dateStyle: "medium",
           timeZone: "UTC",
         }),
       );
     }
     return map;
-  }, [format, monthDays]);
+  }, [locale, monthDays]);
 
   const blockedBySite = useMemo(() => {
     const map = new Map<string, Set<string>>();
@@ -142,14 +143,15 @@ export default function CampgroundAvailabilityClient({
     return map;
   }, [blocks, monthDays, sites]);
 
-  const monthLabel = format.dateTime(
+  const monthLabel = formatCanadianDateTime(
+    locale,
     new Date(Date.UTC(viewYear, viewMonth - 1, 1)),
     { month: "long", year: "numeric", timeZone: "UTC" },
   );
 
   const formatUtcDay = (iso: string) =>
     monthDayLabels.get(iso) ??
-    format.dateTime(parseIsoToUtcDate(iso), {
+    formatCanadianDateTime(locale, parseIsoToUtcDate(iso), {
       dateStyle: "medium",
       timeZone: "UTC",
     });

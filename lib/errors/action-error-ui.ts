@@ -41,7 +41,7 @@ export const SiteTypeMissingField = {
 export type TranslateErrorOptions = {
   /**
    * Entity-namespaced field → fully translated missing-field message.
-   * Prefer form-local copy (e.g. `amenities.errors.codeRequired`) so fr-CA can
+   * Prefer form-local copy (e.g. `amenities.errors.codeRequired`) so French can
    * use correct agreement without interpolating a free-form noun into a sentence.
    * Only keys present here get a named message; unlabeled fields stay generic.
    */

@@ -1,4 +1,5 @@
 import type { CampgroundReview } from "@/entities/campground-review";
+import { canadianIntlLocale } from "@/lib/format-locale";
 
 export type ReviewLabelT = (
   key: string,
@@ -35,7 +36,7 @@ export type StayLabelOptions = {
 /**
  * Shared stay label for create-select and edit-select (#112).
  * `compact`: omit year when both nights fall in `now`'s UTC year
- * (helps narrow fr-CA edit options).
+ * (helps narrow French edit options).
  */
 export function formatStayLabel(
   stay: StayLabelFields,
@@ -53,7 +54,7 @@ export function formatStayLabel(
     checkIn.getUTCFullYear() === referenceYear &&
     lastNight.getUTCFullYear() === referenceYear;
 
-  const fmt = new Intl.DateTimeFormat(locale, {
+  const fmt = new Intl.DateTimeFormat(canadianIntlLocale(locale), {
     ...(omitYear ? {} : { year: "numeric" as const }),
     month: "short",
     day: "numeric",

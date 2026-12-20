@@ -41,6 +41,7 @@ import {
   formatStayLabel,
 } from "@/lib/review-labels";
 import { Link, useRouter } from "@/i18n/navigation";
+import { canadianIntlLocale } from "@/lib/format-locale";
 import { cn } from "@/lib/utils";
 import { Star } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -786,7 +787,7 @@ export default function CampgroundReviewsClient({
 
   const createdAtFormatter = useMemo(
     () =>
-      new Intl.DateTimeFormat(locale, {
+      new Intl.DateTimeFormat(canadianIntlLocale(locale), {
         year: "numeric",
         month: "short",
         day: "numeric",

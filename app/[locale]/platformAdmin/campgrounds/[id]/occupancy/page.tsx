@@ -10,14 +10,21 @@ import {
 } from "@/lib/campground-occupancy";
 import { resolveParkTimeZone } from "@/lib/park-timezone";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getLocale, getTranslations } from "next-intl/server";
 import OccupancyRangeForm from "./OccupancyRangeForm";
 import OccupancyReadout from "./OccupancyReadout";
 
 const PAGE_NAMESPACE = "sites.AdminCampgroundOccupancyPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  return generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgroundOccupancy(id));
+}
 
 type OccupancySearchParams = Record<
   string,

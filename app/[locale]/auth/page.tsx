@@ -2,13 +2,14 @@ import { redirect } from "@/i18n/navigation";
 import { parseAuthReason } from "@/lib/auth-reason";
 import { toSafeInternalHref } from "@/lib/safe-internal-href";
 import { createClient } from "@/lib/supabase/server";
-import { generatePageMetadata } from "@/lib/utils";
+import { routes } from "@/lib/routes";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getLocale } from "next-intl/server";
 import AuthForm from "./AuthForm";
 
 const PAGE_NAMESPACE = "auth.AuthPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.auth());
 
 export default async function AuthPage({
   searchParams,

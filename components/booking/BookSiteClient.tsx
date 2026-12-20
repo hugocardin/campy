@@ -24,6 +24,7 @@ import {
 } from "@/lib/bookings/create";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import type { GuestPriceCurrency } from "@/lib/campground-price";
+import { canadianIntlLocale } from "@/lib/format-locale";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import {
   GUEST_COUNT_MAX,
@@ -583,7 +584,9 @@ export default function BookSiteClient({
             {hold.hold_expires_at ? (
               <p className="text-xs text-muted-foreground">
                 {t("holdExpires", {
-                  when: new Date(hold.hold_expires_at).toLocaleString(locale),
+                  when: new Date(hold.hold_expires_at).toLocaleString(
+                    canadianIntlLocale(locale),
+                  ),
                 })}
               </p>
             ) : null}

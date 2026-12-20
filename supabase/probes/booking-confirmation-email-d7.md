@@ -85,7 +85,7 @@ Expect:
 
 ## 3. Locale
 
-After D5 Pay success, `bookings.confirmation_locale` is `en-CA` or `fr-CA`.
+After D5 Pay success, `bookings.confirmation_locale` is `en` or `fr`.
 Function prefers the column over the invoke body (Phase F webhook can omit body
 locale).
 

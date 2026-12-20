@@ -24,6 +24,8 @@
  *   `rigLength`.
  */
 
+import { canadianIntlLocale } from "@/lib/format-locale";
+
 /** International foot (exact). */
 export const METRES_PER_FOOT = 0.3048;
 
@@ -284,7 +286,7 @@ export function convertRigLengthDisplay(
 
 /**
  * Parse a display decimal that may use `,` or `.` as the separator
- * (fr-CA guests type `10,67`). Rejects mixed/multiple separators and
+ * (French guests type `10,67`). Rejects mixed/multiple separators and
  * non-decimal `Number()` forms (`0x…`, `1e2`, `+5`, …).
  */
 export function parseDecimalInput(
@@ -312,7 +314,7 @@ export function parseDecimalInput(
 /**
  * Convert a typed draft string when the ft/m toggle flips.
  * Empty / unparsable drafts are left unchanged (strict decimal parse).
- * Pass `locale` so fr-CA keeps a decimal comma after conversion.
+ * Pass `locale` so French keeps a decimal comma after conversion.
  */
 export function convertRigDraftOnUnitChange(
   draft: string,
@@ -328,7 +330,7 @@ export function convertRigDraftOnUnitChange(
   const converted = convertRigLengthDisplay(n, from, to);
   if (converted == null) return draft;
   if (locale) {
-    return new Intl.NumberFormat(locale, {
+    return new Intl.NumberFormat(canadianIntlLocale(locale), {
       maximumFractionDigits: to === "m" ? 2 : 1,
       useGrouping: false,
     }).format(converted);
@@ -339,7 +341,7 @@ export function convertRigDraftOnUnitChange(
 /**
  * Format a canonical feet value for an input in the chosen unit.
  * Empty when feet is missing / invalid.
- * Pass `locale` so fr-CA drafts use a decimal comma (matches typed input).
+ * Pass `locale` so French drafts use a decimal comma (matches typed input).
  */
 export function formatRigLengthForDisplay(
   feet: number | undefined | null,
@@ -352,7 +354,7 @@ export function formatRigLengthForDisplay(
       ? roundRigLength(feet, 1)
       : roundRigLength(feetToMetres(feet), 2);
   if (locale) {
-    return new Intl.NumberFormat(locale, {
+    return new Intl.NumberFormat(canadianIntlLocale(locale), {
       maximumFractionDigits: unit === "m" ? 2 : 1,
       useGrouping: false,
     }).format(value);
@@ -370,7 +372,7 @@ export type FormatRigLengthLabels = {
 export type FormatRigLengthOptions = {
   labels: FormatRigLengthLabels;
   /**
-   * BCP 47 locale for decimal separators (e.g. `en-CA` / `fr-CA`).
+   * UI locale for decimal separators (`en` / `fr`; formatted as Canadian).
    * When omitted, uses JS default `.` (fine for unit tests).
    */
   locale?: string;
@@ -389,7 +391,7 @@ export type FormatRigLengthOptions = {
  *   {@link convertRigLengthDisplay}) so a max-length label never overstates
  *   capacity vs the guest filter (e.g. 36 ft → `10.97 m`, not `11 m`)
  *
- * Numbers are locale-formatted when `locale` is set (`36,1` in fr-CA).
+ * Numbers are locale-formatted when `locale` is set (`36,1` in French).
  * Returns `null` when feet is missing / non-finite / rounds to ≤ 0.
  */
 export function formatRigLength(
@@ -404,7 +406,7 @@ export function formatRigLength(
   const { labels, primaryUnit = "ft", locale } = options;
   const formatNumber = (value: number, maxFractionDigits: number) =>
     locale
-      ? new Intl.NumberFormat(locale, {
+      ? new Intl.NumberFormat(canadianIntlLocale(locale), {
           maximumFractionDigits: maxFractionDigits,
         }).format(value)
       : String(value);

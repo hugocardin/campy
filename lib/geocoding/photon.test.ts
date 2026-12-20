@@ -7,14 +7,14 @@ describe("photonLangFromLocale", () => {
   it("maps fr-* to fr and everything else to en", () => {
     assert.equal(photonLangFromLocale("fr-CA"), "fr");
     assert.equal(photonLangFromLocale("fr"), "fr");
-    assert.equal(photonLangFromLocale("en-CA"), "en");
+    assert.equal(photonLangFromLocale("en-GB"), "en");
     assert.equal(photonLangFromLocale("en"), "en");
   });
 });
 
 describe("buildPhotonSearchUrl", () => {
   it("includes place + administrative osm_tags so cities are not AND-filtered out", () => {
-    const built = buildPhotonSearchUrl("Sherbrooke", { locale: "en-CA" });
+    const built = buildPhotonSearchUrl("Sherbrooke", { locale: "en" });
     assert.ok(built);
     const tags = built.url.searchParams.getAll("osm_tag");
     assert.ok(tags.includes("place"));

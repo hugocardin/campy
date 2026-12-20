@@ -7,14 +7,14 @@ import {
   withErrorReference,
 } from "@/lib/errors";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import SiteTypesClient from "./SiteTypesClient";
 
 const PAGE_NAMESPACE = "siteTypes.AdminSiteTypesPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.siteTypes());
 
 export default async function SiteTypesAdminPage() {
   const t = await getTranslations(PAGE_NAMESPACE);

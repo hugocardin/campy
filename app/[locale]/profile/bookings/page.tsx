@@ -5,13 +5,13 @@ import { countMyBookings } from "@/data/bookings/count-my-bookings";
 import { requireCurrentProfile } from "@/data/profile/require-current-profile";
 import { Link } from "@/i18n/navigation";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { CalendarClock } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
 const PAGE_NAMESPACE = "profile.BookingsPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.profileBookings());
 
 type ShellKind = "empty" | "comingSoon" | "unavailable";
 

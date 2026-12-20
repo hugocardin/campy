@@ -4,7 +4,7 @@ import { getAllAmenities } from "@/data/amenities/get-amenities";
 import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-amenities";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import { Suspense } from "react";
@@ -12,7 +12,14 @@ import CampgroundAmenitiesClient from "./CampgroundAmenitiesClient";
 
 const PAGE_NAMESPACE = "campgrounds.AdminCampgroundAmenitiesPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  return generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgroundAmenities(id));
+}
 
 export default async function CampgroundAmenitiesPage({
   params: paramsPromise,
