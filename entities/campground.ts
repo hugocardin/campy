@@ -44,4 +44,18 @@ export interface Campground {
    * or the value was missing / non-finite / negative.
    */
   reviewCount: number;
+  /**
+   * Search-card hookup summary from existing site rows. Omitted when extras
+   * were not loaded or the park has no matching hookup.
+   */
+  hookupBadge?: "full50" | "full30" | "full" | "electric" | null;
+  /** Highest camping `sites.max_rig_length` in feet, when extras were loaded. */
+  maxRigLengthFt?: number | null;
+  /** Concise park amenity codes for search-card tags. */
+  specAmenityCodes?: string[];
+  /**
+   * Signed-in bookmark state for this park. `null` when unsigned.
+   * Omitted when bookmark extras were not loaded.
+   */
+  bookmarked?: boolean | null;
 }

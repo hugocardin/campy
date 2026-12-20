@@ -1,11 +1,14 @@
 import CampgroundListControls from "@/components/search/list/CampgroundListControls";
 import SearchResultsPanel from "@/components/search/SearchResultsPanel";
+import { SearchViewProvider } from "@/components/search/SearchViewContext";
 import { getAllAmenities } from "@/data/amenities/get-amenities";
+import { getBookmarkedCampgroundIds } from "@/data/bookmarks/get-bookmarked-campground-ids";
 import {
   buildCampgroundSiteFiltersCacheKey,
   getCampgroundProvinces,
   getCampgrounds,
 } from "@/data/campgrounds/get-campgrounds";
+import { withSearchCardExtras } from "@/data/campgrounds/get-search-card-extras";
 import { getCurrentRigSearchPrefs } from "@/data/profile/get-rig-search-prefs";
 import { getAllSiteTypes } from "@/data/site-types/get-site-types";
 import { bookingEarliestCheckInUtcDate } from "@/lib/bookings/create";
@@ -16,7 +19,9 @@ import {
 } from "@/lib/campground-search";
 import { campgroundSearchKey } from "@/lib/campground-search-query";
 import { parseSiteFiltersWithBaseSearch } from "@/lib/search-base-query";
+import { parseSearchViewMode } from "@/lib/search-view-mode";
 import { getActionErrorId, translateErrorCode } from "@/lib/errors";
+import { createClient } from "@/lib/supabase/server";
 import { guestAmenityOptionsFromCatalogAndSelection } from "@/lib/guest-amenity-codes";
 import {
   campingSiteAttrsAllowed,
@@ -53,6 +58,7 @@ export default async function Home({ searchParams }: PageProps) {
   const params = await searchParams;
   const q = firstParam(params.q);
   const province = firstParam(params.province);
+  const viewMode = parseSearchViewMode(firstParam(params.view));
   const geo = parseCampgroundGeo({
     lat: firstParam(params.lat),
     lng: firstParam(params.lng),
@@ -195,7 +201,29 @@ export default async function Home({ searchParams }: PageProps) {
     );
   }
 
-  const { campgrounds, truncated } = campgroundsResult.data;
+  const { truncated } = campgroundsResult.data;
+  const campgroundsWithExtras = await withSearchCardExtras(
+    campgroundsResult.data.campgrounds,
+  );
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const bookmarkIds = user
+    ? await getBookmarkedCampgroundIds(
+        user.id,
+        campgroundsWithExtras.map((campground) => campground.id),
+      )
+    : null;
+  const campgrounds = campgroundsWithExtras.map((campground) => ({
+    ...campground,
+    bookmarked: user
+      ? bookmarkIds == null
+        ? undefined
+        : bookmarkIds.has(campground.id)
+      : null,
+  }));
+  const bookmarkStateUnknown = user != null && bookmarkIds == null;
   const provinces = provincesResult.success ? provincesResult.data : [];
   const tControls = await getTranslations("search.controls");
   // Same axes as getCampgrounds; sort omitted — see campgroundSearchKey.
@@ -209,9 +237,10 @@ export default async function Home({ searchParams }: PageProps) {
   });
 
   return (
+    <SearchViewProvider initialViewMode={viewMode}>
     <div className="flex flex-col h-full">
-      <div className="flex flex-col flex-1 px-4 sm:px-6 lg:px-8 py-6 overflow-auto">
-        <div className="shrink-0 mb-6 md:mb-8">
+      <div className="flex flex-col flex-1 px-4 sm:px-6 lg:px-8 py-4 overflow-auto">
+        <div className="shrink-0 mb-4">
           <Suspense
             fallback={
               <div className="h-10 rounded-md bg-muted/40 animate-pulse" />
@@ -242,6 +271,7 @@ export default async function Home({ searchParams }: PageProps) {
             searchKey={mapSearchKey}
             searchQuery={q}
             detailQuery={detailQuery}
+            bookmarkStateUnknown={bookmarkStateUnknown}
             emptyMessage={(() => {
               const trimmedQ = q?.trim();
               const scopedCurrency = resolveGuestPriceCurrencyFilter({
@@ -268,5 +298,6 @@ export default async function Home({ searchParams }: PageProps) {
         </div>
       </div>
     </div>
+    </SearchViewProvider>
   );
 }

@@ -1,0 +1,76 @@
+"use client";
+
+import Image from "next/image";
+import { Campground } from "@/entities/campground";
+import { Link } from "@/i18n/navigation";
+import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import {
+  formatAverageRating,
+  roundAverageRating,
+  shouldShowReviewSummary,
+} from "@/lib/campground-reviews";
+import { formatCampgroundLocation } from "@/lib/format-campground-location";
+import { resolveCampgroundCoverSrc } from "@/lib/park-media";
+import { routes, type CampgroundDetailQuery } from "@/lib/routes";
+import { useLocale, useTranslations } from "next-intl";
+
+type Props = {
+  campground: Campground;
+  detailQuery?: CampgroundDetailQuery;
+};
+
+export default function CampgroundMapPreview({
+  campground,
+  detailQuery,
+}: Props) {
+  const t = useTranslations("search.controls");
+  const locale = useLocale();
+  const priceLabel = formatCampgroundPricePerNight(
+    campground.minPricePerNight,
+    locale,
+    campground.priceCurrency,
+  );
+  const showRating = shouldShowReviewSummary(
+    campground.averageRating,
+    campground.reviewCount,
+  );
+  const roundedRating = roundAverageRating(campground.averageRating);
+  const detailHref = routes.campgroundDetail(campground.id, detailQuery);
+
+  return (
+    <div className="pointer-events-auto flex gap-3 rounded-xl border border-border bg-background/95 p-2 shadow-lg backdrop-blur">
+      <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-lg">
+        <Image
+          src={resolveCampgroundCoverSrc(campground.coverPhoto)}
+          alt=""
+          fill
+          className="object-cover"
+          sizes="80px"
+        />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold">{campground.name}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {formatCampgroundLocation(campground.city, campground.province)}
+          {showRating && roundedRating != null
+            ? ` · ${formatAverageRating(locale, roundedRating)}`
+            : ""}
+        </p>
+        {priceLabel ? (
+          <p className="mt-1 text-xs font-medium">
+            {t("fromPrice", {
+              price: priceLabel,
+              currency: campground.priceCurrency,
+            })}
+          </p>
+        ) : null}
+      </div>
+      <Link
+        href={detailHref}
+        className="self-center text-xs font-medium text-primary hover:underline"
+      >
+        {t("viewCampgroundShort")}
+      </Link>
+    </div>
+  );
+}

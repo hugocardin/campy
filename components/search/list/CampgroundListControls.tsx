@@ -96,6 +96,7 @@ import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/create";
 import CampgroundSearchFilters, {
   type GuestAmenityOption,
 } from "./CampgroundSearchFilters";
+import { useSearchView } from "@/components/search/SearchViewContext";
 
 export type { GuestAmenityOption };
 
@@ -247,6 +248,7 @@ export default function CampgroundListControls({
   earliestCheckInUtc,
 }: Props) {
   const t = useTranslations("search.controls");
+  const { viewMode, setViewMode } = useSearchView();
   const lodgingCodes = useMemo(
     () => lodgingCodesFromOptions(siteTypeOptions),
     [siteTypeOptions],
@@ -261,9 +263,11 @@ export default function CampgroundListControls({
     return [...amenityOptions, ...extras];
   }, [amenityOptions]);
   function buildListSearchParams(next: CampgroundQueryState) {
-    return buildCampgroundSearchParams(next, lodgingCodes, {
-      earliestCheckInUtc,
-    });
+    return buildCampgroundSearchParams(
+      { ...next, viewMode },
+      lodgingCodes,
+      { earliestCheckInUtc },
+    );
   }
   const router = useRouter();
   const pathname = usePathname();
@@ -480,6 +484,7 @@ export default function CampgroundListControls({
         lng: geo?.lng,
         radiusKm: geo?.radiusKm ?? preferredRadius,
         place: placeLabel,
+        viewMode,
       },
       urlFilters,
       rigUnit,
@@ -742,6 +747,7 @@ export default function CampgroundListControls({
         lng: geo?.lng,
         radiusKm: geo?.radiusKm ?? preferredRadius,
         place: placeLabel,
+        viewMode,
       },
       localFilters,
       rigUnit,
@@ -771,6 +777,7 @@ export default function CampgroundListControls({
     appliedPartyExplicit,
     filterNavPending,
     isListPending,
+    viewMode,
   ]);
 
   // Stay filtering already drops incompatible buckets from parsed state and
@@ -1017,6 +1024,7 @@ export default function CampgroundListControls({
     const normalized: CampgroundQueryState = {
       ...next,
       q: next.place ? "" : next.q,
+      viewMode,
     };
     const trimmedQ = normalized.q.trim();
     setLastPushedQ(trimmedQ);
@@ -1607,6 +1615,8 @@ export default function CampgroundListControls({
       onDrawerDraftChange={onDrawerDraftChange}
       onDrawerClearAll={onDrawerClearAll}
       onDrawerShowResults={onDrawerShowResults}
+      viewMode={viewMode}
+      onViewModeChange={setViewMode}
     />
     </div>
   );

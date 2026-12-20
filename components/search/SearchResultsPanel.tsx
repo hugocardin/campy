@@ -9,9 +9,12 @@ import {
   SIDE_BY_SIDE_MEDIA_QUERY,
   type SearchHoverState,
 } from "@/lib/search-hover-sync";
+import { cn } from "@/lib/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
 import CampgroundList from "./CampgroundList";
+import CampgroundMapPreview from "./CampgroundMapPreview";
 import CampgroundsMapDynamic from "./CampgroundsMapDynamic";
+import { useSearchView } from "./SearchViewContext";
 
 type Props = {
   campgrounds: Campground[];
@@ -20,6 +23,7 @@ type Props = {
   searchKey: string;
   searchQuery?: string;
   detailQuery?: CampgroundDetailQuery;
+  bookmarkStateUnknown?: boolean;
   emptyMessage: string;
 };
 
@@ -34,12 +38,18 @@ export default function SearchResultsPanel({
   searchKey,
   searchQuery,
   detailQuery,
+  bookmarkStateUnknown = false,
   emptyMessage,
 }: Props) {
+  const { viewMode } = useSearchView();
   const [hover, setHover] = useState<SearchHoverState>({
     key: searchKey,
     id: null,
     source: null,
+  });
+  const [selected, setSelected] = useState<{ key: string; id: string | null }>({
+    key: searchKey,
+    id: null,
   });
   const [sideBySide, setSideBySide] = useState(false);
   const listScrollRef = useRef<HTMLDivElement>(null);
@@ -52,11 +62,20 @@ export default function SearchResultsPanel({
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  // Derived only — writers stamp searchKey; stale hover is ignored.
   const { id: hoveredId, source: hoverSource } = resolveSearchHover(
     hover,
     searchKey,
   );
+  const selectedId = selected.key === searchKey ? selected.id : null;
+  const previewId =
+    hoveredId ??
+    selectedId ??
+    campgrounds.find((campground) => campground.location)?.id ??
+    campgrounds[0]?.id ??
+    null;
+  const previewCampground =
+    campgrounds.find((campground) => campground.id === previewId) ?? null;
+  const highlightedId = hoveredId ?? selectedId;
 
   const hoverFromList = useCallback(
     (id: string | null) => {
@@ -72,44 +91,94 @@ export default function SearchResultsPanel({
     [searchKey],
   );
 
-  return (
-    <div className={SEARCH_SIDE_BY_SIDE_GRID_CLASS}>
-      <div className="flex flex-col min-h-75 lg:min-h-0 rounded-xl border border-border overflow-hidden">
-        <div className="flex-1 relative min-h-75">
-          <CampgroundsMapDynamic
-            campgrounds={campgrounds}
-            searchCenter={searchCenter}
-            radiusKm={radiusKm}
-            searchKey={searchKey}
-            searchQuery={searchQuery}
-            detailQuery={detailQuery}
-            highlightedId={hoveredId}
-            onHoverCampground={hoverFromMap}
-          />
-        </div>
-      </div>
+  const selectCampground = useCallback(
+    (id: string) => {
+      setSelected({ key: searchKey, id });
+    },
+    [searchKey],
+  );
 
-      <div className="flex flex-col min-h-0 rounded-xl border border-border overflow-hidden">
-        <div ref={listScrollRef} className="flex-1 min-h-0 overflow-auto p-6">
-          {campgrounds.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-12">
-              {emptyMessage}
-            </p>
-          ) : (
-            <CampgroundList
-              campgrounds={campgrounds}
-              detailQuery={detailQuery}
-              highlightedId={hoveredId}
-              scrollHighlightedIntoView={shouldScrollListOnMapHover(
-                hoverSource,
-                sideBySide,
-              )}
-              scrollContainerRef={listScrollRef}
-              onHoverCampground={hoverFromList}
-            />
+  const showMap = viewMode !== "list";
+  const showList = viewMode !== "map";
+  const splitDesktop = viewMode === "split" && sideBySide;
+
+  return (
+    <div
+      className={cn(
+        viewMode === "split"
+          ? SEARCH_SIDE_BY_SIDE_GRID_CLASS
+          : "flex flex-1 min-h-0 flex-col",
+      )}
+    >
+      {showMap ? (
+        <div
+          className={cn(
+            "flex flex-col rounded-xl border border-border overflow-hidden",
+            viewMode === "map"
+              ? "min-h-[70vh] flex-1"
+              : "min-h-64 lg:sticky lg:top-2 lg:h-[calc(100dvh-5.5rem)] lg:min-h-0",
           )}
+        >
+          <div className="relative min-h-64 flex-1">
+            <CampgroundsMapDynamic
+              campgrounds={campgrounds}
+              searchCenter={searchCenter}
+              radiusKm={radiusKm}
+              searchKey={searchKey}
+              searchQuery={searchQuery}
+              highlightedId={highlightedId}
+              onHoverCampground={hoverFromMap}
+              onSelectCampground={selectCampground}
+            />
+            {previewCampground ? (
+              <div className="pointer-events-none absolute inset-x-3 bottom-3 z-[500]">
+                <CampgroundMapPreview
+                  campground={previewCampground}
+                  detailQuery={detailQuery}
+                />
+              </div>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : null}
+
+      {showList ? (
+        <div
+          className={cn(
+            "flex flex-col min-h-0",
+            viewMode === "split" && "lg:min-h-0",
+          )}
+        >
+          <div
+            ref={listScrollRef}
+            className={cn(
+              "flex-1 min-h-0",
+              splitDesktop ? "overflow-auto pr-1" : "",
+            )}
+          >
+            {campgrounds.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-12">
+                {emptyMessage}
+              </p>
+            ) : (
+              <CampgroundList
+                campgrounds={campgrounds}
+                detailQuery={detailQuery}
+                highlightedId={highlightedId}
+                scrollHighlightedIntoView={shouldScrollListOnMapHover(
+                  hoverSource,
+                  splitDesktop,
+                )}
+                scrollContainerRef={listScrollRef}
+                onHoverCampground={hoverFromList}
+                onSelectCampground={selectCampground}
+                bookmarkStateUnknown={bookmarkStateUnknown}
+                layout={viewMode === "list" ? "list" : "split"}
+              />
+            )}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

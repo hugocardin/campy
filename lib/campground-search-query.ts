@@ -60,6 +60,12 @@ import {
   siteBucketsForStayKind,
   type SearchSiteBucket,
 } from "@/lib/search-site-buckets";
+import {
+  SEARCH_QUERY_VIEW,
+  formatSearchViewModeParam,
+  parseSearchViewMode,
+  type SearchViewMode,
+} from "@/lib/search-view-mode";
 
 export type CampgroundQueryState = {
   q: string;
@@ -118,6 +124,8 @@ export type CampgroundQueryState = {
   party?: SearchParty;
   /** True when adults / child ages / pets / guests should filter. */
   partyExplicit?: boolean;
+  /** Split / List / Map layout (URL `view`). Default split is omitted. */
+  viewMode?: SearchViewMode;
 };
 
 /** Merge a partial update onto the latest query state (hookups / geo / province). */
@@ -223,6 +231,10 @@ export function withLatestCampgroundFilters(
     siteBucketsActive,
     party: partyRaw,
     partyExplicit,
+    viewMode:
+      "viewMode" in patch
+        ? parseSearchViewMode(patch.viewMode)
+        : parseSearchViewMode(latest.viewMode),
   };
 }
 
@@ -447,6 +459,8 @@ export function buildCampgroundSearchParams(
     const guestsParam = formatGuestCountParam(next.guests);
     if (guestsParam) params.set(SEARCH_QUERY_GUESTS, guestsParam);
   }
+  const viewParam = formatSearchViewModeParam(next.viewMode);
+  if (viewParam) params.set(SEARCH_QUERY_VIEW, viewParam);
   return params;
 }
 
@@ -484,6 +498,7 @@ export function clearedCampgroundQueryState(): CampgroundQueryState {
     siteBucketsActive: false,
     party: { ...DEFAULT_SEARCH_PARTY, childAges: [] },
     partyExplicit: false,
+    viewMode: "split",
   };
 }
 

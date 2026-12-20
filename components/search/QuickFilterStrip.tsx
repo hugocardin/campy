@@ -26,6 +26,8 @@ import {
   fullHookupPresetFromFilters,
   type FullHookupPreset,
 } from "@/lib/search-hookup-preset";
+import { SEARCH_VIEW_MODES, type SearchViewMode } from "@/lib/search-view-mode";
+import { cn } from "@/lib/utils";
 import { SlidersHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { Ref } from "react";
@@ -56,6 +58,8 @@ type Props = {
   onOpenFilters: () => void;
   onSortChange: (sort: CampgroundSort) => void;
   onRadiusChange: (radiusKm: CampgroundRadiusKm) => void;
+  viewMode: SearchViewMode;
+  onViewModeChange: (mode: SearchViewMode) => void;
 };
 
 export default function QuickFilterStrip({
@@ -75,6 +79,8 @@ export default function QuickFilterStrip({
   onOpenFilters,
   onSortChange,
   onRadiusChange,
+  viewMode,
+  onViewModeChange,
 }: Props) {
   const t = useTranslations("search.controls");
   const activePreset = fullHookupPresetFromFilters({
@@ -213,6 +219,39 @@ export default function QuickFilterStrip({
               <SelectItem value="province">{t("sortProvince")}</SelectItem>
             </SelectContent>
           </Select>
+
+          <div
+            className="inline-flex rounded-full border border-border p-0.5"
+            role="group"
+            aria-label={t("viewModeLabel")}
+          >
+            {SEARCH_VIEW_MODES.map((mode) => {
+              const active = viewMode === mode;
+              const label =
+                mode === "split"
+                  ? t("viewModeSplit")
+                  : mode === "list"
+                    ? t("viewModeList")
+                    : t("viewModeMap");
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={active}
+                  className={cn(
+                    "rounded-full px-3 py-1.5 text-sm font-medium",
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                  onClick={() => onViewModeChange(mode)}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

@@ -7,12 +7,11 @@ import {
   type CampgroundRadiusKm,
   roundCampgroundCoord,
 } from "@/lib/campground-search";
-import { type CampgroundDetailQuery } from "@/lib/routes";
+import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import { cn } from "@/lib/utils";
 import L, { type LatLngTuple } from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { useTranslations } from "next-intl";
-import { useSearchParams } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import {
   useEffect,
   useMemo,
@@ -47,11 +46,10 @@ type Props = {
   searchKey?: string;
   /** Free-text query for empty-state a11y copy. */
   searchQuery?: string;
-  /** Carry guest rig prefs into detail popup links (#34). */
-  detailQuery?: CampgroundDetailQuery;
   /** Shared list ↔ map hover highlight (#24 §4). */
   highlightedId?: string | null;
   onHoverCampground?: (id: string | null) => void;
+  onSelectCampground?: (id: string) => void;
   className?: string;
 };
 
@@ -139,6 +137,22 @@ function MapHandle({
   useEffect(() => {
     onReady(map);
   }, [map, onReady]);
+  return null;
+}
+
+function MapInvalidateSize() {
+  const map = useMap();
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      map.invalidateSize();
+    });
+    const onResize = () => map.invalidateSize();
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [map]);
   return null;
 }
 
@@ -240,12 +254,13 @@ export default function CampgroundsMap({
   radiusKm,
   searchKey = "",
   searchQuery,
-  detailQuery,
   highlightedId = null,
   onHoverCampground,
+  onSelectCampground,
   className,
 }: Props) {
   const t = useTranslations("search.controls");
+  const locale = useLocale();
 
   const locatedFromProps = useMemo(
     () => campgrounds.filter(hasValidCoords),
@@ -299,7 +314,6 @@ export default function CampgroundsMap({
 
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const [mapInstance, setMapInstance] = useState<L.Map | null>(null);
   /** Set to current searchKey when the user moves the map — clears on new search. */
   const [movedForKey, setMovedForKey] = useState<string | null>(null);
@@ -317,7 +331,8 @@ export default function CampgroundsMap({
 
     // Keep site filters (amps/water/…) but drop place/text/province
     // so the viewport search matches what the user sees (#39).
-    const next = new URLSearchParams(searchParams.toString());
+    // Read the live URL so a Split/List/Map replaceState is not dropped.
+    const next = new URLSearchParams(window.location.search);
     next.set("lat", String(lat));
     next.set("lng", String(lng));
     next.set("radiusKm", String(radiusKmFromMapViewport(mapInstance)));
@@ -349,6 +364,7 @@ export default function CampgroundsMap({
           // non-{s} URL; the subdomain pattern is deprecated by OSM.
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
+        <MapInvalidateSize />
         <FitMarkers
           // Empty search: don't pull the view toward leftover/stale pins;
           // geo empty still fits the circle via searchCenter + radiusKm.
@@ -380,9 +396,15 @@ export default function CampgroundsMap({
             campground={campground}
             isHighlighted={highlightedId === campground.id}
             faded={showingStalePins}
-            detailQuery={detailQuery}
-            viewLabel={t("viewCampground")}
+            priceLabel={
+              formatCampgroundPricePerNight(
+                campground.minPricePerNight,
+                locale,
+                campground.priceCurrency,
+              ) ?? "·"
+            }
             onHover={onHoverCampground}
+            onSelect={onSelectCampground}
           />
         ))}
         <MapHandle onReady={setMapInstance} />
