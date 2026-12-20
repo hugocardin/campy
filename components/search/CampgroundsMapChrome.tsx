@@ -1,9 +1,6 @@
 "use client";
 
 import { Campground } from "@/entities/campground";
-import { Link } from "@/i18n/navigation";
-import { formatCampgroundLocation } from "@/lib/format-campground-location";
-import { routes, type CampgroundDetailQuery } from "@/lib/routes";
 import L from "leaflet";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Marker, Popup } from "react-leaflet";
@@ -77,63 +74,50 @@ export type LocatedCampground = Campground & {
   location: { lat: number; lng: number };
 };
 
-/**
- * Pin geometry — single source for DivIcon html, iconSize, and anchors.
- * Images served from /public/leaflet (copied from leaflet/dist/images).
- */
-const CAMPGROUND_ICON_W = 25;
-const CAMPGROUND_ICON_H = 41;
-const CAMPGROUND_SHADOW_SIZE = 41;
-const CAMPGROUND_ICON_SIZE: [number, number] = [
-  CAMPGROUND_ICON_W,
-  CAMPGROUND_ICON_H,
-];
-const CAMPGROUND_ICON_ANCHOR: [number, number] = [
-  Math.floor(CAMPGROUND_ICON_W / 2),
-  CAMPGROUND_ICON_H,
-];
-/** Leaflet default popup offset for a 41px-tall tip-anchored pin. */
-const CAMPGROUND_POPUP_ANCHOR: [number, number] = [1, -34];
+const PRICE_PIN_H = 28;
 
 // Fallback for any Marker without an explicit icon (bundlers break Icon.Default paths).
 const DefaultIcon = L.icon({
   iconUrl: "/leaflet/marker-icon.png",
   iconRetinaUrl: "/leaflet/marker-icon-2x.png",
   shadowUrl: "/leaflet/marker-shadow.png",
-  iconSize: CAMPGROUND_ICON_SIZE,
-  iconAnchor: CAMPGROUND_ICON_ANCHOR,
-  popupAnchor: CAMPGROUND_POPUP_ANCHOR,
-  shadowSize: [CAMPGROUND_SHADOW_SIZE, CAMPGROUND_SHADOW_SIZE],
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
 });
 L.Marker.prototype.options.icon = DefaultIcon;
 
-/**
- * DivIcon with inner pin only (no embedded ground shadow). A shadow inside
- * markerPane stacks with each pin's z-index and can cover neighbours; glow on
- * highlight is enough for search. DefaultIcon above still uses shadowUrl for
- * any non-DivIcon Marker. Hover/highlight scales only the pin from its tip —
- * never transform-origin/scale the Leaflet-positioned root (inline translate3d).
- * Stable module constant — react-leaflet must not setIcon on these markers.
- */
-const CampgroundIcon = L.divIcon({
-  className: "campground-marker",
-  html: `<img class="campground-marker__pin" src="/leaflet/marker-icon.png" srcset="/leaflet/marker-icon-2x.png 2x" width="${CAMPGROUND_ICON_W}" height="${CAMPGROUND_ICON_H}" alt="" draggable="false" />`,
-  iconSize: CAMPGROUND_ICON_SIZE,
-  iconAnchor: CAMPGROUND_ICON_ANCHOR,
-  popupAnchor: CAMPGROUND_POPUP_ANCHOR,
-});
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function pricePinIcon(label: string): L.DivIcon {
+  const safe = escapeHtml(label);
+  return L.divIcon({
+    className: "campground-price-marker",
+    html: `<span class="campground-price-marker__label">${safe}</span>`,
+    iconSize: [Math.max(44, label.length * 8 + 16), PRICE_PIN_H],
+    iconAnchor: [Math.max(22, (label.length * 8 + 16) / 2), PRICE_PIN_H],
+  });
+}
 
 /** Beat layer-point `y` so the highlighted pin stays above neighbors. */
 const MARKER_HIGHLIGHT_Z_OFFSET = 10_000;
-const MARKER_HIGHLIGHT_CLASS = "campground-marker--highlighted";
+const MARKER_HIGHLIGHT_CLASS = "campground-price-marker--highlighted";
 
 type CampgroundMarkerProps = {
   campground: LocatedCampground;
   isHighlighted: boolean;
   faded: boolean;
-  detailQuery?: CampgroundDetailQuery;
-  viewLabel: string;
+  priceLabel: string;
   onHover?: (id: string | null) => void;
+  onSelect?: (id: string) => void;
 };
 
 /**
@@ -144,11 +128,15 @@ export const CampgroundMarker = memo(function CampgroundMarker({
   campground,
   isHighlighted,
   faded,
-  detailQuery,
-  viewLabel,
+  priceLabel,
   onHover,
+  onSelect,
 }: CampgroundMarkerProps) {
   const markerRef = useRef<L.Marker | null>(null);
+  // Keep the DivIcon stable across highlight changes. React-Leaflet calls
+  // setIcon when the icon identity changes, which replaces the marker DOM
+  // and drops keyboard focus. Highlight is a class toggle on the existing node.
+  const icon = useMemo(() => pricePinIcon(priceLabel), [priceLabel]);
 
   const eventHandlers = useMemo(
     () => ({
@@ -160,8 +148,12 @@ export const CampgroundMarker = memo(function CampgroundMarker({
         if (faded) return;
         onHover?.(null);
       },
+      click: () => {
+        if (faded) return;
+        onSelect?.(campground.id);
+      },
     }),
-    [campground.id, faded, onHover],
+    [campground.id, faded, onHover, onSelect],
   );
 
   // Highlight class on the DivIcon root (list ↔ map sync via highlightedId).
@@ -182,22 +174,38 @@ export const CampgroundMarker = memo(function CampgroundMarker({
     return () => {
       marker.off("add", apply);
     };
-  }, [isHighlighted]);
+  }, [isHighlighted, icon]);
 
   // Keyboard parity: Leaflet markers are focusable by default.
+  // Re-bind when the price label recreates the icon, and on Leaflet `add`.
   useEffect(() => {
     if (faded || !onHover) return;
-    const el = markerRef.current?.getElement();
-    if (!el) return;
+    const marker = markerRef.current;
+    if (!marker) return;
     const onFocus = () => onHover(campground.id);
     const onBlur = () => onHover(null);
-    el.addEventListener("focus", onFocus);
-    el.addEventListener("blur", onBlur);
-    return () => {
-      el.removeEventListener("focus", onFocus);
-      el.removeEventListener("blur", onBlur);
+    let bound: HTMLElement | null = null;
+    const bind = () => {
+      const el = marker.getElement();
+      if (!el || el === bound) return;
+      if (bound) {
+        bound.removeEventListener("focus", onFocus);
+        bound.removeEventListener("blur", onBlur);
+      }
+      bound = el;
+      el.addEventListener("focus", onFocus);
+      el.addEventListener("blur", onBlur);
     };
-  }, [campground.id, faded, onHover]);
+    bind();
+    marker.on("add", bind);
+    return () => {
+      marker.off("add", bind);
+      if (bound) {
+        bound.removeEventListener("focus", onFocus);
+        bound.removeEventListener("blur", onBlur);
+      }
+    };
+  }, [campground.id, faded, onHover, icon]);
 
   return (
     <Marker
@@ -205,25 +213,10 @@ export const CampgroundMarker = memo(function CampgroundMarker({
       position={[campground.location.lat, campground.location.lng]}
       title={campground.name}
       opacity={faded ? 0.5 : 1}
-      icon={CampgroundIcon}
+      icon={icon}
       zIndexOffset={isHighlighted ? MARKER_HIGHLIGHT_Z_OFFSET : 0}
       eventHandlers={eventHandlers}
-    >
-      <Popup>
-        <div className="space-y-1 min-w-40">
-          <p className="font-medium text-sm leading-tight">{campground.name}</p>
-          <p className="text-xs text-muted-foreground">
-            {formatCampgroundLocation(campground.city, campground.province)}
-          </p>
-          <Link
-            href={routes.campgroundDetail(campground.id, detailQuery)}
-            className="text-xs text-primary hover:underline"
-          >
-            {viewLabel}
-          </Link>
-        </div>
-      </Popup>
-    </Marker>
+    />
   );
 });
 
@@ -286,7 +279,7 @@ export function MapSearchAreaButton({
   onClick: () => void;
 }) {
   return (
-    <div className="absolute inset-x-0 bottom-3 z-[500] flex justify-center pointer-events-none">
+    <div className="absolute inset-x-0 bottom-24 z-[500] flex justify-center pointer-events-none">
       <button
         type="button"
         className="pointer-events-auto rounded-md border border-border bg-background/95 px-3 py-2 text-sm font-medium shadow-sm hover:bg-background disabled:opacity-60"

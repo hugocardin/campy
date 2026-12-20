@@ -126,6 +126,22 @@ describe("buildCampgroundSearchParams / clear", () => {
 
     const omitted = buildCampgroundSearchParams(clearedCampgroundQueryState());
     assert.equal(omitted.get("guests"), null);
+    assert.equal(omitted.get("view"), null);
+  });
+
+  it("preserves list and map view modes and omits default split", () => {
+    const list = buildCampgroundSearchParams({
+      ...clearedCampgroundQueryState(),
+      viewMode: "list",
+    });
+    assert.equal(list.get("view"), "list");
+
+    const next = withLatestCampgroundFilters(
+      { ...clearedCampgroundQueryState(), viewMode: "map", q: "lake", sort: "name" },
+      { q: "lake", sort: "price" },
+    );
+    assert.equal(next.viewMode, "map");
+    assert.equal(buildCampgroundSearchParams(next).get("view"), "map");
 
     const keyWith = siteFiltersKey({
       amps: [],

@@ -1,7 +1,6 @@
 "use client";
 
 import { Campground } from "@/entities/campground";
-import type { CampgroundDetailQuery } from "@/lib/routes";
 import { useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
 
@@ -11,9 +10,9 @@ type Props = {
   radiusKm?: number;
   searchKey?: string;
   searchQuery?: string;
-  detailQuery?: CampgroundDetailQuery;
   highlightedId?: string | null;
   onHoverCampground?: (id: string | null) => void;
+  onSelectCampground?: (id: string) => void;
 };
 
 const CampgroundsMap = dynamic(() => import("./CampgroundsMap"), {
@@ -36,9 +35,9 @@ export default function CampgroundsMapDynamic({
   radiusKm,
   searchKey,
   searchQuery,
-  detailQuery,
   highlightedId,
   onHoverCampground,
+  onSelectCampground,
 }: Props) {
   return (
     <CampgroundsMap
@@ -47,9 +46,9 @@ export default function CampgroundsMapDynamic({
       radiusKm={radiusKm}
       searchKey={searchKey}
       searchQuery={searchQuery}
-      detailQuery={detailQuery}
       highlightedId={highlightedId}
       onHoverCampground={onHoverCampground}
+      onSelectCampground={onSelectCampground}
     />
   );
 }

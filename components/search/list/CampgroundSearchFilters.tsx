@@ -12,6 +12,7 @@ import type {
 import type { GuestSiteTypeOption } from "@/lib/guest-site-types";
 import type { PopularSearchAmenityKey } from "@/lib/search-advanced-filters";
 import type { FullHookupPreset } from "@/lib/search-hookup-preset";
+import type { SearchViewMode } from "@/lib/search-view-mode";
 import { useRef } from "react";
 
 export type GuestAmenityOption = {
@@ -47,6 +48,8 @@ export type CampgroundSearchFiltersProps = {
   onDrawerDraftChange: (draft: AdvancedFiltersDraft) => void;
   onDrawerClearAll: () => void;
   onDrawerShowResults: () => void;
+  viewMode: SearchViewMode;
+  onViewModeChange: (mode: SearchViewMode) => void;
 };
 
 /** Slice 3 search chrome: quick strip, Sort, and the Advanced Filters drawer. */
@@ -75,6 +78,8 @@ export default function CampgroundSearchFilters({
   onDrawerDraftChange,
   onDrawerClearAll,
   onDrawerShowResults,
+  viewMode,
+  onViewModeChange,
 }: CampgroundSearchFiltersProps) {
   const disabled = geoBusy || isListPending;
   const filtersButtonRef = useRef<HTMLButtonElement>(null);
@@ -101,6 +106,8 @@ export default function CampgroundSearchFilters({
         onOpenFilters={onOpenFilters}
         onSortChange={onSortChange}
         onRadiusChange={onRadiusChange}
+        viewMode={viewMode}
+        onViewModeChange={onViewModeChange}
       />
       <AdvancedFiltersDrawer
         open={drawerOpen}

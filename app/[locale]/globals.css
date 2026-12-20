@@ -212,3 +212,31 @@
     0 0 6px color-mix(in srgb, var(--map-accent-stroke) 85%, transparent)
   );
 }
+
+.campground-price-marker {
+  background: transparent;
+  border: none;
+}
+
+.campground-price-marker__label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.5rem;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+  white-space: nowrap;
+}
+
+.campground-price-marker--highlighted .campground-price-marker__label {
+  background: var(--foreground);
+  color: var(--background);
+  border-color: var(--foreground);
+}

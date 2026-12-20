@@ -1,20 +1,28 @@
 "use client";
 
-import { MapPin } from "lucide-react";
+import { Star } from "lucide-react";
 import Image from "next/image";
 import { memo, useEffect, useRef, type RefObject } from "react";
 
-import RatingSummary from "@/components/campground/RatingSummary";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import CampgroundSaveButton from "@/components/search/CampgroundSaveButton";
+import { Badge } from "@/components/ui/badge";
 import { Campground } from "@/entities/campground";
 import { Link } from "@/i18n/navigation";
 import { formatDistanceKm } from "@/lib/campground-search";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import {
+  formatAverageRating,
+  roundAverageRating,
+  shouldShowReviewSummary,
+} from "@/lib/campground-reviews";
 import { formatCampgroundLocation } from "@/lib/format-campground-location";
 import { resolveCampgroundCoverSrc } from "@/lib/park-media";
 import { routes, type CampgroundDetailQuery } from "@/lib/routes";
 import { scrollChildIntoContainer } from "@/lib/search-hover-sync";
+import {
+  formatRigLengthForDisplay,
+  type RigLengthUnit,
+} from "@/lib/site-rig-length";
 import { cn } from "@/lib/utils";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -28,9 +36,18 @@ interface Props {
   scrollIntoViewOnHighlight?: boolean;
   scrollContainerRef?: RefObject<HTMLElement | null>;
   onHover?: (id: string | null) => void;
+  onSelect?: (id: string) => void;
+  bookmarkStateUnknown?: boolean;
   /** Eager-load the cover when it can be the LCP (first search card). */
   eager?: boolean;
 }
+
+const HOOKUP_LABEL_KEY = {
+  full50: "cardHookupFull50",
+  full30: "cardHookupFull30",
+  full: "cardHookupFull",
+  electric: "cardHookupElectric",
+} as const;
 
 function CampgroundCard({
   campground,
@@ -39,24 +56,40 @@ function CampgroundCard({
   scrollIntoViewOnHighlight = false,
   scrollContainerRef,
   onHover,
+  onSelect,
+  bookmarkStateUnknown = false,
   eager = false,
 }: Props) {
   const t = useTranslations("search.controls");
+  const tAmenities = useTranslations("amenities.codes");
+  const tUnits = useTranslations("common.units");
   const locale = useLocale();
   const distanceLabel = formatDistanceKm(campground.distanceMeters);
   const priceLabel = formatCampgroundPricePerNight(
     campground.minPricePerNight,
     locale,
     campground.priceCurrency,
+    { currencyDisplay: "narrowSymbol" },
   );
   const cardRef = useRef<HTMLDivElement>(null);
+  const detailHref = routes.campgroundDetail(campground.id, detailQuery);
+  const rigUnit: RigLengthUnit = detailQuery?.rigUnit === "m" ? "m" : "ft";
+  const rigDisplay = formatRigLengthForDisplay(
+    campground.maxRigLengthFt,
+    rigUnit,
+    locale,
+  );
+  const showRating = shouldShowReviewSummary(
+    campground.averageRating,
+    campground.reviewCount,
+  );
+  const roundedRating = roundAverageRating(campground.averageRating);
 
   useEffect(() => {
     if (!highlighted || !scrollIntoViewOnHighlight) return;
     const container = scrollContainerRef?.current;
     const card = cardRef.current;
     if (!container || !card) return;
-    // Brief delay so a quick sweep across pins does not chain-scroll.
     const timer = window.setTimeout(() => {
       scrollChildIntoContainer(container, card);
     }, 150);
@@ -64,12 +97,12 @@ function CampgroundCard({
   }, [highlighted, scrollIntoViewOnHighlight, scrollContainerRef]);
 
   return (
-    <Card
+    <article
       ref={cardRef}
       data-campground-id={campground.id}
       data-highlighted={highlighted ? "true" : undefined}
       className={cn(
-        "overflow-hidden flex flex-col h-full transition-shadow",
+        "overflow-hidden flex flex-col h-full rounded-xl border border-border bg-card text-card-foreground shadow-sm transition-shadow",
         highlighted
           ? "shadow-md ring-2 ring-primary ring-offset-2 ring-offset-background"
           : "hover:shadow-md",
@@ -80,7 +113,6 @@ function CampgroundCard({
       }}
       onPointerLeave={(event) => {
         if (event.pointerType === "touch") return;
-        // Keep highlight if keyboard focus is still inside this card.
         if (cardRef.current?.contains(document.activeElement)) return;
         onHover?.(null);
       }}
@@ -90,8 +122,9 @@ function CampgroundCard({
           onHover?.(null);
         }
       }}
+      onClick={() => onSelect?.(campground.id)}
     >
-      <div className="relative aspect-4/3 md:aspect-video">
+      <div className="relative aspect-[16/10]">
         <Image
           src={resolveCampgroundCoverSrc(campground.coverPhoto)}
           alt={campground.name}
@@ -100,45 +133,102 @@ function CampgroundCard({
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           loading={eager ? "eager" : undefined}
         />
+        {campground.hookupBadge ? (
+          <Badge className="absolute left-3 top-3 rounded-full bg-primary/95 text-primary-foreground shadow">
+            {t(HOOKUP_LABEL_KEY[campground.hookupBadge])}
+          </Badge>
+        ) : null}
+        <div className="absolute right-3 top-3">
+          <CampgroundSaveButton
+            campgroundId={campground.id}
+            bookmarked={
+              campground.bookmarked === undefined
+                ? null
+                : campground.bookmarked
+            }
+            stateUnknown={
+              bookmarkStateUnknown || campground.bookmarked === undefined
+            }
+            returnTo={detailHref}
+          />
+        </div>
       </div>
 
-      <CardContent className="flex-1 p-4">
-        <h3 className="font-semibold text-lg leading-tight line-clamp-2">
-          {campground.name}
-        </h3>
-
-        <div className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-          <MapPin className="h-3.5 w-3.5 shrink-0" />
-          <span>
-            {formatCampgroundLocation(campground.city, campground.province)}
-          </span>
+      <div className="flex flex-1 flex-col gap-2 p-4">
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="font-semibold text-base leading-tight line-clamp-2">
+            <Link
+              href={detailHref}
+              className="hover:underline"
+              onClick={(event) => event.stopPropagation()}
+            >
+              {campground.name}
+            </Link>
+          </h3>
+          {showRating && roundedRating != null ? (
+            <p className="flex shrink-0 items-center gap-1 text-sm font-medium">
+              <Star className="h-3.5 w-3.5 fill-current text-amber-600 dark:text-amber-400" aria-hidden />
+              <span>{formatAverageRating(locale, roundedRating)}</span>
+            </p>
+          ) : null}
         </div>
-        <RatingSummary
-          className="mt-1 gap-1"
-          averageRating={campground.averageRating}
-          reviewCount={campground.reviewCount}
-          size="sm"
-        />
+
+        <p className="text-sm text-muted-foreground">
+          {formatCampgroundLocation(campground.city, campground.province)}
+        </p>
+        {campground.description ? (
+          <p className="text-sm text-muted-foreground line-clamp-2">
+            {campground.description}
+          </p>
+        ) : null}
         {distanceLabel ? (
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {t("distanceKm", { km: distanceLabel })}
           </p>
         ) : null}
-        {priceLabel ? (
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("fromPrice", { price: priceLabel })}
-          </p>
-        ) : null}
-      </CardContent>
 
-      <CardFooter className="p-4 pt-0 flex items-center justify-start">
-        <Button size="sm" asChild>
-          <Link href={routes.campgroundDetail(campground.id, detailQuery)}>
-            {t("viewCampground")}
+        {rigDisplay || (campground.specAmenityCodes?.length ?? 0) > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {rigDisplay ? (
+              <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+                {t("cardRigUpTo", {
+                  length: rigDisplay,
+                  unit: tUnits(rigUnit),
+                })}
+              </span>
+            ) : null}
+            {(campground.specAmenityCodes ?? []).map((code) => (
+              <span
+                key={code}
+                className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground"
+              >
+                {tAmenities.has(code) ? tAmenities(code) : code}
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3">
+          {priceLabel ? (
+            <p className="text-sm font-medium">
+              {t("fromPrice", {
+                price: priceLabel,
+                currency: campground.priceCurrency,
+              })}
+            </p>
+          ) : (
+            <span />
+          )}
+          <Link
+            href={detailHref}
+            className="text-sm font-medium text-primary hover:underline"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {t("viewCampgroundShort")}
           </Link>
-        </Button>
-      </CardFooter>
-    </Card>
+        </div>
+      </div>
+    </article>
   );
 }
 
