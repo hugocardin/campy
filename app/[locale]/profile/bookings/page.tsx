@@ -5,7 +5,7 @@ import { countMyBookings } from "@/data/bookings/count-my-bookings";
 import { requireCurrentProfile } from "@/data/profile/require-current-profile";
 import { Link } from "@/i18n/navigation";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { CalendarClock } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 

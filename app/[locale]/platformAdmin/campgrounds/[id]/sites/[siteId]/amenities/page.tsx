@@ -4,7 +4,7 @@ import { getAllAmenities } from "@/data/amenities/get-amenities";
 import { getSiteOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { getAmenitiesForSite } from "@/data/sites/get-site-amenities";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import { Suspense } from "react";

@@ -1,6 +1,6 @@
 import { BackHeader } from "@/components/layout/back-header";
 import { requireCurrentProfile } from "@/data/profile/require-current-profile";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getTranslations } from "next-intl/server";
 import ProfileClient from "./ProfileClient";
 

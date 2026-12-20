@@ -7,6 +7,7 @@
  * owner_reply L2.5).
  */
 
+import { canadianIntlLocale } from "@/lib/format-locale";
 import { isUuid } from "@/lib/is-uuid";
 
 export const REVIEW_RATING_MIN = 1;
@@ -280,7 +281,7 @@ const averageRatingFormatters = new Map<string, Intl.NumberFormat>();
 export function formatAverageRating(locale: string, average: number): string {
   let fmt = averageRatingFormatters.get(locale);
   if (!fmt) {
-    fmt = new Intl.NumberFormat(locale, {
+    fmt = new Intl.NumberFormat(canadianIntlLocale(locale), {
       maximumFractionDigits: 1,
       minimumFractionDigits: 1,
     });

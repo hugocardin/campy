@@ -7,7 +7,7 @@ import { USER_ROLE_PLATEFORMADMIN } from "@/lib/constants";
 import { routes } from "@/lib/routes";
 import { DashboardCards } from "./DashboardCards";
 import { ParkMediaSweepCard } from "./ParkMediaSweepCard";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getLocale, getTranslations } from "next-intl/server";
 
 const PAGE_NAMESPACE = "adminDashboard.AdminDashboardPage" as const;

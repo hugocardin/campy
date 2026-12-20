@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { localizedPathname, stripLocalePrefix } from "./locale-path";
 import { normalizeLocalizedPath } from "./revalidate-localized-path";
 
 describe("normalizeLocalizedPath", () => {
   it("maps home variants to an empty suffix", () => {
     assert.equal(normalizeLocalizedPath("/"), "");
     assert.equal(normalizeLocalizedPath(""), "");
-    assert.equal(normalizeLocalizedPath("/en-CA"), "");
-    assert.equal(normalizeLocalizedPath("/fr-CA/"), "");
+    assert.equal(normalizeLocalizedPath("/en"), "");
+    assert.equal(normalizeLocalizedPath("/fr/"), "");
     assert.equal(normalizeLocalizedPath("/?x=1"), "");
     assert.equal(normalizeLocalizedPath("/#hash"), "");
   });
@@ -26,9 +27,9 @@ describe("normalizeLocalizedPath", () => {
   });
 
   it("strips an already-localized prefix", () => {
-    assert.equal(normalizeLocalizedPath("/en-CA/x"), "/x");
+    assert.equal(normalizeLocalizedPath("/en/x"), "/x");
     assert.equal(
-      normalizeLocalizedPath("/fr-CA/platformAdmin"),
+      normalizeLocalizedPath("/fr/platformAdmin"),
       "/platformAdmin",
     );
   });
@@ -38,8 +39,33 @@ describe("normalizeLocalizedPath", () => {
     assert.equal(normalizeLocalizedPath("/x#y"), "/x");
     assert.equal(normalizeLocalizedPath("/platformAdmin/"), "/platformAdmin");
     assert.equal(
-      normalizeLocalizedPath("/en-CA/platformAdmin/?tab=1#top"),
+      normalizeLocalizedPath("/fr/platformAdmin/?tab=1#top"),
       "/platformAdmin",
     );
+  });
+});
+
+describe("localizedPathname", () => {
+  it("omits the default English prefix", () => {
+    assert.equal(localizedPathname("en", "/"), "/");
+    assert.equal(localizedPathname("en", "/campgrounds/alice"), "/campgrounds/alice");
+    assert.equal(localizedPathname("en", "/auth"), "/auth");
+  });
+
+  it("prefixes French paths", () => {
+    assert.equal(localizedPathname("fr", "/"), "/fr");
+    assert.equal(
+      localizedPathname("fr", "/campgrounds/alice"),
+      "/fr/campgrounds/alice",
+    );
+  });
+});
+
+describe("stripLocalePrefix", () => {
+  it("strips en and fr prefixes only", () => {
+    assert.equal(stripLocalePrefix("/en/profile"), "/profile");
+    assert.equal(stripLocalePrefix("/fr/profile"), "/profile");
+    assert.equal(stripLocalePrefix("/profile"), "/profile");
+    assert.equal(stripLocalePrefix("/fr"), "/");
   });
 });

@@ -25,7 +25,7 @@ function candidate(
     confirmation_email_last_error: null,
     confirmation_email_last_attempt_at: null,
     confirmation_email_claimed_at: null,
-    confirmation_locale: "en-CA",
+    confirmation_locale: "en",
     ...overrides,
   };
 }

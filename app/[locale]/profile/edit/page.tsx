@@ -3,7 +3,7 @@ import { BackHeader } from "@/components/layout/back-header";
 import ProfileFormClient from "@/components/profile/ProfileFormClient";
 import { requireCurrentProfile } from "@/data/profile/require-current-profile";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getTranslations } from "next-intl/server";
 
 const PAGE_NAMESPACE = "profile.ProfileEditPage" as const;

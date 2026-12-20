@@ -42,13 +42,13 @@ describe("executeConfirmationEmailRetrySweep", () => {
             confirmation_email_last_error: null,
             confirmation_email_last_attempt_at: null,
             confirmation_email_claimed_at: null,
-            confirmation_locale: "fr-CA",
+            confirmation_locale: "fr",
           },
         ],
       }),
       send: async (input) => {
         assert.equal(input.bookingId, bookingId);
-        assert.equal(input.locale, "fr-CA");
+        assert.equal(input.locale, "fr");
         return {
           ok: false,
           error: "resend_not_configured",
@@ -96,7 +96,7 @@ describe("executeConfirmationEmailRetrySweep", () => {
             confirmation_email_last_error: "resend_failed",
             confirmation_email_last_attempt_at: "2026-12-01T01:00:00.000Z",
             confirmation_email_claimed_at: null,
-            confirmation_locale: "en-CA",
+            confirmation_locale: "en",
           },
         ],
       }),
@@ -139,7 +139,7 @@ describe("executeConfirmationEmailRetrySweep", () => {
             confirmation_email_last_error: "resend_failed",
             confirmation_email_last_attempt_at: "2026-12-01T01:00:00.000Z",
             confirmation_email_claimed_at: null,
-            confirmation_locale: "en-CA",
+            confirmation_locale: "en",
           },
         ],
       }),

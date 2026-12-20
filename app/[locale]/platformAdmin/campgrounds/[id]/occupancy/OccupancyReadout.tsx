@@ -4,7 +4,11 @@ import type {
 } from "@/data/campgrounds/get-campground-occupancy";
 import { formatOccupancyPercent } from "@/lib/campground-occupancy";
 import { resolveCampgroundPriceCurrency } from "@/lib/campground-price";
-import { getFormatter, getLocale, getTranslations } from "next-intl/server";
+import {
+  canadianIntlLocale,
+  formatCanadianDateTime,
+} from "@/lib/format-locale";
+import { getLocale, getTranslations } from "next-intl/server";
 
 type Props = {
   summary: CampgroundOccupancySummary;
@@ -19,7 +23,7 @@ function formatMoney(
   locale: string,
 ): string {
   const code = resolveCampgroundPriceCurrency(currency);
-  return new Intl.NumberFormat(locale, {
+  return new Intl.NumberFormat(canadianIntlLocale(locale), {
     style: "currency",
     currency: code,
     minimumFractionDigits: 2,
@@ -41,11 +45,10 @@ export default async function OccupancyReadout({
 }: Props) {
   const t = await getTranslations("sites.occupancy");
   const locale = await getLocale();
-  const format = await getFormatter();
   const money = (n: number) => formatMoney(n, summary.currency, locale);
   const pct = (rate: number | null) => formatOccupancyPercent(rate, locale);
   const dateLabel = (iso: string) =>
-    format.dateTime(utcDateFromIso(iso), {
+    formatCanadianDateTime(locale, utcDateFromIso(iso), {
       dateStyle: "medium",
       timeZone: "UTC",
     });

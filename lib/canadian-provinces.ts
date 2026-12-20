@@ -221,7 +221,7 @@ export function uniqueProvinceFilterKeys(
     const code = resolveProvinceCode(raw);
     if (code) keys.add(code);
   }
-  return [...keys].sort((a, b) => a.localeCompare(b, "en-CA"));
+  return [...keys].sort((a, b) => a.localeCompare(b, "en"));
 }
 
 /**

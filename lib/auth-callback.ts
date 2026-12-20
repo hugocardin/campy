@@ -1,4 +1,5 @@
 import { routing } from "@/i18n/routing";
+import { localizedPathname } from "@/lib/locale-path";
 import {
   AUTH_REASON_EMAIL_CONFIRM_FAILED,
   AUTH_REASON_EMAIL_LINK_EXPIRED,
@@ -40,24 +41,27 @@ export function resolveAuthCallbackLocale(input: {
   const accept = input.acceptLanguage?.split(",")[0]?.trim().toLowerCase();
   if (accept) {
     if (accept === "fr" || accept.startsWith("fr-")) {
-      if (LOCALE_SET.has("fr-CA")) return "fr-CA";
+      if (LOCALE_SET.has("fr")) return "fr";
     }
     if (accept === "en" || accept.startsWith("en-")) {
-      if (LOCALE_SET.has("en-CA")) return "en-CA";
+      if (LOCALE_SET.has("en")) return "en";
     }
   }
 
   return routing.defaultLocale;
 }
 
-/** Locale-prefixed path for a successful confirm (pathname starts with `/`). */
+/** Locale-aware path for a successful confirm (pathname starts with `/`). */
 export function buildLocalizedAuthTarget(
   locale: string,
   redirectCandidate: string | null | undefined,
 ): string {
   const safe = toSafeInternalHref(redirectCandidate);
   const loc = LOCALE_SET.has(locale) ? locale : routing.defaultLocale;
-  return `/${loc}${safe}`;
+  const queryIndex = safe.indexOf("?");
+  const pathname = queryIndex === -1 ? safe : safe.slice(0, queryIndex);
+  const search = queryIndex === -1 ? "" : safe.slice(queryIndex);
+  return `${localizedPathname(loc, pathname)}${search}`;
 }
 
 /**
@@ -74,7 +78,7 @@ export function authCallbackFailureReason(input: {
   return AUTH_REASON_EMAIL_CONFIRM_FAILED;
 }
 
-/** Auth form fallback URL (locale-prefixed) preserving sanitized redirect + reason. */
+/** Auth form fallback URL (locale-aware) preserving sanitized redirect + reason. */
 export function buildAuthCallbackFallbackHref(input: {
   origin: string;
   locale: string;
@@ -83,7 +87,7 @@ export function buildAuthCallbackFallbackHref(input: {
 }): string {
   const safe = toSafeInternalHref(input.redirectCandidate);
   const loc = LOCALE_SET.has(input.locale) ? input.locale : routing.defaultLocale;
-  const url = new URL(`/${loc}${routes.auth()}`, input.origin);
+  const url = new URL(localizedPathname(loc, routes.auth()), input.origin);
   url.searchParams.set("redirect", safe);
   url.searchParams.set("reason", input.reason);
   return url.toString();

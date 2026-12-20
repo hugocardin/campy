@@ -1,5 +1,5 @@
 import { routing } from "@/i18n/routing";
-import { stripLocalePrefix } from "@/lib/locale-path";
+import { localizedPathname, stripLocalePrefix } from "@/lib/locale-path";
 import { revalidatePath } from "next/cache";
 
 /**
@@ -35,8 +35,8 @@ export function normalizeLocalizedPath(path: string): string {
 /**
  * Revalidate a locale-unprefixed app path under `app/[locale]/...`.
  *
- * - Without `type`: revalidates each concrete `/{locale}{path}` URL
- *   (`localePrefix: "always"`).
+ * - Without `type`: revalidates each public URL (`as-needed`: `/path` for
+ *   `en`, `/fr/path` for `fr`) and the internal `/[locale]` rewrite target.
  * - With `type`: calls once with the route pattern `/[locale]{path}` so
  *   Next can match the dynamic segment (required for layout/page patterns).
  */
@@ -51,7 +51,9 @@ export function revalidateLocalizedPath(
     return;
   }
 
+  const bare = suffix === "" ? "/" : suffix;
   for (const locale of routing.locales) {
+    revalidatePath(localizedPathname(locale, bare));
     revalidatePath(`/${locale}${suffix}`);
   }
 }

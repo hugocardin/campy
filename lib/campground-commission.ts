@@ -9,6 +9,7 @@ import {
   formatCampgroundPricePerNight,
   resolveCampgroundPriceCurrency,
 } from "@/lib/campground-price";
+import { canadianIntlLocale } from "@/lib/format-locale";
 
 export const COMMISSION_TYPE_NAMES = ["percent", "fixed"] as const;
 
@@ -154,7 +155,7 @@ export function normalizeDecimalInput(
   }
   const trimmed = raw.trim();
   if (trimmed === "") return undefined;
-  // fr-CA style decimal comma only — not a thousands separator.
+  // French-style decimal comma only — not a thousands separator.
   if (/^\d+,\d{1,2}$/.test(trimmed)) {
     return trimmed.replace(",", ".");
   }
@@ -286,7 +287,7 @@ export function formatCommissionPercent(
   value: number,
   locale: string,
 ): string {
-  return new Intl.NumberFormat(locale, {
+  return new Intl.NumberFormat(canadianIntlLocale(locale), {
     style: "percent",
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
@@ -312,7 +313,7 @@ export function formatCommissionUnknownValue(
   value: number,
   locale: string,
 ): string {
-  return new Intl.NumberFormat(locale, {
+  return new Intl.NumberFormat(canadianIntlLocale(locale), {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(value);

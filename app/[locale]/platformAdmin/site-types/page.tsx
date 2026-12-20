@@ -7,7 +7,7 @@ import {
   withErrorReference,
 } from "@/lib/errors";
 import { routes } from "@/lib/routes";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import SiteTypesClient from "./SiteTypesClient";

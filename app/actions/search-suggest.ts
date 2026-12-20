@@ -92,7 +92,7 @@ export async function searchSuggestAction(
     } else {
       try {
         places = await searchPhotonPlaces(q, {
-          locale: lang === "fr" ? "fr-CA" : "en-CA",
+          locale: lang,
           limit: SUGGEST_PLACE_LIMIT,
         });
         geocodeCacheSet(cacheKey, places);

@@ -5,7 +5,7 @@ import { createServerClient } from "@supabase/ssr";
 import { getUserRoleName } from "@/data/users/get-user-role";
 import { authRedirectTarget } from "./lib/auth-redirect";
 import { isUuid } from "./lib/is-uuid";
-import { stripLocalePrefix } from "./lib/locale-path";
+import { localizedPathname, stripLocalePrefix } from "./lib/locale-path";
 import { canAccessPlatformAdminPath } from "./lib/platform-admin-access";
 import { routes } from "./lib/routes";
 
@@ -79,8 +79,10 @@ export default async function middleware(request: NextRequest) {
     const locale =
       response.headers.get("x-next-intl-locale") || routing.defaultLocale;
 
-    const prefix = `/${locale}`;
-    const loginUrl = new URL(`${prefix}${routes.auth()}`, request.url);
+    const loginUrl = new URL(
+      localizedPathname(locale, routes.auth()),
+      request.url,
+    );
     // Pathname + search so book dates / search filters survive sign-in (D6).
     loginUrl.searchParams.set(
       "redirect",
@@ -96,8 +98,10 @@ export default async function middleware(request: NextRequest) {
     if (!canAccessPlatformAdminPath(pathnameWithoutLocale, roleName)) {
       const locale =
         response.headers.get("x-next-intl-locale") || routing.defaultLocale;
-      const prefix = `/${locale}`;
-      const redirectUrl = new URL(`${prefix}${routes.home()}`, request.url);
+      const redirectUrl = new URL(
+        localizedPathname(locale, routes.home()),
+        request.url,
+      );
       return NextResponse.redirect(redirectUrl);
     }
   }

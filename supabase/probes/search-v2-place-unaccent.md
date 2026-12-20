@@ -8,7 +8,7 @@
 | --- | --- |
 | Free tier | Public Photon instance (identify User-Agent; cache) |
 | Autocomplete | Photon is built for as-you-type (unlike Nominatim) |
-| French names | `lang=fr` for `fr-CA` |
+| French names | `lang=fr` for `fr` |
 | CA / US / MX | Filter `properties.countrycode` client-side |
 | Cache | Process TTL map in `lib/geocoding/geocode-cache.ts` (24h) |
 

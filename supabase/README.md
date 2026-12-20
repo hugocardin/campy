@@ -23,7 +23,7 @@ The callback:
 
 - exchanges a PKCE `?code=` (default Confirm signup → ConfirmationURL flow), or
 - `verifyOtp` when `token_hash` + `type=email|signup` are present (cross-device),
-- then redirects to the locale-prefixed sanitized target on the **same host**
+- then redirects to the locale-aware sanitized target on the **same host**
   that served the callback (forwarded host / request origin — so session cookies
   stay valid; not forced to `NEXT_PUBLIC_SITE_URL`). Forwarded headers are only
   trusted when a reverse proxy **overwrites** them (Vercel does); self-hosted

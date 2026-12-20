@@ -59,7 +59,7 @@ export default function AmenitiesClient({ amenities, categories }: Props) {
   const router = useRouter();
 
   // Form-local field copy (entity-namespaced). Reuses the same wording as the
-  // visible labels so en-CA stays in sync; fr-CA can rewrite each string later.
+  // visible labels so English stays in sync; French can rewrite each string later.
   const amenityFieldMessages = {
     [AmenityMissingField.code]: t_amenities("errors.codeRequired"),
     [AmenityMissingField.category]: t_amenities("errors.categoryRequired"),

@@ -47,6 +47,7 @@ import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import { parseSearchStayDates } from "@/lib/campground-search";
 import { formatCampgroundLocation } from "@/lib/format-campground-location";
+import { bilingualAlternates } from "@/lib/locale-alternates";
 import { isUuid } from "@/lib/is-uuid";
 import { normalizeSitePhotoUrls } from "@/lib/park-media";
 import { routes } from "@/lib/routes";
@@ -79,6 +80,7 @@ export async function generateMetadata({ params }: PageProps) {
     return {
       title: t("meta.titleFallback"),
       description: t("meta.descriptionFallback"),
+      alternates: await bilingualAlternates(routes.campgroundDetail(id)),
     };
   }
 
@@ -88,12 +90,14 @@ export async function generateMetadata({ params }: PageProps) {
     return {
       title: t("meta.titleFallback"),
       description: t("meta.descriptionFallback"),
+      alternates: await bilingualAlternates(routes.campgroundDetail(id)),
     };
   }
 
   return {
     title: t("meta.title", { name: result.data.name }),
     description: t("meta.description", { name: result.data.name }),
+    alternates: await bilingualAlternates(routes.campgroundDetail(id)),
   };
 }
 

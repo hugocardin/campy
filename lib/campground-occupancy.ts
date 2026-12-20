@@ -3,6 +3,7 @@
  * park-ops readout and unit tests. Half-open [from, to) matches SQL RPCs.
  */
 
+import { canadianIntlLocale } from "@/lib/format-locale";
 import {
   resolveParkTimeZone,
   zonedCalendarNow,
@@ -184,7 +185,7 @@ export function formatOccupancyPercent(
   if (rate == null || !Number.isFinite(rate)) {
     return "—";
   }
-  return new Intl.NumberFormat(locale, {
+  return new Intl.NumberFormat(canadianIntlLocale(locale), {
     style: "percent",
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,

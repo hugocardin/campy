@@ -34,7 +34,7 @@ import {
   resolveGuestRigLengthState,
   resolveGuestRigLengthUnit,
 } from "@/lib/site-rig-length";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { AlertCircle } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";

@@ -17,6 +17,8 @@
  * `supabase/probes/search-multi-currency.md`).
  */
 
+import { canadianIntlLocale } from "@/lib/format-locale";
+
 /** Default listing / filter currency (Canada-first catalog). */
 export const GUEST_PRICE_CURRENCY = "CAD";
 
@@ -125,7 +127,7 @@ export function formatCampgroundPricePerNight(
   const code = resolveCampgroundPriceCurrency(currency);
   const fractionDigits =
     options?.fractionDigits ?? (amount % 1 === 0 ? 0 : 2);
-  return new Intl.NumberFormat(locale, {
+  return new Intl.NumberFormat(canadianIntlLocale(locale), {
     style: "currency",
     currency: code,
     currencyDisplay: options?.currencyDisplay,

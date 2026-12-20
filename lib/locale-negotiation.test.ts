@@ -2,72 +2,100 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NextRequest } from "next/server";
 import { handleI18nRouting } from "@/i18n/middleware";
-import { routing } from "@/i18n/routing";
 
 /**
  * Drives the shared next-intl middleware from `i18n/middleware.ts` (same
  * instance as `proxy.ts`): Negotiator → @formatjs/intl-localematcher →
- * routing locales / cookie precedence.
+ * routing locales / cookie precedence / as-needed prefixes.
  */
-function localeFromRequestHeaders(
+function negotiate(
   headers: Record<string, string> = {},
-): string {
-  const request = new NextRequest("http://localhost/", { headers });
+  pathname = "/",
+): { status: number; locationPath: string | null; locale: string } {
+  const request = new NextRequest(`http://localhost${pathname}`, { headers });
   const response = handleI18nRouting(request);
   const location = response.headers.get("location");
-  assert.ok(
-    location,
-    `expected a locale redirect for headers: ${JSON.stringify(headers)}`,
-  );
+  const locationPath = location
+    ? new URL(location, "http://localhost").pathname
+    : null;
+  const localeHeader = response.headers.get("x-next-intl-locale");
+
+  if (response.status === 307) {
+    assert.ok(locationPath, `expected Location for ${pathname}`);
+    const locale =
+      locationPath === "/fr" || locationPath.startsWith("/fr/")
+        ? "fr"
+        : "en";
+    return { status: 307, locationPath, locale };
+  }
+
   assert.equal(
     response.status,
-    307,
-    `expected 307 for headers: ${JSON.stringify(headers)}`,
+    200,
+    `expected 200 or 307 for ${pathname} ${JSON.stringify(headers)}`,
   );
-
-  const prefix = new URL(location).pathname.replace(/^\//, "").split("/")[0]!;
-  assert.ok(
-    (routing.locales as readonly string[]).includes(prefix),
-    `redirect Location ${JSON.stringify(location)} is not a configured locale prefix`,
-  );
-  return prefix;
+  const locale =
+    localeHeader ||
+    (pathname === "/fr" || pathname.startsWith("/fr/") ? "fr" : "en");
+  return {
+    status: 200,
+    locationPath,
+    locale,
+  };
 }
 
 describe("Accept-Language → locale negotiation", () => {
   const acceptLanguageCases = [
-    // Hand-checked on #133
-    ["fr-CA,fr;q=0.9", "fr-CA"],
-    ["fr-FR", "fr-CA"],
-    ["en-GB", "en-CA"],
-    ["xx-YY", "en-CA"],
-    // Negotiator q-value ordering (higher q wins over first-listed)
-    ["en-US;q=0.5,fr;q=0.9", "fr-CA"],
+    ["fr-CA,fr;q=0.9", "fr", "/fr"],
+    ["fr-FR", "fr", "/fr"],
+    ["en-GB", "en", null],
+    ["xx-YY", "en", null],
+    ["en-US;q=0.5,fr;q=0.9", "fr", "/fr"],
   ] as const;
 
-  for (const [header, expected] of acceptLanguageCases) {
-    it(`${header} → ${expected}`, () => {
-      assert.equal(
-        localeFromRequestHeaders({ "accept-language": header }),
-        expected,
-      );
+  for (const [header, expectedLocale, expectedPath] of acceptLanguageCases) {
+    it(`${header} → ${expectedLocale}`, () => {
+      const result = negotiate({ "accept-language": header });
+      assert.equal(result.locale, expectedLocale);
+      if (expectedPath) {
+        assert.equal(result.status, 307);
+        assert.equal(result.locationPath, expectedPath);
+      } else {
+        assert.equal(result.status, 200);
+      }
     });
   }
 
-  it("missing Accept-Language → en-CA", () => {
-    assert.equal(localeFromRequestHeaders({}), "en-CA");
+  it("missing Accept-Language → en at /", () => {
+    const result = negotiate({});
+    assert.equal(result.locale, "en");
+    assert.equal(result.status, 200);
   });
 
-  it("empty Accept-Language → en-CA", () => {
-    assert.equal(localeFromRequestHeaders({ "accept-language": "" }), "en-CA");
+  it("empty Accept-Language → en at /", () => {
+    const result = negotiate({ "accept-language": "" });
+    assert.equal(result.locale, "en");
+    assert.equal(result.status, 200);
   });
 
   it("NEXT_LOCALE cookie wins over Accept-Language", () => {
-    assert.equal(
-      localeFromRequestHeaders({
-        "accept-language": "fr-CA",
-        cookie: "NEXT_LOCALE=en-CA",
-      }),
-      "en-CA",
-    );
+    const result = negotiate({
+      "accept-language": "fr-CA",
+      cookie: "NEXT_LOCALE=en",
+    });
+    assert.equal(result.locale, "en");
+    assert.equal(result.status, 200);
+  });
+
+  it("NEXT_LOCALE=fr sends / to /fr", () => {
+    const result = negotiate({ cookie: "NEXT_LOCALE=fr" });
+    assert.equal(result.status, 307);
+    assert.equal(result.locationPath, "/fr");
+  });
+
+  it("unprefixed French visit stays on /fr", () => {
+    const result = negotiate({ "accept-language": "fr" }, "/fr");
+    assert.equal(result.locale, "fr");
+    assert.equal(result.status, 200);
   });
 });

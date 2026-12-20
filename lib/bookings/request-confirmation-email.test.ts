@@ -10,7 +10,7 @@ describe("requestBookingConfirmationEmail", () => {
   it("returns ok when function reports success", async () => {
     const result = await requestBookingConfirmationEmail({
       bookingId,
-      locale: "en-CA",
+      locale: "en",
       persistOutcome: false,
       invoke: async () => ({
         data: { ok: true, booking_id: bookingId },

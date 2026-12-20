@@ -8,7 +8,7 @@ import {
   hasStayLabelFields,
 } from "./review-labels";
 
-const createdAtFormatter = new Intl.DateTimeFormat("en-CA", {
+const createdAtFormatter = new Intl.DateTimeFormat("en", {
   year: "numeric",
   month: "short",
   day: "numeric",
@@ -72,8 +72,8 @@ describe("formatStayLabel / formatEditReviewOption (#112)", () => {
       createdAt: "2026-12-01T18:00:00.000Z",
     });
 
-    const labelA = formatEditReviewOption(a, "en-CA", createdAtFormatter, tEn);
-    const labelB = formatEditReviewOption(b, "en-CA", createdAtFormatter, tEn);
+    const labelA = formatEditReviewOption(a, "en", createdAtFormatter, tEn);
+    const labelB = formatEditReviewOption(b, "en", createdAtFormatter, tEn);
 
     assert.match(labelA, /^Site A ·/);
     assert.match(labelB, /^Site B ·/);
@@ -85,7 +85,7 @@ describe("formatStayLabel / formatEditReviewOption (#112)", () => {
     const review = baseReview({});
     const label = formatEditReviewOption(
       review,
-      "en-CA",
+      "en",
       createdAtFormatter,
       tEn,
     );
@@ -95,14 +95,14 @@ describe("formatStayLabel / formatEditReviewOption (#112)", () => {
     );
   });
 
-  it("formats fr-CA stay wording", () => {
+  it("formats fr stay wording", () => {
     const stay = formatStayLabel(
       {
         siteName: "Emplacement X",
         checkIn: "2026-07-01",
         checkOut: "2026-07-04",
       },
-      "fr-CA",
+      "fr",
       tFr,
       { compact: true, now: new Date("2026-12-05T12:00:00Z") },
     );
@@ -117,8 +117,8 @@ describe("formatStayLabel / formatEditReviewOption (#112)", () => {
       checkIn: "2026-07-01",
       checkOut: "2026-07-04",
     };
-    const compact = formatStayLabel(stay, "en-CA", tEn, { compact: true, now });
-    const full = formatStayLabel(stay, "en-CA", tEn, { compact: false, now });
+    const compact = formatStayLabel(stay, "en", tEn, { compact: true, now });
+    const full = formatStayLabel(stay, "en", tEn, { compact: false, now });
     assert.equal(compact.includes("2026"), false);
     assert.equal(full.includes("2026"), true);
   });
@@ -131,7 +131,7 @@ describe("formatStayLabel / formatEditReviewOption (#112)", () => {
         checkIn: "2025-07-01",
         checkOut: "2025-07-04",
       },
-      "en-CA",
+      "en",
       tEn,
       { compact: true, now },
     );

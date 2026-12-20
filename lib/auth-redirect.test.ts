@@ -11,19 +11,19 @@ import { toSafeInternalHref } from "./safe-internal-href";
 describe("authRedirectTarget", () => {
   it("appends search so filters/dates survive auth", () => {
     assert.equal(
-      authRedirectTarget("/en-CA/campgrounds/a/sites/b/book", ""),
-      "/en-CA/campgrounds/a/sites/b/book",
+      authRedirectTarget("/campgrounds/a/sites/b/book", ""),
+      "/campgrounds/a/sites/b/book",
     );
     assert.equal(
       authRedirectTarget(
-        "/en-CA/campgrounds/a/sites/b/book",
+        "/campgrounds/a/sites/b/book",
         "?checkIn=2026-07-01&lastNight=2026-07-03",
       ),
-      "/en-CA/campgrounds/a/sites/b/book?checkIn=2026-07-01&lastNight=2026-07-03",
+      "/campgrounds/a/sites/b/book?checkIn=2026-07-01&lastNight=2026-07-03",
     );
     assert.equal(
-      authRedirectTarget("/en-CA/profile", "tab=bookings"),
-      "/en-CA/profile?tab=bookings",
+      authRedirectTarget("/profile", "tab=bookings"),
+      "/profile?tab=bookings",
     );
   });
 });
@@ -56,10 +56,10 @@ describe("auth redirect round-trip", () => {
     const queryIndex = book.indexOf("?");
     const path = book.slice(0, queryIndex);
     const search = book.slice(queryIndex);
-    // Middleware sees a locale-prefixed pathname + search.
-    const target = authRedirectTarget(`/en-CA${path}`, search);
+    // Middleware sees the public pathname + search (unprefixed for English).
+    const target = authRedirectTarget(path, search);
 
-    const login = new URL("https://campy.example/en-CA/auth");
+    const login = new URL("https://campy.example/auth");
     login.searchParams.set("redirect", target);
     const authHref = routes.auth({ redirect: target });
     assert.equal(authHref, `/auth?redirect=${encodeURIComponent(target)}`);
@@ -79,12 +79,13 @@ describe("auth redirect round-trip", () => {
 
   it("rejects hostile redirect values through the same chain", () => {
     for (const hostile of [
-      "/en-CA//evil.com?x=1",
+      "/en//evil.com?x=1",
+      "/fr//evil.com?x=1",
       "//evil.example",
       "/\\evil.example",
       "https://evil.example/?checkIn=2026-07-01",
     ]) {
-      const login = new URL("https://campy.example/en-CA/auth");
+      const login = new URL("https://campy.example/fr/auth");
       login.searchParams.set("redirect", hostile);
       assert.equal(
         toSafeInternalHref(login.searchParams.get("redirect")),
@@ -102,8 +103,8 @@ describe("buildSignUpEmailRedirectTo", () => {
       { checkIn: "2026-07-01", lastNight: "2026-07-03" },
     );
     const emailRedirect = buildSignUpEmailRedirectTo({
-      safeRedirect: toSafeInternalHref(`/en-CA${book}`),
-      locale: "fr-CA",
+      safeRedirect: toSafeInternalHref(`/fr${book}`),
+      locale: "fr",
       siteUrlCandidates: ["https://campy.example/"],
     });
     assert.ok(emailRedirect);
@@ -111,13 +112,13 @@ describe("buildSignUpEmailRedirectTo", () => {
     assert.equal(parsed.origin, "https://campy.example");
     assert.equal(parsed.pathname, routes.authCallback());
     assert.equal(parsed.searchParams.get("redirect"), book);
-    assert.equal(parsed.searchParams.get("locale"), "fr-CA");
+    assert.equal(parsed.searchParams.get("locale"), "fr");
   });
 
   it("falls back to profile for hostile redirect values", () => {
     const emailRedirect = buildSignUpEmailRedirectTo({
       safeRedirect: toSafeInternalHref("//evil.example"),
-      locale: "en-CA",
+      locale: "en",
       siteUrlCandidates: ["https://campy.example"],
     });
     assert.ok(emailRedirect);
@@ -130,7 +131,7 @@ describe("buildSignUpEmailRedirectTo", () => {
     assert.doesNotThrow(() => {
       buildSignUpEmailRedirectTo({
         safeRedirect: "/profile",
-        locale: "en-CA",
+        locale: "en",
         siteUrlCandidates: ["ftp://nope", "notaurl", "", null],
       });
     });

@@ -16,7 +16,7 @@ const requestTsPath = join(dirname(fileURLToPath(import.meta.url)), "..", "i18n"
 
 /**
  * Full `${namespace}.${path}` keys that may legitimately share the same string
- * across en-CA/fr-CA (brand tokens, unchanged loanwords, non-linguistic masks).
+ * across en/fr (brand tokens, unchanged loanwords, non-linguistic masks).
  */
 const IDENTICAL_VALUE_ALLOWLIST = new Set([
   "common.actions",
@@ -36,10 +36,10 @@ const IDENTICAL_VALUE_ALLOWLIST = new Set([
   "sites.electricityAmps.amp15",
   "sites.electricityAmps.amp30",
   "sites.electricityAmps.amp50",
-  // SI metre abbreviation is identical in en-CA / fr-CA
+  // SI metre abbreviation is identical in en / fr
   "common.units.m",
 
-  // Official names identical in en-CA / fr-CA
+  // Official names identical in en / fr
   "search.provinces.AB",
   "search.provinces.MB",
   "search.provinces.NU",
@@ -67,13 +67,13 @@ function namespacesLoadedByRequestTs(): string[] {
 }
 
 /**
- * Expected fr-CA plural categories (CLDR 38+). Cardinal `many` covers large round
+ * Expected fr plural categories (CLDR 38+). Cardinal `many` covers large round
  * numbers (e.g. 1_000_000) and is required so translators don't rely on silent
  * fallback to `other`. Hardcoded (not read solely from the runtime) so a
  * small-icu / older Node build can't quietly weaken the catalogue check —
  * `assertRuntimePluralRulesAgree` fails loudly if Intl disagrees.
  */
-const FR_CA_PLURAL_CATEGORIES = {
+const FR_PLURAL_CATEGORIES = {
   cardinal: ["many", "one", "other"],
   ordinal: ["one", "other"],
 } as const;
@@ -221,9 +221,9 @@ function collectInterpolationArgsDeep(
 }
 
 /**
- * CLDR plural categories vary by locale (fr-CA adds `many`). Nested ICU under
+ * CLDR plural categories vary by locale (fr adds `many`). Nested ICU under
  * locale-only category bodies (`many`/`few`/`two`/`zero`) must not create
- * required structural paths. `one` is shared by en-CA and fr-CA, so nests under
+ * required structural paths. `one` is shared by en and fr, so nests under
  * it use a shared `:one` segment (like `other`'s `:category`).
  *
  * Structural paths are recorded for: this plural, nests under `other`
@@ -362,7 +362,7 @@ function walkIcu(
             continue;
           }
 
-          // Shared across en-CA / fr-CA cardinal + ordinal rules.
+          // Shared across en / fr cardinal + ordinal rules.
           if (optionKey === "one") {
             walkIcu(
               option.value,
@@ -506,32 +506,32 @@ function pluralSignature(plural: PluralInfo): string {
 function assertRuntimePluralRulesAgree(): void {
   for (const pluralType of ["cardinal", "ordinal"] as const) {
     const actual = [
-      ...new Intl.PluralRules("fr-CA", { type: pluralType }).resolvedOptions()
+      ...new Intl.PluralRules("fr", { type: pluralType }).resolvedOptions()
         .pluralCategories,
     ].sort();
-    const expected = [...FR_CA_PLURAL_CATEGORIES[pluralType]].sort();
+    const expected = [...FR_PLURAL_CATEGORIES[pluralType]].sort();
     assert.deepEqual(
       actual,
       expected,
-      `Intl.PluralRules("fr-CA", { type: "${pluralType}" }) categories [${actual.join(", ")}] do not match the hardcoded CLDR 38+ expectation [${expected.join(", ")}] — Node ICU data may be incomplete (small-icu / old runtime). Fix the runtime or update FR_CA_PLURAL_CATEGORIES deliberately.`,
+      `Intl.PluralRules("fr", { type: "${pluralType}" }) categories [${actual.join(", ")}] do not match the hardcoded CLDR 38+ expectation [${expected.join(", ")}] — Node ICU data may be incomplete (small-icu / old runtime). Fix the runtime or update FR_PLURAL_CATEGORIES deliberately.`,
     );
   }
 }
 
 function assertFrPluralCoverage(label: string, plurals: PluralInfo[]): void {
   for (const plural of plurals) {
-    const required = FR_CA_PLURAL_CATEGORIES[plural.pluralType];
+    const required = FR_PLURAL_CATEGORIES[plural.pluralType];
     const allowed = new Set<string>(required);
     for (const category of required) {
       assert.ok(
         plural.categories.includes(category),
-        `${label}: plural "${plural.structuralPath}" missing required fr-CA category "${category}" (have: ${plural.categories.join(", ") || "(none)"}). Cardinal "many" is required (CLDR 38+) for large round numbers — do not rely on fallback to "other".`,
+        `${label}: plural "${plural.structuralPath}" missing required fr category "${category}" (have: ${plural.categories.join(", ") || "(none)"}). Cardinal "many" is required (CLDR 38+) for large round numbers — do not rely on fallback to "other".`,
       );
     }
     for (const category of plural.categories) {
       assert.ok(
         allowed.has(category),
-        `${label}: plural "${plural.structuralPath}" has unused fr-CA category "${category}" (allowed: ${required.join(", ")}). fr-CA never selects "${category}" — for an exact zero use =0, not zero (0 resolves to "one").`,
+        `${label}: plural "${plural.structuralPath}" has unused fr category "${category}" (allowed: ${required.join(", ")}). fr never selects "${category}" — for an exact zero use =0, not zero (0 resolves to "one").`,
       );
     }
   }
@@ -545,12 +545,12 @@ function assertExactPluralKeysPreserved(
   assert.equal(
     new Set(frPlurals.map((plural) => plural.structuralPath)).size,
     frPlurals.length,
-    `${label}: duplicate fr-CA plural structural paths (sibling index bug)`,
+    `${label}: duplicate fr plural structural paths (sibling index bug)`,
   );
   assert.equal(
     new Set(enPlurals.map((plural) => plural.structuralPath)).size,
     enPlurals.length,
-    `${label}: duplicate en-CA plural structural paths (sibling index bug)`,
+    `${label}: duplicate en plural structural paths (sibling index bug)`,
   );
 
   const frByPath = new Map(
@@ -561,14 +561,14 @@ function assertExactPluralKeysPreserved(
     const frPlural = frByPath.get(enPlural.structuralPath);
     assert.ok(
       frPlural,
-      `${label}: missing fr-CA plural at structural path "${enPlural.structuralPath}"`,
+      `${label}: missing fr plural at structural path "${enPlural.structuralPath}"`,
     );
 
     const frExact = new Set(frPlural.exactKeys);
     for (const exactKey of enPlural.exactKeys) {
       assert.ok(
         frExact.has(exactKey),
-        `${label}: plural "${enPlural.structuralPath}" is missing en-CA exact branch "${exactKey}" in fr-CA (fr has: ${frPlural.exactKeys.join(", ") || "(none)"}). French may add extra =N keys, but must not drop English ones.`,
+        `${label}: plural "${enPlural.structuralPath}" is missing en exact branch "${exactKey}" in fr (fr has: ${frPlural.exactKeys.join(", ") || "(none)"}). French may add extra =N keys, but must not drop English ones.`,
       );
     }
   }
@@ -625,7 +625,7 @@ function assertFrCategoryArgsPreserveEn(
     assert.equal(
       missingOther.length,
       0,
-      `${label}: fr-CA \`other\` drops ${formatDroppedArgs(missingOther)} that en-CA \`other\` uses (plural "${path}")`,
+      `${label}: fr \`other\` drops ${formatDroppedArgs(missingOther)} that en \`other\` uses (plural "${path}")`,
     );
 
     const enOne = enPlural.categoryArgs.one;
@@ -635,7 +635,7 @@ function assertFrCategoryArgsPreserveEn(
       assert.equal(
         missingOne.length,
         0,
-        `${label}: fr-CA \`one\` drops ${formatDroppedArgs(missingOne)} that en-CA \`one\` uses (plural "${path}")`,
+        `${label}: fr \`one\` drops ${formatDroppedArgs(missingOne)} that en \`one\` uses (plural "${path}")`,
       );
     }
 
@@ -646,7 +646,7 @@ function assertFrCategoryArgsPreserveEn(
       assert.equal(
         missingMany.length,
         0,
-        `${label}: fr-CA \`many\` drops ${formatDroppedArgs(missingMany)} that en-CA \`other\` uses (plural "${path}")`,
+        `${label}: fr \`many\` drops ${formatDroppedArgs(missingMany)} that en \`other\` uses (plural "${path}")`,
       );
     }
 
@@ -658,7 +658,7 @@ function assertFrCategoryArgsPreserveEn(
       assert.equal(
         missingExact.length,
         0,
-        `${label}: fr-CA \`${exactKey}\` drops ${formatDroppedArgs(missingExact)} that en-CA \`${exactKey}\` uses (plural "${path}")`,
+        `${label}: fr \`${exactKey}\` drops ${formatDroppedArgs(missingExact)} that en \`${exactKey}\` uses (plural "${path}")`,
       );
     }
   }
@@ -671,8 +671,8 @@ function assertIcuParity(
   frValue: string,
 ): void {
   const label = `${namespace}.${path}`;
-  const enShape = icuShape(enValue, `${label} (en-CA)`);
-  const frShape = icuShape(frValue, `${label} (fr-CA)`);
+  const enShape = icuShape(enValue, `${label} (en)`);
+  const frShape = icuShape(frValue, `${label} (fr)`);
 
   assert.deepEqual(
     frShape.arguments,
@@ -698,18 +698,18 @@ function assertIcuParity(
   for (const enPath of enPaths) {
     assert.ok(
       frPaths.has(enPath),
-      `${label}: missing fr-CA plural path "${enPath}" (fr may add paths under fr-only =N nests, but must keep every en path)`,
+      `${label}: missing fr plural path "${enPath}" (fr may add paths under fr-only =N nests, but must keep every en path)`,
     );
   }
   for (const frPath of frPathList) {
     if (enPaths.has(frPath)) continue;
     assert.ok(
       isAllowedExtraFrPath(frPath, enPluralsByPath),
-      `${label}: unexpected extra fr-CA plural path "${frPath}" (only nests under fr-only =N segments are allowed; extras under shared =N/other/one fail)`,
+      `${label}: unexpected extra fr plural path "${frPath}" (only nests under fr-only =N segments are allowed; extras under shared =N/other/one fail)`,
     );
   }
 
-  // Category branches are locale-specific (fr-CA needs `many`); =N from en must remain.
+  // Category branches are locale-specific (fr needs `many`); =N from en must remain.
   // Coverage-only nests under locale-only categories still need fr categories.
   assertFrPluralCoverage(label, [
     ...frShape.plurals,
@@ -878,7 +878,7 @@ describe("ICU plural structural pairing", () => {
 
     assert.throws(
       () => assertIcuParity("fixture", "frOneDropsName", en, fr),
-      /fr-CA `one` drops \{name\} that en-CA `one` uses/,
+      /fr `one` drops \{name\} that en `one` uses/,
     );
   });
 
@@ -900,7 +900,7 @@ describe("ICU plural structural pairing", () => {
 
     assert.throws(
       () => assertIcuParity("fixture", "extraUnderOther", en, fr),
-      /unexpected extra fr-CA plural path/,
+      /unexpected extra fr plural path/,
     );
   });
 
@@ -911,7 +911,7 @@ describe("ICU plural structural pairing", () => {
 
     assert.throws(
       () => assertIcuParity("fixture", "extraUnderSharedExact", en, fr),
-      /unexpected extra fr-CA plural path/,
+      /unexpected extra fr plural path/,
     );
   });
 
@@ -931,7 +931,7 @@ describe("ICU plural structural pairing", () => {
 
     assert.throws(
       () => assertIcuParity("fixture", "manyCoveragePath", en, fr),
-      /plural:count:cardinal#0\/plural:count:many\/plural:count:cardinal#0[\s\S]*missing required fr-CA category "many"/,
+      /plural:count:cardinal#0\/plural:count:many\/plural:count:cardinal#0[\s\S]*missing required fr category "many"/,
     );
   });
 
@@ -941,7 +941,7 @@ describe("ICU plural structural pairing", () => {
 
     assert.throws(
       () => assertIcuParity("fixture", "unusedZero", en, fr),
-      /unused fr-CA category "zero"[\s\S]*=0/,
+      /unused fr category "zero"[\s\S]*=0/,
     );
   });
 
@@ -951,7 +951,7 @@ describe("ICU plural structural pairing", () => {
 
     assert.throws(
       () => assertIcuParity("fixture", "exactZeroDropsName", en, fr),
-      /fr-CA `=0` drops \{name\} that en-CA `=0` uses/,
+      /fr `=0` drops \{name\} that en `=0` uses/,
     );
   });
 
@@ -962,7 +962,7 @@ describe("ICU plural structural pairing", () => {
 
     assert.throws(
       () => assertIcuParity("fixture", "extraUnderPlainSharedExact", en, fr),
-      /unexpected extra fr-CA plural path/,
+      /unexpected extra fr plural path/,
     );
   });
 
@@ -972,21 +972,21 @@ describe("ICU plural structural pairing", () => {
 
     assert.throws(
       () => assertIcuParity("fixture", "oneDropsSelect", en, fr),
-      /fr-CA `one` drops \{kind\} that en-CA `one` uses/,
+      /fr `one` drops \{kind\} that en `one` uses/,
     );
   });
 });
 
-describe("fr-CA message parity", () => {
-  const enFiles = listLocaleJsonFiles("en-CA");
-  const frFiles = listLocaleJsonFiles("fr-CA");
+describe("fr message parity", () => {
+  const enFiles = listLocaleJsonFiles("en");
+  const frFiles = listLocaleJsonFiles("fr");
 
-  it("ships every en-CA namespace (and matches i18n/request.ts)", () => {
+  it("ships every en namespace (and matches i18n/request.ts)", () => {
     assert.deepEqual(frFiles, enFiles);
     assert.deepEqual(namespacesLoadedByRequestTs(), enFiles);
   });
 
-  it("hardcoded fr-CA PluralRules categories agree with this Node runtime", () => {
+  it("hardcoded fr PluralRules categories agree with this Node runtime", () => {
     assertRuntimePluralRulesAgree();
   });
 
@@ -996,20 +996,20 @@ describe("fr-CA message parity", () => {
       assert.ok(dot > 0, `allowlist key must be namespace.path, got ${key}`);
       const namespace = key.slice(0, dot);
       const path = key.slice(dot + 1);
-      const enLeaves = collectLeaves(loadNamespace("en-CA", namespace));
-      const frLeaves = collectLeaves(loadNamespace("fr-CA", namespace));
+      const enLeaves = collectLeaves(loadNamespace("en", namespace));
+      const frLeaves = collectLeaves(loadNamespace("fr", namespace));
       assert.ok(
         enLeaves.has(path),
-        `allowlist entry "${key}" is stale — not present in messages/en-CA/${namespace}.json`,
+        `allowlist entry "${key}" is stale — not present in messages/${namespace}.json`,
       );
       assert.ok(
         frLeaves.has(path),
-        `allowlist entry "${key}" is stale — not present in messages/fr-CA/${namespace}.json`,
+        `allowlist entry "${key}" is stale — not present in messages/fr/${namespace}.json`,
       );
       assert.equal(
         frLeaves.get(path),
         enLeaves.get(path),
-        `allowlist entry "${key}" is stale — fr-CA is no longer identical to en-CA (remove from allowlist or restore the shared value)`,
+        `allowlist entry "${key}" is stale — fr is no longer identical to en (remove from allowlist or restore the shared value)`,
       );
     }
   });
@@ -1018,8 +1018,8 @@ describe("fr-CA message parity", () => {
     const namespace = file.replace(/\.json$/, "");
 
     it(`${namespace}: keys, ICU shape, and non-empty/non-stub values`, () => {
-      const enLeaves = collectLeaves(loadNamespace("en-CA", namespace));
-      const frLeaves = collectLeaves(loadNamespace("fr-CA", namespace));
+      const enLeaves = collectLeaves(loadNamespace("en", namespace));
+      const frLeaves = collectLeaves(loadNamespace("fr", namespace));
 
       assert.deepEqual([...frLeaves.keys()].sort(), [...enLeaves.keys()].sort());
 
@@ -1031,7 +1031,7 @@ describe("fr-CA message parity", () => {
         assert.notEqual(
           frTrimmed,
           "",
-          `${namespace}.${path}: fr-CA value must be non-empty`,
+          `${namespace}.${path}: fr value must be non-empty`,
         );
 
         assertIcuParity(namespace, path, enValue, frValue);
@@ -1041,7 +1041,7 @@ describe("fr-CA message parity", () => {
           !IDENTICAL_VALUE_ALLOWLIST.has(`${namespace}.${path}`)
         ) {
           assert.fail(
-            `${namespace}.${path}: fr-CA value is identical to en-CA after trim — not on the identical-value allowlist: ${JSON.stringify(enTrimmed)}`,
+            `${namespace}.${path}: fr value is identical to en after trim — not on the identical-value allowlist: ${JSON.stringify(enTrimmed)}`,
           );
         }
       }

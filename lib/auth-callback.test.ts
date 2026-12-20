@@ -17,43 +17,43 @@ describe("resolveAuthCallbackLocale", () => {
   it("prefers query locale over cookie and Accept-Language", () => {
     assert.equal(
       resolveAuthCallbackLocale({
-        queryLocale: "fr-CA",
-        cookieLocale: "en-CA",
-        acceptLanguage: "en-CA,en;q=0.9",
+        queryLocale: "fr",
+        cookieLocale: "en",
+        acceptLanguage: "en-GB,en;q=0.9",
       }),
-      "fr-CA",
+      "fr",
     );
   });
 
   it("falls back to cookie, then Accept-Language, then default", () => {
     assert.equal(
-      resolveAuthCallbackLocale({ cookieLocale: "fr-CA" }),
-      "fr-CA",
+      resolveAuthCallbackLocale({ cookieLocale: "fr" }),
+      "fr",
     );
     assert.equal(
       resolveAuthCallbackLocale({ acceptLanguage: "fr-CA,fr;q=0.9" }),
-      "fr-CA",
+      "fr",
     );
-    assert.equal(resolveAuthCallbackLocale({}), "en-CA");
+    assert.equal(resolveAuthCallbackLocale({}), "en");
     assert.equal(
       resolveAuthCallbackLocale({ queryLocale: "de-DE", cookieLocale: "nope" }),
-      "en-CA",
+      "en",
     );
   });
 });
 
 describe("buildLocalizedAuthTarget", () => {
-  it("sanitizes hostile redirects and prefixes locale", () => {
+  it("sanitizes hostile redirects and applies as-needed prefixes", () => {
     assert.equal(
-      buildLocalizedAuthTarget("fr-CA", "//evil.example"),
-      `/fr-CA${routes.profile()}`,
+      buildLocalizedAuthTarget("fr", "//evil.example"),
+      `/fr${routes.profile()}`,
     );
     assert.equal(
       buildLocalizedAuthTarget(
-        "en-CA",
+        "en",
         "/campgrounds/a/sites/b/book?checkIn=2026-07-01",
       ),
-      "/en-CA/campgrounds/a/sites/b/book?checkIn=2026-07-01",
+      "/campgrounds/a/sites/b/book?checkIn=2026-07-01",
     );
   });
 });
@@ -92,13 +92,13 @@ describe("buildAuthCallbackFallbackHref", () => {
   it("keeps sanitized redirect + allow-listed reason", () => {
     const href = buildAuthCallbackFallbackHref({
       origin: "https://campy.example",
-      locale: "fr-CA",
-      redirectCandidate: "/en-CA/campgrounds/a/sites/b/book?checkIn=2026-07-01",
+      locale: "fr",
+      redirectCandidate: "/campgrounds/a/sites/b/book?checkIn=2026-07-01",
       reason: AUTH_REASON_EMAIL_CONFIRM_FAILED,
     });
     const url = new URL(href);
     assert.equal(url.origin, "https://campy.example");
-    assert.equal(url.pathname, `/${"fr-CA"}${routes.auth()}`);
+    assert.equal(url.pathname, `/fr${routes.auth()}`);
     assert.equal(
       url.searchParams.get("redirect"),
       "/campgrounds/a/sites/b/book?checkIn=2026-07-01",

@@ -15,8 +15,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { Suspense } from "react";
 
 const localeNames: Record<string, string> = {
-  "en-CA": "English",
-  "fr-CA": "Français",
+  en: "English",
+  fr: "Français",
 };
 
 function localeCode(locale: string): string {

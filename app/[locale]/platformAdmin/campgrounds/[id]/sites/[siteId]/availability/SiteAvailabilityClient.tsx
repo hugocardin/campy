@@ -24,7 +24,8 @@ import {
 } from "@/lib/site-availability-ui";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
-import { useFormatter, useTranslations } from "next-intl";
+import { formatCanadianDateTime } from "@/lib/format-locale";
+import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState, useTransition } from "react";
 
 type Props = {
@@ -41,7 +42,7 @@ export default function SiteAvailabilityClient({
   const tc = useTranslations("common");
   const t_errors = useTranslations("errors");
   const t = useTranslations("sites.availability");
-  const format = useFormatter();
+  const locale = useLocale();
   const router = useRouter();
 
   const [isPending, startTransition] = useTransition();
@@ -51,7 +52,7 @@ export default function SiteAvailabilityClient({
   const [note, setNote] = useState("");
 
   const formatUtcDay = (iso: string) =>
-    format.dateTime(parseIsoToUtcDate(iso), {
+    formatCanadianDateTime(locale, parseIsoToUtcDate(iso), {
       dateStyle: "medium",
       timeZone: "UTC",
     });

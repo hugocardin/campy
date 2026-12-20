@@ -6,11 +6,14 @@
  * otherwise we fall back to the operator zone.
  */
 
+import { canadianIntlLocale } from "@/lib/format-locale";
+
 /**
  * Operator fallback while campgrounds lack a timezone column.
  * Intentional Eastern-Canada operator zone (not Hugo's wall clock).
  * TODO(#143): replace with per-park `campgrounds.timezone` (+ DB check).
  */
+
 export const OPERATOR_FALLBACK_TIME_ZONE = "America/Toronto";
 
 export function isValidIanaTimeZone(timeZone: string): boolean {
@@ -64,7 +67,7 @@ export function zonedCalendarNow(
   timeZone: string,
   instant = new Date(),
 ): Date {
-  const parts = new Intl.DateTimeFormat("en-CA", {
+  const parts = new Intl.DateTimeFormat(canadianIntlLocale("en"), {
     timeZone,
     year: "numeric",
     month: "2-digit",

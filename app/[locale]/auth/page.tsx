@@ -2,7 +2,7 @@ import { redirect } from "@/i18n/navigation";
 import { parseAuthReason } from "@/lib/auth-reason";
 import { toSafeInternalHref } from "@/lib/safe-internal-href";
 import { createClient } from "@/lib/supabase/server";
-import { generatePageMetadata } from "@/lib/utils";
+import { generatePageMetadata } from "@/lib/page-metadata";
 import { getLocale } from "next-intl/server";
 import AuthForm from "./AuthForm";
 

@@ -42,7 +42,7 @@ export function toSafeInternalHref(
     normalized = normalized.slice(0, -1);
   }
 
-  // Re-check after locale strip so `/en-CA//evil` cannot become `//evil`.
+  // Re-check after locale strip so `/fr//evil` cannot become `//evil`.
   if (isUnsafeRelativePath(normalized) || isUnsafeRelativePath(`${normalized}${search}`)) {
     return fallback;
   }

@@ -257,11 +257,11 @@ describe("normalizeCommissionInput", () => {
 });
 
 describe("formatCommission*", () => {
-  it("formats percent and fixed for en-CA / fr-CA", () => {
-    assert.match(formatCommissionPercent(12.5, "en-CA"), /12\.5\s*%/);
-    assert.match(formatCommissionPercent(12.5, "fr-CA"), /12[,.]5/);
-    assert.match(formatCommissionFixed(5, "en-CA", "CAD"), /5\.00/);
-    assert.match(formatCommissionFixed(5.5, "fr-CA", "CAD"), /5[,.]50/);
+  it("formats percent and fixed for en / fr", () => {
+    assert.match(formatCommissionPercent(12.5, "en"), /12\.5\s*%/);
+    assert.match(formatCommissionPercent(12.5, "fr"), /12[,.]5/);
+    assert.match(formatCommissionFixed(5, "en", "CAD"), /5\.00/);
+    assert.match(formatCommissionFixed(5.5, "fr", "CAD"), /5[,.]50/);
   });
 });
 
