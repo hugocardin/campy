@@ -12,7 +12,14 @@ import SiteAmenitiesClient from "./SiteAmenitiesClient";
 
 const PAGE_NAMESPACE = "sites.AdminSiteAmenitiesPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string; siteId: string }>;
+}) {
+  const { id, siteId } = await params;
+  return generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgroundSiteAmenities(id, siteId));
+}
 
 export default async function SiteAmenitiesPage({
   params: paramsPromise,

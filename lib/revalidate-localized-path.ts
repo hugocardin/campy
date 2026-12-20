@@ -53,7 +53,11 @@ export function revalidateLocalizedPath(
 
   const bare = suffix === "" ? "/" : suffix;
   for (const locale of routing.locales) {
-    revalidatePath(localizedPathname(locale, bare));
-    revalidatePath(`/${locale}${suffix}`);
+    const publicPath = localizedPathname(locale, bare);
+    const internalPath = `/${locale}${suffix}`;
+    revalidatePath(publicPath);
+    if (internalPath !== publicPath) {
+      revalidatePath(internalPath);
+    }
   }
 }

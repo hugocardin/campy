@@ -12,7 +12,7 @@ import { Suspense } from "react";
 
 const PAGE_NAMESPACE = "campgrounds.AdminCampgroundCreatePage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgroundCreate());
 
 export default async function CampgroundCreatePage() {
   const t = await getTranslations(PAGE_NAMESPACE);

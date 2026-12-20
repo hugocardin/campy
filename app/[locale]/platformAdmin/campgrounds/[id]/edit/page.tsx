@@ -17,7 +17,14 @@ import { Suspense } from "react";
 
 const PAGE_NAMESPACE = "campgrounds.AdminCampgroundEditPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  return generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgroundEdit(id));
+}
 
 export default async function CampgroundEditPage({
   params: paramsPromise,

@@ -8,7 +8,7 @@ import { getTranslations } from "next-intl/server";
 
 const PAGE_NAMESPACE = "profile.ProfileEditPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.profileEdit());
 
 export default async function ProfileEditPage() {
   const t = await getTranslations(PAGE_NAMESPACE);

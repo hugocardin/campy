@@ -10,7 +10,7 @@ import AmenityCategoriesClient from "./AmenityCategoriesClient";
 
 const PAGE_NAMESPACE = "amenityCategories.AdminAmenityCategoryPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.amenityCategory());
 
 export default async function AmenityCategoriesAdminPage() {
   const t = await getTranslations(PAGE_NAMESPACE);

@@ -13,7 +13,14 @@ import SitesClient from "./SitesClient";
 
 const PAGE_NAMESPACE = "sites.AdminSitesPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  return generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgroundSites(id));
+}
 
 export default async function CampgroundEditPage({
   params: paramsPromise,

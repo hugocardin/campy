@@ -25,7 +25,9 @@ function localePrefixMode(): string {
 export function localizedPathname(locale: string, pathname: string): string {
   const allowed = routing.locales as readonly string[];
   const loc = allowed.includes(locale) ? locale : routing.defaultLocale;
-  const path = pathname.startsWith("/") ? pathname : `/${pathname}`;
+  const path = stripLocalePrefix(
+    pathname.startsWith("/") ? pathname : `/${pathname}`,
+  );
   const omitPrefix =
     localePrefixMode() === "as-needed" && loc === routing.defaultLocale;
 

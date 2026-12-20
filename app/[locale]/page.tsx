@@ -29,7 +29,7 @@ import {
   lodgingCodesFromOptions,
   parseGuestSiteTypes,
 } from "@/lib/guest-site-types";
-import type { CampgroundDetailQuery } from "@/lib/routes";
+import { routes, type CampgroundDetailQuery } from "@/lib/routes";
 import {
   resolveGuestRigLengthState,
   resolveGuestRigLengthUnit,
@@ -41,7 +41,7 @@ import { Suspense } from "react";
 
 const PAGE_NAMESPACE = "search.SearchPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.home());
 
 type PageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;

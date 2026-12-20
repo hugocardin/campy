@@ -12,7 +12,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 const PAGE_NAMESPACE = "adminDashboard.AdminDashboardPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.root());
 
 export default async function AdminDashboard() {
   const t = await getTranslations(PAGE_NAMESPACE);

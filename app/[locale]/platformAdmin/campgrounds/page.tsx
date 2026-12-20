@@ -14,7 +14,7 @@ import CampgroundsClient from "./CampgroundsClient";
 
 const PAGE_NAMESPACE = "campgrounds.AdminCampgroundsPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgrounds());
 
 export default async function CampgroundsAdminPage() {
   const t = await getTranslations(PAGE_NAMESPACE);

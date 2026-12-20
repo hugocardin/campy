@@ -17,7 +17,7 @@ import FlaggedReviewsClient from "./FlaggedReviewsClient";
 
 const PAGE_NAMESPACE = "flaggedReviews.AdminFlaggedReviewsPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.flaggedReviews());
 
 export default async function FlaggedReviewsAdminPage() {
   const t = await getTranslations(PAGE_NAMESPACE);

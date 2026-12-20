@@ -14,7 +14,7 @@ import Image from "next/image";
 
 const PAGE_NAMESPACE = "profile.BookmarksPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.profileBookmarks());
 
 function BookmarksEmptyState({
   title,

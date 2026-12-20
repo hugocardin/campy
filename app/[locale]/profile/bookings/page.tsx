@@ -11,7 +11,7 @@ import { getTranslations } from "next-intl/server";
 
 const PAGE_NAMESPACE = "profile.BookingsPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.profileBookings());
 
 type ShellKind = "empty" | "comingSoon" | "unavailable";
 

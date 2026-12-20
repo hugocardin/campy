@@ -1,7 +1,9 @@
 import { routing } from "@/i18n/routing";
+import { configuredSiteOrigin } from "@/lib/public-origin";
 import { cn } from "@/lib/utils";
 import { NextIntlClientProvider } from "next-intl";
 import { ThemeProvider } from "next-themes";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import "@fontsource/geist-mono";
@@ -16,6 +18,12 @@ import MainScrollReset from "@/components/layout/MainScrollReset";
 import { getMessages } from "next-intl/server";
 import { Toaster } from "sonner";
 import "./globals.css";
+
+const siteOrigin = configuredSiteOrigin();
+
+export const metadata: Metadata = siteOrigin
+  ? { metadataBase: new URL(siteOrigin) }
+  : {};
 
 export default async function LocaleLayout({
   children,

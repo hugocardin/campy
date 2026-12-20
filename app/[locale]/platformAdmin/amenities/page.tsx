@@ -11,7 +11,7 @@ import AmenitiesClient from "./AmenitiesClient";
 
 const PAGE_NAMESPACE = "amenities.AdminAmenitiesPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.amenities());
 
 export default async function AmenitiesAdminPage() {
   const t = await getTranslations(PAGE_NAMESPACE);

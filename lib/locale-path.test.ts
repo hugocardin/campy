@@ -11,4 +11,10 @@ describe("as-needed locale paths", () => {
       "/campgrounds/x",
     );
   });
+
+  it("strips an existing locale prefix before applying the target locale", () => {
+    assert.equal(localizedPathname("fr", "/fr/profile"), "/fr/profile");
+    assert.equal(localizedPathname("en", "/fr/profile"), "/profile");
+    assert.equal(localizedPathname("fr", "/en/profile"), "/fr/profile");
+  });
 });

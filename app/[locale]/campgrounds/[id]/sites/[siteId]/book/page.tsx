@@ -29,9 +29,6 @@ export async function generateMetadata({ params }: PageProps) {
     return {
       title: t("meta.titleFallback"),
       description: t("meta.descriptionFallback"),
-      alternates: await bilingualAlternates(
-        routes.campgroundSiteBook(id, siteId),
-      ),
     };
   }
 
@@ -44,9 +41,6 @@ export async function generateMetadata({ params }: PageProps) {
     return {
       title: t("meta.titleFallback"),
       description: t("meta.descriptionFallback"),
-      alternates: await bilingualAlternates(
-        routes.campgroundSiteBook(id, siteId),
-      ),
     };
   }
 

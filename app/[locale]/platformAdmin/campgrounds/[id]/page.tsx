@@ -13,7 +13,14 @@ import { CampgroundHeader } from "./CampgroundHeader";
 
 const PAGE_NAMESPACE = "campgrounds.AdminCampgroundDetailsPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  return generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgroundView(id));
+}
 
 export default async function CampgroundDetailPage({
   params: paramsPromise,

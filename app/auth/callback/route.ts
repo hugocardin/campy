@@ -6,8 +6,20 @@ import {
   parseEmailConfirmOtpType,
   resolveAuthCallbackLocale,
 } from "@/lib/auth-callback";
+import { routing } from "@/i18n/routing";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse, type NextRequest } from "next/server";
+
+function redirectWithLocale(url: string | URL, locale: string) {
+  const response = NextResponse.redirect(url);
+  const allowed = routing.locales as readonly string[];
+  response.cookies.set(
+    "NEXT_LOCALE",
+    allowed.includes(locale) ? locale : routing.defaultLocale,
+    { path: "/", sameSite: "lax" },
+  );
+  return response;
+}
 
 /**
  * Email-confirm / PKCE landing (D6.1).
@@ -47,7 +59,7 @@ export async function GET(request: NextRequest) {
       token_hash: tokenHash,
     });
     if (!error) {
-      return NextResponse.redirect(new URL(successPath, origin));
+      return redirectWithLocale(new URL(successPath, origin), locale);
     }
     console.error("[auth/callback] verifyOtp failed", {
       message: error.message,
@@ -61,7 +73,7 @@ export async function GET(request: NextRequest) {
   } else if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      return NextResponse.redirect(new URL(successPath, origin));
+      return redirectWithLocale(new URL(successPath, origin), locale);
     }
     console.error("[auth/callback] exchangeCodeForSession failed", {
       message: error.message,
@@ -79,12 +91,13 @@ export async function GET(request: NextRequest) {
   }
 
   const reason = authCallbackFailureReason({ errorCode: goTrueErrorCode });
-  return NextResponse.redirect(
+  return redirectWithLocale(
     buildAuthCallbackFallbackHref({
       origin,
       locale,
       redirectCandidate,
       reason,
     }),
+    locale,
   );
 }

@@ -11,7 +11,14 @@ import SiteAvailabilityClient from "./SiteAvailabilityClient";
 
 const PAGE_NAMESPACE = "sites.AdminSiteAvailabilityPage" as const;
 
-export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string; siteId: string }>;
+}) {
+  const { id, siteId } = await params;
+  return generatePageMetadata(PAGE_NAMESPACE, routes.platformAdmin.campgroundSiteAvailability(id, siteId));
+}
 
 export default async function SiteAvailabilityPage({
   params: paramsPromise,
