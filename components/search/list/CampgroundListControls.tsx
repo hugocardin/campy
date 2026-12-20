@@ -1396,7 +1396,9 @@ export default function CampgroundListControls({
   function onOpenFilters() {
     const next = appliedDrawerDraft();
     setDrawerDraft(next);
-    setDrawerBaseline(next);
+    // Unsent base-bar Site type stays in the draft, but the Show label must
+    // compare against the applied buckets that produced the current count.
+    setDrawerBaseline({ ...next, siteBuckets: [...appliedSiteBuckets] });
     setDrawerOpen(true);
   }
 
