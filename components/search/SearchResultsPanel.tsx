@@ -107,7 +107,7 @@ export default function SearchResultsPanel({
       className={cn(
         viewMode === "split"
           ? SEARCH_SIDE_BY_SIDE_GRID_CLASS
-          : "flex flex-1 min-h-0 flex-col",
+          : "flex flex-1 flex-col lg:min-h-0",
       )}
     >
       {showMap ? (
@@ -116,7 +116,7 @@ export default function SearchResultsPanel({
             "flex flex-col rounded-xl border border-border overflow-hidden",
             viewMode === "map"
               ? "min-h-[70vh] flex-1"
-              : "min-h-64 lg:sticky lg:top-2 lg:h-[calc(100dvh-5.5rem)] lg:min-h-0",
+              : "min-h-64 lg:h-full lg:min-h-0",
           )}
         >
           <div className="relative min-h-64 flex-1">
@@ -145,15 +145,15 @@ export default function SearchResultsPanel({
       {showList ? (
         <div
           className={cn(
-            "flex flex-col min-h-0",
-            viewMode === "split" && "lg:min-h-0",
+            "flex flex-col",
+            viewMode === "split" ? "lg:min-h-0" : "lg:min-h-0 lg:flex-1",
           )}
         >
           <div
             ref={listScrollRef}
             className={cn(
-              "flex-1 min-h-0",
-              splitDesktop ? "overflow-auto pr-1" : "",
+              splitDesktop ? "min-h-0 flex-1 overflow-auto pr-1" : "",
+              viewMode === "list" && "lg:min-h-0 lg:flex-1 lg:overflow-auto",
             )}
           >
             {campgrounds.length === 0 ? (

@@ -238,8 +238,8 @@ export default async function Home({ searchParams }: PageProps) {
 
   return (
     <SearchViewProvider initialViewMode={viewMode}>
-    <div className="flex flex-col h-full">
-      <div className="flex flex-col flex-1 px-4 sm:px-6 lg:px-8 py-4 overflow-auto">
+    <div className="flex flex-col lg:h-full">
+      <div className="flex flex-col flex-1 px-4 sm:px-6 lg:px-8 py-4 lg:min-h-0 lg:overflow-hidden">
         <div className="shrink-0 mb-4">
           <Suspense
             fallback={
@@ -261,7 +261,7 @@ export default async function Home({ searchParams }: PageProps) {
           </Suspense>
         </div>
 
-        <div className="flex-1 flex flex-col min-h-0">
+        <div className="flex-1 flex flex-col lg:min-h-0">
           <SearchResultsPanel
             campgrounds={campgrounds}
             searchCenter={

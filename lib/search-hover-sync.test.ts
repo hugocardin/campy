@@ -15,6 +15,8 @@ describe("SIDE_BY_SIDE_MEDIA_QUERY", () => {
     assert.equal(SEARCH_LG_MIN_PX, 1024);
     assert.equal(SIDE_BY_SIDE_MEDIA_QUERY, "(min-width: 1024px)");
     assert.match(SEARCH_SIDE_BY_SIDE_GRID_CLASS, /\blg:grid-cols-2\b/);
+    assert.match(SEARCH_SIDE_BY_SIDE_GRID_CLASS, /\blg:min-h-0\b/);
+    assert.doesNotMatch(SEARCH_SIDE_BY_SIDE_GRID_CLASS, /(?:^|\s)min-h-0(?:\s|$)/);
   });
 });
 
