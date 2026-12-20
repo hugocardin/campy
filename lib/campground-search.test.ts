@@ -195,6 +195,9 @@ describe("campgroundRadiusMeters", () => {
   it("converts km to meters", () => {
     assert.equal(campgroundRadiusMeters(25), 25000);
     assert.equal(campgroundRadiusMeters(100), 100000);
+    assert.equal(campgroundRadiusMeters(200), 200000);
+    assert.equal(campgroundRadiusMeters(500), 500000);
+    assert.equal(campgroundRadiusMeters(1000), 1000000);
   });
 });
 
