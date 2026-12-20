@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import type { CampgroundSiteFilters } from "./campground-search";
 import {
   advancedFilterCount,
+  advancedFiltersDraftEqual,
   amenityCodesPreservingPets,
   parkAmenityOptionsForUi,
 } from "./search-advanced-filters";
@@ -68,6 +69,37 @@ describe("advancedFilterCount", () => {
         filters: { ...emptyFilters, amenityCodes: ["PET_FRIENDLY"] },
       }),
       0,
+    );
+  });
+});
+
+describe("advancedFiltersDraftEqual", () => {
+  const draft = {
+    province: "BC",
+    stayKind: "camping" as const,
+    siteBuckets: ["rv" as const],
+    amps: [30 as const],
+    water: false,
+    sewer: false,
+    fullHookup: true,
+    dumpStation: false,
+    rigDraft: "35",
+    rigUnit: "ft" as const,
+    maxPriceDraft: "80",
+    amenityCodes: ["WIFI", "FIRE_PIT"],
+  };
+
+  it("treats amenity order as equal and flags a changed max price", () => {
+    assert.equal(
+      advancedFiltersDraftEqual(draft, {
+        ...draft,
+        amenityCodes: ["FIRE_PIT", "WIFI"],
+      }),
+      true,
+    );
+    assert.equal(
+      advancedFiltersDraftEqual(draft, { ...draft, maxPriceDraft: "40" }),
+      false,
     );
   });
 });

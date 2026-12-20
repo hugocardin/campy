@@ -54,7 +54,7 @@ import type { StayKind } from "@/lib/stay-kind";
 import { translateCode } from "@/lib/translate-code";
 import { X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 
 const ALL_PROVINCES = "__all__";
 const STAY_ANY = "__any__";
@@ -100,25 +100,52 @@ type AmenityOption = { code: string };
 type Props = {
   open: boolean;
   resultCount: number;
+  draftDirty: boolean;
   provinces: string[];
   amenityOptions: AmenityOption[];
   siteTypeOptions: GuestSiteTypeOption[];
   draft: AdvancedFiltersDraft;
   disabled?: boolean;
+  restoreFocusRef: { current: HTMLButtonElement | null };
   onDraftChange: (draft: AdvancedFiltersDraft) => void;
   onClose: () => void;
   onClearAll: () => void;
   onShowResults: () => void;
 };
 
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",");
+
+function focusableIn(root: ParentNode): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
+    (el) => el.tabIndex !== -1 && !el.hasAttribute("disabled"),
+  );
+}
+
+function nestedOverlayOpen(): boolean {
+  return Boolean(
+    document.querySelector(
+      "[data-radix-popper-content-wrapper] [data-state='open'], [data-radix-select-content][data-state='open']",
+    ),
+  );
+}
+
 export default function AdvancedFiltersDrawer({
   open,
   resultCount,
+  draftDirty,
   provinces,
   amenityOptions,
   siteTypeOptions,
   draft,
   disabled,
+  restoreFocusRef,
   onDraftChange,
   onClose,
   onClearAll,
@@ -130,25 +157,51 @@ export default function AdvancedFiltersDrawer({
   const locale = useLocale();
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
   const lodgingCodes = useMemo(
     () => lodgingCodesFromOptions(siteTypeOptions),
     [siteTypeOptions],
   );
 
+  useLayoutEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
     closeRef.current?.focus();
+    const restoreTarget = restoreFocusRef.current;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      if (
-        document.querySelector(
-          "[data-radix-popper-content-wrapper] [data-state='open']",
-        )
-      ) {
+      if (event.key === "Escape") {
+        if (event.defaultPrevented || nestedOverlayOpen()) return;
+        event.preventDefault();
+        onCloseRef.current();
         return;
       }
-      event.preventDefault();
-      onClose();
+      if (event.key !== "Tab") return;
+      if (nestedOverlayOpen()) return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const items = focusableIn(dialog);
+      if (items.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !dialog.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+        return;
+      }
+      if (active === last || !dialog.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
     }
     document.addEventListener("keydown", onKeyDown);
     const previousOverflow = document.body.style.overflow;
@@ -156,8 +209,9 @@ export default function AdvancedFiltersDrawer({
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
+      restoreTarget?.focus();
     };
-  }, [open, onClose]);
+  }, [open, restoreFocusRef]);
 
   if (!open) return null;
 
@@ -215,11 +269,13 @@ export default function AdvancedFiltersDrawer({
     <div className="fixed inset-0 z-50 flex justify-end">
       <button
         type="button"
+        tabIndex={-1}
         className="absolute inset-0 bg-black/40"
         aria-label={t("filtersDrawerClose")}
         onClick={onClose}
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -363,14 +419,28 @@ export default function AdvancedFiltersDrawer({
                 );
               })}
             </div>
-            {draft.fullHookup ? (
-              <p className="text-xs text-muted-foreground">
-                {activePreset === 30
-                  ? t("fullHookupPreset30Hint")
-                  : activePreset === 50
-                    ? t("fullHookupPreset50Hint")
-                    : t("fullHookupHint")}
-              </p>
+            {draft.fullHookup && activePreset == null ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs text-muted-foreground">
+                  {t("fullHookupHint")}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={disabled}
+                  onClick={() =>
+                    patch({
+                      fullHookup: false,
+                      amps: [],
+                      water: false,
+                      sewer: false,
+                    })
+                  }
+                >
+                  {t("fullHookupClearLegacy")}
+                </Button>
+              </div>
             ) : null}
             {showCustomHookups ? (
               <div className="space-y-3 rounded-xl border border-border p-3">
@@ -573,7 +643,9 @@ export default function AdvancedFiltersDrawer({
             {t("filtersClearAll")}
           </Button>
           <Button type="button" disabled={disabled} onClick={onShowResults}>
-            {t("filtersShowResults", { count: resultCount })}
+            {draftDirty
+              ? t("filtersShowResultsDirty")
+              : t("filtersShowResults", { count: resultCount })}
           </Button>
         </div>
       </div>

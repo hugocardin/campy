@@ -1,6 +1,5 @@
 import type { CampgroundHookupFilters } from "@/lib/campground-search";
 import {
-  ELECTRICITY_AMP_NONE,
   type ElectricityAmpFilterOption,
   ampsWithoutNone,
   normalizeElectricityAmpFilters,
@@ -69,14 +68,4 @@ export function customHookupsVisible(
   hookups: Pick<CampgroundHookupFilters, "fullHookup">,
 ): boolean {
   return !hookups.fullHookup;
-}
-
-export function hookupsForCustomEdit(
-  hookups: CampgroundHookupFilters,
-): CampgroundHookupFilters {
-  if (!hookups.fullHookup) return hookups;
-  return {
-    ...hookups,
-    amps: hookups.amps.filter((amp) => amp !== ELECTRICITY_AMP_NONE),
-  };
 }

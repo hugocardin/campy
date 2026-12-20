@@ -53,6 +53,7 @@ import {
 import {
   POPULAR_SEARCH_AMENITY_KEYS,
   advancedFilterCount,
+  advancedFiltersDraftEqual,
   amenityCodesPreservingPets,
   type PopularSearchAmenityKey,
 } from "@/lib/search-advanced-filters";
@@ -440,6 +441,9 @@ export default function CampgroundListControls({
       rigUnit: initialRigUnit,
       maxPriceDraft: formatGuestMaxPriceParam(urlFilters.maxPrice) ?? "",
     }),
+  );
+  const [drawerBaseline, setDrawerBaseline] = useState<AdvancedFiltersDraft>(
+    () => drawerDraft,
   );
   // Ref so search debounce flush never reads a stale rigDraft closure.
   const rigDraftRef = useRef(rigDraft);
@@ -1390,7 +1394,9 @@ export default function CampgroundListControls({
   }
 
   function onOpenFilters() {
-    setDrawerDraft(appliedDrawerDraft());
+    const next = appliedDrawerDraft();
+    setDrawerDraft(next);
+    setDrawerBaseline(next);
     setDrawerOpen(true);
   }
 
@@ -1400,10 +1406,6 @@ export default function CampgroundListControls({
 
   function onDrawerDraftChange(next: AdvancedFiltersDraft) {
     setDrawerDraft(next);
-    if (next.siteBuckets.join(",") !== siteBucketsDraft.join(",")) {
-      setSiteBucketsDraft(next.siteBuckets);
-      setSiteBucketsActive(true);
-    }
   }
 
   function onDrawerClearAll() {
@@ -1425,8 +1427,6 @@ export default function CampgroundListControls({
         maxPriceDraft: "",
       }),
     );
-    setSiteBucketsDraft([]);
-    setSiteBucketsActive(true);
   }
 
   function resolveDrawerRigLength(draft: AdvancedFiltersDraft) {
@@ -1470,11 +1470,29 @@ export default function CampgroundListControls({
         },
         lodgingCodes,
       ),
-      { syncBaseDrafts: true },
     );
-    updateRigUnit(drawerDraft.rigUnit);
-    updateRigDraft(drawerDraft.rigDraft);
-    updateMaxPriceDraft(drawerDraft.maxPriceDraft);
+    const pushed = latestParamsRef.current;
+    const appliedBuckets = pushed.siteBucketsActive
+      ? (pushed.siteBuckets ?? [])
+      : siteBucketsFromLegacyTypes(pushed.siteTypes);
+    setSiteBucketsDraft(appliedBuckets);
+    setSiteBucketsActive(Boolean(pushed.siteBucketsActive));
+    const campingAttrsOk = campingSiteAttrsAllowed(
+      pushed.stayKind,
+      pushed.siteTypes,
+      lodgingCodes,
+    );
+    if (!campingAttrsOk || drawerDraft.rigDraft.trim() === "") {
+      updateRigDraft("");
+    } else {
+      const parsed = parseGuestRigLength(drawerDraft.rigDraft, drawerDraft.rigUnit);
+      updateRigDraft(
+        parsed == null
+          ? ""
+          : formatRigLengthForDisplay(parsed, drawerDraft.rigUnit),
+      );
+    }
+    updateMaxPriceDraft(formatGuestMaxPriceParam(maxPrice) ?? "");
     setDrawerOpen(false);
   }
 
@@ -1574,6 +1592,7 @@ export default function CampgroundListControls({
       })}
       drawerOpen={drawerOpen}
       drawerDraft={drawerDraft}
+      drawerDraftDirty={!advancedFiltersDraftEqual(drawerDraft, drawerBaseline)}
       geoBusy={geoBusy}
       isListPending={isListPending}
       geoError={geoError}

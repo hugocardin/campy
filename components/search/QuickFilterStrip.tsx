@@ -28,6 +28,7 @@ import {
 } from "@/lib/search-hookup-preset";
 import { SlidersHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { Ref } from "react";
 
 const POPULAR_LABEL_KEY: Record<
   PopularSearchAmenityKey,
@@ -49,6 +50,7 @@ type Props = {
   advancedCount: number;
   disabled?: boolean;
   geoError: string | null;
+  filtersButtonRef?: Ref<HTMLButtonElement>;
   onFullHookupPreset: (preset: FullHookupPreset) => void;
   onPopularAmenityToggle: (code: PopularSearchAmenityKey, checked: boolean) => void;
   onOpenFilters: () => void;
@@ -67,6 +69,7 @@ export default function QuickFilterStrip({
   advancedCount,
   disabled,
   geoError,
+  filtersButtonRef,
   onFullHookupPreset,
   onPopularAmenityToggle,
   onOpenFilters,
@@ -169,6 +172,7 @@ export default function QuickFilterStrip({
           ) : null}
 
           <Button
+            ref={filtersButtonRef}
             type="button"
             variant="outline"
             className="rounded-full"

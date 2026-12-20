@@ -1,5 +1,57 @@
 import type { CampgroundSiteFilters } from "@/lib/campground-search";
 import { amenityCodeCanonicalKey } from "@/lib/guest-amenity-codes";
+import type { DrivewayType } from "@/lib/driveway-type";
+import type { ElectricityAmpFilterOption } from "@/lib/electricity-amps";
+import type { SearchSiteBucket } from "@/lib/search-site-buckets";
+import type { RigLengthUnit } from "@/lib/site-rig-length";
+import type { StayKind } from "@/lib/stay-kind";
+
+/** Drawer fields used to decide whether Show should keep the applied count. */
+export type AdvancedFiltersDraftSnapshot = {
+  province: string;
+  stayKind?: StayKind;
+  siteBuckets: readonly SearchSiteBucket[];
+  amps: readonly ElectricityAmpFilterOption[];
+  water: boolean;
+  sewer: boolean;
+  fullHookup: boolean;
+  dumpStation: boolean;
+  drivewayType?: DrivewayType;
+  rigDraft: string;
+  rigUnit: RigLengthUnit;
+  maxPriceDraft: string;
+  amenityCodes: readonly string[];
+};
+
+function sortedKeys(codes: readonly string[]): string {
+  return [...codes]
+    .map((code) => amenityCodeCanonicalKey(code))
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b))
+    .join(",");
+}
+
+/** True when the drawer draft still matches the snapshot taken on open. */
+export function advancedFiltersDraftEqual(
+  a: AdvancedFiltersDraftSnapshot,
+  b: AdvancedFiltersDraftSnapshot,
+): boolean {
+  return (
+    a.province === b.province &&
+    (a.stayKind ?? "") === (b.stayKind ?? "") &&
+    a.siteBuckets.join(",") === b.siteBuckets.join(",") &&
+    a.amps.join(",") === b.amps.join(",") &&
+    a.water === b.water &&
+    a.sewer === b.sewer &&
+    a.fullHookup === b.fullHookup &&
+    a.dumpStation === b.dumpStation &&
+    (a.drivewayType ?? "") === (b.drivewayType ?? "") &&
+    a.rigDraft === b.rigDraft &&
+    a.rigUnit === b.rigUnit &&
+    a.maxPriceDraft === b.maxPriceDraft &&
+    sortedKeys(a.amenityCodes) === sortedKeys(b.amenityCodes)
+  );
+}
 
 /** Popular strip amenities. Pet friendly is driven by Guests, not this list. */
 export const POPULAR_SEARCH_AMENITY_KEYS = [

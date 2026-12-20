@@ -12,6 +12,7 @@ import type {
 import type { GuestSiteTypeOption } from "@/lib/guest-site-types";
 import type { PopularSearchAmenityKey } from "@/lib/search-advanced-filters";
 import type { FullHookupPreset } from "@/lib/search-hookup-preset";
+import { useRef } from "react";
 
 export type GuestAmenityOption = {
   code: string;
@@ -30,6 +31,7 @@ export type CampgroundSearchFiltersProps = {
   advancedCount: number;
   drawerOpen: boolean;
   drawerDraft: AdvancedFiltersDraft;
+  drawerDraftDirty: boolean;
   geoBusy: boolean;
   isListPending: boolean;
   geoError: string | null;
@@ -60,6 +62,7 @@ export default function CampgroundSearchFilters({
   advancedCount,
   drawerOpen,
   drawerDraft,
+  drawerDraftDirty,
   geoBusy,
   isListPending,
   geoError,
@@ -74,6 +77,7 @@ export default function CampgroundSearchFilters({
   onDrawerShowResults,
 }: CampgroundSearchFiltersProps) {
   const disabled = geoBusy || isListPending;
+  const filtersButtonRef = useRef<HTMLButtonElement>(null);
 
   return (
     <div
@@ -91,6 +95,7 @@ export default function CampgroundSearchFilters({
         advancedCount={advancedCount}
         disabled={disabled}
         geoError={geoError}
+        filtersButtonRef={filtersButtonRef}
         onFullHookupPreset={onFullHookupPreset}
         onPopularAmenityToggle={onPopularAmenityToggle}
         onOpenFilters={onOpenFilters}
@@ -100,11 +105,13 @@ export default function CampgroundSearchFilters({
       <AdvancedFiltersDrawer
         open={drawerOpen}
         resultCount={resultCount}
+        draftDirty={drawerDraftDirty}
         provinces={provinces}
         amenityOptions={amenityOptions}
         siteTypeOptions={siteTypeOptions}
         draft={drawerDraft}
         disabled={disabled}
+        restoreFocusRef={filtersButtonRef}
         onDraftChange={onDrawerDraftChange}
         onClose={onCloseFilters}
         onClearAll={onDrawerClearAll}
