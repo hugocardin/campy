@@ -28,6 +28,8 @@ interface Props {
   scrollIntoViewOnHighlight?: boolean;
   scrollContainerRef?: RefObject<HTMLElement | null>;
   onHover?: (id: string | null) => void;
+  /** Eager-load the cover when it can be the LCP (first search card). */
+  eager?: boolean;
 }
 
 function CampgroundCard({
@@ -37,6 +39,7 @@ function CampgroundCard({
   scrollIntoViewOnHighlight = false,
   scrollContainerRef,
   onHover,
+  eager = false,
 }: Props) {
   const t = useTranslations("search.controls");
   const locale = useLocale();
@@ -95,6 +98,7 @@ function CampgroundCard({
           fill
           className="object-cover"
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+          loading={eager ? "eager" : undefined}
         />
       </div>
 
