@@ -66,7 +66,7 @@ export default function BaseSearchBar({
   return (
     <div className="space-y-1">
       <div className="flex flex-col gap-2 rounded-2xl border border-border bg-background p-2 shadow-sm lg:flex-row lg:items-stretch lg:gap-0 lg:divide-x lg:divide-border">
-        <div className="flex min-w-0 items-center gap-2 px-3 py-1 lg:w-56 lg:shrink xl:w-64">
+        <div className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1">
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-medium text-muted-foreground">
               {t("whereLabel")}
@@ -95,15 +95,15 @@ export default function BaseSearchBar({
           </Button>
         </div>
 
-        <div className="grid min-w-0 grid-cols-2 gap-2 px-1 lg:w-[22rem] lg:shrink-0 lg:px-2">
-          <label className="min-w-0 px-1 py-1 sm:px-2">
+        <div className="grid w-full min-w-0 grid-cols-2 gap-2 px-1 lg:w-[23rem] lg:shrink-0 lg:px-2">
+          <label className="min-w-0 px-1 py-1">
             <span className="text-[11px] font-medium text-muted-foreground">
               {t("checkInShort")}
             </span>
             <Input
               type="date"
               aria-label={t("checkInShort")}
-              className="mt-0.5 h-8 min-w-[9.5rem] border-0 px-0 shadow-none focus-visible:ring-0"
+              className="mt-0.5 h-8 w-full min-w-0 border-0 px-0 shadow-none focus-visible:ring-0"
               value={checkIn}
               min={earliestCheckInUtc}
               disabled={disabled}
@@ -118,14 +118,14 @@ export default function BaseSearchBar({
               }}
             />
           </label>
-          <label className="min-w-0 px-1 py-1 sm:px-2">
+          <label className="min-w-0 px-1 py-1">
             <span className="text-[11px] font-medium text-muted-foreground">
               {t("checkOutShort")}
             </span>
             <Input
               type="date"
               aria-label={t("checkOutShort")}
-              className="mt-0.5 h-8 min-w-[9.5rem] border-0 px-0 shadow-none focus-visible:ring-0"
+              className="mt-0.5 h-8 w-full min-w-0 border-0 px-0 shadow-none focus-visible:ring-0"
               value={checkOut}
               min={checkOutMin}
               disabled={disabled}
@@ -142,7 +142,7 @@ export default function BaseSearchBar({
           </label>
         </div>
 
-        <div className="min-w-0 lg:w-44">
+        <div className="min-w-0 lg:w-44 lg:shrink-0">
           <SiteTypePopover
             selected={siteBuckets}
             disabled={disabled}
@@ -150,7 +150,7 @@ export default function BaseSearchBar({
           />
         </div>
 
-        <div className="min-w-0 lg:w-40">
+        <div className="min-w-0 lg:w-44 lg:shrink-0">
           <GuestsPopover
             party={party}
             disabled={disabled}
@@ -159,10 +159,10 @@ export default function BaseSearchBar({
           />
         </div>
 
-        <div className="flex items-center px-2 py-1">
+        <div className="flex items-center px-2 py-1 lg:w-28 lg:shrink-0">
           <Button
             type="button"
-            className="h-10 w-full rounded-full px-5 lg:w-auto"
+            className="h-10 w-full rounded-full px-5"
             disabled={disabled || geoBusy}
             onClick={onSearch}
           >

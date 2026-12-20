@@ -576,12 +576,12 @@ export default function CampgroundListControls({
     filterNav.setNavigate((state, { reason }) => {
       const fromFilterDebounce =
         reason === "debounce" || reason === "flushPending";
-      // Hold URL-derived fields from `state`, but always take live free-text q
-      // so typing during a quiet/in-flight window is not dropped.
+      // Hold the searched query from `state`. Unsent Where text stays local
+      // until Search / Enter, including while a quick filter is in flight.
       const next: CampgroundQueryState = {
         ...state,
-        // Place-centered: empty q (same rule as liveSearchQ).
-        q: state.place ? "" : searchRef.current,
+        // Place-centered: empty q so the RPC does not also match the label.
+        q: state.place ? "" : state.q,
       };
       latestParamsRef.current = next;
       // Match lastPushedQ to what we actually push (not the pre-merge scheduled q).
@@ -635,6 +635,9 @@ export default function CampgroundListControls({
       setActivePlace(placeLabel);
       // URL owns navigation — drop a stale leave-place push (setState-during-render).
       setLeavePlacePending(false);
+      setNearMePending(false);
+      setPendingPlace(null);
+      setNearMeCoords(null);
       if (search !== displayFromUrl) {
         setSearch(displayFromUrl);
       }
@@ -1138,17 +1141,12 @@ export default function CampgroundListControls({
     updateRigUnit(nextUnit);
     updateRigDraft(converted);
     const latest = currentQueryBase();
-    const leavePatch = leavePlacePending
-      ? leavePlaceUrlPatch(latest)
-      : undefined;
-    if (leavePlacePending) setLeavePlacePending(false);
-    // leavePlaceUrlPatch sets place: undefined — must not fall back via ??.
-    const placeAfter = leavePatch ? leavePatch.place : latest.place;
+    // Leaving place or near-me stays local until Search / Enter.
+    const placeAfter = latest.place;
     replaceQuery(
       withLatestCampgroundFilters(latest, {
-        ...leavePatch,
         q: placeAfter ? "" : latest.q,
-        sort: leavePatch?.sort ?? latest.sort,
+        sort: latest.sort,
         rigLength: feet,
         rigUnit: nextUnit,
       }, lodgingCodes),
@@ -1169,32 +1167,20 @@ export default function CampgroundListControls({
     // Prefer a pending debounced target so a second checkbox click during the
     // quiet period builds on leave-place / prior toggles, not URL-rebuilt state.
     const latest = currentQueryBase();
-    const patchSetsGeo = "lat" in patch || "lng" in patch;
-    // Finish leave-place in the same navigation unless the patch sets its own geo
-    // (e.g. near-me). Never keep old place radius after the user left the label.
-    const leavePatch =
-      leavePlacePending && !patchSetsGeo
-        ? leavePlaceUrlPatch(latest)
-        : undefined;
-    if (leavePlacePending) setLeavePlacePending(false);
+    // Unsent Where / Near me edits must not drop geo when a quick filter,
+    // sort, province, or radius change runs. Search / Enter commits that.
     const rigLength = takePendingRigLength();
     const maxPrice = takePendingMaxPrice();
     const stayDates = takePendingStayDates();
     const guests = takePendingGuests();
-    const placeAfter =
-      leavePatch && "place" in leavePatch
-        ? leavePatch.place
-        : "place" in patch
-          ? patch.place
-          : latest.place;
+    const placeAfter = "place" in patch ? patch.place : latest.place;
     replaceQuery(
       withLatestCampgroundFilters(latest, {
-        ...leavePatch,
         ...patch,
         // Base-bar text is applied only by Search / Enter. Quick filters keep
         // the last searched query even if the Where field has unsent edits.
         q: placeAfter ? "" : latest.q,
-        sort: patch.sort ?? leavePatch?.sort ?? latest.sort,
+        sort: patch.sort ?? latest.sort,
         // Flush only when camping stays allowed; lodging clears via withLatest.
         ...("rigLength" in patch ? {} : { rigLength }),
         ...("maxPrice" in patch ? {} : { maxPrice }),
@@ -1410,6 +1396,9 @@ export default function CampgroundListControls({
       siteTypes: siteBucketsActive ? [] : currentQueryBase().siteTypes,
       party: partyDraft,
       partyExplicit,
+      // Clear must drop a leftover legacy guests=N. An explicit party still
+      // derives guests from the party inside withLatestCampgroundFilters.
+      guests: undefined,
       amenityCodes: petAmenityCodes,
     };
     setLeavePlacePending(false);
@@ -1455,20 +1444,10 @@ export default function CampgroundListControls({
       withLatestCampgroundFilters(currentQueryBase(), {
         ...basePatch,
         q: keepPlace || keepNear ? "" : text,
-        sort:
-          clearGeo && currentQueryBase().sort === "distance"
-            ? "name"
-            : keepPlace || keepNear
-              ? currentQueryBase().sort
-              : currentQueryBase().sort,
-        ...(clearGeo
-          ? {
-              place: undefined,
-              lat: undefined,
-              lng: undefined,
-              radiusKm: undefined,
-            }
-          : {}),
+        sort: clearGeo
+          ? leavePlaceUrlPatch(currentQueryBase()).sort
+          : currentQueryBase().sort,
+        ...(clearGeo ? leavePlaceUrlPatch(currentQueryBase()) : {}),
       }, lodgingCodes),
       { syncBaseDrafts: true },
     );

@@ -352,6 +352,7 @@ export default function CampgroundSearchFilters({
           </SelectContent>
         </Select>
 
+        {hideBaseSearch ? null : (
         <Select
           value={localFilters.stayKind ?? STAY_ANY}
           disabled={discreteControlsDisabled}
@@ -370,6 +371,7 @@ export default function CampgroundSearchFilters({
             <SelectItem value="lodging">{t("stayKindLodging")}</SelectItem>
           </SelectContent>
         </Select>
+        )}
 
         {geo ? (
           <Select
