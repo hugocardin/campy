@@ -18,7 +18,7 @@ ALTER TABLE public.campgrounds
   DROP CONSTRAINT IF EXISTS campgrounds_pet_fee_amount_chk;
 ALTER TABLE public.campgrounds
   ADD CONSTRAINT campgrounds_pet_fee_amount_chk
-  CHECK (pet_fee_amount >= 0);
+  CHECK (pet_fee_amount >= 0 AND pet_fee_amount <> 'NaN'::numeric);
 
 ALTER TABLE public.campgrounds
   DROP CONSTRAINT IF EXISTS campgrounds_pet_fee_mode_chk;
@@ -27,7 +27,10 @@ ALTER TABLE public.campgrounds
   CHECK (pet_fee_mode IN ('per_night', 'per_stay'));
 
 COMMENT ON COLUMN public.campgrounds.pet_fee_amount IS
-  'Per-pet fee in campgrounds.currency (#165). 0 = no pet fee.';
+  'Per-pet fee in campgrounds.currency (#165). 0 = no pet fee. CHECK rejects NaN.';
+
+COMMENT ON CONSTRAINT campgrounds_pet_fee_amount_chk ON public.campgrounds IS
+  'pet_fee_amount must be finite and non-negative (rejects NaN; matches commission_value).';
 COMMENT ON COLUMN public.campgrounds.pet_fee_mode IS
   'Pet fee billing: per_night (amount * pets * nights) or per_stay (amount * pets).';
 
@@ -112,13 +115,15 @@ SECURITY INVOKER
 SET search_path = ''
 AS $$
   SELECT CASE
-    WHEN p_pets IS NULL OR p_pets <= 0 OR p_pets > 20 THEN 0
+    WHEN p_pets IS NULL OR p_pets <= 0 THEN 0
+    WHEN p_pets > 20 THEN 21
     ELSE p_pets
   END;
 $$;
 
 COMMENT ON FUNCTION public.normalize_pet_count(integer) IS
-  'Search pet count. NULL, 0, negative, or > 20 → 0 so omitted pets keep prior search.';
+  'Search pet count. NULL, 0, or negative → 0 so omitted pets keep prior search. '
+  'Values above 20 clamp to 21 so pet-friendly and max_pets filters still apply.';
 
 REVOKE ALL ON FUNCTION public.normalize_pet_count(integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.normalize_pet_count(integer)

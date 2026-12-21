@@ -564,6 +564,17 @@ BEGIN
         RAISE EXCEPTION 'max_pets=0 must hide the site when p_pets > 0';
       END IF;
 
+      -- p_pets > 20 must keep the pet filter, not fall back to a no-pets search.
+      UPDATE public.sites SET max_pets = 2 WHERE campground_id = seed_park_a;
+      SELECT count(*) INTO capped_n
+      FROM public.search_campgrounds(result_limit := 10, p_pets := 22) AS s
+      WHERE s.id IN (seed_park_a, seed_park_b);
+      IF capped_n <> 0 THEN
+        RAISE EXCEPTION
+          'p_pets > 20 must still apply pet-friendly and max_pets filters, got % parks',
+          capped_n;
+      END IF;
+
       -- Near RPC uses the same pet filter and fee.
       UPDATE public.sites SET max_pets = 2 WHERE campground_id = seed_park_a;
       SELECT public.ST_Y(c.location::geometry), public.ST_X(c.location::geometry)
