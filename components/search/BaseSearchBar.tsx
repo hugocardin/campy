@@ -65,7 +65,7 @@ export default function BaseSearchBar({
 
   return (
     <div className="space-y-1">
-      <div className="flex flex-col gap-2 rounded-2xl border border-border bg-background p-2 shadow-sm lg:flex-row lg:items-stretch lg:gap-0 lg:divide-x lg:divide-border">
+      <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-2 shadow-sm lg:flex-row lg:items-stretch lg:gap-0 lg:divide-x lg:divide-border">
         <div className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1">
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-medium text-muted-foreground">
@@ -85,7 +85,11 @@ export default function BaseSearchBar({
             type="button"
             variant={nearMeActive ? "default" : "outline"}
             size="sm"
-            className="shrink-0 rounded-full"
+            className={
+              nearMeActive
+                ? "shrink-0 rounded-full border border-primary"
+                : "shrink-0 rounded-full"
+            }
             disabled={disabled || geoBusy}
             aria-pressed={nearMeActive}
             onClick={onNearMe}

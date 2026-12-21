@@ -359,7 +359,7 @@ export default function CampgroundFormClient({
             <div>
               <Label htmlFor="name">
                 {t_campgrounds("form.nameLabel")}{" "}
-                <span className="text-red-500">*</span>
+                <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="name"
@@ -376,7 +376,7 @@ export default function CampgroundFormClient({
               <div>
                 <Label htmlFor="owner_id">
                   {t_campgrounds("form.ownerLabel")}{" "}
-                  <span className="text-red-500">*</span>
+                  <span className="text-destructive">*</span>
                 </Label>
                 <Select
                   value={form.owner_id}
@@ -548,7 +548,7 @@ export default function CampgroundFormClient({
               <div>
                 <Label htmlFor="lat">
                   {t_campgrounds("form.latitudeLabel")}{" "}
-                  <span className="text-red-500">*</span>
+                  <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="lat"
@@ -571,7 +571,7 @@ export default function CampgroundFormClient({
               <div>
                 <Label htmlFor="lng">
                   {t_campgrounds("form.longitudeLabel")}{" "}
-                  <span className="text-red-500">*</span>
+                  <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="lng"

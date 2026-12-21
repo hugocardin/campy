@@ -228,7 +228,7 @@ export default function SearchSuggestInput({
           id={listId}
           role="listbox"
           aria-label={t("suggestionsLabel")}
-          className="absolute z-40 mt-1 max-h-72 w-full overflow-auto rounded-md border border-border bg-background py-1 shadow-md"
+          className="absolute z-40 mt-1 max-h-72 w-full overflow-auto rounded-md border border-border bg-popover py-1 text-popover-foreground shadow-md"
         >
           {visibleLoading && visibleSuggestions.length === 0 ? (
             <li
@@ -261,8 +261,8 @@ export default function SearchSuggestInput({
                 id={optionId}
                 role="option"
                 aria-selected={selected}
-                className={`flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 text-left text-sm hover:bg-muted ${
-                  selected ? "bg-muted" : ""
+                className={`flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 text-left text-sm hover:bg-secondary hover:text-secondary-foreground ${
+                  selected ? "bg-secondary text-secondary-foreground" : ""
                 }`}
                 onMouseEnter={() => setHighlight(index)}
                 onMouseDown={(e) => {

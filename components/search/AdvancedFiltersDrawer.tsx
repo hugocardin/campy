@@ -279,7 +279,7 @@ export default function AdvancedFiltersDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative flex h-full w-full max-w-md flex-col bg-background shadow-xl"
+        className="relative flex h-full w-full max-w-md flex-col bg-card text-card-foreground shadow-xl"
       >
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 id={titleId} className="text-base font-semibold">
@@ -401,8 +401,8 @@ export default function AdvancedFiltersDrawer({
                     onClick={() => onPresetClick(preset)}
                     className={`rounded-xl border px-3 py-3 text-left text-sm ${
                       active
-                        ? "border-primary bg-primary/10"
-                        : "border-border bg-background"
+                        ? "border-primary bg-primary-soft text-foreground"
+                        : "border-border bg-card"
                     }`}
                   >
                     <span className="block font-medium">

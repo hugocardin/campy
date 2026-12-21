@@ -417,7 +417,7 @@ export default function SiteFormClient({
             <div>
               <Label htmlFor="name">
                 {t_sites("form.nameLabel")}{" "}
-                <span className="text-red-500">*</span>
+                <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="name"
@@ -450,7 +450,7 @@ export default function SiteFormClient({
                 <Label htmlFor="max_rig_length">
                   {t_sites("form.maxRigLengthLabel")}
                   {requiresMaxRig ? (
-                    <span className="text-red-500"> *</span>
+                    <span className="text-destructive"> *</span>
                   ) : null}
                 </Label>
                 <RigLengthInput
@@ -484,7 +484,7 @@ export default function SiteFormClient({
             <div>
               <Label htmlFor="site_type_id">
                 {t_sites("form.siteTypeLabel")}{" "}
-                <span className="text-red-500">*</span>
+                <span className="text-destructive">*</span>
               </Label>
               <Select
                 value={form.site_type_id}
@@ -509,7 +509,7 @@ export default function SiteFormClient({
             <div>
               <Label htmlFor="price_per_night">
                 {t_sites("form.pricePerNightLabel")} ({listingCurrency}){" "}
-                <span className="text-red-500">*</span>
+                <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="price_per_night"
@@ -582,14 +582,14 @@ export default function SiteFormClient({
                 {t_sites("form.pricingRulesLabel")}
               </Label>
               {form.pricing_rules_unexpected ? (
-                <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                <p className="mt-1 text-xs text-warning">
                   {t_sites("form.pricingRulesUnexpected")}
                 </p>
               ) : null}
               {pricingRulesStoredOutOfBounds && !pricingRulesParsed.ok ? (
                 <p
                   id="pricing-rules-stored-warning"
-                  className="mt-1 text-xs text-amber-700 dark:text-amber-400"
+                  className="mt-1 text-xs text-warning"
                 >
                   {t_sites("form.pricingRulesStoredInvalid", {
                     detail: pricingRulesErrorText(
@@ -639,7 +639,7 @@ export default function SiteFormClient({
               {pricingRulesUnknownKeys.length > 0 ? (
                 <p
                   id="pricing-rules-unknown-keys"
-                  className="mt-1 text-xs text-amber-700 dark:text-amber-400"
+                  className="mt-1 text-xs text-warning"
                 >
                   {pricingRulesUnknownPreview.more > 0
                     ? t_sites("form.pricingRulesUnknownKeysMore", {
@@ -654,7 +654,7 @@ export default function SiteFormClient({
               {pricingRulesWarnings.length > 0 ? (
                 <p
                   id="pricing-rules-shadow-warnings"
-                  className="mt-1 text-xs text-amber-700 dark:text-amber-400"
+                  className="mt-1 text-xs text-warning"
                 >
                   {pricingRulesWarningsPreview.more > 0
                     ? t_sites("form.pricingRulesShadowWarningsMore", {

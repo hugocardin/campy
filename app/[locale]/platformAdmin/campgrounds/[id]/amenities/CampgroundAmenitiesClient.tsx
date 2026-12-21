@@ -155,7 +155,7 @@ export default function CampgroundAmenitiesClient({
             </Button>
 
             {error && (
-              <p className="text-sm text-red-600 dark:text-red-400 whitespace-pre-line">
+              <p className="text-sm text-destructive whitespace-pre-line">
                 {error}
               </p>
             )}

@@ -112,7 +112,11 @@ export default function QuickFilterStrip({
                     size="sm"
                     variant={active ? "default" : "outline"}
                     aria-pressed={active}
-                    className="rounded-full"
+                    className={
+                      active
+                        ? "rounded-full border border-primary"
+                        : "rounded-full"
+                    }
                     onClick={() => onFullHookupPreset(preset)}
                   >
                     {preset === 30 ? t("filterAmp30") : t("filterAmp50")}
@@ -139,7 +143,11 @@ export default function QuickFilterStrip({
                     size="sm"
                     variant={active ? "default" : "outline"}
                     aria-pressed={active}
-                    className="rounded-full"
+                    className={
+                      active
+                        ? "rounded-full border border-primary"
+                        : "rounded-full"
+                    }
                     onClick={() => onPopularAmenityToggle(code, !active)}
                   >
                     {t(POPULAR_LABEL_KEY[code])}
@@ -181,7 +189,11 @@ export default function QuickFilterStrip({
             ref={filtersButtonRef}
             type="button"
             variant="outline"
-            className="rounded-full"
+            className={
+              advancedCount > 0
+                ? "rounded-full border-primary bg-primary-soft text-primary hover:bg-primary/15 hover:text-primary"
+                : "rounded-full"
+            }
             disabled={disabled}
             onClick={onOpenFilters}
           >
@@ -242,8 +254,8 @@ export default function QuickFilterStrip({
                   className={cn(
                     "rounded-full px-3 py-1.5 text-sm font-medium",
                     active
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground",
+                      ? "border border-primary bg-primary text-primary-foreground"
+                      : "border border-transparent text-muted-foreground hover:bg-secondary hover:text-secondary-foreground",
                   )}
                   onClick={() => onViewModeChange(mode)}
                 >

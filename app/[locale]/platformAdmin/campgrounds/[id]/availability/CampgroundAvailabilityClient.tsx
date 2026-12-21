@@ -748,7 +748,7 @@ export default function CampgroundAvailabilityClient({
       </Card>
 
       {success ? (
-        <div className="text-sm text-green-700 dark:text-green-400" role="status">
+        <div className="text-sm text-success" role="status">
           {success}
         </div>
       ) : null}

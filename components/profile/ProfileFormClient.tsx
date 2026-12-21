@@ -145,7 +145,7 @@ export default function ProfileFormClient({ profile, onSubmit }: Props) {
           <div>
             <Label htmlFor="full_name">
               {t_profile("form.fullname")}{" "}
-              <span className="text-red-500">*</span>
+              <span className="text-destructive">*</span>
             </Label>
             <Input
               id="full_name"
