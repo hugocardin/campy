@@ -119,6 +119,7 @@ DECLARE
 
   err_state text;
   err_msg text;
+  err_detail text;
 BEGIN
   SELECT ur.id INTO v_owner_role_id FROM public.user_roles AS ur WHERE ur.code = 'owner';
   SELECT ur.id INTO v_user_role_id FROM public.user_roles AS ur WHERE ur.code = 'user';
@@ -946,6 +947,55 @@ BEGIN
   EXECUTE 'RESET ROLE';
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  BEGIN
+    PERFORM public.set_campground_age_bands(
+      v_park,
+      jsonb_build_array(
+        jsonb_build_object(
+          'code', 'child',
+          'age_min', 0,
+          'age_max', 9999999999,
+          'nightly_amount', 10
+        )
+      )
+    );
+    RAISE EXCEPTION 'oversized age_max should raise invalid_bands';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS
+        err_state = RETURNED_SQLSTATE,
+        err_detail = PG_EXCEPTION_DETAIL;
+      IF err_state IS DISTINCT FROM '22023'
+         OR err_detail IS DISTINCT FROM 'invalid_bands' THEN
+        RAISE EXCEPTION 'oversized age_max want 22023/invalid_bands got % / %',
+          err_state, err_detail;
+      END IF;
+  END;
+  BEGIN
+    PERFORM public.set_campground_age_bands(
+      v_park,
+      jsonb_build_array(
+        jsonb_build_object(
+          'code', 'child',
+          'age_min', 0,
+          'age_max', 16,
+          'nightly_amount', 10,
+          'sort_order', 9999999999
+        )
+      )
+    );
+    RAISE EXCEPTION 'oversized sort_order should raise invalid_bands';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS
+        err_state = RETURNED_SQLSTATE,
+        err_detail = PG_EXCEPTION_DETAIL;
+      IF err_state IS DISTINCT FROM '22023'
+         OR err_detail IS DISTINCT FROM 'invalid_bands' THEN
+        RAISE EXCEPTION 'oversized sort_order want 22023/invalid_bands got % / %',
+          err_state, err_detail;
+      END IF;
+  END;
   PERFORM public.set_campground_age_bands(
     v_park,
     jsonb_build_array(

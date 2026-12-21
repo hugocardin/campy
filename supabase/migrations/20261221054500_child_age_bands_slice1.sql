@@ -793,12 +793,15 @@ BEGIN
       RAISE EXCEPTION 'set_campground_age_bands: invalid age bounds'
         USING ERRCODE = '22023', DETAIL = 'invalid_bands';
     END IF;
-    v_min := (v_item ->> 'age_min')::integer;
-    v_max := (v_item ->> 'age_max')::integer;
-    IF v_min < 0 OR v_max > 18 OR v_min >= v_max THEN
+    -- Compare as numeric first: a long digit string overflows integer.
+    IF (v_item ->> 'age_min')::numeric < 0
+       OR (v_item ->> 'age_max')::numeric > 18
+       OR (v_item ->> 'age_min')::numeric >= (v_item ->> 'age_max')::numeric THEN
       RAISE EXCEPTION 'set_campground_age_bands: age bounds must be 0 <= min < max <= 18'
         USING ERRCODE = '22023', DETAIL = 'invalid_bands';
     END IF;
+    v_min := (v_item ->> 'age_min')::integer;
+    v_max := (v_item ->> 'age_max')::integer;
 
     BEGIN
       v_amount := coalesce((v_item ->> 'nightly_amount')::numeric, 0);
@@ -830,8 +833,8 @@ BEGIN
        AND jsonb_typeof(v_item -> 'sort_order') IS DISTINCT FROM 'null' THEN
       IF jsonb_typeof(v_item -> 'sort_order') IS DISTINCT FROM 'number'
          OR (v_item ->> 'sort_order') !~ '^-?[0-9]+$'
-         OR (v_item ->> 'sort_order')::integer < -32768
-         OR (v_item ->> 'sort_order')::integer > 32767 THEN
+         OR (v_item ->> 'sort_order')::numeric < -32768
+         OR (v_item ->> 'sort_order')::numeric > 32767 THEN
         RAISE EXCEPTION 'set_campground_age_bands: invalid sort_order'
           USING ERRCODE = '22023', DETAIL = 'invalid_bands';
       END IF;
