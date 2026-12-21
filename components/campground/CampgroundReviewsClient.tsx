@@ -164,7 +164,7 @@ function RatingRadioGroup({
               <Star
                 className={cn(
                   "ml-1 h-3.5 w-3.5",
-                  selected ? "fill-current" : "opacity-40",
+                  selected ? "fill-current text-star" : "opacity-40",
                 )}
                 aria-hidden
               />

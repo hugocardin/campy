@@ -191,7 +191,7 @@ export default function QuickFilterStrip({
             variant="outline"
             className={
               advancedCount > 0
-                ? "rounded-full border-primary bg-primary-soft text-primary hover:bg-primary-soft hover:text-primary"
+                ? "rounded-full border-primary bg-primary-soft text-primary hover:bg-primary/15 hover:text-primary"
                 : "rounded-full"
             }
             disabled={disabled}
