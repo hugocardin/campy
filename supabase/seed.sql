@@ -111,6 +111,38 @@ JOIN public.campgrounds AS c ON c.name = v.park
 WHERE s.campground_id = c.id
   AND s.name = v.site;
 
+-- Demo pet fees (#165). Alice Lake: $5 per pet per night, sites cap 2 pets.
+-- Green Point: $10 per pet per stay; GP-8 disallows pets. Other parks keep
+-- the default fee of 0 and NULL max_pets. Do not touch inactive parks.
+UPDATE public.campgrounds
+SET pet_fee_amount = 5.00,
+    pet_fee_mode = 'per_night',
+    updated_at = now()
+WHERE name = 'Alice Lake Provincial Park'
+  AND active;
+
+UPDATE public.campgrounds
+SET pet_fee_amount = 10.00,
+    pet_fee_mode = 'per_stay',
+    updated_at = now()
+WHERE name = 'Green Point Campground – Pacific Rim'
+  AND active;
+
+UPDATE public.sites AS s
+SET max_pets = v.max_pets,
+    updated_at = now()
+FROM (
+  VALUES
+    ('Alice Lake Provincial Park', 'AL-1', 2::smallint),
+    ('Alice Lake Provincial Park', 'AL-12', 2::smallint),
+    ('Green Point Campground – Pacific Rim', 'GP-21', 1::smallint),
+    ('Green Point Campground – Pacific Rim', 'GP-8', 0::smallint)
+) AS v(park, site, max_pets)
+JOIN public.campgrounds AS c ON c.name = v.park
+WHERE s.campground_id = c.id
+  AND s.name = v.site
+  AND c.active;
+
 -- Demo child age bands on one active park (#162). Other parks keep no bands
 -- (legacy: every guest prices and counts as an adult). Do not touch inactive parks.
 INSERT INTO public.campground_age_bands (

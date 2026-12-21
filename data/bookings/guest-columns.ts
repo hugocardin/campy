@@ -5,7 +5,8 @@ import "server-only";
  * (`20261128234324_bookings_rls_select_columns` + hold columns in
  * `20261129005356` / `20261129011331_bookings_pending_since` +
  * `guest_count`, and #162 party snapshot columns `adult_count`,
- * `child_ages`, `age_bands_snapshot`). Omits `commission_amount`, Stripe ids,
+ * `child_ages`, `age_bands_snapshot`, and #165 `pet_count`,
+ * `pet_fee_snapshot`). Omits `commission_amount`, Stripe ids,
  * D7/#93 confirmation email columns (`confirmation_email_sent_at`,
  * `confirmation_email_claimed_at`, `confirmation_locale`,
  * `confirmation_email_attempt_count`, `confirmation_email_last_error`,
@@ -29,6 +30,8 @@ export const BOOKING_GUEST_COLUMNS = [
   "adult_count",
   "child_ages",
   "age_bands_snapshot",
+  "pet_count",
+  "pet_fee_snapshot",
   "created_at",
   "updated_at",
 ] as const;

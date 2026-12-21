@@ -17,6 +17,9 @@
 --   9) NULL-snapshot edge row falls back to current site (reweights on change)
 --  10) create_booking persists adult_count / child_ages / age_bands_snapshot and
 --      occupancy edge revenue keeps snapshotted child fees after bands change
+--  11) create_booking persists pet_count / pet_fee_snapshot and occupancy edge
+--      revenue keeps snapshotted pet fees after the park edits its fee.
+--      Omitted pets keep pet_count 0 and the prior stay total.
 -- Also: anon EXECUTE denied; non-owner / soft-deleted owner → park_ops required;
 -- support admin allowed; invalid range / unknown park errors.
 --
@@ -49,6 +52,7 @@ DECLARE
   v_site_freeze uuid := 'a1430001-0000-4000-8000-000000000029';
   v_site_nullfb uuid := 'a1430001-0000-4000-8000-00000000002a';
   v_site_child uuid := 'a1430001-0000-4000-8000-00000000002b';
+  v_site_pet uuid := 'a1430001-0000-4000-8000-00000000002c';
 
   v_owner_role_id integer;
   v_user_role_id integer;
@@ -99,6 +103,17 @@ DECLARE
   v_child_edge_total numeric := 640.00;
   v_child_edge_expect numeric := 110.00;
   v_child_live_drift numeric := 120.00;
+
+  -- 2 pets * $5 per_night on the same weekend edge shape as the child stay.
+  -- Stay 210+210+110+110 = 640; in-range night 2026-06-01 is 110.
+  v_pet_edge_total numeric := 640.00;
+  v_pet_edge_expect numeric := 110.00;
+  v_pet_booking uuid := 'a1430001-0000-4000-8000-00000000004b';
+  v_pet_create_id uuid;
+  v_pet_count smallint;
+  v_pet_snap jsonb;
+  v_amenity_id uuid;
+  v_category_id integer;
 
   -- Helper stay total for edge nights = 700; stored total differs (promo).
   -- overlap_priced = 200 → expect 630 * 200/700 = 180; even pro-rate = 252.
@@ -170,7 +185,25 @@ BEGIN
   )
   ON CONFLICT (id) DO UPDATE
     SET owner_id = EXCLUDED.owner_id,
-        active = true;
+        active = true,
+        pet_fee_amount = 5.00,
+        pet_fee_mode = 'per_night';
+
+  UPDATE public.campgrounds
+  SET pet_fee_amount = 5.00, pet_fee_mode = 'per_night'
+  WHERE id = v_park;
+
+  SELECT c.id INTO v_category_id FROM public.amenity_categories AS c ORDER BY c.id LIMIT 1;
+  INSERT INTO public.amenities (code, category_id)
+  VALUES ('PET FRIENDLY', v_category_id)
+  ON CONFLICT (code) DO NOTHING;
+  SELECT a.id INTO v_amenity_id
+  FROM public.amenities AS a
+  WHERE public.amenity_code_canonical_key(a.code) = 'PET_FRIENDLY'
+  LIMIT 1;
+  INSERT INTO public.campground_amenities (campground_id, amenity_id)
+  VALUES (v_park, v_amenity_id)
+  ON CONFLICT DO NOTHING;
 
   -- Mid-range: 02:00 UTC on Jun 15 → still Jun 14 in America/Vancouver.
   -- UTC date − 1 = Jun 14 → capacity 17. Session-TZ bug would yield 18.
@@ -292,6 +325,21 @@ BEGIN
   ON CONFLICT (id) DO UPDATE
     SET price_per_night_base = EXCLUDED.price_per_night_base,
         pricing_rules = EXCLUDED.pricing_rules,
+        driveway_type = EXCLUDED.driveway_type,
+        max_rig_length = EXCLUDED.max_rig_length;
+
+  -- Pet-fee edge stay (#165): snapshot must freeze the park pet fee.
+  INSERT INTO public.sites (
+    id, campground_id, name, site_type_id, price_per_night_base,
+    pricing_rules, max_guests, max_pets, driveway_type, max_rig_length, created_at
+  ) VALUES (
+    v_site_pet, v_park, 'Occ-Pet', v_site_type_id, 100,
+    v_child_rules, 6, 2, 'BACK_IN', 40, TIMESTAMPTZ '2026-01-01 00:00:00+00'
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET price_per_night_base = EXCLUDED.price_per_night_base,
+        pricing_rules = EXCLUDED.pricing_rules,
+        max_pets = EXCLUDED.max_pets,
         driveway_type = EXCLUDED.driveway_type,
         max_rig_length = EXCLUDED.max_rig_length;
 
@@ -492,6 +540,34 @@ BEGIN
         adult_count = EXCLUDED.adult_count,
         child_ages = EXCLUDED.child_ages,
         age_bands_snapshot = EXCLUDED.age_bands_snapshot,
+        price_base_snapshot = EXCLUDED.price_base_snapshot,
+        pricing_rules_snapshot = EXCLUDED.pricing_rules_snapshot;
+
+  INSERT INTO public.bookings (
+    id, user_id, site_id, check_in, check_out, total_price, status_id,
+    guest_count, pet_count, pet_fee_snapshot,
+    price_base_snapshot, pricing_rules_snapshot
+  ) VALUES (
+    v_pet_booking,
+    v_guest, v_site_pet,
+    DATE '2026-05-29', DATE '2026-06-02',
+    v_pet_edge_total, v_confirmed_id,
+    2, 2,
+    jsonb_build_object(
+      'pet_fee_amount', 5.00,
+      'pet_fee_mode', 'per_night',
+      'pet_fee_total', 40.00
+    ),
+    100.00, v_child_rules
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET check_in = EXCLUDED.check_in,
+        check_out = EXCLUDED.check_out,
+        total_price = EXCLUDED.total_price,
+        status_id = EXCLUDED.status_id,
+        guest_count = EXCLUDED.guest_count,
+        pet_count = EXCLUDED.pet_count,
+        pet_fee_snapshot = EXCLUDED.pet_fee_snapshot,
         price_base_snapshot = EXCLUDED.price_base_snapshot,
         pricing_rules_snapshot = EXCLUDED.pricing_rules_snapshot;
 
@@ -834,8 +910,8 @@ BEGIN
   SELECT count(*), count(DISTINCT o.site_id)
   INTO got_n, got_distinct
   FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o;
-  IF got_n IS DISTINCT FROM 11 OR got_distinct IS DISTINCT FROM 11 THEN
-    RAISE EXCEPTION 'want exactly 11 distinct site rows; got count=% distinct=%',
+  IF got_n IS DISTINCT FROM 12 OR got_distinct IS DISTINCT FROM 12 THEN
+    RAISE EXCEPTION 'want exactly 12 distinct site rows; got count=% distinct=%',
       got_n, got_distinct;
   END IF;
 
@@ -863,7 +939,19 @@ BEGIN
     RAISE EXCEPTION 'create_booking pricing_rules_snapshot want weekend 150 got %',
       v_snap_rules;
   END IF;
-  RAISE NOTICE 'ok create_booking snapshots base=% rules=%', v_snap_base, v_snap_rules;
+  SELECT b.pet_count, b.pet_fee_snapshot, b.total_price
+  INTO v_pet_count, v_pet_snap, got_rev
+  FROM public.bookings AS b
+  WHERE b.id = v_create_id;
+  IF v_pet_count IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'omitted p_pets must persist pet_count 0, got %', v_pet_count;
+  END IF;
+  IF got_rev IS DISTINCT FROM public.site_stay_total_price(
+       75, '{"weekend":{"amount":150}}'::jsonb, v_create_in, v_create_out, 2
+     ) THEN
+    RAISE EXCEPTION 'omitted p_pets must keep the prior stay total, got %', got_rev;
+  END IF;
+  RAISE NOTICE 'ok create_booking snapshots base=% rules=% pets=0', v_snap_base, v_snap_rules;
 
   -- Owner JWT again for freeze / NULL-fallback occupancy asserts.
   EXECUTE 'RESET ROLE';
@@ -1065,6 +1153,98 @@ BEGIN
     RAISE EXCEPTION 'create_booking child-fee total want helper stay got %', got_rev;
   END IF;
   RAISE NOTICE 'ok create_booking party snapshot total=%', got_rev;
+
+  -- (11) Pet-fee edge revenue uses the booking snapshot, not the live park fee.
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  SELECT o.revenue_confirmed
+  INTO got_rev
+  FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o
+  WHERE o.site_id = v_site_pet;
+  IF got_rev IS DISTINCT FROM v_pet_edge_expect THEN
+    RAISE EXCEPTION 'pet-fee edge revenue want % got %', v_pet_edge_expect, got_rev;
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  UPDATE public.campgrounds
+  SET pet_fee_amount = 40.00
+  WHERE id = v_park;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  SELECT o.revenue_confirmed
+  INTO got_rev
+  FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o
+  WHERE o.site_id = v_site_pet;
+  IF got_rev IS DISTINCT FROM v_pet_edge_expect THEN
+    RAISE EXCEPTION
+      'pet-fee revenue drifted after park fee edit: want % got %',
+      v_pet_edge_expect, got_rev;
+  END IF;
+  RAISE NOTICE 'ok pet-fee snapshot revenue=% after fee edit', got_rev;
+
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  UPDATE public.campgrounds
+  SET pet_fee_amount = 5.00, pet_fee_mode = 'per_night'
+  WHERE id = v_park;
+  -- Prior create_booking calls left open holds; the guest cap is 3.
+  UPDATE public.bookings
+  SET status_id = v_cancelled_id,
+      hold_expires_at = NULL,
+      updated_at = clock_timestamp()
+  WHERE user_id = v_guest
+    AND status_id = v_pending_id;
+  v_create_in := (timezone('utc', now()))::date + 35;
+  v_create_out := v_create_in + 2;
+  SELECT c.id, c.total_price
+  INTO v_pet_create_id, got_rev
+  FROM public.create_booking(
+    v_site_pet, v_create_in, v_create_out, v_guest, 2, NULL, NULL, 2
+  ) AS c;
+  IF v_pet_create_id IS NULL THEN
+    RAISE EXCEPTION 'create_booking pet path returned no row';
+  END IF;
+  SELECT b.pet_count, b.pet_fee_snapshot
+  INTO v_pet_count, v_pet_snap
+  FROM public.bookings AS b
+  WHERE b.id = v_pet_create_id;
+  IF v_pet_count IS DISTINCT FROM 2 THEN
+    RAISE EXCEPTION 'create_booking pet_count want 2 got %', v_pet_count;
+  END IF;
+  IF v_pet_snap ->> 'pet_fee_mode' IS DISTINCT FROM 'per_night'
+     OR (v_pet_snap ->> 'pet_fee_amount')::numeric IS DISTINCT FROM 5.00
+     OR (v_pet_snap ->> 'pet_fee_total')::numeric IS DISTINCT FROM 20.00 THEN
+    RAISE EXCEPTION 'create_booking pet_fee_snapshot want 5/night total 20 got %',
+      v_pet_snap;
+  END IF;
+  IF got_rev IS DISTINCT FROM (
+       public.site_stay_total_price(
+         100, v_child_rules, v_create_in, v_create_out, 2
+       ) + 20
+     ) THEN
+    RAISE EXCEPTION 'create_booking pet total want site stay + 20, got %', got_rev;
+  END IF;
+
+  UPDATE public.sites SET max_pets = 0 WHERE id = v_site_pet;
+  BEGIN
+    PERFORM public.create_booking(
+      v_site_pet, v_create_in + 7, v_create_out + 7, v_guest, 2, NULL, NULL, 1
+    );
+    RAISE EXCEPTION 'max_pets=0 must reject p_pets > 0';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS
+        err_state = RETURNED_SQLSTATE,
+        err_detail = PG_EXCEPTION_DETAIL;
+      IF err_detail IS DISTINCT FROM 'over_pet_capacity' THEN
+        RAISE EXCEPTION 'max_pets=0 want over_pet_capacity got % / %',
+          err_state, err_detail;
+      END IF;
+  END;
+  RAISE NOTICE 'ok create_booking pet snapshot total=%', got_rev;
 
   RAISE NOTICE
     'occupancy RPC smoke passed (mid/after/edge/grace/fallback/holds/snapshots + park_ops auth)';

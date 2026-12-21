@@ -1,0 +1,2152 @@
+-- Issue 165 slice 1: optional per-park pet fees, site max_pets, booking snapshots.
+-- Leave issue 165 open (slices 2–3 are separate). No search or booking UI.
+-- Do not apply this migration to the shared Supabase project from the agent.
+
+BEGIN;
+
+-- ---------------------------------------------------------------------------
+-- Schema
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE public.campgrounds
+  ADD COLUMN IF NOT EXISTS pet_fee_amount numeric(8, 2) NOT NULL DEFAULT 0;
+
+ALTER TABLE public.campgrounds
+  ADD COLUMN IF NOT EXISTS pet_fee_mode text NOT NULL DEFAULT 'per_night';
+
+ALTER TABLE public.campgrounds
+  DROP CONSTRAINT IF EXISTS campgrounds_pet_fee_amount_chk;
+ALTER TABLE public.campgrounds
+  ADD CONSTRAINT campgrounds_pet_fee_amount_chk
+  CHECK (pet_fee_amount >= 0 AND pet_fee_amount <> 'NaN'::numeric);
+
+ALTER TABLE public.campgrounds
+  DROP CONSTRAINT IF EXISTS campgrounds_pet_fee_mode_chk;
+ALTER TABLE public.campgrounds
+  ADD CONSTRAINT campgrounds_pet_fee_mode_chk
+  CHECK (pet_fee_mode IN ('per_night', 'per_stay'));
+
+COMMENT ON COLUMN public.campgrounds.pet_fee_amount IS
+  'Per-pet fee in campgrounds.currency (#165). 0 = no pet fee. CHECK rejects NaN.';
+
+COMMENT ON CONSTRAINT campgrounds_pet_fee_amount_chk ON public.campgrounds IS
+  'pet_fee_amount must be finite and non-negative (rejects NaN; matches commission_value).';
+COMMENT ON COLUMN public.campgrounds.pet_fee_mode IS
+  'Pet fee billing: per_night (amount * pets * nights) or per_stay (amount * pets).';
+
+-- Guest search helpers are SECURITY INVOKER and read these columns.
+GRANT SELECT (pet_fee_amount, pet_fee_mode) ON TABLE public.campgrounds TO anon, authenticated;
+
+ALTER TABLE public.sites
+  ADD COLUMN IF NOT EXISTS max_pets smallint;
+
+ALTER TABLE public.sites
+  DROP CONSTRAINT IF EXISTS sites_max_pets_range;
+ALTER TABLE public.sites
+  ADD CONSTRAINT sites_max_pets_range
+  CHECK (max_pets IS NULL OR (max_pets >= 0 AND max_pets <= 10));
+
+COMMENT ON COLUMN public.sites.max_pets IS
+  'Per-site pet cap (#165). NULL = no site cap when the park is pet-friendly. '
+  '0 disallows pets. 1..10 caps booking and search pet counts.';
+
+ALTER TABLE public.bookings
+  ADD COLUMN IF NOT EXISTS pet_count smallint NOT NULL DEFAULT 0;
+
+ALTER TABLE public.bookings
+  ADD COLUMN IF NOT EXISTS pet_fee_snapshot jsonb;
+
+ALTER TABLE public.bookings
+  DROP CONSTRAINT IF EXISTS bookings_pet_count_chk;
+ALTER TABLE public.bookings
+  ADD CONSTRAINT bookings_pet_count_chk
+  CHECK (pet_count >= 0);
+
+ALTER TABLE public.bookings
+  DROP CONSTRAINT IF EXISTS bookings_pet_fee_snapshot_object;
+ALTER TABLE public.bookings
+  ADD CONSTRAINT bookings_pet_fee_snapshot_object
+  CHECK (
+    pet_fee_snapshot IS NULL
+    OR (
+      jsonb_typeof(pet_fee_snapshot) = 'object'
+      AND pet_fee_snapshot ? 'pet_fee_amount'
+      AND pet_fee_snapshot ? 'pet_fee_mode'
+      AND pet_fee_snapshot ? 'pet_fee_total'
+    )
+  );
+
+COMMENT ON COLUMN public.bookings.pet_count IS
+  'Pets at create_booking (#165). 0 when pets were omitted.';
+COMMENT ON COLUMN public.bookings.pet_fee_snapshot IS
+  'Pet fee amount, mode, and computed total frozen at create_booking (#165). '
+  'Occupancy edge revenue uses this snapshot after a park edits its fee.';
+
+GRANT SELECT (
+  id,
+  user_id,
+  site_id,
+  check_in,
+  check_out,
+  nights,
+  total_price,
+  status_id,
+  hold_expires_at,
+  pending_since,
+  guest_count,
+  adult_count,
+  child_ages,
+  age_bands_snapshot,
+  pet_count,
+  pet_fee_snapshot,
+  created_at,
+  updated_at
+) ON TABLE public.bookings TO authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Pet helpers
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.normalize_pet_count(p_pets integer)
+RETURNS integer
+LANGUAGE sql
+IMMUTABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT CASE
+    WHEN p_pets IS NULL OR p_pets <= 0 THEN 0
+    WHEN p_pets > 20 THEN 21
+    ELSE p_pets
+  END;
+$$;
+
+COMMENT ON FUNCTION public.normalize_pet_count(integer) IS
+  'Search pet count. NULL, 0, or negative → 0 so omitted pets keep prior search. '
+  'Values above 20 clamp to 21 so pet-friendly and max_pets filters still apply.';
+
+REVOKE ALL ON FUNCTION public.normalize_pet_count(integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.normalize_pet_count(integer)
+  TO anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.campground_is_pet_friendly(p_campground_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.campground_amenities AS ca
+    JOIN public.amenities AS am ON am.id = ca.amenity_id
+    WHERE ca.campground_id = p_campground_id
+      AND public.amenity_code_canonical_key(am.code) = 'PET_FRIENDLY'
+  );
+$$;
+
+COMMENT ON FUNCTION public.campground_is_pet_friendly(uuid) IS
+  'True when the campground has the PET FRIENDLY amenity (#165).';
+
+REVOKE ALL ON FUNCTION public.campground_is_pet_friendly(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.campground_is_pet_friendly(uuid)
+  TO anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.stay_pet_fee_total(
+  p_pets integer,
+  p_amount numeric,
+  p_mode text,
+  p_nights integer
+)
+RETURNS numeric
+LANGUAGE sql
+IMMUTABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT CASE
+    WHEN public.normalize_pet_count(p_pets) = 0
+      OR coalesce(p_amount, 0) <= 0
+      OR p_nights IS NULL
+      OR p_nights < 1
+      THEN 0::numeric
+    WHEN coalesce(nullif(btrim(p_mode), ''), 'per_night') = 'per_stay'
+      THEN round(public.normalize_pet_count(p_pets) * p_amount, 2)
+    ELSE round(public.normalize_pet_count(p_pets) * p_amount * p_nights, 2)
+  END;
+$$;
+
+COMMENT ON FUNCTION public.stay_pet_fee_total(integer, numeric, text, integer) IS
+  'Pet fee for a stay: pets * amount * nights when per_night, else pets * amount.';
+
+REVOKE ALL ON FUNCTION public.stay_pet_fee_total(integer, numeric, text, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.stay_pet_fee_total(integer, numeric, text, integer)
+  TO anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- Pricing helpers: drop current signatures, recreate with defaulted pet args
+-- ---------------------------------------------------------------------------
+
+DROP FUNCTION IF EXISTS public.search_campgrounds(
+  text, text[], smallint[], boolean, boolean, boolean, text, numeric, text, text[],
+  numeric, text[], text, text, integer, date, date, integer, integer, smallint[]
+);
+DROP FUNCTION IF EXISTS public.search_campgrounds_near(
+  double precision, double precision, double precision, text, text[], smallint[],
+  boolean, boolean, boolean, text, numeric, text, text[], numeric, text[], text,
+  text, integer, date, date, integer, integer, smallint[]
+);
+DROP FUNCTION IF EXISTS public.create_booking(
+  uuid, date, date, uuid, integer, integer, smallint[]
+);
+DROP FUNCTION IF EXISTS public.campground_has_matching_site(
+  uuid, smallint[], text[], text, numeric, text, text[], numeric, date, date,
+  integer, integer, smallint[]
+);
+DROP FUNCTION IF EXISTS public.campground_matching_site_min_price(
+  uuid, smallint[], text[], text, numeric, text, text[], numeric, date, date,
+  integer, integer, smallint[]
+);
+DROP FUNCTION IF EXISTS public.site_effective_nightly_price(
+  numeric, jsonb, date, date, integer, integer, smallint[], jsonb
+);
+DROP FUNCTION IF EXISTS public.site_stay_total_price(
+  numeric, jsonb, date, date, integer, integer, smallint[], jsonb
+);
+DROP FUNCTION IF EXISTS public.site_price_for_night(
+  numeric, jsonb, date, integer, integer, smallint[], jsonb
+);
+
+
+CREATE FUNCTION public.site_price_for_night(
+  p_base numeric,
+  p_rules jsonb,
+  p_night date,
+  p_guests integer DEFAULT NULL,
+  p_adults integer DEFAULT NULL,
+  p_child_ages smallint[] DEFAULT NULL,
+  p_age_bands jsonb DEFAULT NULL,
+  p_pets integer DEFAULT NULL,
+  p_pet_fee_amount numeric DEFAULT NULL,
+  p_pet_fee_mode text DEFAULT NULL
+)
+RETURNS numeric
+LANGUAGE plpgsql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  v_price numeric;
+  v_md integer;
+  v_seasons jsonb;
+  v_item jsonb;
+  v_start text;
+  v_end text;
+  v_start_md integer;
+  v_end_md integer;
+  v_amount numeric;
+  v_mult numeric;
+  v_candidate numeric;
+  v_weekend jsonb;
+  v_iso_dow integer;
+  v_cap numeric := 100000;
+  v_surcharge numeric;
+  v_rules jsonb;
+BEGIN
+  IF p_base IS NULL OR p_base < 0 OR p_night IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  v_price := round(p_base, 2);
+  v_rules := p_rules;
+
+  IF v_rules IS NOT NULL
+     AND jsonb_typeof(v_rules) = 'object'
+     AND v_rules <> '{}'::jsonb THEN
+    v_md := (EXTRACT(MONTH FROM p_night)::integer * 100)
+      + EXTRACT(DAY FROM p_night)::integer;
+
+    IF (v_rules ? 'seasons')
+       AND jsonb_typeof(v_rules -> 'seasons') IS DISTINCT FROM 'null' THEN
+      v_seasons := v_rules -> 'seasons';
+    ELSE
+      v_seasons := v_rules -> 'season';
+    END IF;
+
+    IF v_seasons IS NOT NULL THEN
+      IF jsonb_typeof(v_seasons) = 'object' THEN
+        v_seasons := jsonb_build_array(v_seasons);
+      END IF;
+      IF jsonb_typeof(v_seasons) = 'array' THEN
+        FOR v_item IN SELECT value FROM jsonb_array_elements(v_seasons)
+        LOOP
+          IF jsonb_typeof(v_item) IS DISTINCT FROM 'object' THEN
+            CONTINUE;
+          END IF;
+          v_start := nullif(btrim(v_item ->> 'start'), '');
+          v_end := nullif(btrim(v_item ->> 'end'), '');
+          IF v_start IS NULL OR v_end IS NULL
+             OR v_start !~ '^\d{2}-\d{2}$'
+             OR v_end !~ '^\d{2}-\d{2}$' THEN
+            CONTINUE;
+          END IF;
+          BEGIN
+            PERFORM to_date('2000-' || v_start, 'YYYY-MM-DD');
+            PERFORM to_date('2000-' || v_end, 'YYYY-MM-DD');
+          EXCEPTION
+            WHEN others THEN
+              CONTINUE;
+          END;
+          v_start_md := (substring(v_start from 1 for 2)::integer * 100)
+            + substring(v_start from 4 for 2)::integer;
+          v_end_md := (substring(v_end from 1 for 2)::integer * 100)
+            + substring(v_end from 4 for 2)::integer;
+
+          IF NOT (
+            (v_md = 229 AND v_end_md = 228
+              AND (
+                (v_start_md <= v_end_md AND v_start_md <= 229)
+                OR v_start_md > v_end_md
+              ))
+            OR (v_start_md <= v_end_md AND v_md BETWEEN v_start_md AND v_end_md)
+            OR (v_start_md > v_end_md
+                AND (v_md >= v_start_md OR v_md <= v_end_md))
+          ) THEN
+            CONTINUE;
+          END IF;
+
+          v_amount := NULL;
+          v_mult := NULL;
+          BEGIN
+            v_amount := NULLIF(v_item ->> 'amount', '')::numeric;
+          EXCEPTION
+            WHEN others THEN
+              v_amount := NULL;
+          END;
+          BEGIN
+            v_mult := NULLIF(v_item ->> 'multiplier', '')::numeric;
+          EXCEPTION
+            WHEN others THEN
+              v_mult := NULL;
+          END;
+
+          IF (v_amount IS NULL OR v_amount <= 0)
+             AND (v_mult IS NULL OR v_mult <= 0) THEN
+            CONTINUE;
+          END IF;
+
+          IF v_amount IS NOT NULL AND v_amount > 0 THEN
+            v_candidate := round(v_amount, 2);
+          ELSE
+            v_candidate := round(v_price * v_mult, 2);
+          END IF;
+
+          IF v_candidate > 0 AND v_candidate <= v_cap THEN
+            v_price := v_candidate;
+            EXIT;
+          END IF;
+        END LOOP;
+      END IF;
+    END IF;
+
+    v_weekend := v_rules -> 'weekend';
+    IF v_weekend IS NOT NULL AND jsonb_typeof(v_weekend) = 'object' THEN
+      v_iso_dow := EXTRACT(ISODOW FROM p_night)::integer;
+      IF v_iso_dow IN (5, 6) THEN
+        v_amount := NULL;
+        v_mult := NULL;
+        BEGIN
+          v_amount := NULLIF(v_weekend ->> 'amount', '')::numeric;
+        EXCEPTION
+          WHEN others THEN
+            v_amount := NULL;
+        END;
+        BEGIN
+          v_mult := NULLIF(v_weekend ->> 'multiplier', '')::numeric;
+        EXCEPTION
+          WHEN others THEN
+            v_mult := NULL;
+        END;
+        IF v_amount IS NOT NULL AND v_amount > 0 THEN
+          v_candidate := round(v_amount, 2);
+        ELSIF v_mult IS NOT NULL AND v_mult > 0 THEN
+          v_candidate := round(v_price * v_mult, 2);
+        ELSE
+          v_candidate := NULL;
+        END IF;
+        IF v_candidate IS NOT NULL
+           AND v_candidate > 0
+           AND v_candidate <= v_cap THEN
+          v_price := v_candidate;
+        END IF;
+      END IF;
+    END IF;
+  END IF;
+
+  -- Party surcharge applies even when pricing_rules is empty (child band fees).
+  v_surcharge := public.site_party_nightly_surcharge(
+    coalesce(v_rules, '{}'::jsonb),
+    p_guests,
+    p_adults,
+    p_child_ages,
+    p_age_bands
+  );
+  IF v_surcharge > 0 THEN
+    v_candidate := round(v_price + v_surcharge, 2);
+    IF v_candidate > v_cap THEN
+      v_candidate := v_cap;
+    END IF;
+    IF v_candidate > 0 THEN
+      v_price := v_candidate;
+    END IF;
+  END IF;
+
+
+  -- Per-night pet fee. per_stay is applied once on the stay total.
+  IF public.normalize_pet_count(p_pets) > 0
+     AND coalesce(nullif(btrim(p_pet_fee_mode), ''), 'per_night') = 'per_night'
+     AND coalesce(p_pet_fee_amount, 0) > 0 THEN
+    v_candidate := round(
+      v_price + (public.normalize_pet_count(p_pets) * p_pet_fee_amount),
+      2
+    );
+    IF v_candidate > v_cap THEN
+      v_candidate := v_cap;
+    END IF;
+    IF v_candidate > 0 THEN
+      v_price := v_candidate;
+    END IF;
+  END IF;
+
+  RETURN v_price;
+END;
+$$;
+
+COMMENT ON FUNCTION public.site_price_for_night(
+  numeric, jsonb, date, integer, integer, smallint[], jsonb, integer, numeric, text
+) IS
+  'Nightly price from base + weekend/season + party surcharge. '
+  'p_adults/p_child_ages defaulted; legacy p_guests treats everyone as adults. '
+  'p_age_bands NULL or [] keeps no-bands fallback. '
+  'Defaulted p_pets adds per_night pet fees; omitted or zero pets leave the nightly unchanged.';
+
+REVOKE ALL ON FUNCTION public.site_price_for_night(
+  numeric, jsonb, date, integer, integer, smallint[], jsonb, integer, numeric, text
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.site_price_for_night(
+  numeric, jsonb, date, integer, integer, smallint[], jsonb, integer, numeric, text
+) TO anon, authenticated, service_role;
+
+CREATE FUNCTION public.site_stay_total_price(
+  p_base numeric,
+  p_rules jsonb,
+  p_check_in date,
+  p_check_out date,
+  p_guests integer DEFAULT NULL,
+  p_adults integer DEFAULT NULL,
+  p_child_ages smallint[] DEFAULT NULL,
+  p_age_bands jsonb DEFAULT NULL,
+  p_pets integer DEFAULT NULL,
+  p_pet_fee_amount numeric DEFAULT NULL,
+  p_pet_fee_mode text DEFAULT NULL
+)
+RETURNS numeric
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT CASE
+    WHEN p_base IS NULL OR p_base < 0
+      OR p_check_in IS NULL OR p_check_out IS NULL
+      OR p_check_out <= p_check_in
+      OR (p_check_out - p_check_in) > public.booking_max_nights()
+      THEN NULL
+    ELSE (
+      SELECT round(
+        sum(public.site_price_for_night(
+          p_base, p_rules, d::date, p_guests, p_adults, p_child_ages, p_age_bands,
+          p_pets, p_pet_fee_amount, p_pet_fee_mode
+        ))
+        + CASE
+            WHEN public.normalize_pet_count(p_pets) > 0
+             AND coalesce(nullif(btrim(p_pet_fee_mode), ''), 'per_night') = 'per_stay'
+             AND coalesce(p_pet_fee_amount, 0) > 0
+            THEN public.normalize_pet_count(p_pets) * p_pet_fee_amount
+            ELSE 0
+          END,
+        2
+      )
+      FROM generate_series(p_check_in, p_check_out - 1, interval '1 day') AS d
+    )
+  END;
+$$;
+
+COMMENT ON FUNCTION public.site_stay_total_price(
+  numeric, jsonb, date, date, integer, integer, smallint[], jsonb, integer, numeric, text
+) IS
+  'Sum of site_price_for_night over half-open [check_in, check_out). '
+  'Optional party args. Defaulted p_pets adds per_night fees per night and '
+  'per_stay fees once. Occupancy reprices booking snapshots through this helper.';
+
+REVOKE ALL ON FUNCTION public.site_stay_total_price(
+  numeric, jsonb, date, date, integer, integer, smallint[], jsonb, integer, numeric, text
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.site_stay_total_price(
+  numeric, jsonb, date, date, integer, integer, smallint[], jsonb, integer, numeric, text
+) TO anon, authenticated, service_role;
+
+CREATE FUNCTION public.site_effective_nightly_price(
+  p_base numeric,
+  p_rules jsonb,
+  p_check_in date DEFAULT NULL,
+  p_check_out date DEFAULT NULL,
+  p_guests integer DEFAULT NULL,
+  p_adults integer DEFAULT NULL,
+  p_child_ages smallint[] DEFAULT NULL,
+  p_age_bands jsonb DEFAULT NULL,
+  p_pets integer DEFAULT NULL,
+  p_pet_fee_amount numeric DEFAULT NULL,
+  p_pet_fee_mode text DEFAULT NULL
+)
+RETURNS numeric
+LANGUAGE plpgsql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  v_price numeric;
+  v_surcharge numeric;
+  v_candidate numeric;
+  v_cap numeric := 100000;
+  v_nights integer;
+  v_total numeric;
+BEGIN
+  IF p_base IS NULL OR p_base < 0 THEN
+    RETURN NULL;
+  END IF;
+
+  IF p_check_in IS NULL AND p_check_out IS NULL THEN
+    v_price := round(p_base, 2);
+    v_surcharge := public.site_party_nightly_surcharge(
+      coalesce(p_rules, '{}'::jsonb),
+      p_guests,
+      p_adults,
+      p_child_ages,
+      p_age_bands
+    );
+    IF v_surcharge > 0 THEN
+      v_candidate := round(v_price + v_surcharge, 2);
+      IF v_candidate > v_cap THEN
+        v_candidate := v_cap;
+      END IF;
+      IF v_candidate > 0 THEN
+        v_price := v_candidate;
+      END IF;
+    END IF;
+    -- Undated cards have no night count. per_night adds the nightly pet fee;
+    -- per_stay adds the stay fee onto the nightly estimate so price sort includes it.
+    IF public.normalize_pet_count(p_pets) > 0
+       AND coalesce(p_pet_fee_amount, 0) > 0 THEN
+      v_candidate := round(
+        v_price + (public.normalize_pet_count(p_pets) * p_pet_fee_amount),
+        2
+      );
+      IF v_candidate > v_cap THEN
+        v_candidate := v_cap;
+      END IF;
+      IF v_candidate > 0 THEN
+        v_price := v_candidate;
+      END IF;
+    END IF;
+    RETURN v_price;
+  END IF;
+
+  IF p_check_in IS NULL OR p_check_out IS NULL OR p_check_out <= p_check_in
+     OR (p_check_out - p_check_in) > public.booking_max_nights() THEN
+    RETURN NULL;
+  END IF;
+
+  v_nights := (p_check_out - p_check_in);
+  v_total := public.site_stay_total_price(
+    p_base, p_rules, p_check_in, p_check_out,
+    p_guests, p_adults, p_child_ages, p_age_bands,
+    p_pets, p_pet_fee_amount, p_pet_fee_mode
+  );
+  IF v_total IS NULL OR v_nights < 1 THEN
+    RETURN NULL;
+  END IF;
+  RETURN round(v_total / v_nights, 2);
+END;
+$$;
+
+COMMENT ON FUNCTION public.site_effective_nightly_price(
+  numeric, jsonb, date, date, integer, integer, smallint[], jsonb, integer, numeric, text
+) IS
+  'Average nightly for stay window; undated = base + party surcharge + pet fee. '
+  'Omitted or zero p_pets leaves the estimate unchanged.';
+
+REVOKE ALL ON FUNCTION public.site_effective_nightly_price(
+  numeric, jsonb, date, date, integer, integer, smallint[], jsonb, integer, numeric, text
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.site_effective_nightly_price(
+  numeric, jsonb, date, date, integer, integer, smallint[], jsonb, integer, numeric, text
+) TO anon, authenticated, service_role;
+
+CREATE FUNCTION public.campground_matching_site_min_price(
+  p_campground_id uuid,
+  p_amps_filter smallint[],
+  p_required_codes text[],
+  p_driveway_filter text,
+  p_min_rig numeric,
+  p_stay_kind text,
+  p_site_types text[] DEFAULT ARRAY[]::text[],
+  p_max_price numeric DEFAULT NULL,
+  p_check_in date DEFAULT NULL,
+  p_check_out date DEFAULT NULL,
+  p_guests integer DEFAULT NULL,
+  p_adults integer DEFAULT NULL,
+  p_child_ages smallint[] DEFAULT NULL,
+  p_pets integer DEFAULT NULL
+)
+RETURNS numeric
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT min(priced.effective)
+  FROM (
+    SELECT
+      public.site_effective_nightly_price(
+        s.price_per_night_base,
+        s.pricing_rules,
+        p_check_in,
+        p_check_out,
+        p_guests,
+        p_adults,
+        p_child_ages,
+        party.bands,
+        p_pets,
+        c.pet_fee_amount,
+        c.pet_fee_mode
+      ) AS effective
+    FROM (
+      SELECT public.campground_age_bands_snapshot(p_campground_id) AS bands
+    ) AS snap
+    CROSS JOIN LATERAL (
+      SELECT
+        snap.bands,
+        public.stay_party_capacity_count(
+          p_guests, p_adults, p_child_ages, snap.bands
+        ) AS capacity_count
+    ) AS party
+    CROSS JOIN public.sites AS s
+    JOIN public.campgrounds AS c ON c.id = s.campground_id
+    JOIN public.site_types AS st ON st.id = s.site_type_id
+    WHERE s.campground_id = p_campground_id
+      AND (
+        public.normalize_pet_count(p_pets) = 0
+        OR (
+          public.campground_is_pet_friendly(p_campground_id)
+          AND (
+            s.max_pets IS NULL
+            OR s.max_pets >= public.normalize_pet_count(p_pets)
+          )
+        )
+      )
+      AND (
+        cardinality(p_amps_filter) = 0
+        OR (
+          (0 = ANY (p_amps_filter) AND cardinality(s.electricity_amps) = 0)
+          OR (
+            s.electricity_amps
+            && array_remove(p_amps_filter, 0::smallint)
+          )
+        )
+      )
+      AND (
+        cardinality(p_required_codes) = 0
+        OR (
+          SELECT count(DISTINCT am.code)
+          FROM public.site_amenities AS sa
+          JOIN public.amenities AS am ON am.id = sa.amenity_id
+          WHERE sa.site_id = s.id
+            AND am.code = ANY (p_required_codes)
+        ) = cardinality(p_required_codes)
+      )
+      AND (
+        p_driveway_filter IS NULL
+        OR s.driveway_type = p_driveway_filter
+      )
+      AND (
+        p_min_rig IS NULL
+        OR (
+          s.max_rig_length IS NOT NULL
+          AND s.max_rig_length >= p_min_rig
+        )
+      )
+      AND (
+        p_stay_kind IS NULL
+        OR (
+          p_stay_kind = 'lodging'
+          AND st.is_lodging
+        )
+        OR (
+          p_stay_kind = 'camping'
+          AND NOT st.is_lodging
+        )
+      )
+      AND (
+        p_site_types IS NOT NULL
+        AND (
+          cardinality(p_site_types) = 0
+          OR st.code = ANY (p_site_types)
+        )
+      )
+      AND (
+        party.capacity_count IS NULL
+        OR s.max_guests >= party.capacity_count
+      )
+      AND (
+        p_check_in IS NULL
+        OR p_check_out IS NULL
+        OR (
+          (p_check_out - p_check_in)
+            >= GREATEST(coalesce(s.min_stay_nights, 1), 1)
+          AND search_private.site_stay_is_free(s.id, p_check_in, p_check_out)
+        )
+      )
+  ) AS priced
+  WHERE priced.effective IS NOT NULL
+    AND (
+      p_max_price IS NULL
+      OR priced.effective <= p_max_price
+    );
+$$;
+
+COMMENT ON FUNCTION public.campground_matching_site_min_price(
+  uuid, smallint[], text[], text, numeric, text, text[], numeric, date, date,
+  integer, integer, smallint[], integer
+) IS
+  'MIN effective nightly over matching sites. Capacity uses counts_toward_capacity '
+  'when the park has age bands; otherwise every guest counts. '
+  'p_pets > 0 requires a pet-friendly park and sites.max_pets IS NULL OR max_pets >= p_pets, '
+  'and includes the park pet fee in the nightly estimate. Omitted or zero pets skip that filter.';
+
+REVOKE ALL ON FUNCTION public.campground_matching_site_min_price(
+  uuid, smallint[], text[], text, numeric, text, text[], numeric, date, date,
+  integer, integer, smallint[], integer
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.campground_matching_site_min_price(
+  uuid, smallint[], text[], text, numeric, text, text[], numeric, date, date,
+  integer, integer, smallint[], integer
+) TO anon, authenticated, service_role;
+
+CREATE FUNCTION public.campground_has_matching_site(
+  p_campground_id uuid,
+  p_amps_filter smallint[],
+  p_required_codes text[],
+  p_driveway_filter text,
+  p_min_rig numeric,
+  p_stay_kind text,
+  p_site_types text[] DEFAULT ARRAY[]::text[],
+  p_max_price numeric DEFAULT NULL,
+  p_check_in date DEFAULT NULL,
+  p_check_out date DEFAULT NULL,
+  p_guests integer DEFAULT NULL,
+  p_adults integer DEFAULT NULL,
+  p_child_ages smallint[] DEFAULT NULL,
+  p_pets integer DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT public.campground_matching_site_min_price(
+    p_campground_id,
+    p_amps_filter,
+    p_required_codes,
+    p_driveway_filter,
+    p_min_rig,
+    p_stay_kind,
+    p_site_types,
+    p_max_price,
+    p_check_in,
+    p_check_out,
+    p_guests,
+    p_adults,
+    p_child_ages,
+    p_pets
+  ) IS NOT NULL;
+$$;
+
+REVOKE ALL ON FUNCTION public.campground_has_matching_site(
+  uuid, smallint[], text[], text, numeric, text, text[], numeric, date, date,
+  integer, integer, smallint[], integer
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.campground_has_matching_site(
+  uuid, smallint[], text[], text, numeric, text, text[], numeric, date, date,
+  integer, integer, smallint[], integer
+) TO anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- Search RPCs (single signature; old overloads dropped)
+-- ---------------------------------------------------------------------------
+
+CREATE FUNCTION public.search_campgrounds(q text DEFAULT NULL::text, province_aliases text[] DEFAULT NULL::text[], require_amps smallint[] DEFAULT NULL::smallint[], require_water boolean DEFAULT false, require_sewer boolean DEFAULT false, require_dump_station boolean DEFAULT false, require_driveway_type text DEFAULT NULL::text, min_rig_length numeric DEFAULT NULL::numeric, stay_kind text DEFAULT NULL::text, require_site_types text[] DEFAULT NULL::text[], max_price numeric DEFAULT NULL::numeric, require_amenity_codes text[] DEFAULT NULL::text[], filter_currency text DEFAULT NULL::text, sort_key text DEFAULT 'name'::text, result_limit integer DEFAULT 200, check_in date DEFAULT NULL::date, check_out date DEFAULT NULL::date, guest_count integer DEFAULT NULL::integer, p_adults integer DEFAULT NULL::integer, p_child_ages smallint[] DEFAULT NULL::smallint[], p_pets integer DEFAULT NULL::integer)
+
+RETURNS TABLE(
+  id uuid,
+  name text,
+  description text,
+  address text,
+  city text,
+  province text,
+  country text,
+  website text,
+  phone text,
+  latitude double precision,
+  longitude double precision,
+  min_price_per_night numeric,
+  price_currency text,
+  cover_photo text,
+  average_rating numeric,
+  review_count integer
+)
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $$
+DECLARE
+  v_sort text;
+  v_limit integer;
+  v_party_ok boolean;
+  v_party_set boolean;
+  v_adults integer;
+  v_child_ages smallint[];
+  v_guest_total integer;
+  v_pets integer;
+BEGIN
+  PERFORM public.campground_search_prepare();
+
+  SELECT p.ok, p.party_set, p.adults, p.child_ages, p.guest_total
+  INTO v_party_ok, v_party_set, v_adults, v_child_ages, v_guest_total
+  FROM public.normalize_stay_party(guest_count, p_adults, p_child_ages) AS p;
+  -- Invalid party fails closed (same as out-of-range guest_count): ignore it.
+  IF v_party_ok IS NOT TRUE THEN
+    v_party_set := false;
+    v_adults := NULL;
+    v_child_ages := NULL;
+    v_guest_total := NULL;
+  END IF;
+
+  -- Omitted, zero, or out-of-range pets keep today's search (no pet filter or fee).
+  v_pets := public.normalize_pet_count(p_pets);
+
+  v_sort := CASE
+    WHEN lower(btrim(coalesce(sort_key, 'name'))) IN (
+      'name', 'name-desc', 'city', 'province', 'price', 'price-desc', 'rating'
+    ) THEN lower(btrim(sort_key))
+    ELSE 'name'
+  END;
+  v_limit := least(greatest(coalesce(result_limit, 200), 1), 500);
+
+  RETURN QUERY
+  WITH params AS (
+    SELECT
+      nullif(left(btrim(coalesce(q, '')), 100), '') AS q_raw,
+      nullif(
+        replace(
+          replace(
+            replace(
+              left(btrim(coalesce(q, '')), 100),
+              chr(92),
+              chr(92) || chr(92)
+            ),
+            '%',
+            chr(92) || '%'
+          ),
+          '_',
+          chr(92) || '_'
+        ),
+        ''
+      ) AS q_pat,
+      CASE
+        WHEN province_aliases IS NULL THEN NULL
+        WHEN cardinality(province_aliases) = 0 THEN ARRAY[]::text[]
+        WHEN cardinality(province_aliases) > 32 THEN ARRAY[]::text[]
+        ELSE coalesce(
+          (
+            SELECT array_agg(lower(btrim(a)))
+            FROM unnest(province_aliases) AS a
+            WHERE btrim(a) <> ''
+              AND char_length(btrim(a)) <= 100
+          ),
+          ARRAY[]::text[]
+        )
+      END AS province_aliases_norm,
+      n.amps_filter,
+      n.required_codes,
+      coalesce(require_dump_station, false) AS require_dump,
+      public.normalize_guest_amenity_ids(require_amenity_codes) AS amenity_ids,
+      n.driveway_filter,
+      n.min_rig,
+      n.stay_kind_norm,
+      n.site_types_filter,
+      n.max_price_norm,
+      n.check_in_norm,
+      n.check_out_norm,
+      n.guest_count_norm,
+      (n.has_site_filters OR v_party_set OR v_pets > 0) AS has_site_filters,
+      (v_sort IN ('price', 'price-desc')) AS price_sort,
+      -- Scope only when max_price is set (price sort alone must not hide parks).
+      -- Missing → CAD; unknown → '' (matches no listing currency).
+      CASE
+        WHEN n.max_price_norm IS NULL THEN NULL
+        WHEN public.normalize_listing_currency(search_campgrounds.filter_currency)
+          IS NOT NULL
+          THEN public.normalize_listing_currency(search_campgrounds.filter_currency)
+        WHEN search_campgrounds.filter_currency IS NULL
+          OR btrim(coalesce(search_campgrounds.filter_currency, '')) = ''
+          THEN 'CAD'
+        ELSE ''
+      END AS price_currency_norm,
+      -- Preferred currency for price-sort grouping only (not a filter): selected or CAD.
+      coalesce(
+        public.normalize_listing_currency(search_campgrounds.filter_currency),
+        'CAD'
+      ) AS sort_currency_pref
+    FROM public.normalize_campground_site_filter_params(
+      require_amps,
+      require_water,
+      require_sewer,
+      require_driveway_type,
+      min_rig_length,
+      stay_kind,
+      require_site_types,
+      max_price,
+      check_in,
+      check_out,
+      v_guest_total
+    ) AS n
+  ),
+  base AS (
+    SELECT
+      c.id,
+      c.name,
+      c.description,
+      c.address,
+      c.city,
+      c.province,
+      c.country,
+      c.currency,
+      c.website,
+      c.phone,
+      c.cover_photo,
+      CASE
+        WHEN c.location IS NULL THEN NULL
+        ELSE public.st_y(c.location::public.geometry)
+      END AS latitude,
+      CASE
+        WHEN c.location IS NULL THEN NULL
+        ELSE public.st_x(c.location::public.geometry)
+      END AS longitude,
+      p.amps_filter,
+      p.required_codes,
+      p.driveway_filter,
+      p.min_rig,
+      p.stay_kind_norm,
+      p.site_types_filter,
+      p.max_price_norm,
+      p.check_in_norm,
+      p.check_out_norm,
+      p.guest_count_norm,
+      p.has_site_filters,
+      p.price_sort,
+      p.sort_currency_pref
+    FROM public.campgrounds AS c
+    CROSS JOIN params AS p
+    WHERE c.active = true
+      AND public.campground_text_matches(c.name, c.city, c.province, p.q_pat, p.q_raw)
+      AND (
+        p.province_aliases_norm IS NULL
+        OR lower(btrim(c.province)) = ANY (p.province_aliases_norm)
+      )
+      AND (
+        p.price_currency_norm IS NULL
+        OR c.currency = p.price_currency_norm
+      )
+      AND (
+        NOT p.require_dump
+        OR EXISTS (
+          SELECT 1
+          FROM public.campground_amenities AS ca
+          JOIN public.amenities AS am ON am.id = ca.amenity_id
+          WHERE ca.campground_id = c.id
+            AND am.code = 'DUMP_STATION'
+        )
+      )
+      AND (
+        p.amenity_ids IS NOT NULL
+        AND (
+          cardinality(p.amenity_ids) = 0
+          OR (
+            SELECT count(*)::int
+            FROM public.campground_amenities AS ca
+            WHERE ca.campground_id = c.id
+              AND ca.amenity_id = ANY (p.amenity_ids)
+          ) = cardinality(p.amenity_ids)
+        )
+      )
+  ),
+  priced AS (
+    SELECT
+      b.*,
+      CASE
+        WHEN b.has_site_filters OR b.price_sort THEN
+          public.campground_matching_site_min_price(
+            b.id,
+            b.amps_filter,
+            b.required_codes,
+            b.driveway_filter,
+            b.min_rig,
+            b.stay_kind_norm,
+            b.site_types_filter,
+            b.max_price_norm,
+            b.check_in_norm,
+            b.check_out_norm,
+            b.guest_count_norm,
+            CASE WHEN v_party_set THEN v_adults ELSE NULL END,
+            CASE WHEN v_party_set THEN v_child_ages ELSE NULL END,
+            CASE WHEN v_pets > 0 THEN v_pets ELSE NULL END
+          )
+        ELSE NULL
+      END AS min_price_early
+    FROM base AS b
+  ),
+  rating_stats AS (
+    -- Early join only for sort_key=rating (ORDER BY). Card OUT columns come from
+    -- LATERAL on the limited set when not sorting by rating (perf follow-up).
+    SELECT
+      rs.campground_id,
+      rs.average_rating,
+      rs.review_count
+    FROM public.v_campground_review_stats AS rs
+    WHERE v_sort = 'rating'
+  ),
+  filtered AS (
+    SELECT
+      pr.*,
+      s.average_rating,
+      s.review_count
+    FROM priced AS pr
+    LEFT JOIN rating_stats AS s
+      ON s.campground_id = pr.id
+    WHERE NOT pr.has_site_filters
+      OR pr.min_price_early IS NOT NULL
+  ),
+  limited AS (
+    SELECT *
+    FROM (
+      SELECT
+        f.*,
+        row_number() OVER (
+          ORDER BY
+            -- Preferred currency first so LIMIT cannot starve other currencies (#51).
+            CASE
+              WHEN v_sort IN ('price', 'price-desc')
+                THEN (f.currency IS DISTINCT FROM f.sort_currency_pref)::int
+            END ASC,
+            CASE WHEN v_sort = 'price' THEN f.min_price_early END ASC NULLS LAST,
+            CASE WHEN v_sort = 'price-desc' THEN f.min_price_early END DESC NULLS LAST,
+            -- A26: plain average intentional MVP; review_count secondary only (no Bayesian).
+            CASE WHEN v_sort = 'rating' THEN f.average_rating END DESC NULLS LAST,
+            CASE WHEN v_sort = 'rating' THEN f.review_count END DESC NULLS LAST,
+            CASE WHEN v_sort = 'city' THEN lower(coalesce(f.city, '')) END ASC NULLS LAST,
+            CASE WHEN v_sort = 'province' THEN lower(coalesce(f.province, '')) END ASC NULLS LAST,
+            CASE WHEN v_sort = 'name-desc' THEN lower(f.name) END DESC NULLS LAST,
+            lower(f.name) ASC,
+            f.id ASC
+        ) AS sort_rank
+      FROM filtered AS f
+    ) AS ranked
+    WHERE sort_rank <= v_limit
+  )
+  SELECT
+    l.id,
+    l.name,
+    l.description,
+    l.address,
+    l.city,
+    l.province,
+    l.country,
+    l.website,
+    l.phone,
+    l.latitude,
+    l.longitude,
+    coalesce(
+      l.min_price_early,
+      public.campground_matching_site_min_price(
+        l.id,
+        ARRAY[]::smallint[],
+        ARRAY[]::text[],
+        NULL,
+        NULL,
+        NULL,
+        ARRAY[]::text[],
+        NULL,
+        NULL,
+        NULL,
+        l.guest_count_norm,
+        CASE WHEN v_party_set THEN v_adults ELSE NULL END,
+        CASE WHEN v_party_set THEN v_child_ages ELSE NULL END,
+        CASE WHEN v_pets > 0 THEN v_pets ELSE NULL END
+      )
+    ) AS min_price_per_night,
+    l.currency AS price_currency,
+    l.cover_photo,
+    CASE
+      WHEN v_sort = 'rating' THEN l.average_rating
+      ELSE card.average_rating
+    END AS average_rating,
+    CASE
+      WHEN v_sort = 'rating' THEN coalesce(l.review_count, 0)
+      ELSE coalesce(card.review_count, 0)
+    END AS review_count
+  FROM limited AS l
+  LEFT JOIN LATERAL (
+    SELECT
+      count(*)::integer AS review_count,
+      round(avg(r.rating)::numeric, 2) AS average_rating
+    FROM public.campground_reviews AS r
+    WHERE v_sort <> 'rating'
+      AND r.campground_id = l.id
+      AND r.hidden_at IS NULL
+      AND r.booking_confirmed
+  ) AS card ON true
+  ORDER BY l.sort_rank;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.search_campgrounds(
+  text, text[], smallint[], boolean, boolean, boolean, text, numeric, text, text[],
+  numeric, text[], text, text, integer, date, date, integer, integer, smallint[], integer
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.search_campgrounds(
+  text, text[], smallint[], boolean, boolean, boolean, text, numeric, text, text[],
+  numeric, text[], text, text, integer, date, date, integer, integer, smallint[], integer
+) TO authenticated, anon;
+REVOKE ALL ON FUNCTION public.search_campgrounds(
+  text, text[], smallint[], boolean, boolean, boolean, text, numeric, text, text[],
+  numeric, text[], text, text, integer, date, date, integer, integer, smallint[], integer
+) FROM service_role;
+
+COMMENT ON FUNCTION public.search_campgrounds(
+  text, text[], smallint[], boolean, boolean, boolean, text, numeric, text, text[],
+  numeric, text[], text, text, integer, date, date, integer, integer, smallint[], integer
+) IS
+  'Guest campground search. Optional p_adults/p_child_ages price and capacity-filter '
+  'per park age bands; legacy guest_count treats everyone as adults. '
+  'Optional p_pets filters max_pets and adds the park pet fee. Omitted or zero pets keep prior search. '
+  'EXECUTE anon/authenticated only.';
+
+CREATE FUNCTION public.search_campgrounds_near(lat double precision, lng double precision, radius_m double precision, q text DEFAULT NULL::text, province_aliases text[] DEFAULT NULL::text[], require_amps smallint[] DEFAULT NULL::smallint[], require_water boolean DEFAULT false, require_sewer boolean DEFAULT false, require_dump_station boolean DEFAULT false, require_driveway_type text DEFAULT NULL::text, min_rig_length numeric DEFAULT NULL::numeric, stay_kind text DEFAULT NULL::text, require_site_types text[] DEFAULT NULL::text[], max_price numeric DEFAULT NULL::numeric, require_amenity_codes text[] DEFAULT NULL::text[], filter_currency text DEFAULT NULL::text, sort_key text DEFAULT 'distance'::text, result_limit integer DEFAULT 200, check_in date DEFAULT NULL::date, check_out date DEFAULT NULL::date, guest_count integer DEFAULT NULL::integer, p_adults integer DEFAULT NULL::integer, p_child_ages smallint[] DEFAULT NULL::smallint[], p_pets integer DEFAULT NULL::integer)
+
+RETURNS TABLE(
+  id uuid,
+  name text,
+  description text,
+  address text,
+  city text,
+  province text,
+  country text,
+  website text,
+  phone text,
+  latitude double precision,
+  longitude double precision,
+  distance_m double precision,
+  min_price_per_night numeric,
+  price_currency text,
+  cover_photo text,
+  average_rating numeric,
+  review_count integer
+)
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $$
+DECLARE
+  v_sort text;
+  v_limit integer;
+  v_party_ok boolean;
+  v_party_set boolean;
+  v_adults integer;
+  v_child_ages smallint[];
+  v_guest_total integer;
+  v_pets integer;
+BEGIN
+  PERFORM public.campground_search_prepare();
+
+  SELECT p.ok, p.party_set, p.adults, p.child_ages, p.guest_total
+  INTO v_party_ok, v_party_set, v_adults, v_child_ages, v_guest_total
+  FROM public.normalize_stay_party(search_campgrounds_near.guest_count, p_adults, p_child_ages) AS p;
+  -- Invalid party fails closed (same as out-of-range guest_count): ignore it.
+  IF v_party_ok IS NOT TRUE THEN
+    v_party_set := false;
+    v_adults := NULL;
+    v_child_ages := NULL;
+    v_guest_total := NULL;
+  END IF;
+
+  -- Omitted, zero, or out-of-range pets keep today's search (no pet filter or fee).
+  v_pets := public.normalize_pet_count(p_pets);
+
+  v_sort := CASE
+    WHEN lower(btrim(coalesce(sort_key, 'distance'))) IN (
+      'distance', 'name', 'name-desc', 'city', 'province', 'price', 'price-desc', 'rating'
+    ) THEN lower(btrim(coalesce(sort_key, 'distance')))
+    ELSE 'distance'
+  END;
+  v_limit := least(greatest(coalesce(result_limit, 200), 1), 500);
+
+  RETURN QUERY
+  WITH params AS (
+    SELECT
+      search_campgrounds_near.lat AS lat,
+      search_campgrounds_near.lng AS lng,
+      search_campgrounds_near.radius_m AS radius_raw,
+      nullif(left(btrim(coalesce(search_campgrounds_near.q, '')), 100), '') AS q_raw,
+      nullif(
+        replace(
+          replace(
+            replace(
+              left(btrim(coalesce(search_campgrounds_near.q, '')), 100),
+              chr(92),
+              chr(92) || chr(92)
+            ),
+            '%',
+            chr(92) || '%'
+          ),
+          '_',
+          chr(92) || '_'
+        ),
+        ''
+      ) AS q_pat,
+      CASE
+        WHEN search_campgrounds_near.province_aliases IS NULL THEN NULL
+        WHEN cardinality(search_campgrounds_near.province_aliases) = 0 THEN ARRAY[]::text[]
+        WHEN cardinality(search_campgrounds_near.province_aliases) > 32 THEN ARRAY[]::text[]
+        ELSE coalesce(
+          (
+            SELECT array_agg(lower(btrim(a)))
+            FROM unnest(search_campgrounds_near.province_aliases) AS a
+            WHERE btrim(a) <> ''
+              AND char_length(btrim(a)) <= 100
+          ),
+          ARRAY[]::text[]
+        )
+      END AS province_aliases_norm,
+      n.amps_filter,
+      n.required_codes,
+      coalesce(search_campgrounds_near.require_dump_station, false) AS require_dump,
+      public.normalize_guest_amenity_ids(
+        search_campgrounds_near.require_amenity_codes
+      ) AS amenity_ids,
+      n.driveway_filter,
+      n.min_rig,
+      n.stay_kind_norm,
+      n.site_types_filter,
+      n.max_price_norm,
+      n.check_in_norm,
+      n.check_out_norm,
+      n.guest_count_norm,
+      (n.has_site_filters OR v_party_set OR v_pets > 0) AS has_site_filters,
+      (v_sort IN ('price', 'price-desc')) AS price_sort,
+      CASE
+        WHEN n.max_price_norm IS NULL THEN NULL
+        WHEN public.normalize_listing_currency(search_campgrounds_near.filter_currency)
+          IS NOT NULL
+          THEN public.normalize_listing_currency(search_campgrounds_near.filter_currency)
+        WHEN search_campgrounds_near.filter_currency IS NULL
+          OR btrim(coalesce(search_campgrounds_near.filter_currency, '')) = ''
+          THEN 'CAD'
+        ELSE ''
+      END AS price_currency_norm,
+      coalesce(
+        public.normalize_listing_currency(search_campgrounds_near.filter_currency),
+        'CAD'
+      ) AS sort_currency_pref
+    FROM public.normalize_campground_site_filter_params(
+      search_campgrounds_near.require_amps,
+      search_campgrounds_near.require_water,
+      search_campgrounds_near.require_sewer,
+      search_campgrounds_near.require_driveway_type,
+      search_campgrounds_near.min_rig_length,
+      search_campgrounds_near.stay_kind,
+      search_campgrounds_near.require_site_types,
+      search_campgrounds_near.max_price,
+      search_campgrounds_near.check_in,
+      search_campgrounds_near.check_out,
+      v_guest_total
+    ) AS n
+  ),
+  origin AS (
+    SELECT
+      public.ST_SetSRID(
+        public.ST_MakePoint(p.lng, p.lat),
+        4326
+      )::public.geography AS geog,
+      least(greatest(p.radius_raw, 0), 1000000) AS radius_m,
+      p.q_pat,
+      p.q_raw,
+      p.province_aliases_norm,
+      p.amps_filter,
+      p.required_codes,
+      p.require_dump,
+      p.amenity_ids,
+      p.driveway_filter,
+      p.min_rig,
+      p.stay_kind_norm,
+      p.site_types_filter,
+      p.max_price_norm,
+      p.check_in_norm,
+      p.check_out_norm,
+      p.guest_count_norm,
+      p.has_site_filters,
+      p.price_sort,
+      p.price_currency_norm,
+      p.sort_currency_pref
+    FROM params AS p
+    WHERE p.lat IS NOT NULL
+      AND p.lng IS NOT NULL
+      AND p.radius_raw IS NOT NULL
+      AND p.lat NOT IN ('NaN'::float8, 'Infinity'::float8, '-Infinity'::float8)
+      AND p.lng NOT IN ('NaN'::float8, 'Infinity'::float8, '-Infinity'::float8)
+      AND p.radius_raw NOT IN ('NaN'::float8, 'Infinity'::float8, '-Infinity'::float8)
+      AND p.lat BETWEEN -90 AND 90
+      AND p.lng BETWEEN -180 AND 180
+      AND NOT (p.lat = 0 AND p.lng = 0)
+  ),
+  base AS (
+    SELECT
+      c.id,
+      c.name,
+      c.description,
+      c.address,
+      c.city,
+      c.province,
+      c.country,
+      c.currency,
+      c.website,
+      c.phone,
+      c.cover_photo,
+      public.st_y(c.location::public.geometry) AS latitude,
+      public.st_x(c.location::public.geometry) AS longitude,
+      public.ST_Distance(c.location, o.geog) AS distance_m,
+      o.amps_filter,
+      o.required_codes,
+      o.driveway_filter,
+      o.min_rig,
+      o.stay_kind_norm,
+      o.site_types_filter,
+      o.max_price_norm,
+      o.check_in_norm,
+      o.check_out_norm,
+      o.guest_count_norm,
+      o.has_site_filters,
+      o.price_sort,
+      o.sort_currency_pref
+    FROM public.campgrounds AS c
+    CROSS JOIN origin AS o
+    WHERE c.active = true
+      AND c.location IS NOT NULL
+      AND public.ST_DWithin(c.location, o.geog, o.radius_m)
+      AND public.campground_text_matches(c.name, c.city, c.province, o.q_pat, o.q_raw)
+      AND (
+        o.province_aliases_norm IS NULL
+        OR lower(btrim(c.province)) = ANY (o.province_aliases_norm)
+      )
+      AND (
+        o.price_currency_norm IS NULL
+        OR c.currency = o.price_currency_norm
+      )
+      AND (
+        NOT o.require_dump
+        OR EXISTS (
+          SELECT 1
+          FROM public.campground_amenities AS ca
+          JOIN public.amenities AS am ON am.id = ca.amenity_id
+          WHERE ca.campground_id = c.id
+            AND am.code = 'DUMP_STATION'
+        )
+      )
+      AND (
+        o.amenity_ids IS NOT NULL
+        AND (
+          cardinality(o.amenity_ids) = 0
+          OR (
+            SELECT count(*)::int
+            FROM public.campground_amenities AS ca
+            WHERE ca.campground_id = c.id
+              AND ca.amenity_id = ANY (o.amenity_ids)
+          ) = cardinality(o.amenity_ids)
+        )
+      )
+  ),
+  priced AS (
+    SELECT
+      b.*,
+      CASE
+        WHEN b.has_site_filters OR b.price_sort THEN
+          public.campground_matching_site_min_price(
+            b.id,
+            b.amps_filter,
+            b.required_codes,
+            b.driveway_filter,
+            b.min_rig,
+            b.stay_kind_norm,
+            b.site_types_filter,
+            b.max_price_norm,
+            b.check_in_norm,
+            b.check_out_norm,
+            b.guest_count_norm,
+            CASE WHEN v_party_set THEN v_adults ELSE NULL END,
+            CASE WHEN v_party_set THEN v_child_ages ELSE NULL END,
+            CASE WHEN v_pets > 0 THEN v_pets ELSE NULL END
+          )
+        ELSE NULL
+      END AS min_price_early
+    FROM base AS b
+  ),
+  rating_stats AS (
+    -- Early join only for sort_key=rating (ORDER BY). Card OUT columns come from
+    -- LATERAL on the limited set when not sorting by rating (perf follow-up).
+    SELECT
+      rs.campground_id,
+      rs.average_rating,
+      rs.review_count
+    FROM public.v_campground_review_stats AS rs
+    WHERE v_sort = 'rating'
+  ),
+  filtered AS (
+    SELECT
+      pr.*,
+      s.average_rating,
+      s.review_count
+    FROM priced AS pr
+    LEFT JOIN rating_stats AS s
+      ON s.campground_id = pr.id
+    WHERE NOT pr.has_site_filters
+      OR pr.min_price_early IS NOT NULL
+  ),
+  limited AS (
+    SELECT *
+    FROM (
+      SELECT
+        f.*,
+        row_number() OVER (
+          ORDER BY
+            CASE
+              WHEN v_sort IN ('price', 'price-desc')
+                THEN (f.currency IS DISTINCT FROM f.sort_currency_pref)::int
+            END ASC,
+            CASE WHEN v_sort = 'price' THEN f.min_price_early END ASC NULLS LAST,
+            CASE WHEN v_sort = 'price-desc' THEN f.min_price_early END DESC NULLS LAST,
+            -- A26: plain average intentional MVP; review_count secondary only (no Bayesian).
+            CASE WHEN v_sort = 'rating' THEN f.average_rating END DESC NULLS LAST,
+            CASE WHEN v_sort = 'rating' THEN f.review_count END DESC NULLS LAST,
+            CASE WHEN v_sort = 'city' THEN lower(coalesce(f.city, '')) END ASC NULLS LAST,
+            CASE WHEN v_sort = 'province' THEN lower(coalesce(f.province, '')) END ASC NULLS LAST,
+            CASE WHEN v_sort = 'name' THEN lower(f.name) END ASC NULLS LAST,
+            CASE WHEN v_sort = 'name-desc' THEN lower(f.name) END DESC NULLS LAST,
+            CASE WHEN v_sort = 'distance' THEN f.distance_m END ASC NULLS LAST,
+            CASE WHEN v_sort <> 'distance' THEN f.distance_m END ASC NULLS LAST,
+            lower(f.name) ASC,
+            f.id ASC
+        ) AS sort_rank
+      FROM filtered AS f
+    ) AS ranked
+    WHERE sort_rank <= v_limit
+  )
+  SELECT
+    l.id,
+    l.name,
+    l.description,
+    l.address,
+    l.city,
+    l.province,
+    l.country,
+    l.website,
+    l.phone,
+    l.latitude,
+    l.longitude,
+    l.distance_m,
+    coalesce(
+      l.min_price_early,
+      public.campground_matching_site_min_price(
+        l.id,
+        ARRAY[]::smallint[],
+        ARRAY[]::text[],
+        NULL,
+        NULL,
+        NULL,
+        ARRAY[]::text[],
+        NULL,
+        NULL,
+        NULL,
+        l.guest_count_norm,
+        CASE WHEN v_party_set THEN v_adults ELSE NULL END,
+        CASE WHEN v_party_set THEN v_child_ages ELSE NULL END,
+        CASE WHEN v_pets > 0 THEN v_pets ELSE NULL END
+      )
+    ) AS min_price_per_night,
+    l.currency AS price_currency,
+    l.cover_photo,
+    CASE
+      WHEN v_sort = 'rating' THEN l.average_rating
+      ELSE card.average_rating
+    END AS average_rating,
+    CASE
+      WHEN v_sort = 'rating' THEN coalesce(l.review_count, 0)
+      ELSE coalesce(card.review_count, 0)
+    END AS review_count
+  FROM limited AS l
+  LEFT JOIN LATERAL (
+    SELECT
+      count(*)::integer AS review_count,
+      round(avg(r.rating)::numeric, 2) AS average_rating
+    FROM public.campground_reviews AS r
+    WHERE v_sort <> 'rating'
+      AND r.campground_id = l.id
+      AND r.hidden_at IS NULL
+      AND r.booking_confirmed
+  ) AS card ON true
+  ORDER BY l.sort_rank;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.search_campgrounds_near(
+  double precision, double precision, double precision, text, text[], smallint[],
+  boolean, boolean, boolean, text, numeric, text, text[], numeric, text[], text,
+  text, integer, date, date, integer, integer, smallint[], integer
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.search_campgrounds_near(
+  double precision, double precision, double precision, text, text[], smallint[],
+  boolean, boolean, boolean, text, numeric, text, text[], numeric, text[], text,
+  text, integer, date, date, integer, integer, smallint[], integer
+) TO authenticated, anon;
+REVOKE ALL ON FUNCTION public.search_campgrounds_near(
+  double precision, double precision, double precision, text, text[], smallint[],
+  boolean, boolean, boolean, text, numeric, text, text[], numeric, text[], text,
+  text, integer, date, date, integer, integer, smallint[], integer
+) FROM service_role;
+
+COMMENT ON FUNCTION public.search_campgrounds_near(
+  double precision, double precision, double precision, text, text[], smallint[],
+  boolean, boolean, boolean, text, numeric, text, text[], numeric, text[], text,
+  text, integer, date, date, integer, integer, smallint[], integer
+) IS
+  'Guest near search. Radius clamped to 1000 km. Optional p_adults/p_child_ages '
+  'price and capacity-filter per park age bands; legacy guest_count treats everyone as adults. '
+  'Optional p_pets filters max_pets and adds the park pet fee. Omitted or zero pets keep prior search.';
+
+-- ---------------------------------------------------------------------------
+-- create_booking + occupancy
+-- ---------------------------------------------------------------------------
+
+CREATE FUNCTION public.create_booking(
+  p_site_id uuid,
+  p_check_in date,
+  p_check_out date,
+  p_user_id uuid DEFAULT NULL::uuid,
+  p_guests integer DEFAULT NULL,
+  p_adults integer DEFAULT NULL,
+  p_child_ages smallint[] DEFAULT NULL,
+  p_pets integer DEFAULT NULL
+)
+RETURNS TABLE (
+  id uuid,
+  user_id uuid,
+  site_id uuid,
+  check_in date,
+  check_out date,
+  nights integer,
+  total_price numeric,
+  status_id integer,
+  status_name text,
+  hold_expires_at timestamptz,
+  pending_since timestamptz,
+  created_at timestamptz,
+  updated_at timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_jwt uuid;
+  v_user uuid;
+  v_pending integer;
+  v_cancelled integer;
+  v_price_per_night numeric(10, 2);
+  v_pricing_rules jsonb;
+  v_min_stay integer;
+  v_max_guests integer;
+  v_nights integer;
+  v_total numeric(10, 2);
+  v_commission numeric(8, 2);
+  v_commission_type text;
+  v_commission_value numeric(8, 2);
+  v_campground_active boolean;
+  v_campground_id uuid;
+  v_row public.bookings%ROWTYPE;
+  v_earliest date;
+  v_party record;
+  v_bands jsonb;
+  v_capacity integer;
+  v_pets integer;
+  v_max_pets smallint;
+  v_pet_fee_amount numeric(8, 2);
+  v_pet_fee_mode text;
+  v_pet_fee_total numeric(10, 2);
+  v_pet_friendly boolean;
+BEGIN
+  IF NOT public._campy_write_caller_allowed() THEN
+    RAISE EXCEPTION 'create_booking: caller not allowed'
+      USING ERRCODE = '42501';
+  END IF;
+
+  v_jwt := (SELECT auth.uid());
+  IF v_jwt IS NOT NULL THEN
+    IF p_user_id IS NOT NULL AND p_user_id IS DISTINCT FROM v_jwt THEN
+      RAISE EXCEPTION 'create_booking: p_user_id must match auth.uid()'
+        USING ERRCODE = '42501';
+    END IF;
+    v_user := v_jwt;
+  ELSE
+    IF p_user_id IS NULL THEN
+      RAISE EXCEPTION 'create_booking: p_user_id required for trusted writers'
+        USING ERRCODE = '22023',
+              DETAIL = 'missing_user';
+    END IF;
+    v_user := p_user_id;
+  END IF;
+
+  IF NOT public._campy_profile_is_live(v_user) THEN
+    RAISE EXCEPTION 'create_booking: guest profile soft-deleted'
+      USING ERRCODE = 'U0001';
+  END IF;
+
+  IF p_site_id IS NULL
+     OR p_check_in IS NULL
+     OR p_check_out IS NULL
+     OR p_check_out <= p_check_in THEN
+    RAISE EXCEPTION 'create_booking: invalid site or dates'
+      USING ERRCODE = '22023',
+            DETAIL = 'invalid_dates';
+  END IF;
+
+  v_earliest := (timezone('utc', now()))::date - 1;
+  IF p_check_in < v_earliest THEN
+    RAISE EXCEPTION 'create_booking: check_in in the past'
+      USING ERRCODE = '22023',
+            DETAIL = 'in_past';
+  END IF;
+
+  v_nights := (p_check_out - p_check_in);
+  IF v_nights < 1 THEN
+    RAISE EXCEPTION 'create_booking: nights out of range'
+      USING ERRCODE = '22023',
+            DETAIL = 'range';
+  END IF;
+  IF v_nights > 90 THEN
+    RAISE EXCEPTION 'create_booking: nights out of range'
+      USING ERRCODE = '22023',
+            DETAIL = 'too_long';
+  END IF;
+
+  SELECT * INTO v_party
+  FROM public.normalize_stay_party(p_guests, p_adults, p_child_ages);
+  IF v_party.ok IS NOT TRUE THEN
+    RAISE EXCEPTION 'create_booking: invalid party'
+      USING ERRCODE = '22023',
+            DETAIL = coalesce(v_party.reason, 'invalid_party');
+  END IF;
+
+  IF p_pets IS NULL THEN
+    v_pets := 0;
+  ELSIF p_pets < 0 OR p_pets > 20 THEN
+    RAISE EXCEPTION 'create_booking: invalid pet count'
+      USING ERRCODE = '22023',
+            DETAIL = 'invalid_pets';
+  ELSE
+    v_pets := p_pets;
+  END IF;
+
+  PERFORM public._campy_lock_site_availability(p_site_id);
+
+  v_pending := public._campy_booking_status_id('pending');
+  v_cancelled := public._campy_booking_status_id('cancelled');
+  IF v_pending IS NULL OR v_cancelled IS NULL THEN
+    RAISE EXCEPTION 'booking_statuses missing pending/cancelled'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  UPDATE public.bookings AS b
+  SET
+    status_id = v_cancelled,
+    hold_expires_at = NULL,
+    updated_at = clock_timestamp()
+  WHERE b.site_id = p_site_id
+    AND b.status_id = v_pending
+    AND b.hold_expires_at IS NOT NULL
+    AND b.hold_expires_at <= clock_timestamp()
+    AND daterange(b.check_in, b.check_out, '[)')
+        && daterange(p_check_in, p_check_out, '[)');
+
+  IF public.site_dates_blocked(p_site_id, p_check_in, p_check_out) THEN
+    RAISE EXCEPTION
+      'create_booking: dates blocked (site_dates_blocked)'
+      USING ERRCODE = 'U0004',
+            HINT = 'Choose dates that are not owner-blocked.';
+  END IF;
+
+  SELECT
+    s.price_per_night_base,
+    s.pricing_rules,
+    s.min_stay_nights,
+    s.max_guests,
+    s.max_pets,
+    s.campground_id,
+    c.active,
+    c.pet_fee_amount,
+    c.pet_fee_mode,
+    ct.name,
+    c.commission_value
+  INTO
+    v_price_per_night,
+    v_pricing_rules,
+    v_min_stay,
+    v_max_guests,
+    v_max_pets,
+    v_campground_id,
+    v_campground_active,
+    v_pet_fee_amount,
+    v_pet_fee_mode,
+    v_commission_type,
+    v_commission_value
+  FROM public.sites AS s
+  JOIN public.campgrounds AS c ON c.id = s.campground_id
+  LEFT JOIN public.commission_types AS ct ON ct.id = c.commission_type_id
+  WHERE s.id = p_site_id;
+
+  IF NOT FOUND OR v_campground_active IS NOT TRUE THEN
+    RAISE EXCEPTION 'create_booking: site not found or inactive park'
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_price_per_night IS NULL OR v_price_per_night < 0 THEN
+    RAISE EXCEPTION 'create_booking: site price missing'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  IF v_min_stay IS NULL OR v_nights < GREATEST(v_min_stay, 1) THEN
+    RAISE EXCEPTION 'create_booking: below min stay'
+      USING ERRCODE = '22023',
+            DETAIL = 'below_min_stay';
+  END IF;
+
+  v_bands := public.campground_age_bands_snapshot(v_campground_id);
+
+  IF (
+       public.site_pricing_rules_has_per_person(coalesce(v_pricing_rules, '{}'::jsonb))
+       OR public.age_bands_have_paid_child(v_bands)
+     )
+     AND v_party.party_set IS NOT TRUE THEN
+    RAISE EXCEPTION 'create_booking: guests required for per-person pricing'
+      USING ERRCODE = '22023',
+            DETAIL = 'guests_required';
+  END IF;
+
+  v_capacity := public.stay_party_capacity_count(
+    p_guests, p_adults, p_child_ages, v_bands
+  );
+  IF v_capacity IS NOT NULL AND v_capacity > v_max_guests THEN
+    RAISE EXCEPTION 'create_booking: exceeds site max guests'
+      USING ERRCODE = '22023',
+            DETAIL = 'over_capacity',
+            HINT = v_max_guests::text;
+  END IF;
+
+  v_pet_friendly := public.campground_is_pet_friendly(v_campground_id);
+  IF v_pets > 0 AND v_pet_friendly IS NOT TRUE THEN
+    RAISE EXCEPTION 'create_booking: pets not allowed'
+      USING ERRCODE = '22023',
+            DETAIL = 'pets_not_allowed';
+  END IF;
+  IF v_pets > 0 AND v_max_pets IS NOT NULL AND v_pets > v_max_pets THEN
+    RAISE EXCEPTION 'create_booking: exceeds site max pets'
+      USING ERRCODE = '22023',
+            DETAIL = 'over_pet_capacity',
+            HINT = v_max_pets::text;
+  END IF;
+
+  v_total := public.site_stay_total_price(
+    v_price_per_night,
+    coalesce(v_pricing_rules, '{}'::jsonb),
+    p_check_in,
+    p_check_out,
+    CASE WHEN v_party.party_set THEN v_party.guest_total ELSE NULL END,
+    CASE WHEN v_party.party_set THEN v_party.adults ELSE NULL END,
+    CASE WHEN v_party.party_set THEN v_party.child_ages ELSE NULL END,
+    v_bands,
+    v_pets,
+    v_pet_fee_amount,
+    v_pet_fee_mode
+  );
+  IF v_total IS NULL THEN
+    RAISE EXCEPTION 'create_booking: could not price stay'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  v_pet_fee_total := public.stay_pet_fee_total(
+    v_pets, v_pet_fee_amount, v_pet_fee_mode, v_nights
+  );
+
+  IF v_commission_type = 'percent' THEN
+    v_commission := LEAST(
+      round(v_total * COALESCE(v_commission_value, 0) / 100.0, 2),
+      999999.99
+    );
+  ELSIF v_commission_type = 'fixed' THEN
+    v_commission := LEAST(COALESCE(v_commission_value, 0), v_total, 999999.99);
+  ELSE
+    v_commission := 0;
+  END IF;
+
+  INSERT INTO public.bookings AS b (
+    user_id,
+    site_id,
+    check_in,
+    check_out,
+    total_price,
+    status_id,
+    commission_amount,
+    guest_count,
+    adult_count,
+    child_ages,
+    age_bands_snapshot,
+    price_base_snapshot,
+    pricing_rules_snapshot,
+    pet_count,
+    pet_fee_snapshot
+  )
+  VALUES (
+    v_user,
+    p_site_id,
+    p_check_in,
+    p_check_out,
+    v_total,
+    v_pending,
+    v_commission,
+    CASE WHEN v_party.party_set THEN v_party.guest_total ELSE NULL END,
+    CASE WHEN v_party.party_set THEN v_party.adults ELSE NULL END,
+    CASE WHEN v_party.party_set THEN v_party.child_ages ELSE NULL END,
+    v_bands,
+    v_price_per_night,
+    coalesce(v_pricing_rules, '{}'::jsonb),
+    v_pets,
+    jsonb_build_object(
+      'pet_fee_amount', v_pet_fee_amount,
+      'pet_fee_mode', v_pet_fee_mode,
+      'pet_fee_total', v_pet_fee_total
+    )
+  )
+  RETURNING b.* INTO v_row;
+
+  RETURN QUERY
+  SELECT
+    v_row.id,
+    v_row.user_id,
+    v_row.site_id,
+    v_row.check_in,
+    v_row.check_out,
+    v_row.nights,
+    v_row.total_price,
+    v_row.status_id,
+    'pending'::text,
+    v_row.hold_expires_at,
+    v_row.pending_since,
+    v_row.created_at,
+    v_row.updated_at;
+END;
+$$;
+
+COMMENT ON FUNCTION public.create_booking(
+  uuid, date, date, uuid, integer, integer, smallint[], integer
+) IS
+  'D5/A23/A25/#143/#162: pending hold. Persists adult_count, child_ages, and '
+  'age_bands_snapshot. Legacy p_guests treats everyone as adults. Party args '
+  'validate ages 0..17, max 8 children, total 1..20, at least 1 adult. '
+  'Capacity uses counts_toward_capacity when the park has bands. '
+  'Defaulted p_pets persists pet_count and pet_fee_snapshot and adds the pet fee '
+  'to total_price. Omitted or zero pets keep the prior hold total.';
+
+REVOKE ALL ON FUNCTION public.create_booking(
+  uuid, date, date, uuid, integer, integer, smallint[], integer
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.create_booking(
+  uuid, date, date, uuid, integer, integer, smallint[], integer
+) TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.campground_occupancy_by_site(
+  p_campground_id uuid,
+  p_from date,
+  p_to date
+)
+RETURNS TABLE (
+  site_id uuid,
+  site_name text,
+  capacity_site_nights integer,
+  booked_site_nights integer,
+  pending_site_nights integer,
+  blocked_site_nights integer,
+  occupancy_rate numeric,
+  revenue_confirmed numeric
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_window_nights integer;
+  v_confirmed_id integer;
+  v_pending_id integer;
+BEGIN
+  IF NOT public.can_manage_campground(p_campground_id) THEN
+    RAISE EXCEPTION 'park_ops required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF p_from IS NULL OR p_to IS NULL OR p_to <= p_from THEN
+    RAISE EXCEPTION 'invalid occupancy range'
+      USING ERRCODE = '22023';
+  END IF;
+
+  v_window_nights := p_to - p_from;
+  IF v_window_nights > 366 THEN
+    RAISE EXCEPTION 'occupancy range too long'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.campgrounds AS c WHERE c.id = p_campground_id
+  ) THEN
+    RAISE EXCEPTION 'campground not found'
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT bs.id INTO v_confirmed_id
+  FROM public.booking_statuses AS bs
+  WHERE bs.name = 'confirmed';
+
+  SELECT bs.id INTO v_pending_id
+  FROM public.booking_statuses AS bs
+  WHERE bs.name = 'pending';
+
+  IF v_confirmed_id IS NULL OR v_pending_id IS NULL THEN
+    RAISE EXCEPTION 'booking_statuses missing confirmed/pending'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    s.id,
+    s.name,
+    cap.capacity_nights,
+    COALESCE(bk.booked, 0)::integer,
+    COALESCE(bk.pending, 0)::integer,
+    COALESCE(bl.blocked, 0)::integer,
+    CASE
+      WHEN cap.capacity_nights = 0 THEN NULL
+      ELSE ROUND(
+        COALESCE(bk.booked, 0)::numeric / cap.capacity_nights::numeric,
+        4
+      )
+    END,
+    ROUND(COALESCE(bk.revenue, 0), 2)
+  FROM public.sites AS s
+  CROSS JOIN LATERAL (
+    SELECT GREATEST(
+      0,
+      p_to - GREATEST(
+        p_from,
+        (s.created_at AT TIME ZONE 'UTC')::date - 1
+      )
+    )::integer AS capacity_nights
+  ) AS cap
+  LEFT JOIN LATERAL (
+    SELECT
+      COALESCE(SUM(
+        CASE
+          WHEN b.status_id = v_confirmed_id THEN
+            GREATEST(
+              0,
+              LEAST(b.check_out, p_to) - GREATEST(b.check_in, p_from)
+            )
+          ELSE 0
+        END
+      ), 0) AS booked,
+      COALESCE(SUM(
+        CASE
+          WHEN b.status_id = v_pending_id
+            AND (b.hold_expires_at IS NULL OR b.hold_expires_at > now())
+          THEN
+            GREATEST(
+              0,
+              LEAST(b.check_out, p_to) - GREATEST(b.check_in, p_from)
+            )
+          ELSE 0
+        END
+      ), 0) AS pending,
+      COALESCE(SUM(
+        CASE
+          WHEN b.status_id = v_confirmed_id
+            AND (b.check_out - b.check_in) > 0 THEN
+            CASE
+              WHEN b.check_in >= p_from AND b.check_out <= p_to THEN
+                b.total_price
+              ELSE
+                (
+                  SELECT
+                    CASE
+                      WHEN priced.stay_total IS NULL OR priced.stay_total <= 0 THEN
+                        b.total_price
+                          * (
+                            GREATEST(
+                              0,
+                              LEAST(b.check_out, p_to)
+                                - GREATEST(b.check_in, p_from)
+                            )::numeric
+                            / (b.check_out - b.check_in)::numeric
+                          )
+                      ELSE
+                        b.total_price
+                          * (COALESCE(priced.overlap_priced, 0) / priced.stay_total)
+                    END
+                  FROM (
+                    SELECT
+                      public.site_stay_total_price(
+                        COALESCE(b.price_base_snapshot, s.price_per_night_base),
+                        COALESCE(
+                          b.pricing_rules_snapshot,
+                          s.pricing_rules,
+                          '{}'::jsonb
+                        ),
+                        b.check_in,
+                        b.check_out,
+                        b.guest_count::integer,
+                        b.adult_count::integer,
+                        b.child_ages,
+                        b.age_bands_snapshot,
+                        b.pet_count::integer,
+                        CASE
+                          WHEN b.pet_fee_snapshot IS NULL THEN 0
+                          ELSE coalesce((b.pet_fee_snapshot ->> 'pet_fee_amount')::numeric, 0)
+                        END,
+                        CASE
+                          WHEN b.pet_fee_snapshot IS NULL THEN 'per_night'
+                          ELSE coalesce(b.pet_fee_snapshot ->> 'pet_fee_mode', 'per_night')
+                        END
+                      ) AS stay_total,
+                      (
+                        public.site_stay_total_price(
+                          COALESCE(b.price_base_snapshot, s.price_per_night_base),
+                          COALESCE(
+                            b.pricing_rules_snapshot,
+                            s.pricing_rules,
+                            '{}'::jsonb
+                          ),
+                          GREATEST(b.check_in, p_from),
+                          LEAST(b.check_out, p_to),
+                          b.guest_count::integer,
+                          b.adult_count::integer,
+                          b.child_ages,
+                          b.age_bands_snapshot,
+                          b.pet_count::integer,
+                          CASE
+                            WHEN b.pet_fee_snapshot IS NULL THEN 0
+                            WHEN coalesce(b.pet_fee_snapshot ->> 'pet_fee_mode', 'per_night') = 'per_stay'
+                              THEN 0
+                            ELSE coalesce((b.pet_fee_snapshot ->> 'pet_fee_amount')::numeric, 0)
+                          END,
+                          'per_night'
+                        )
+                        + CASE
+                            WHEN b.pet_fee_snapshot IS NOT NULL
+                             AND coalesce(b.pet_fee_snapshot ->> 'pet_fee_mode', 'per_night') = 'per_stay'
+                             AND (b.check_out - b.check_in) > 0
+                            THEN round(
+                              public.stay_pet_fee_total(
+                                b.pet_count::integer,
+                                coalesce((b.pet_fee_snapshot ->> 'pet_fee_amount')::numeric, 0),
+                                'per_stay',
+                                b.check_out - b.check_in
+                              )
+                              * (
+                                GREATEST(
+                                  0,
+                                  LEAST(b.check_out, p_to) - GREATEST(b.check_in, p_from)
+                                )::numeric
+                                / (b.check_out - b.check_in)::numeric
+                              ),
+                              2
+                            )
+                            ELSE 0
+                          END
+                      ) AS overlap_priced
+                  ) AS priced
+                )
+            END
+          ELSE 0
+        END
+      ), 0) AS revenue
+    FROM public.bookings AS b
+    WHERE b.site_id = s.id
+      AND b.status_id IN (v_confirmed_id, v_pending_id)
+      AND b.check_in < p_to
+      AND b.check_out > p_from
+  ) AS bk ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT COALESCE(SUM(
+      GREATEST(
+        0,
+        LEAST(x.ends_on, p_to) - GREATEST(x.starts_on, p_from)
+      )
+    ), 0) AS blocked
+    FROM public.site_availability_blocks AS x
+    WHERE x.site_id = s.id
+      AND x.starts_on < p_to
+      AND x.ends_on > p_from
+  ) AS bl ON TRUE
+  WHERE s.campground_id = p_campground_id
+  ORDER BY s.name ASC, s.id ASC;
+END;
+$$;
+
+COMMENT ON FUNCTION public.campground_occupancy_by_site(uuid, date, date) IS
+  'E3 occupancy: per-site breakdown for half-open [p_from, p_to). '
+  'Confirmed revenue: fully-inside stays = total_price; edge stays attributed via '
+  'booking snapshots including adult_count, child_ages, age_bands_snapshot, '
+  'pet_count, and pet_fee_snapshot so child and pet fees stay frozen. '
+  'Legacy rows without party snapshots fall back to guest_count as adults. '
+  'Requires can_manage_campground. Cap 366.';
+
+
+COMMIT;
