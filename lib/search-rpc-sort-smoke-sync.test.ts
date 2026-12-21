@@ -61,6 +61,30 @@ describe("search RPC sort-key smoke sync", () => {
     );
   });
 
+  it("exercises defaulted p_adults / p_child_ages on both search RPCs", () => {
+    const sql = readFileSync(smokeSqlPath, "utf8");
+    assert.match(
+      sql,
+      /p_adults\s*:=\s*2/,
+      "search smoke must pass p_adults so the #162 party signature is called",
+    );
+    assert.match(
+      sql,
+      /p_child_ages\s*:=\s*ARRAY\[4,\s*9\]::smallint\[\]/,
+      "search smoke must pass p_child_ages so the #162 party signature is called",
+    );
+    assert.match(
+      sql,
+      /search_campgrounds\(text,text\[\],smallint\[\],boolean,boolean,boolean,text,numeric,text,text\[\],numeric,text\[\],text,text,integer,date,date,integer,integer,smallint\[\]\)/,
+      "search smoke service_role check must use the single search_campgrounds signature",
+    );
+    assert.match(
+      sql,
+      /search_campgrounds_near\(double precision,double precision,double precision,text,text\[\],smallint\[\],boolean,boolean,boolean,text,numeric,text,text\[\],numeric,text\[\],text,text,integer,date,date,integer,integer,smallint\[\]\)/,
+      "search smoke service_role check must use the single search_campgrounds_near signature",
+    );
+  });
+
   it("keeps extensions.* in the public dump (prod layout; no rewrite to public)", () => {
     const sql = readFileSync(path.join(fixtureDir, "03_public.sql"), "utf8");
     assert.match(

@@ -42,7 +42,7 @@ export async function getMyLivePendingHoldForSite(
     const { data, error } = await supabase
       .from("bookings")
       .select(
-        "id, user_id, site_id, check_in, check_out, nights, total_price, status_id, hold_expires_at, pending_since, guest_count, created_at, updated_at",
+        "id, user_id, site_id, check_in, check_out, nights, total_price, status_id, hold_expires_at, pending_since, guest_count, adult_count, child_ages, age_bands_snapshot, created_at, updated_at",
       )
       .eq("user_id", userId)
       .eq("site_id", siteId)
