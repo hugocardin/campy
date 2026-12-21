@@ -19,6 +19,7 @@ import {
   resultSuccess,
 } from "@/lib/errors";
 import { normalizeGuestCount } from "@/lib/guest-count";
+import { normalizeStayParty } from "@/lib/age-band-pricing";
 import { isUuid } from "@/lib/is-uuid";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
@@ -102,6 +103,10 @@ export async function createBookingAction(input: {
   lastNight: string;
   /** Optional party size for per-person pricing_rules (A23). */
   guests?: number | null;
+  /** Adults when the guest entered a party (#162). */
+  adults?: number | null;
+  /** Child ages at check-in (#162). */
+  childAges?: number[] | null;
 }): Promise<ActionResult<BookingRpcRow>> {
   try {
     if (!isSimulatedPaymentsEnabled()) {
@@ -166,11 +171,28 @@ export async function createBookingAction(input: {
       guests = normalized;
     }
 
+    let adults: number | null = null;
+    let childAges: number[] | null = null;
+    if (input.adults != null || input.childAges != null) {
+      const party = normalizeStayParty(input.adults, input.childAges ?? []);
+      if (party == null) {
+        return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+          field: "guests",
+          reason: "invalid_party",
+        });
+      }
+      adults = party.adults;
+      childAges = party.childAges;
+      guests = party.adults + party.childAges.length;
+    }
+
     const { data, error } = await supabase.rpc("create_booking", {
       p_site_id: input.siteId,
       p_check_in: parsed.checkIn,
       p_check_out: parsed.checkOut,
       p_guests: guests,
+      p_adults: adults,
+      p_child_ages: childAges,
     });
 
     if (error) {

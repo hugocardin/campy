@@ -23,6 +23,12 @@ export type BookingRpcRow = {
   pending_since: string | null;
   /** Party size persisted at create when set (A23/#97). */
   guest_count?: number | null;
+  /** Adults snapshotted at create (#162). */
+  adult_count?: number | null;
+  /** Child ages snapshotted at create (#162). */
+  child_ages?: number[] | null;
+  /** Park age bands frozen at create (#162). */
+  age_bands_snapshot?: unknown;
   created_at: string | null;
   updated_at: string | null;
   /** Present on simulate / cancel RPCs; absent on create_booking. */
@@ -148,6 +154,21 @@ export function parseBookingRpcRow(raw: unknown): BookingRpcRow | undefined {
     created_at: createdAt,
     updated_at: updatedAt,
     ...(guestCount !== undefined ? { guest_count: guestCount } : {}),
+    ...(r.adult_count !== undefined
+      ? { adult_count: r.adult_count == null ? null : asNumber(r.adult_count) ?? null }
+      : {}),
+    ...(Array.isArray(r.child_ages)
+      ? {
+          child_ages: r.child_ages
+            .map((age) => asNumber(age))
+            .filter((age): age is number => age != null),
+        }
+      : r.child_ages === null
+        ? { child_ages: null }
+        : {}),
+    ...(r.age_bands_snapshot !== undefined
+      ? { age_bands_snapshot: r.age_bands_snapshot }
+      : {}),
     ...(outcome != null ? { outcome } : {}),
   };
 }

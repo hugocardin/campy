@@ -17,6 +17,7 @@ import {
 import { isCampgroundBookmarked } from "@/data/bookmarks/is-campground-bookmarked";
 import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-amenities";
 import { getCampgroundById } from "@/data/campgrounds/get-campground";
+import { getCampgroundAgeBands } from "@/data/campgrounds/get-campground-age-bands";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { canModerateCampgroundReviews } from "@/data/reviews/can-moderate-campground-reviews";
 import { canOwnerReplyCampgroundReviews } from "@/data/reviews/can-owner-reply-campground-reviews";
@@ -41,7 +42,11 @@ import {
   type ElectricityAmp,
   unionElectricityAmps,
 } from "@/lib/electricity-amps";
-import { parseBookStayQuery } from "@/lib/bookings/book-query";
+import {
+  parseBookStayQuery,
+  stayPartyFromBookQuery,
+} from "@/lib/bookings/book-query";
+import { stayPartyCapacityCount } from "@/lib/age-band-pricing";
 import { bookingEarliestCheckInUtcDate } from "@/lib/bookings/create";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
@@ -210,6 +215,7 @@ export default async function CampgroundDetailsPage({
     statsResult,
     reviewsResult,
     authBundle,
+    ageBandsResult,
   ] = await Promise.all([
     getCampgroundById(id),
     getSitesOfCampground(id),
@@ -217,6 +223,7 @@ export default async function CampgroundDetailsPage({
     getCampgroundReviewStats(id),
     reviewsPromise,
     reviewablePromise,
+    getCampgroundAgeBands(id),
   ]);
 
   if (!campgroundResult.success) {
@@ -266,6 +273,8 @@ export default async function CampgroundDetailsPage({
     ...(stayQuery.checkIn ? { checkIn: stayQuery.checkIn } : {}),
     ...(stayQuery.lastNight ? { lastNight: stayQuery.lastNight } : {}),
     ...(stayQuery.guests != null ? { guests: stayQuery.guests } : {}),
+    ...(stayQuery.adults != null ? { adults: stayQuery.adults } : {}),
+    ...(stayQuery.childAges != null ? { childAges: stayQuery.childAges } : {}),
   });
 
   const t = await getTranslations(PAGE_NAMESPACE);
@@ -301,14 +310,24 @@ export default async function CampgroundDetailsPage({
   }
 
   const allSites = sitesResult.success ? sitesResult.data : null;
+  const ageBands = ageBandsResult.success ? ageBandsResult.data : [];
+  const stayParty = stayPartyFromBookQuery(stayQuery);
   const guestsFilter = stayQuery.guests;
-  // A25: when URL guests is set, hide sites below capacity (same as search RPC).
+  const capacityFilter =
+    stayParty == null
+      ? guestsFilter
+      : stayPartyCapacityCount(stayParty, ageBands);
+  // A25 / #162: when the party is set, hide sites below capacity (same as search RPC).
   const sites =
     allSites == null
       ? null
-      : guestsFilter == null
+      : capacityFilter == null
         ? allSites
-        : allSites.filter((site) => site.max_guests >= guestsFilter);
+        : allSites.filter((site) => site.max_guests >= capacityFilter);
+  const partyPriceContext =
+    stayParty == null
+      ? null
+      : { party: stayParty, ageBands };
   const sitesCapacityFiltered =
     allSites != null &&
     guestsFilter != null &&
@@ -676,6 +695,7 @@ export default async function CampgroundDetailsPage({
                                 stay?.checkIn ?? null,
                                 stay?.checkOut ?? null,
                                 stayQuery.guests,
+                                partyPriceContext,
                               ) ?? Number(site.price_per_night),
                               locale,
                               campground.priceCurrency,

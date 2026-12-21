@@ -1,7 +1,10 @@
 /**
- * Guest book URL stay criteria (D6 / A23).
+ * Guest book URL stay criteria (D6 / A23 / #162).
  * Survives auth round-trips when middleware / book-page redirect keep `?redirect=`
  * as pathname + search.
+ *
+ * Party: `adults` + `childAges` (whole years at check-in). Legacy `guests=N`
+ * without child ages treats every guest as an adult.
  */
 
 import {
@@ -9,10 +12,19 @@ import {
   formatGuestCountParam,
   parseGuestCount,
 } from "@/lib/guest-count";
+import {
+  SEARCH_QUERY_ADULTS,
+  SEARCH_QUERY_CHILD_AGES,
+  formatChildAgesParam,
+  partyFromSearchParams,
+  partyPeopleCount,
+} from "@/lib/search-party";
 import { isIsoDateString } from "@/lib/site-availability-blocks";
 
 export const BOOK_QUERY_CHECK_IN = "checkIn";
 export const BOOK_QUERY_LAST_NIGHT = "lastNight";
+export const BOOK_QUERY_ADULTS = SEARCH_QUERY_ADULTS;
+export const BOOK_QUERY_CHILD_AGES = SEARCH_QUERY_CHILD_AGES;
 export { BOOK_QUERY_GUESTS };
 
 export type BookStayQuery = {
@@ -20,8 +32,12 @@ export type BookStayQuery = {
   checkIn?: string;
   /** Last night (inclusive), YYYY-MM-DD. */
   lastNight?: string;
-  /** Party size (drives per-person pricing). */
+  /** Party size (adults + children). Kept for legacy URLs and capacity copy. */
   guests?: number;
+  /** Adults (18+). Set when the party is known. */
+  adults?: number;
+  /** Child ages at check-in. Empty when every guest is an adult. */
+  childAges?: number[];
 };
 
 function singleSearchValue(
@@ -44,8 +60,18 @@ function readSearchValue(
   return singleSearchValue(search[key]);
 }
 
+function childAgesEqual(
+  a: readonly number[] | undefined,
+  b: readonly number[] | undefined,
+): boolean {
+  const left = a ?? [];
+  const right = b ?? [];
+  if (left.length !== right.length) return false;
+  return left.every((age, index) => age === right[index]);
+}
+
 /**
- * Keep only well-formed ISO stay nights + guest count from the book URL.
+ * Keep only well-formed ISO stay nights + party from the book URL.
  * Unknown / malformed keys are dropped (do not bounce junk through auth).
  */
 export function parseBookStayQuery(
@@ -56,6 +82,8 @@ export function parseBookStayQuery(
   const checkInRaw = readSearchValue(search, BOOK_QUERY_CHECK_IN);
   const lastNightRaw = readSearchValue(search, BOOK_QUERY_LAST_NIGHT);
   const guestsRaw = readSearchValue(search, BOOK_QUERY_GUESTS);
+  const adultsRaw = readSearchValue(search, BOOK_QUERY_ADULTS);
+  const childAgesRaw = readSearchValue(search, BOOK_QUERY_CHILD_AGES);
   const out: BookStayQuery = {};
   if (isIsoDateString(checkInRaw)) {
     out.checkIn = checkInRaw;
@@ -63,14 +91,25 @@ export function parseBookStayQuery(
   if (isIsoDateString(lastNightRaw)) {
     out.lastNight = lastNightRaw;
   }
-  const guests = parseGuestCount(guestsRaw);
-  if (guests != null) {
-    out.guests = guests;
+  const { party, explicit } = partyFromSearchParams({
+    adults: adultsRaw,
+    childAges: childAgesRaw,
+    guests: guestsRaw,
+  });
+  if (explicit) {
+    out.adults = party.adults;
+    out.childAges = [...party.childAges];
+    out.guests = partyPeopleCount(party);
+  } else {
+    const guests = parseGuestCount(guestsRaw);
+    if (guests != null) {
+      out.guests = guests;
+    }
   }
   return out;
 }
 
-/** Build book stay search params (omit missing / non-ISO / invalid guests). */
+/** Build book stay search params (omit missing / non-ISO / invalid party). */
 export function buildBookStaySearchParams(
   query?: BookStayQuery | null,
 ): URLSearchParams {
@@ -80,6 +119,16 @@ export function buildBookStaySearchParams(
   }
   if (query?.lastNight && isIsoDateString(query.lastNight)) {
     params.set(BOOK_QUERY_LAST_NIGHT, query.lastNight);
+  }
+  if (query?.adults != null) {
+    params.set(BOOK_QUERY_ADULTS, String(query.adults));
+    const ages = formatChildAgesParam(query.childAges);
+    if (ages) params.set(BOOK_QUERY_CHILD_AGES, ages);
+    const guestsParam = formatGuestCountParam(
+      query.guests ?? query.adults + (query.childAges?.length ?? 0),
+    );
+    if (guestsParam) params.set(BOOK_QUERY_GUESTS, guestsParam);
+    return params;
   }
   const guestsParam = formatGuestCountParam(query?.guests);
   if (guestsParam) {
@@ -92,6 +141,19 @@ export function bookStayQueryEquals(a: BookStayQuery, b: BookStayQuery): boolean
   return (
     (a.checkIn ?? "") === (b.checkIn ?? "") &&
     (a.lastNight ?? "") === (b.lastNight ?? "") &&
-    (a.guests ?? null) === (b.guests ?? null)
+    (a.guests ?? null) === (b.guests ?? null) &&
+    (a.adults ?? null) === (b.adults ?? null) &&
+    childAgesEqual(a.childAges, b.childAges)
   );
+}
+
+/** Party for pricing when the book/detail URL carries one. */
+export function stayPartyFromBookQuery(
+  query: BookStayQuery,
+): { adults: number; childAges: number[] } | null {
+  if (query.adults == null) return null;
+  return {
+    adults: query.adults,
+    childAges: [...(query.childAges ?? [])],
+  };
 }

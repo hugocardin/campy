@@ -48,6 +48,19 @@ describe("routes.campgroundDetail", () => {
       `/campgrounds/${campgroundId}?checkIn=2026-07-01&lastNight=2026-07-03&guests=4`,
     );
   });
+
+  it("carries adults and child ages for book links", () => {
+    assert.equal(
+      routes.campgroundDetail(campgroundId, {
+        checkIn: "2026-07-01",
+        lastNight: "2026-07-03",
+        guests: 3,
+        adults: 2,
+        childAges: [8],
+      }),
+      `/campgrounds/${campgroundId}?checkIn=2026-07-01&lastNight=2026-07-03&guests=3&adults=2&childAges=8`,
+    );
+  });
 });
 
 describe("routes.auth", () => {

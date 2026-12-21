@@ -15,7 +15,13 @@ describe("parseBookStayQuery", () => {
         guests: "4",
         extra: "drop-me",
       }),
-      { checkIn: "2026-07-01", lastNight: "2026-07-03", guests: 4 },
+      {
+        checkIn: "2026-07-01",
+        lastNight: "2026-07-03",
+        guests: 4,
+        adults: 4,
+        childAges: [],
+      },
     );
   });
 
@@ -62,6 +68,30 @@ describe("buildBookStaySearchParams", () => {
       buildBookStaySearchParams({ guests: 0 }).toString(),
       "",
     );
+  });
+
+  it("carries adults and child ages, and maps legacy guests to adults", () => {
+    assert.deepEqual(
+      parseBookStayQuery({
+        adults: "2",
+        childAges: "0,8",
+        guests: "4",
+      }),
+      { adults: 2, childAges: [0, 8], guests: 4 },
+    );
+    assert.deepEqual(parseBookStayQuery({ guests: "3" }), {
+      adults: 3,
+      childAges: [],
+      guests: 3,
+    });
+    const params = buildBookStaySearchParams({
+      adults: 2,
+      childAges: [0, 8],
+      guests: 4,
+    });
+    assert.equal(params.get("adults"), "2");
+    assert.equal(params.get("childAges"), "0,8");
+    assert.equal(params.get("guests"), "4");
   });
 });
 

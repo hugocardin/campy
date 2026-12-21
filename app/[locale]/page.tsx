@@ -171,6 +171,8 @@ export default async function Home({ searchParams }: PageProps) {
     checkIn: siteFilters.checkIn,
     lastNight: siteFilters.lastNight,
     guests: siteFilters.guests,
+    adults: siteFilters.adults,
+    childAges: siteFilters.childAges,
   };
 
   if (!campgroundsResult.success) {

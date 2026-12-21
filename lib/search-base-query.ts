@@ -87,6 +87,12 @@ export function applyBaseSearchToSiteFilters(
     ...filters,
     siteTypes,
     guests,
+    ...(base.partyExplicit
+      ? {
+          adults: base.party.adults,
+          childAges: [...base.party.childAges],
+        }
+      : {}),
     amenityCodes,
     drivewayType: campingOk ? filters.drivewayType : undefined,
     rigLength: campingOk ? filters.rigLength : undefined,

@@ -228,6 +228,14 @@ export type CampgroundSiteFilters = CampgroundHookupFilters & {
    * per-person `pricing_rules`. Omitted → ignore per-person (A23).
    */
   guests?: number;
+  /**
+   * Adults in the search party (#162). When set with {@link childAges},
+   * search RPCs price and capacity-filter using per-park age bands.
+   * Legacy `guests=N` without child ages is N adults.
+   */
+  adults?: number;
+  /** Child ages in whole years at check-in (`0` = Under 1, max 17). */
+  childAges?: number[];
 };
 
 export type CampgroundListFilters = {

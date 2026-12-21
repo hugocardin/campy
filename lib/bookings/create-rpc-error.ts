@@ -13,7 +13,8 @@ export type CreateBookingDetailReason =
   | ParseCreateBookingStayReason
   | "guests_required"
   | "over_capacity"
-  | "invalid_guests";
+  | "invalid_guests"
+  | "invalid_party";
 
 const CREATE_DETAIL_REASONS = new Set<CreateBookingDetailReason>([
   "invalid_check_in",
@@ -25,6 +26,7 @@ const CREATE_DETAIL_REASONS = new Set<CreateBookingDetailReason>([
   "guests_required",
   "over_capacity",
   "invalid_guests",
+  "invalid_party",
 ]);
 
 function detailReason(
@@ -69,7 +71,8 @@ export function mapCreateBookingRpcError(
     if (
       reason === "guests_required" ||
       reason === "over_capacity" ||
-      reason === "invalid_guests"
+      reason === "invalid_guests" ||
+      reason === "invalid_party"
     ) {
       const max =
         reason === "over_capacity"

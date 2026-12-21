@@ -9,6 +9,11 @@ import {
   BOOK_QUERY_GUESTS,
   formatGuestCountParam,
 } from "@/lib/guest-count";
+import {
+  SEARCH_QUERY_ADULTS,
+  SEARCH_QUERY_CHILD_AGES,
+  formatChildAgesParam,
+} from "@/lib/search-party";
 import { isIsoDateString } from "@/lib/site-availability-blocks";
 import {
   formatRigLengthUnitParam,
@@ -27,6 +32,10 @@ export type CampgroundDetailQuery = {
   lastNight?: string;
   /** Carry party size for per-person pricing (A23 / #97). */
   guests?: number;
+  /** Adults for per-park child age-band pricing (#162). */
+  adults?: number;
+  /** Child ages at check-in (#162). */
+  childAges?: number[];
 };
 
 export type CampgroundSiteBookQuery = BookStayQuery;
@@ -56,6 +65,11 @@ export const routes = {
     }
     const guests = formatGuestCountParam(query?.guests);
     if (guests) params.set(BOOK_QUERY_GUESTS, guests);
+    if (query?.adults != null) {
+      params.set(SEARCH_QUERY_ADULTS, String(query.adults));
+      const ages = formatChildAgesParam(query.childAges);
+      if (ages) params.set(SEARCH_QUERY_CHILD_AGES, ages);
+    }
     const qs = params.toString();
     return qs ? `/campgrounds/${id}?${qs}` : `/campgrounds/${id}`;
   },

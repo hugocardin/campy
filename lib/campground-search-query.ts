@@ -270,6 +270,8 @@ export function siteFiltersFromQueryState(
     | "checkIn"
     | "lastNight"
     | "guests"
+    | "party"
+    | "partyExplicit"
     | "siteBuckets"
     | "siteBucketsActive"
   >,
@@ -295,6 +297,12 @@ export function siteFiltersFromQueryState(
     checkIn: state.checkIn,
     lastNight: state.lastNight,
     guests: state.guests,
+    ...(state.partyExplicit && state.party
+      ? {
+          adults: state.party.adults,
+          childAges: [...state.party.childAges],
+        }
+      : {}),
   };
 }
 
@@ -332,6 +340,8 @@ export function siteFiltersKey(
     stay?.checkIn ?? "",
     stay?.lastNight ?? "",
     formatGuestCountParam(filters.guests) ?? "",
+    filters.adults == null ? "" : String(filters.adults),
+    filters.childAges == null ? "" : filters.childAges.join(","),
   ].join("|");
 }
 
