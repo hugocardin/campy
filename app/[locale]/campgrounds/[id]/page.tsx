@@ -308,6 +308,13 @@ export default async function CampgroundDetailsPage({
       reviewsResult.details,
     );
   }
+  if (!ageBandsResult.success) {
+    console.error(
+      "age bands load failed",
+      ageBandsResult.errorCode,
+      ageBandsResult.details,
+    );
+  }
 
   const allSites = sitesResult.success ? sitesResult.data : null;
   const ageBands = ageBandsResult.success ? ageBandsResult.data : [];

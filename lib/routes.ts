@@ -13,6 +13,7 @@ import {
   SEARCH_QUERY_ADULTS,
   SEARCH_QUERY_CHILD_AGES,
   formatChildAgesParam,
+  normalizeAdults,
 } from "@/lib/search-party";
 import { isIsoDateString } from "@/lib/site-availability-blocks";
 import {
@@ -65,9 +66,10 @@ export const routes = {
     }
     const guests = formatGuestCountParam(query?.guests);
     if (guests) params.set(BOOK_QUERY_GUESTS, guests);
-    if (query?.adults != null) {
-      params.set(SEARCH_QUERY_ADULTS, String(query.adults));
-      const ages = formatChildAgesParam(query.childAges);
+    const adults = normalizeAdults(query?.adults);
+    if (adults != null) {
+      params.set(SEARCH_QUERY_ADULTS, String(adults));
+      const ages = formatChildAgesParam(query?.childAges);
       if (ages) params.set(SEARCH_QUERY_CHILD_AGES, ages);
     }
     const qs = params.toString();

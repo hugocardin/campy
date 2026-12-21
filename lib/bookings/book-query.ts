@@ -16,6 +16,7 @@ import {
   SEARCH_QUERY_ADULTS,
   SEARCH_QUERY_CHILD_AGES,
   formatChildAgesParam,
+  normalizeAdults,
   partyFromSearchParams,
   partyPeopleCount,
 } from "@/lib/search-party";
@@ -120,12 +121,13 @@ export function buildBookStaySearchParams(
   if (query?.lastNight && isIsoDateString(query.lastNight)) {
     params.set(BOOK_QUERY_LAST_NIGHT, query.lastNight);
   }
-  if (query?.adults != null) {
-    params.set(BOOK_QUERY_ADULTS, String(query.adults));
-    const ages = formatChildAgesParam(query.childAges);
+  const adults = normalizeAdults(query?.adults);
+  if (adults != null) {
+    params.set(BOOK_QUERY_ADULTS, String(adults));
+    const ages = formatChildAgesParam(query?.childAges);
     if (ages) params.set(BOOK_QUERY_CHILD_AGES, ages);
     const guestsParam = formatGuestCountParam(
-      query.guests ?? query.adults + (query.childAges?.length ?? 0),
+      query?.guests ?? adults + (ages ? ages.split(",").length : 0),
     );
     if (guestsParam) params.set(BOOK_QUERY_GUESTS, guestsParam);
     return params;

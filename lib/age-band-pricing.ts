@@ -122,7 +122,9 @@ export function normalizeStayParty(
   ) {
     return null;
   }
-  const ages = Array.isArray(childAges) ? childAges : [];
+  // Null/omitted ages mean no children. Any other non-array is malformed.
+  if (childAges != null && !Array.isArray(childAges)) return null;
+  const ages = childAges == null ? [] : childAges;
   if (ages.length > SEARCH_CHILDREN_MAX) return null;
   const parsed: number[] = [];
   for (const age of ages) {
@@ -225,7 +227,7 @@ export function partyNightlyBreakdown(
 
   const rule = parseBandPerPersonRule(pricingRules);
   let adults = party.adults;
-  const includedRates: number[] = [];
+  const includedEntries: { key: string; rate: number }[] = [];
   const bandCounts = new Map<
     string,
     { band: CampgroundAgeBand; count: number; chargedCount: number }
@@ -247,52 +249,38 @@ export function partyNightlyBreakdown(
     current.count += 1;
     bandCounts.set(key, current);
     if (band.countsTowardIncluded) {
-      includedRates.push(band.nightlyAmount);
+      includedEntries.push({ key, rate: band.nightlyAmount });
     } else {
       current.chargedCount += 1;
       childFees += band.nightlyAmount;
     }
   }
 
-  includedRates.sort((a, b) => b - a);
+  // Highest rate fills leftover included slots first. Charge each remaining
+  // child on its own band so equal rates cannot spill onto another band.
+  includedEntries.sort((a, b) => b.rate - a.rate);
   let slots = Math.max(0, rule.included - adults);
-  const chargedIncludedRates: number[] = [];
-  for (const rate of includedRates) {
+  for (const entry of includedEntries) {
     if (slots > 0) {
       slots -= 1;
-    } else {
-      chargedIncludedRates.push(rate);
-      childFees += rate;
+      continue;
     }
+    const current = bandCounts.get(entry.key);
+    if (current) current.chargedCount += 1;
+    childFees += entry.rate;
   }
 
-  // Attribute charged included-slot children back onto bands, highest rate first.
-  const remainingCharges = [...chargedIncludedRates];
   const bandsOut: PartyBandCharge[] = [...bandCounts.values()]
     .sort((a, b) => a.band.ageMin - b.band.ageMin)
-    .map(({ band, count, chargedCount }) => {
-      let charged = chargedCount;
-      if (band.countsTowardIncluded) {
-        charged = 0;
-        for (let i = 0; i < remainingCharges.length; ) {
-          if (remainingCharges[i] === band.nightlyAmount) {
-            charged += 1;
-            remainingCharges.splice(i, 1);
-          } else {
-            i += 1;
-          }
-        }
-      }
-      return {
-        code: band.code,
-        ageMin: band.ageMin,
-        ageMax: band.ageMax,
-        count,
-        chargedCount: charged,
-        nightlyAmount: band.nightlyAmount,
-        nightlyTotal: roundMoney(charged * band.nightlyAmount),
-      };
-    });
+    .map(({ band, count, chargedCount }) => ({
+      code: band.code,
+      ageMin: band.ageMin,
+      ageMax: band.ageMax,
+      count,
+      chargedCount,
+      nightlyAmount: band.nightlyAmount,
+      nightlyTotal: roundMoney(chargedCount * band.nightlyAmount),
+    }));
 
   const paidAdults = Math.max(0, adults - rule.included);
   const adultNightlyTotal = roundMoney(paidAdults * rule.amount);

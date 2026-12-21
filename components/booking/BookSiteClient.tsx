@@ -19,6 +19,7 @@ import {
 import type { BookingRpcRow } from "@/lib/bookings/rpc-row";
 import {
   ageBandsHavePaidChild,
+  normalizeStayParty,
   parseAgeBandsSnapshot,
   partyNightlyBreakdown,
   stayPartyCapacityCount,
@@ -180,9 +181,6 @@ export default function BookSiteClient({
     ),
   );
   const liveBands = ageBands;
-  const holdBands = parseAgeBandsSnapshot(initialHold?.age_bands_snapshot);
-  const activeBands =
-    initialHold && holdBands.length > 0 ? holdBands : liveBands;
   const guestsRequired =
     pricingRulesHavePerPerson(pricingRules ?? {}) ||
     ageBandsHavePaidChild(liveBands);
@@ -192,15 +190,23 @@ export default function BookSiteClient({
   const [hold, setHold] = useState<BookingRpcRow | null>(
     simulatedPaymentsEnabled ? initialHold : null,
   );
+  // Price a live hold from its frozen snapshot, including an empty snapshot.
+  // After Change dates, hold is null so the form uses the park's current bands.
+  const activeBands =
+    hold != null && Array.isArray(hold.age_bands_snapshot)
+      ? parseAgeBandsSnapshot(hold.age_bands_snapshot)
+      : liveBands;
   const lastBookHrefRef = useRef(
     routes.campgroundSiteBook(campgroundId, siteId, urlStay),
   );
 
   const adults = normalizeAdults(adultsDraft);
+  const hasPartyInput = adultsDraft.trim() !== "" || childAges.length > 0;
   const party = useMemo(
-    () => (adults == null ? null : { adults, childAges }),
-    [adults, childAges],
+    () => normalizeStayParty(adultsDraft, childAges),
+    [adultsDraft, childAges],
   );
+  const partyInvalid = hasPartyInput && party == null;
   const guests =
     party == null ? undefined : party.adults + party.childAges.length;
   const partyContext: SitePartyPriceContext | null =
@@ -389,7 +395,16 @@ export default function BookSiteClient({
       showError(messageForReason(preview.reason));
       return;
     }
-    if (guestsRequired && guests == null) {
+    if (partyInvalid) {
+      showError(
+        t("errors.invalidParty", {
+          maxChildren: SEARCH_CHILDREN_MAX,
+          maxGuests: GUEST_COUNT_MAX,
+        }),
+      );
+      return;
+    }
+    if (guestsRequired && party == null) {
       showError(t("errors.guestsRequired"));
       return;
     }
@@ -661,6 +676,10 @@ export default function BookSiteClient({
                       if (!/^\d+$/.test(raw.trim())) return;
                       const count = Math.min(
                         SEARCH_CHILDREN_MAX,
+                        Math.max(
+                          0,
+                          GUEST_COUNT_MAX - (adults ?? SEARCH_ADULTS_MIN),
+                        ),
                         Math.max(0, Number(raw.trim())),
                       );
                       setChildAges((current) => {
@@ -730,9 +749,17 @@ export default function BookSiteClient({
                     siteMax: maxGuests,
                   })}
                 </p>
+                {partyInvalid ? (
+                  <p className="text-sm text-destructive" role="alert">
+                    {t("errors.invalidParty", {
+                      maxChildren: SEARCH_CHILDREN_MAX,
+                      maxGuests: GUEST_COUNT_MAX,
+                    })}
+                  </p>
+                ) : null}
               </div>
             </div>
-            {preview.ok && estimate != null ? (
+            {preview.ok && estimate != null && !partyInvalid ? (
               <p className="text-sm">
                 {t("estimate", {
                   nights: preview.nights,
@@ -746,7 +773,8 @@ export default function BookSiteClient({
                 isPending ||
                 !preview.ok ||
                 !simulatedPaymentsEnabled ||
-                (guestsRequired && guests == null) ||
+                partyInvalid ||
+                (guestsRequired && party == null) ||
                 (capacityCount != null && capacityCount > maxGuests)
               }
             >

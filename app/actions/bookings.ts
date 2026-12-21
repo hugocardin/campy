@@ -157,24 +157,15 @@ export async function createBookingAction(input: {
       return mapParseReason(parsed.reason);
     }
 
-    // Provided-but-invalid guests must fail (do not coerce to null — that
-    // would skip capacity). Omitted/null → no capacity filter (A25 MVP).
+    // Party params win when either is present, matching SQL
+    // normalize_stay_party. Legacy guests=N is validated only when the
+    // party is omitted. Provided-but-invalid guests must fail (do not
+    // coerce to null — that would skip capacity).
     let guests: number | null = null;
-    if (input.guests != null) {
-      const normalized = normalizeGuestCount(input.guests);
-      if (normalized == null) {
-        return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-          field: "guests",
-          reason: "invalid_guests",
-        });
-      }
-      guests = normalized;
-    }
-
     let adults: number | null = null;
     let childAges: number[] | null = null;
     if (input.adults != null || input.childAges != null) {
-      const party = normalizeStayParty(input.adults, input.childAges ?? []);
+      const party = normalizeStayParty(input.adults, input.childAges);
       if (party == null) {
         return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
           field: "guests",
@@ -184,6 +175,15 @@ export async function createBookingAction(input: {
       adults = party.adults;
       childAges = party.childAges;
       guests = party.adults + party.childAges.length;
+    } else if (input.guests != null) {
+      const normalized = normalizeGuestCount(input.guests);
+      if (normalized == null) {
+        return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+          field: "guests",
+          reason: "invalid_guests",
+        });
+      }
+      guests = normalized;
     }
 
     const { data, error } = await supabase.rpc("create_booking", {

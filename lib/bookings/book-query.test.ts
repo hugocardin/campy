@@ -92,6 +92,14 @@ describe("buildBookStaySearchParams", () => {
     assert.equal(params.get("adults"), "2");
     assert.equal(params.get("childAges"), "0,8");
     assert.equal(params.get("guests"), "4");
+    const invalid = buildBookStaySearchParams({
+      adults: 0,
+      childAges: [8],
+      guests: 3,
+    });
+    assert.equal(invalid.get("adults"), null);
+    assert.equal(invalid.get("childAges"), null);
+    assert.equal(invalid.get("guests"), "3");
   });
 });
 
