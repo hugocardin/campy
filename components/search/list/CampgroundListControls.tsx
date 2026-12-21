@@ -1143,6 +1143,12 @@ export default function CampgroundListControls({
           checkIn: latest.checkIn,
           lastNight: latest.lastNight,
           guests: latest.guests,
+          ...(latest.partyExplicit && latest.party
+            ? {
+                adults: latest.party.adults,
+                childAges: latest.party.childAges,
+              }
+            : {}),
         }),
       );
     });

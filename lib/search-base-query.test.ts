@@ -73,7 +73,19 @@ describe("applyBaseSearchToSiteFilters", () => {
       LODGING,
     );
     assert.equal(parsed.filters.guests, 2);
+    assert.equal(parsed.filters.adults, 2);
+    assert.deepEqual(parsed.filters.childAges, []);
     assert.deepEqual(parsed.filters.amenityCodes, ["PET_FRIENDLY"]);
     assert.equal(parsed.base.partyExplicit, true);
+  });
+
+  it("keeps child ages on the site filters for search RPCs", () => {
+    const parsed = parseSiteFiltersWithBaseSearch(
+      { adults: "2", childAges: "4,9" },
+      LODGING,
+    );
+    assert.equal(parsed.filters.adults, 2);
+    assert.deepEqual(parsed.filters.childAges, [4, 9]);
+    assert.equal(parsed.filters.guests, 4);
   });
 });

@@ -1,6 +1,7 @@
 import BookSiteClient from "@/components/booking/BookSiteClient";
 import { BackHeader } from "@/components/layout/back-header";
 import { getMyLivePendingHoldForSite } from "@/data/bookings/get-my-live-pending-hold";
+import { getCampgroundAgeBands } from "@/data/campgrounds/get-campground-age-bands";
 import { getCampgroundById } from "@/data/campgrounds/get-campground";
 import { getSiteOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { parseBookStayQuery } from "@/lib/bookings/book-query";
@@ -84,9 +85,10 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
     });
   }
 
-  const [campgroundResult, siteResult] = await Promise.all([
+  const [campgroundResult, siteResult, ageBandsResult] = await Promise.all([
     getCampgroundById(campgroundId),
     getSiteOfCampground(siteId),
+    getCampgroundAgeBands(campgroundId),
   ]);
 
   if (!campgroundResult.success || !siteResult.success) {
@@ -137,6 +139,7 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
         currency={currency}
         initialHold={initialHold}
         initialStay={stayQuery}
+        ageBands={ageBandsResult.success ? ageBandsResult.data : []}
         simulatedPaymentsEnabled={simulatedPaymentsEnabled}
       />
     </div>

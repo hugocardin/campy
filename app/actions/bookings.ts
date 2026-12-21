@@ -19,6 +19,7 @@ import {
   resultSuccess,
 } from "@/lib/errors";
 import { normalizeGuestCount } from "@/lib/guest-count";
+import { normalizeStayParty } from "@/lib/age-band-pricing";
 import { isUuid } from "@/lib/is-uuid";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
@@ -102,6 +103,10 @@ export async function createBookingAction(input: {
   lastNight: string;
   /** Optional party size for per-person pricing_rules (A23). */
   guests?: number | null;
+  /** Adults when the guest entered a party (#162). */
+  adults?: number | null;
+  /** Child ages at check-in (#162). */
+  childAges?: number[] | null;
 }): Promise<ActionResult<BookingRpcRow>> {
   try {
     if (!isSimulatedPaymentsEnabled()) {
@@ -152,10 +157,25 @@ export async function createBookingAction(input: {
       return mapParseReason(parsed.reason);
     }
 
-    // Provided-but-invalid guests must fail (do not coerce to null — that
-    // would skip capacity). Omitted/null → no capacity filter (A25 MVP).
+    // Party params win when either is present, matching SQL
+    // normalize_stay_party. Legacy guests=N is validated only when the
+    // party is omitted. Provided-but-invalid guests must fail (do not
+    // coerce to null — that would skip capacity).
     let guests: number | null = null;
-    if (input.guests != null) {
+    let adults: number | null = null;
+    let childAges: number[] | null = null;
+    if (input.adults != null || input.childAges != null) {
+      const party = normalizeStayParty(input.adults, input.childAges);
+      if (party == null) {
+        return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+          field: "guests",
+          reason: "invalid_party",
+        });
+      }
+      adults = party.adults;
+      childAges = party.childAges;
+      guests = party.adults + party.childAges.length;
+    } else if (input.guests != null) {
       const normalized = normalizeGuestCount(input.guests);
       if (normalized == null) {
         return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
@@ -171,6 +191,8 @@ export async function createBookingAction(input: {
       p_check_in: parsed.checkIn,
       p_check_out: parsed.checkOut,
       p_guests: guests,
+      p_adults: adults,
+      p_child_ages: childAges,
     });
 
     if (error) {

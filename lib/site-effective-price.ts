@@ -34,6 +34,11 @@
  * `site_price_for_night` / `site_stay_total_price` / `site_effective_nightly_price`.
  */
 
+import {
+  partyNightlySurcharge,
+  type CampgroundAgeBand,
+  type StayParty,
+} from "@/lib/age-band-pricing";
 import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/limits";
 import { GUEST_MAX_PRICE_CAP } from "@/lib/campground-price";
 import {
@@ -269,6 +274,52 @@ export function applyPerPersonNightlySurcharge(
   return next;
 }
 
+/** Party + park bands for #162 nightly pricing. Empty bands = legacy guests. */
+export type SitePartyPriceContext = {
+  party: StayParty;
+  ageBands: readonly CampgroundAgeBand[];
+};
+
+function partyContextGuestTotal(
+  context: SitePartyPriceContext | null | undefined,
+): number | undefined {
+  if (context == null) return undefined;
+  return context.party.adults + context.party.childAges.length;
+}
+
+/**
+ * Add the party surcharge after weekend/season. With age bands, children pay
+ * their band rate; without bands, every guest uses the legacy per-person rule.
+ */
+export function applyStayPartyNightlySurcharge(
+  price: number,
+  pricingRules: unknown,
+  guests?: number | null,
+  partyContext?: SitePartyPriceContext | null,
+): number {
+  if (
+    partyContext != null &&
+    partyContext.ageBands.length > 0
+  ) {
+    if (!Number.isFinite(price) || price < 0) return price;
+    const surcharge = partyNightlySurcharge(
+      pricingRules,
+      partyContext.party,
+      partyContext.ageBands,
+    );
+    if (!(surcharge > 0)) return price;
+    const nextCents =
+      roundToCents(price * 100) + roundToCents(surcharge * 100);
+    let next = nextCents / 100;
+    if (!(next > 0)) return price;
+    if (next > GUEST_MAX_PRICE_CAP) next = GUEST_MAX_PRICE_CAP;
+    return next;
+  }
+  const guestCount =
+    guests ?? partyContextGuestTotal(partyContext) ?? null;
+  return applyPerPersonNightlySurcharge(price, pricingRules, guestCount);
+}
+
 /** Parse one season object; null when dates/amount/multiplier are unusable. */
 export function parseSeasonRule(raw: unknown): SiteSeasonPriceRule | null {
   if (!isPlainObject(raw)) return null;
@@ -337,6 +388,7 @@ export function sitePriceForNight(
   pricingRules: unknown,
   nightIso: string,
   guests?: number | null,
+  partyContext?: SitePartyPriceContext | null,
 ): number {
   if (!Number.isFinite(base) || base < 0) return 0;
   if (!isIsoDateString(nightIso)) {
@@ -345,12 +397,22 @@ export function sitePriceForNight(
 
   let price = roundToCents(base * 100) / 100;
   if (!isPlainObject(pricingRules)) {
-    return applyPerPersonNightlySurcharge(price, pricingRules, guests);
+    return applyStayPartyNightlySurcharge(
+      price,
+      pricingRules,
+      guests,
+      partyContext,
+    );
   }
 
   // Fast path: empty object (still allow per-person no-op)
   if (Object.keys(pricingRules).length === 0) {
-    return applyPerPersonNightlySurcharge(price, pricingRules, guests);
+    return applyStayPartyNightlySurcharge(
+      price,
+      pricingRules,
+      guests,
+      partyContext,
+    );
   }
 
   const seasons = parseSeasonRules(pricingRules);
@@ -375,7 +437,12 @@ export function sitePriceForNight(
     if (applied != null) price = applied;
   }
 
-  return applyPerPersonNightlySurcharge(price, pricingRules, guests);
+  return applyStayPartyNightlySurcharge(
+    price,
+    pricingRules,
+    guests,
+    partyContext,
+  );
 }
 
 /**
@@ -388,6 +455,7 @@ export function siteStayTotalPrice(
   checkIn: string,
   checkOut: string,
   guests?: number | null,
+  partyContext?: SitePartyPriceContext | null,
 ): number {
   if (!isIsoDateString(checkIn) || !isIsoDateString(checkOut)) return 0;
   const nights = nightsBetween(checkIn, checkOut);
@@ -397,7 +465,8 @@ export function siteStayTotalPrice(
   let cursor = checkIn;
   for (let i = 0; i < nights; i += 1) {
     totalCents += roundToCents(
-      sitePriceForNight(base, pricingRules, cursor, guests) * 100,
+      sitePriceForNight(base, pricingRules, cursor, guests, partyContext) *
+        100,
     );
     cursor = addUtcDays(cursor, 1);
   }
@@ -415,13 +484,19 @@ export function siteEffectiveNightlyPrice(
   checkIn?: string | null,
   checkOut?: string | null,
   guests?: number | null,
+  partyContext?: SitePartyPriceContext | null,
 ): number | null {
   if (!Number.isFinite(base) || base < 0) return null;
 
   if (checkIn == null && checkOut == null) {
     const baseRounded = roundToCents(base * 100) / 100;
     // Undated: per-person on base only (no weekend/season without a night).
-    return applyPerPersonNightlySurcharge(baseRounded, pricingRules, guests);
+    return applyStayPartyNightlySurcharge(
+      baseRounded,
+      pricingRules,
+      guests,
+      partyContext,
+    );
   }
   if (
     checkIn == null ||
@@ -440,6 +515,7 @@ export function siteEffectiveNightlyPrice(
     checkIn,
     checkOut,
     guests,
+    partyContext,
   );
   return roundToCents((total / nights) * 100) / 100;
 }

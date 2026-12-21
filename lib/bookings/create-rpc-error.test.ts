@@ -78,6 +78,19 @@ describe("mapCreateBookingRpcError", () => {
     assert.equal(result.details?.reason, "invalid_guests");
   });
 
+  it("maps invalid_party to guests field", () => {
+    const result = mapCreateBookingRpcError(
+      pgError({
+        code: "22023",
+        message: "create_booking: invalid party",
+        details: "invalid_party",
+      }),
+    );
+    assert.equal(result.success, false);
+    if (result.success) return;
+    assert.equal(result.details?.reason, "invalid_party");
+  });
+
   it("maps guests_required to guests field", () => {
     const result = mapCreateBookingRpcError(
       pgError({

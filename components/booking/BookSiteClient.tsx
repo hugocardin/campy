@@ -9,7 +9,22 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { BookingRpcRow } from "@/lib/bookings/rpc-row";
+import {
+  ageBandsHavePaidChild,
+  normalizeStayParty,
+  parseAgeBandsSnapshot,
+  partyNightlyBreakdown,
+  stayPartyCapacityCount,
+  type CampgroundAgeBand,
+} from "@/lib/age-band-pricing";
 import {
   bookStayQueryEquals,
   parseBookStayQuery,
@@ -26,12 +41,14 @@ import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import type { GuestPriceCurrency } from "@/lib/campground-price";
 import { canadianIntlLocale } from "@/lib/format-locale";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
+import { GUEST_COUNT_MAX } from "@/lib/guest-count";
 import {
-  GUEST_COUNT_MAX,
-  GUEST_COUNT_MIN,
-  formatGuestCountParam,
-  parseGuestCount,
-} from "@/lib/guest-count";
+  SEARCH_ADULTS_MIN,
+  SEARCH_CHILD_AGE_DEFAULT,
+  SEARCH_CHILD_AGE_MAX,
+  SEARCH_CHILDREN_MAX,
+  normalizeAdults,
+} from "@/lib/search-party";
 import { routes } from "@/lib/routes";
 import {
   inclusiveLastNight,
@@ -40,6 +57,7 @@ import {
 import {
   pricingRulesHavePerPerson,
   siteEffectiveNightlyPrice,
+  type SitePartyPriceContext,
 } from "@/lib/site-effective-price";
 import type { PricingRulesObject } from "@/lib/site-pricing-rules";
 import { PASSWORD_MANAGER_IGNORE_PROPS } from "@/lib/password-manager-ignore";
@@ -72,6 +90,8 @@ type Props = {
   initialHold?: BookingRpcRow | null;
   /** Stay nights restored from the book URL after auth (D6). */
   initialStay?: BookStayQuery;
+  /** Live park age bands. Empty = every guest prices as an adult. */
+  ageBands?: CampgroundAgeBand[];
   /** App host must set CAMPY_SIMULATED_PAYMENTS=1 for D5 stub pay. */
   simulatedPaymentsEnabled: boolean;
 };
@@ -102,6 +122,7 @@ export default function BookSiteClient({
   currency,
   initialHold = null,
   initialStay = {},
+  ageBands = [],
   simulatedPaymentsEnabled,
 }: Props) {
   const t = useTranslations("campgrounds.BookSitePage");
@@ -121,10 +142,18 @@ export default function BookSiteClient({
   const seededLastNight = initialHold
     ? inclusiveLastNight(initialHold.check_out)
     : (initialStay.lastNight ?? "");
-  const seededGuests =
-    initialHold?.guest_count != null
-      ? initialHold.guest_count
-      : initialStay.guests;
+  const seededAdults =
+    initialHold?.adult_count != null
+      ? initialHold.adult_count
+      : initialHold?.guest_count != null
+        ? initialHold.guest_count
+        : (initialStay.adults ?? initialStay.guests ?? null);
+  const seededChildAges =
+    initialHold?.adult_count != null
+      ? (initialHold.child_ages ?? [])
+      : initialHold?.guest_count != null
+        ? []
+        : (initialStay.childAges ?? []);
   // Seed the ref from the *URL* stay (not hold) so a mismatched deep link is
   // rewritten to the held nights on mount; location.search makes a no-op when equal.
   const urlStay: BookStayQuery = {
@@ -135,25 +164,55 @@ export default function BookSiteClient({
       ? { lastNight: initialStay.lastNight }
       : {}),
     ...(initialStay.guests != null ? { guests: initialStay.guests } : {}),
+    ...(initialStay.adults != null ? { adults: initialStay.adults } : {}),
+    ...(initialStay.childAges != null
+      ? { childAges: initialStay.childAges }
+      : {}),
   };
 
   const [checkIn, setCheckIn] = useState(seededCheckIn);
   const [lastNight, setLastNight] = useState(seededLastNight);
-  const [guestsDraft, setGuestsDraft] = useState(
-    formatGuestCountParam(seededGuests) ?? "",
+  const [adultsDraft, setAdultsDraft] = useState(
+    seededAdults != null ? String(seededAdults) : "",
   );
-  const guestsRequired = pricingRulesHavePerPerson(pricingRules ?? {});
+  const [childAges, setChildAges] = useState<number[]>(() =>
+    seededChildAges.filter(
+      (age) => Number.isInteger(age) && age >= 0 && age <= SEARCH_CHILD_AGE_MAX,
+    ),
+  );
+  const liveBands = ageBands;
+  const guestsRequired =
+    pricingRulesHavePerPerson(pricingRules ?? {}) ||
+    ageBandsHavePaidChild(liveBands);
   const [step, setStep] = useState<Step>(
     initialHold && simulatedPaymentsEnabled ? "pay" : "dates",
   );
   const [hold, setHold] = useState<BookingRpcRow | null>(
     simulatedPaymentsEnabled ? initialHold : null,
   );
+  // Price a live hold from its frozen snapshot, including an empty snapshot.
+  // After Change dates, hold is null so the form uses the park's current bands.
+  const activeBands =
+    hold != null && Array.isArray(hold.age_bands_snapshot)
+      ? parseAgeBandsSnapshot(hold.age_bands_snapshot)
+      : liveBands;
   const lastBookHrefRef = useRef(
     routes.campgroundSiteBook(campgroundId, siteId, urlStay),
   );
 
-  const guests = parseGuestCount(guestsDraft);
+  const adults = normalizeAdults(adultsDraft);
+  const hasPartyInput = adultsDraft.trim() !== "" || childAges.length > 0;
+  const party = useMemo(
+    () => normalizeStayParty(adultsDraft, childAges),
+    [adultsDraft, childAges],
+  );
+  const partyInvalid = hasPartyInput && party == null;
+  const guests =
+    party == null ? undefined : party.adults + party.childAges.length;
+  const partyContext: SitePartyPriceContext | null =
+    party == null ? null : { party, ageBands: activeBands };
+  const capacityCount =
+    party == null ? null : stayPartyCapacityCount(party, activeBands);
 
   // Keep stay nights + guests on the book URL so auth / refresh restores them
   // (D6 / A23). history.replaceState(null, …) avoids an RSC refetch; pass null
@@ -164,6 +223,9 @@ export default function BookSiteClient({
       ...(isIsoDateString(checkIn) ? { checkIn } : {}),
       ...(isIsoDateString(lastNight) ? { lastNight } : {}),
       ...(guests != null ? { guests } : {}),
+      ...(party != null
+        ? { adults: party.adults, childAges: party.childAges }
+        : {}),
     };
     const href = routes.campgroundSiteBook(campgroundId, siteId, nextStay);
     if (lastBookHrefRef.current === href) {
@@ -182,7 +244,7 @@ export default function BookSiteClient({
     lastBookHrefRef.current = href;
     const localizedPath = getPathname({ href, locale });
     window.history.replaceState(null, "", localizedPath);
-  }, [campgroundId, siteId, checkIn, lastNight, guests, locale]);
+  }, [campgroundId, siteId, checkIn, lastNight, guests, party, locale]);
 
   const clearBanner = () => setBanner(null);
   const showError = (content: ReactNode) =>
@@ -236,6 +298,7 @@ export default function BookSiteClient({
           preview.checkIn,
           preview.checkOut,
           guests,
+          partyContext,
         )
       : null;
 
@@ -247,8 +310,13 @@ export default function BookSiteClient({
           preview.checkIn,
           preview.checkOut,
           guests,
+          partyContext,
         )
       : null;
+  const priceBreakdown =
+    party == null
+      ? null
+      : partyNightlyBreakdown(pricingRules ?? {}, party, activeBands);
   const showAverage =
     averageNightly != null &&
     Math.round(averageNightly * 100) !== Math.round(pricePerNight * 100);
@@ -272,11 +340,11 @@ export default function BookSiteClient({
       showError(t("errors.guestsRequired"));
       return;
     }
-    if (details?.reason === "invalid_guests") {
+    if (details?.reason === "invalid_guests" || details?.reason === "invalid_party") {
       showError(
-        t("errors.invalidGuests", {
-          min: GUEST_COUNT_MIN,
-          max: Math.min(GUEST_COUNT_MAX, maxGuests),
+        t("errors.invalidParty", {
+          maxChildren: SEARCH_CHILDREN_MAX,
+          maxGuests: GUEST_COUNT_MAX,
         }),
       );
       return;
@@ -327,11 +395,20 @@ export default function BookSiteClient({
       showError(messageForReason(preview.reason));
       return;
     }
-    if (guestsRequired && guests == null) {
+    if (partyInvalid) {
+      showError(
+        t("errors.invalidParty", {
+          maxChildren: SEARCH_CHILDREN_MAX,
+          maxGuests: GUEST_COUNT_MAX,
+        }),
+      );
+      return;
+    }
+    if (guestsRequired && party == null) {
       showError(t("errors.guestsRequired"));
       return;
     }
-    if (guests != null && guests > maxGuests) {
+    if (capacityCount != null && capacityCount > maxGuests) {
       showError(t("errors.overCapacity", { max: maxGuests }));
       return;
     }
@@ -342,6 +419,8 @@ export default function BookSiteClient({
         checkIn,
         lastNight,
         guests,
+        adults: party?.adults ?? null,
+        childAges: party?.childAges ?? null,
       });
       if (!result.success) {
         showActionError(result.errorCode, result.details);
@@ -467,6 +546,49 @@ export default function BookSiteClient({
             <span className="text-muted-foreground">{t("minStayLabel")}: </span>
             {t("minStayValue", { count: minStayNights })}
           </p>
+          {party != null ? (
+            <div className="space-y-1 border-t border-border pt-2">
+              <p className="font-medium">{t("breakdownTitle")}</p>
+              <p>
+                {t("breakdownParty", {
+                  adults: party.adults,
+                  children: party.childAges.length,
+                })}
+              </p>
+              {priceBreakdown != null &&
+              priceBreakdown.paidAdults > 0 &&
+              priceBreakdown.adultNightlyAmount > 0 ? (
+                <p>
+                  {t("breakdownAdults", {
+                    count: priceBreakdown.paidAdults,
+                    amount: formatMoney(priceBreakdown.adultNightlyAmount),
+                    total: formatMoney(priceBreakdown.adultNightlyTotal),
+                  })}
+                </p>
+              ) : null}
+              {priceBreakdown?.bands.map((band) => (
+                <p key={`${band.code}-${band.ageMin}-${band.ageMax}`}>
+                  {band.nightlyAmount > 0
+                    ? t("breakdownBand", {
+                        count: band.count,
+                        min: band.ageMin,
+                        max: Math.max(band.ageMin, band.ageMax - 1),
+                        amount: formatMoney(band.nightlyAmount),
+                        charged: band.chargedCount,
+                        total: formatMoney(band.nightlyTotal),
+                      })
+                    : t("breakdownBandFree", {
+                        count: band.count,
+                        min: band.ageMin,
+                        max: Math.max(band.ageMin, band.ageMax - 1),
+                      })}
+                </p>
+              ))}
+              {priceBreakdown != null && activeBands.length === 0 ? (
+                <p className="text-muted-foreground">{t("breakdownNoBands")}</p>
+              ) : null}
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -508,37 +630,136 @@ export default function BookSiteClient({
                   disabled={isPending || !simulatedPaymentsEnabled}
                 />
               </div>
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="guests">
-                  {guestsRequired ? t("guestsLabelRequired") : t("guestsLabel")}
-                </Label>
-                <Input
-                  id="guests"
-                  type="number"
-                  inputMode="numeric"
-                  min={GUEST_COUNT_MIN}
-                  max={Math.min(GUEST_COUNT_MAX, maxGuests)}
-                  step={1}
-                  className="w-28"
-                  placeholder={t("guestsPlaceholder")}
-                  value={guestsDraft}
-                  onChange={(e) => setGuestsDraft(e.target.value)}
-                  disabled={isPending || !simulatedPaymentsEnabled}
-                  required={guestsRequired}
-                  aria-required={guestsRequired}
-                  autoComplete="off"
-                  {...PASSWORD_MANAGER_IGNORE_PROPS}
-                />
+              <div className="space-y-3 sm:col-span-2">
+                <div className="space-y-2">
+                  <Label htmlFor="adults">
+                    {guestsRequired ? t("adultsLabelRequired") : t("adultsLabel")}
+                  </Label>
+                  <Input
+                    id="adults"
+                    type="number"
+                    inputMode="numeric"
+                    min={SEARCH_ADULTS_MIN}
+                    max={GUEST_COUNT_MAX - childAges.length}
+                    step={1}
+                    className="w-28"
+                    placeholder={t("adultsPlaceholder")}
+                    value={adultsDraft}
+                    onChange={(e) => setAdultsDraft(e.target.value)}
+                    disabled={isPending || !simulatedPaymentsEnabled}
+                    required={guestsRequired}
+                    aria-required={guestsRequired}
+                    autoComplete="off"
+                    {...PASSWORD_MANAGER_IGNORE_PROPS}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="children">{t("childrenLabel")}</Label>
+                  <Input
+                    id="children"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={Math.min(
+                      SEARCH_CHILDREN_MAX,
+                      GUEST_COUNT_MAX - (adults ?? SEARCH_ADULTS_MIN),
+                    )}
+                    step={1}
+                    className="w-28"
+                    value={String(childAges.length)}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw.trim() === "") {
+                        setChildAges([]);
+                        return;
+                      }
+                      if (!/^\d+$/.test(raw.trim())) return;
+                      const count = Math.min(
+                        SEARCH_CHILDREN_MAX,
+                        Math.max(
+                          0,
+                          GUEST_COUNT_MAX - (adults ?? SEARCH_ADULTS_MIN),
+                        ),
+                        Math.max(0, Number(raw.trim())),
+                      );
+                      setChildAges((current) => {
+                        const next = current.slice(0, count);
+                        while (next.length < count) {
+                          next.push(SEARCH_CHILD_AGE_DEFAULT);
+                        }
+                        return next;
+                      });
+                    }}
+                    disabled={isPending || !simulatedPaymentsEnabled}
+                    autoComplete="off"
+                    {...PASSWORD_MANAGER_IGNORE_PROPS}
+                  />
+                </div>
+                {childAges.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium">{t("childAgesLabel")}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {t("childAgesHint")}
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {childAges.map((age, index) => (
+                        <label
+                          key={index}
+                          className="space-y-1 text-xs text-muted-foreground"
+                        >
+                          {t("childAgeLabel", { n: index + 1 })}
+                          <Select
+                            value={String(age)}
+                            disabled={isPending || !simulatedPaymentsEnabled}
+                            onValueChange={(value) => {
+                              const nextAge = Number(value);
+                              setChildAges((current) => {
+                                const next = [...current];
+                                next[index] = nextAge;
+                                return next;
+                              });
+                            }}
+                          >
+                            <SelectTrigger
+                              aria-label={t("childAgeLabel", { n: index + 1 })}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="0">
+                                {t("childAgeUnder1")}
+                              </SelectItem>
+                              {Array.from(
+                                { length: SEARCH_CHILD_AGE_MAX },
+                                (_, i) => i + 1,
+                              ).map((years) => (
+                                <SelectItem key={years} value={String(years)}>
+                                  {t("childAgeYears", { years })}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
                 <p className="text-xs text-muted-foreground">
-                  {t(guestsRequired ? "guestsHintRequired" : "guestsHint", {
-                    min: GUEST_COUNT_MIN,
-                    max: Math.min(GUEST_COUNT_MAX, maxGuests),
+                  {t(guestsRequired ? "partyHintRequired" : "partyHint", {
                     siteMax: maxGuests,
                   })}
                 </p>
+                {partyInvalid ? (
+                  <p className="text-sm text-destructive" role="alert">
+                    {t("errors.invalidParty", {
+                      maxChildren: SEARCH_CHILDREN_MAX,
+                      maxGuests: GUEST_COUNT_MAX,
+                    })}
+                  </p>
+                ) : null}
               </div>
             </div>
-            {preview.ok && estimate != null ? (
+            {preview.ok && estimate != null && !partyInvalid ? (
               <p className="text-sm">
                 {t("estimate", {
                   nights: preview.nights,
@@ -552,8 +773,9 @@ export default function BookSiteClient({
                 isPending ||
                 !preview.ok ||
                 !simulatedPaymentsEnabled ||
-                (guestsRequired && guests == null) ||
-                (guests != null && guests > maxGuests)
+                partyInvalid ||
+                (guestsRequired && party == null) ||
+                (capacityCount != null && capacityCount > maxGuests)
               }
             >
               {isPending ? (

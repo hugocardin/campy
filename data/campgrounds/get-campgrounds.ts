@@ -31,6 +31,13 @@ import { electricityAmpsToRpcArg } from "@/lib/electricity-amps";
 import { ActionResult, resultSuccess } from "@/lib/errors";
 import { formatGuestAmenityCodesParam } from "@/lib/guest-amenity-codes";
 import { formatGuestCountParam } from "@/lib/guest-count";
+import {
+  SEARCH_QUERY_ADULTS,
+  SEARCH_QUERY_CHILD_AGES,
+  formatChildAgesParam,
+  normalizeAdults,
+  parseChildAges,
+} from "@/lib/search-party";
 import { formatGuestSiteTypesParam } from "@/lib/guest-site-types";
 import { formatGuestRigLengthParam } from "@/lib/site-rig-length";
 import { formatStayKindParam } from "@/lib/stay-kind";
@@ -170,6 +177,12 @@ function siteFilterRpcArgs(
     check_out: stay?.checkOut ?? null,
     // A23: optional party size for per-person pricing_rules.
     guest_count: filters.guests ?? null,
+    // #162: adults + child ages so card prices and price sort use park bands.
+    // Omitted when the party is unset; legacy guests=N stays guest_count only
+    // and SQL treats every guest as an adult.
+    p_adults: filters.adults ?? null,
+    p_child_ages:
+      filters.adults != null ? (filters.childAges ?? []) : null,
   };
 }
 
@@ -208,12 +221,17 @@ export function buildCampgroundSiteFiltersCacheKey(
   }
   const guests = formatGuestCountParam(filters.guests);
   if (guests) params.set(SEARCH_QUERY_GUESTS, guests);
+  if (filters.adults != null) {
+    params.set(SEARCH_QUERY_ADULTS, String(filters.adults));
+    const ages = formatChildAgesParam(filters.childAges);
+    if (ages) params.set(SEARCH_QUERY_CHILD_AGES, ages);
+  }
   return params.toString();
 }
 
 function parseSiteFiltersCacheKey(key: string): CampgroundSiteFilters {
   const params = new URLSearchParams(key);
-  return parseCampgroundSiteFilters({
+  const filters = parseCampgroundSiteFilters({
     amps: params.get("amps") ?? undefined,
     water: params.get("water") ?? undefined,
     sewer: params.get("sewer") ?? undefined,
@@ -230,6 +248,12 @@ function parseSiteFiltersCacheKey(key: string): CampgroundSiteFilters {
     lastNight: params.get(SEARCH_QUERY_LAST_NIGHT) ?? undefined,
     guests: params.get(SEARCH_QUERY_GUESTS) ?? undefined,
   });
+  const adults = normalizeAdults(params.get(SEARCH_QUERY_ADULTS));
+  if (adults == null) return filters;
+  const childAges = params.has(SEARCH_QUERY_CHILD_AGES)
+    ? (parseChildAges(params.get(SEARCH_QUERY_CHILD_AGES)) ?? [])
+    : [];
+  return { ...filters, adults, childAges };
 }
 
 /**

@@ -9,7 +9,10 @@ import {
   nightsBetween,
 } from "@/lib/site-availability-blocks";
 import { BOOKING_MAX_NIGHTS } from "@/lib/bookings/limits";
-import { siteStayTotalPrice } from "@/lib/site-effective-price";
+import {
+  siteStayTotalPrice,
+  type SitePartyPriceContext,
+} from "@/lib/site-effective-price";
 
 export { BOOKING_MAX_NIGHTS } from "@/lib/bookings/limits";
 
@@ -147,6 +150,7 @@ export function estimateStayTotal(
   checkIn: string,
   checkOut: string,
   guests?: number | null,
+  partyContext?: SitePartyPriceContext | null,
 ): number {
   if (!Number.isFinite(pricePerNight) || pricePerNight < 0) return 0;
   return siteStayTotalPrice(
@@ -155,5 +159,6 @@ export function estimateStayTotal(
     checkIn,
     checkOut,
     guests,
+    partyContext,
   );
 }
