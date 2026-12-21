@@ -227,7 +227,7 @@ export default function FlaggedReviewsClient({ groups, hasMore }: Props) {
                     {group.campgroundName}
                   </h2>
                   {group.hasOwnerFlag ? (
-                    <span className="text-xs font-medium text-amber-800 dark:text-amber-200">
+                    <span className="text-xs font-medium text-warning">
                       {t("ownerPriority")}
                     </span>
                   ) : null}

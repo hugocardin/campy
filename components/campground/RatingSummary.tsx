@@ -49,7 +49,7 @@ export default function RatingSummary({
       >
         <Star
           className={cn(
-            "shrink-0 text-amber-600 dark:text-amber-400",
+            "shrink-0 text-star",
             size === "md" ? "h-4 w-4" : "h-3.5 w-3.5",
           )}
           aria-hidden
@@ -78,7 +78,7 @@ export default function RatingSummary({
     >
       <Star
         className={cn(
-          "shrink-0 text-amber-600 dark:text-amber-400",
+          "shrink-0 text-star",
           size === "md" ? "h-4 w-4" : "h-3.5 w-3.5",
         )}
         aria-hidden

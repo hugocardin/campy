@@ -39,7 +39,7 @@ export function CampgroundHeader({
               {t_campgrounds("form.active")}
             </Badge>
           ) : (
-            <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border-amber-300 dark:border-amber-700/50 px-3 py-1 text-base font-medium">
+            <Badge className="border-warning/40 bg-warning/15 px-3 py-1 text-base font-medium text-warning">
               {t_campgrounds("form.inactive")}
             </Badge>
           )}

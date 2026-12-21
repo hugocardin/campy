@@ -83,7 +83,7 @@ export default function SearchPopover({
           id={panelId}
           role="dialog"
           aria-label={label}
-          className={`absolute z-50 mt-2 rounded-xl border border-border bg-background p-3 shadow-lg ${
+          className={`absolute z-50 mt-2 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg ${
             align === "right" ? "right-0" : "left-0"
           } ${panelClassName ?? "w-64"}`}
         >

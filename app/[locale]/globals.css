@@ -188,17 +188,20 @@
   height: 1.75rem;
   padding: 0 0.5rem;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  background: var(--background);
+  border: 1px solid var(--border);
+  background: var(--card);
   color: var(--foreground);
   font-size: 0.75rem;
   font-weight: 600;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.22);
   white-space: nowrap;
 }
 
 .campground-price-marker--highlighted .campground-price-marker__label {
-  background: var(--foreground);
-  color: var(--background);
-  border-color: var(--foreground);
+  background: var(--map-accent-stroke);
+  color: var(--accent-foreground);
+  border-color: var(--map-accent-stroke);
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 2px 8px rgb(0 0 0 / 0.28);
 }

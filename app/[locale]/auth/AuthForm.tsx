@@ -163,7 +163,7 @@ export default function AuthForm({
               </p>
             )}
             {noticeReason === AUTH_REASON_EMAIL_CONFIRM_FAILED && !error && (
-              <p className="text-sm text-amber-700 dark:text-amber-400 whitespace-pre-line">
+              <p className="text-sm text-warning whitespace-pre-line">
                 {t_auth("notices.emailConfirmFailed")}
               </p>
             )}
@@ -171,7 +171,7 @@ export default function AuthForm({
               <p className="text-sm text-destructive whitespace-pre-line">{error}</p>
             )}
             {message && (
-              <p className="text-sm text-green-600 dark:text-green-400">
+              <p className="text-sm text-success">
                 {message}
               </p>
             )}

@@ -52,7 +52,7 @@ export default function CampgroundSaveButton({
   }
 
   const buttonClass = cn(
-    "inline-flex h-8 w-8 items-center justify-center rounded-full border border-border/70 bg-background/90 text-foreground shadow-sm hover:bg-background",
+    "inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card/90 text-foreground shadow-sm hover:bg-card",
     className,
   );
 
@@ -116,7 +116,7 @@ export default function CampgroundSaveButton({
       }}
     >
       <Heart
-        className={cn("h-4 w-4", bookmarked && "fill-current text-rose-600")}
+        className={cn("h-4 w-4", bookmarked && "fill-current text-favorite")}
         aria-hidden
       />
     </button>

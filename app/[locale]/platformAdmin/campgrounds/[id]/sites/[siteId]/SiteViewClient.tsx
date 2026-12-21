@@ -178,7 +178,7 @@ export default function SiteViewClient({
                   {t_sites("form.pricingRulesLabel")}
                 </h3>
                 {site.pricing_rules_unexpected ? (
-                  <p className="text-sm text-amber-700 dark:text-amber-400">
+                  <p className="text-sm text-warning">
                     {t_sites("form.pricingRulesUnexpected")}
                   </p>
                 ) : site.pricing_rules === undefined ||

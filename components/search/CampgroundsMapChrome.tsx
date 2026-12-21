@@ -263,7 +263,7 @@ export function MapEmptyOverlay({ message }: { message: string }) {
       aria-hidden
       className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex justify-center pl-14 pr-3 pt-3"
     >
-      <p className="max-w-[calc(100%-0.5rem)] rounded-md border border-border bg-background/95 px-3 py-2 text-sm text-muted-foreground shadow-sm">
+      <p className="max-w-[calc(100%-0.5rem)] rounded-md border border-border bg-card/95 px-3 py-2 text-sm text-muted-foreground shadow-sm">
         {message}
       </p>
     </div>
@@ -283,7 +283,7 @@ export function MapSearchAreaButton({
     <div className="absolute inset-x-0 bottom-24 z-[500] flex justify-center pointer-events-none">
       <button
         type="button"
-        className="pointer-events-auto rounded-md border border-border bg-background/95 px-3 py-2 text-sm font-medium shadow-sm hover:bg-background disabled:opacity-60"
+        className="pointer-events-auto rounded-md border border-border bg-card/95 px-3 py-2 text-sm font-medium shadow-sm hover:bg-secondary disabled:opacity-60"
         disabled={disabled}
         onClick={onClick}
       >

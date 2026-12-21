@@ -167,7 +167,7 @@ function CampgroundCard({
           </h3>
           {showRating && roundedRating != null ? (
             <p className="flex shrink-0 items-center gap-1 text-sm font-medium">
-              <Star className="h-3.5 w-3.5 fill-current text-amber-600 dark:text-amber-400" aria-hidden />
+              <Star className="h-3.5 w-3.5 fill-current text-star" aria-hidden />
               <span>{formatAverageRating(locale, roundedRating)}</span>
             </p>
           ) : null}
@@ -221,7 +221,7 @@ function CampgroundCard({
           )}
           <Link
             href={detailHref}
-            className="text-sm font-medium text-primary hover:underline"
+            className="text-sm font-medium text-link hover:underline"
             onClick={(event) => event.stopPropagation()}
           >
             {t("viewCampgroundShort")}

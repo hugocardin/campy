@@ -39,7 +39,7 @@ export default function CampgroundMapPreview({
   const detailHref = routes.campgroundDetail(campground.id, detailQuery);
 
   return (
-    <div className="pointer-events-auto flex gap-3 rounded-xl border border-border bg-background/95 p-2 shadow-lg backdrop-blur">
+    <div className="pointer-events-auto flex gap-3 rounded-xl border border-border bg-card/95 p-2 shadow-lg backdrop-blur">
       <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-lg">
         <Image
           src={resolveCampgroundCoverSrc(campground.coverPhoto)}
@@ -68,7 +68,7 @@ export default function CampgroundMapPreview({
       </div>
       <Link
         href={detailHref}
-        className="self-center text-xs font-medium text-primary hover:underline"
+        className="self-center text-xs font-medium text-link hover:underline"
       >
         {t("viewCampgroundShort")}
       </Link>

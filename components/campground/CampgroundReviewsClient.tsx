@@ -95,7 +95,7 @@ function reviewsPageKey(reviews: CampgroundReview[] | null): string {
 function StarRatingDisplay({ rating }: { rating: number }) {
   return (
     <span
-      className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400"
+      className="inline-flex items-center gap-0.5 text-star"
       aria-hidden
     >
       {Array.from({ length: REVIEW_RATING_MAX }, (_, i) => {
@@ -145,8 +145,8 @@ function RatingRadioGroup({
                 "inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-md border px-2 text-sm transition-colors",
                 "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2",
                 selected
-                  ? "border-amber-600 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
-                  : "border-input hover:bg-muted",
+                  ? "border-star bg-star/15 text-foreground"
+                  : "border-input hover:bg-secondary hover:text-secondary-foreground",
                 disabled && "opacity-50 pointer-events-none",
               )}
             >
