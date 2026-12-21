@@ -111,6 +111,29 @@ JOIN public.campgrounds AS c ON c.name = v.park
 WHERE s.campground_id = c.id
   AND s.name = v.site;
 
+-- Demo child age bands on one active park (#162). Other parks keep no bands
+-- (legacy: every guest prices and counts as an adult). Do not touch inactive parks.
+INSERT INTO public.campground_age_bands (
+  campground_id, code, age_range, nightly_amount,
+  counts_toward_capacity, counts_toward_included, sort_order
+)
+SELECT c.id, v.code, int4range(v.age_min, v.age_max, '[)'), v.nightly_amount,
+       v.counts_toward_capacity, v.counts_toward_included, v.sort_order
+FROM public.campgrounds AS c
+CROSS JOIN (
+  VALUES
+    ('infant', 0, 6, 0.00, false, false, 1::smallint),
+    ('child', 6, 16, 8.00, true, true, 2::smallint)
+) AS v(code, age_min, age_max, nightly_amount, counts_toward_capacity, counts_toward_included, sort_order)
+WHERE c.name = 'Alice Lake Provincial Park'
+  AND c.active
+ON CONFLICT (campground_id, code) DO UPDATE
+SET age_range = EXCLUDED.age_range,
+    nightly_amount = EXCLUDED.nightly_amount,
+    counts_toward_capacity = EXCLUDED.counts_toward_capacity,
+    counts_toward_included = EXCLUDED.counts_toward_included,
+    sort_order = EXCLUDED.sort_order;
+
 -- Demo ratings for search cards. Ratings are public.campground_reviews
 -- aggregates (hidden_at IS NULL AND booking_confirmed), not a campground column.
 -- Leave Green Point unrated. Do not touch inactive parks.

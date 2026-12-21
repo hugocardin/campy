@@ -2,8 +2,8 @@
 --
 -- Calls public.search_campgrounds (list) and public.search_campgrounds_near once
 -- per CAMPGROUND_SORT_KEYS entry as anon and as authenticated — unfiltered and
--- with a representative filter bag (guest_count / dates / amps / max_price) so
--- guest_count_norm and related branches actually run.
+-- with a representative filter bag (guest_count / p_adults / p_child_ages /
+-- dates / amps / max_price) so guest_count_norm and party branches actually run.
 -- Catches missing columns / EXECUTE grants / security_invoker RLS regressions
 -- (e.g. the near-RPC guest_count_norm break that shipped without CI signal).
 -- Also fails if service_role regained EXECUTE on site_stay_is_free /
@@ -110,12 +110,12 @@ BEGIN
      )
      OR has_function_privilege(
        'service_role',
-       'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer)',
+       'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[])',
        'execute'
      )
      OR has_function_privilege(
        'service_role',
-       'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer)',
+       'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[])',
        'execute'
      )
   THEN
@@ -214,6 +214,8 @@ BEGIN
           sort_key := sort_key,
           result_limit := 1,
           guest_count := 2,
+          p_adults := 2,
+          p_child_ages := ARRAY[4, 9]::smallint[],
           check_in := smoke_check_in,
           check_out := smoke_check_out,
           require_amps := ARRAY[30]::smallint[],
@@ -267,6 +269,8 @@ BEGIN
           sort_key := sort_key,
           result_limit := 1,
           guest_count := 2,
+          p_adults := 2,
+          p_child_ages := ARRAY[4, 9]::smallint[],
           check_in := smoke_check_in,
           check_out := smoke_check_out,
           require_amps := ARRAY[30]::smallint[],

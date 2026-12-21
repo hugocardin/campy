@@ -15,6 +15,8 @@
 --   7) create_booking persists price_base_snapshot + pricing_rules_snapshot
 --   8) edge revenue frozen after site base/rules change (snapshot path)
 --   9) NULL-snapshot edge row falls back to current site (reweights on change)
+--  10) create_booking persists adult_count / child_ages / age_bands_snapshot and
+--      occupancy edge revenue keeps snapshotted child fees after bands change
 -- Also: anon EXECUTE denied; non-owner / soft-deleted owner → park_ops required;
 -- support admin allowed; invalid range / unknown park errors.
 --
@@ -46,6 +48,7 @@ DECLARE
   v_site_create uuid := 'a1430001-0000-4000-8000-000000000028';
   v_site_freeze uuid := 'a1430001-0000-4000-8000-000000000029';
   v_site_nullfb uuid := 'a1430001-0000-4000-8000-00000000002a';
+  v_site_child uuid := 'a1430001-0000-4000-8000-00000000002b';
 
   v_owner_role_id integer;
   v_user_role_id integer;
@@ -73,6 +76,29 @@ DECLARE
   v_snap_rules jsonb;
   v_create_in date;
   v_create_out date;
+  v_party_id uuid;
+  v_adult_count smallint;
+  v_child_ages smallint[];
+  v_bands_snap jsonb;
+  v_child_bands jsonb := jsonb_build_array(
+    jsonb_build_object(
+      'code', 'child',
+      'age_min', 0,
+      'age_max', 16,
+      'nightly_amount', 10,
+      'counts_toward_capacity', true,
+      'counts_toward_included', true,
+      'sort_order', 1
+    )
+  );
+  -- 1 adult + age-8 child, $10/night child fee, weekend $200, edge stay
+  -- 2026-05-29 → 2026-06-02. Nights 210+210+110+110 = 640; in-range night
+  -- 2026-06-01 is 110. Flat child fees would keep the weight at 2/3 even if
+  -- the snapshot were ignored, so the weekend shape is required.
+  v_child_rules jsonb := '{"weekend":{"amount":200}}'::jsonb;
+  v_child_edge_total numeric := 640.00;
+  v_child_edge_expect numeric := 110.00;
+  v_child_live_drift numeric := 120.00;
 
   -- Helper stay total for edge nights = 700; stored total differs (promo).
   -- overlap_priced = 200 → expect 630 * 200/700 = 180; even pro-rate = 252.
@@ -93,6 +119,7 @@ DECLARE
 
   err_state text;
   err_msg text;
+  err_detail text;
 BEGIN
   SELECT ur.id INTO v_owner_role_id FROM public.user_roles AS ur WHERE ur.code = 'owner';
   SELECT ur.id INTO v_user_role_id FROM public.user_roles AS ur WHERE ur.code = 'user';
@@ -247,6 +274,20 @@ BEGIN
     v_site_create, v_park, 'Occ-Create', v_site_type_id, 75,
     '{"weekend":{"amount":150}}'::jsonb, 4, 'BACK_IN', 40,
     TIMESTAMPTZ '2026-01-01 00:00:00+00'
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET price_per_night_base = EXCLUDED.price_per_night_base,
+        pricing_rules = EXCLUDED.pricing_rules,
+        driveway_type = EXCLUDED.driveway_type,
+        max_rig_length = EXCLUDED.max_rig_length;
+
+  -- Child-fee edge stay (#162): snapshot must freeze band amounts.
+  INSERT INTO public.sites (
+    id, campground_id, name, site_type_id, price_per_night_base,
+    pricing_rules, max_guests, driveway_type, max_rig_length, created_at
+  ) VALUES (
+    v_site_child, v_park, 'Occ-Child', v_site_type_id, 100,
+    v_child_rules, 6, 'BACK_IN', 40, TIMESTAMPTZ '2026-01-01 00:00:00+00'
   )
   ON CONFLICT (id) DO UPDATE
     SET price_per_night_base = EXCLUDED.price_per_night_base,
@@ -419,6 +460,41 @@ BEGIN
         total_price = EXCLUDED.total_price,
         status_id = EXCLUDED.status_id;
 
+  INSERT INTO public.campground_age_bands (
+    campground_id, code, age_range, nightly_amount,
+    counts_toward_capacity, counts_toward_included, sort_order
+  ) VALUES (
+    v_park, 'child', int4range(0, 16, '[)'), 10.00, true, true, 1
+  )
+  ON CONFLICT (campground_id, code) DO UPDATE
+    SET age_range = EXCLUDED.age_range,
+        nightly_amount = EXCLUDED.nightly_amount;
+
+  INSERT INTO public.bookings (
+    id, user_id, site_id, check_in, check_out, total_price, status_id,
+    guest_count, adult_count, child_ages, age_bands_snapshot,
+    price_base_snapshot, pricing_rules_snapshot
+  ) VALUES (
+    'a1430001-0000-4000-8000-00000000003a',
+    v_guest, v_site_child,
+    DATE '2026-05-29', DATE '2026-06-02',
+    v_child_edge_total, v_confirmed_id,
+    2, 1, ARRAY[8]::smallint[],
+    public.campground_age_bands_snapshot(v_park),
+    100.00, v_child_rules
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET check_in = EXCLUDED.check_in,
+        check_out = EXCLUDED.check_out,
+        total_price = EXCLUDED.total_price,
+        status_id = EXCLUDED.status_id,
+        guest_count = EXCLUDED.guest_count,
+        adult_count = EXCLUDED.adult_count,
+        child_ages = EXCLUDED.child_ages,
+        age_bands_snapshot = EXCLUDED.age_bands_snapshot,
+        price_base_snapshot = EXCLUDED.price_base_snapshot,
+        pricing_rules_snapshot = EXCLUDED.pricing_rules_snapshot;
+
   -- Block crossing range edge: May 30 → Jun 3 → 2 blocked nights in range.
   INSERT INTO public.site_availability_blocks (
     id, site_id, starts_on, ends_on, note
@@ -449,6 +525,35 @@ BEGIN
        DATE '2026-03-01', DATE '2026-07-10', 2
      ) IS NOT NULL THEN
     RAISE EXCEPTION 'fallback stay_total should be NULL (> booking_max_nights)';
+  END IF;
+  IF public.site_stay_total_price(
+       100, v_child_rules,
+       DATE '2026-05-29', DATE '2026-06-02',
+       2, 1, ARRAY[8]::smallint[],
+       public.campground_age_bands_snapshot(v_park)
+     ) IS DISTINCT FROM v_child_edge_total THEN
+    RAISE EXCEPTION 'child-fee stay_total want %', v_child_edge_total;
+  END IF;
+  IF public.site_stay_total_price(
+       100, v_child_rules,
+       DATE '2026-06-01', DATE '2026-06-02',
+       2, 1, ARRAY[8]::smallint[],
+       public.campground_age_bands_snapshot(v_park)
+     ) IS DISTINCT FROM v_child_edge_expect THEN
+    RAISE EXCEPTION 'child-fee overlap stay_total want %', v_child_edge_expect;
+  END IF;
+  IF public.site_party_nightly_surcharge(
+       '{"perPerson":{"included":4,"amount":0}}'::jsonb,
+       NULL, 1, ARRAY[8]::smallint[],
+       '[{"age_min":0,"age_max":16,"nightly_amount":10,"counts_toward_included":true}]'::jsonb
+     ) IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'included slots ignored when perPerson.amount is 0';
+  END IF;
+  IF (
+    SELECT p.ok
+    FROM public.normalize_stay_party(NULL, 2147483647, ARRAY[1]::smallint[]) AS p
+  ) IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'huge p_adults must return invalid_party';
   END IF;
 
   owner_jwt := json_build_object('sub', v_owner::text, 'role', 'authenticated')::text;
@@ -729,8 +834,8 @@ BEGIN
   SELECT count(*), count(DISTINCT o.site_id)
   INTO got_n, got_distinct
   FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o;
-  IF got_n IS DISTINCT FROM 10 OR got_distinct IS DISTINCT FROM 10 THEN
-    RAISE EXCEPTION 'want exactly 10 distinct site rows; got count=% distinct=%',
+  IF got_n IS DISTINCT FROM 11 OR got_distinct IS DISTINCT FROM 11 THEN
+    RAISE EXCEPTION 'want exactly 11 distinct site rows; got count=% distinct=%',
       got_n, got_distinct;
   END IF;
 
@@ -828,6 +933,138 @@ BEGIN
       v_edge_expect;
   END IF;
   RAISE NOTICE 'ok NULL-snapshot fallback reweighted to %', got_rev;
+
+  -- (10) Child-fee edge revenue uses the booking snapshot, not live bands.
+  SELECT o.revenue_confirmed
+  INTO got_rev
+  FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o
+  WHERE o.site_id = v_site_child;
+  IF got_rev IS DISTINCT FROM v_child_edge_expect THEN
+    RAISE EXCEPTION 'child-fee edge revenue want % got %',
+      v_child_edge_expect, got_rev;
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  BEGIN
+    PERFORM public.set_campground_age_bands(
+      v_park,
+      jsonb_build_array(
+        jsonb_build_object(
+          'code', 'child',
+          'age_min', 0,
+          'age_max', 9999999999,
+          'nightly_amount', 10
+        )
+      )
+    );
+    RAISE EXCEPTION 'oversized age_max should raise invalid_bands';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS
+        err_state = RETURNED_SQLSTATE,
+        err_detail = PG_EXCEPTION_DETAIL;
+      IF err_state IS DISTINCT FROM '22023'
+         OR err_detail IS DISTINCT FROM 'invalid_bands' THEN
+        RAISE EXCEPTION 'oversized age_max want 22023/invalid_bands got % / %',
+          err_state, err_detail;
+      END IF;
+  END;
+  BEGIN
+    PERFORM public.set_campground_age_bands(
+      v_park,
+      jsonb_build_array(
+        jsonb_build_object(
+          'code', 'child',
+          'age_min', 0,
+          'age_max', 16,
+          'nightly_amount', 10,
+          'sort_order', 9999999999
+        )
+      )
+    );
+    RAISE EXCEPTION 'oversized sort_order should raise invalid_bands';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS
+        err_state = RETURNED_SQLSTATE,
+        err_detail = PG_EXCEPTION_DETAIL;
+      IF err_state IS DISTINCT FROM '22023'
+         OR err_detail IS DISTINCT FROM 'invalid_bands' THEN
+        RAISE EXCEPTION 'oversized sort_order want 22023/invalid_bands got % / %',
+          err_state, err_detail;
+      END IF;
+  END;
+  PERFORM public.set_campground_age_bands(
+    v_park,
+    jsonb_build_array(
+      jsonb_build_object(
+        'code', 'child',
+        'age_min', 0,
+        'age_max', 16,
+        'nightly_amount', 50,
+        'counts_toward_capacity', true,
+        'counts_toward_included', true,
+        'sort_order', 1
+      )
+    )
+  );
+
+  SELECT o.revenue_confirmed
+  INTO got_rev
+  FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o
+  WHERE o.site_id = v_site_child;
+  IF got_rev IS DISTINCT FROM v_child_edge_expect THEN
+    RAISE EXCEPTION
+      'child-fee revenue drifted after band edit: want % got %',
+      v_child_edge_expect, got_rev;
+  END IF;
+  IF got_rev = v_child_live_drift THEN
+    RAISE EXCEPTION 'child-fee revenue matched live $50 bands — snapshot ignored';
+  END IF;
+  RAISE NOTICE 'ok child-fee snapshot revenue=% after band edit', got_rev;
+
+  -- create_booking persists party snapshot columns.
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  v_create_in := (timezone('utc', now()))::date + 28;
+  v_create_out := v_create_in + 2;
+  SELECT c.id
+  INTO v_party_id
+  FROM public.create_booking(
+    v_site_child,
+    v_create_in,
+    v_create_out,
+    v_guest,
+    NULL,
+    1,
+    ARRAY[8]::smallint[]
+  ) AS c;
+  IF v_party_id IS NULL THEN
+    RAISE EXCEPTION 'create_booking party path returned no row';
+  END IF;
+  SELECT b.adult_count, b.child_ages, b.age_bands_snapshot, b.total_price
+  INTO v_adult_count, v_child_ages, v_bands_snap, got_rev
+  FROM public.bookings AS b
+  WHERE b.id = v_party_id;
+  IF v_adult_count IS DISTINCT FROM 1
+     OR v_child_ages IS DISTINCT FROM ARRAY[8]::smallint[] THEN
+    RAISE EXCEPTION 'create_booking party snapshot want adult 1 ages {8}';
+  END IF;
+  IF v_bands_snap IS NULL OR jsonb_typeof(v_bands_snap) IS DISTINCT FROM 'array'
+     OR jsonb_array_length(v_bands_snap) <> 1 THEN
+    RAISE EXCEPTION 'create_booking age_bands_snapshot want 1 band got %', v_bands_snap;
+  END IF;
+  -- Live band is now $50; price follows Occ-Child weekend rules for these dates.
+  IF got_rev IS DISTINCT FROM public.site_stay_total_price(
+       100, v_child_rules, v_create_in, v_create_out,
+       NULL, 1, ARRAY[8]::smallint[],
+       public.campground_age_bands_snapshot(v_park)
+     ) THEN
+    RAISE EXCEPTION 'create_booking child-fee total want helper stay got %', got_rev;
+  END IF;
+  RAISE NOTICE 'ok create_booking party snapshot total=%', got_rev;
 
   RAISE NOTICE
     'occupancy RPC smoke passed (mid/after/edge/grace/fallback/holds/snapshots + park_ops auth)';
