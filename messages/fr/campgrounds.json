@@ -131,6 +131,48 @@
     }
   },
 
+  "AdminCampgroundAgeBandsPage": {
+    "pageHeader": {
+      "title": "{name} - Tranches d’âge des enfants",
+      "description": "Propriétaire\u00A0: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Tranches d’âge des enfants | Administration | Campy",
+      "description": "Configurer la tarification par tranche d’âge pour ce camping."
+    }
+  },
+
+  "ageBands": {
+    "manage": "Tranches d’âge",
+    "title": "Tranches d’âge des enfants",
+    "hint": "Les tranches doivent couvrir des âges contigus à partir de 0. L’âge est en années révolues à l’arrivée. Toute personne plus âgée que la tranche la plus haute est tarifée comme un adulte. Laissez la liste vide pour tarifer chaque voyageur comme un adulte.",
+    "currencyHint": "Les prix par nuit sont dans la devise d’affichage de ce camping ({currency}). Zéro signifie gratuit.",
+    "empty": "Aucune tranche d’âge. Chaque voyageur est tarifé et compté comme un adulte.",
+    "bandHeading": "Tranche {n}",
+    "codeLabel": "Identifiant",
+    "codePlaceholder": "ex. infant",
+    "ageFromLabel": "Âge de début (inclus)",
+    "ageToLabel": "Âge de fin (inclus)",
+    "nightlyLabel": "Prix par nuit ({currency})",
+    "countsTowardCapacity": "Compte dans la capacité de l’emplacement",
+    "countsTowardIncluded": "Peut occuper les places incluses",
+    "addBand": "Ajouter une tranche",
+    "removeBand": "Retirer",
+    "clear": "Effacer les tranches",
+    "clearConfirm": "Effacer toutes les tranches d’âge\u00A0? Chaque voyageur sera tarifé comme un adulte jusqu’à ce que vous ajoutiez de nouveau des tranches.",
+    "saved": "Tranches d’âge enregistrées.",
+    "errors": {
+      "invalid": "Ces tranches d’âge ne sont pas valides. Vérifiez les âges, les prix et les options.",
+      "tooMany": "Un camping peut avoir au plus 18 tranches d’âge.",
+      "invalidCode": "Chaque identifiant doit commencer par une lettre ou un chiffre et n’utiliser que des minuscules, des chiffres, des tirets ou des tirets bas.",
+      "duplicateCode": "Chaque tranche doit avoir un identifiant unique.",
+      "invalidAge": "Entrez des âges en années révolues de 0 à 17, avec un âge de fin égal ou supérieur à l’âge de début.",
+      "mustStartAtZero": "La première tranche doit commencer à l’âge 0.",
+      "notContiguous": "Les tranches doivent être contiguës, sans trou ni chevauchement d’âges.",
+      "invalidAmount": "Entrez un prix par nuit de 0 ou plus, avec au plus 2 décimales."
+    }
+  },
+
   "AdminCampgroundEditPage": {
     "pageHeader": {
       "title": "Modifier {name}",

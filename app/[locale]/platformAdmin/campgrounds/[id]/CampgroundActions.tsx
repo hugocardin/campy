@@ -6,6 +6,7 @@ import {
   inactivateCampgroundAction,
 } from "@/app/actions/campgrounds-admin";
 import { EditButton } from "@/components/buttons/EditButton";
+import { ManageAgeBandsButton } from "@/components/buttons/ManageAgeBandsButton";
 import { ManageAmenitiesButton } from "@/components/buttons/ManageAmenitiesButton";
 import { ManageParkAvailabilityButton } from "@/components/buttons/ManageParkAvailabilityButton";
 import { ManageParkOccupancyButton } from "@/components/buttons/ManageParkOccupancyButton";
@@ -96,7 +97,7 @@ export function CampgroundActions({
 
   return (
     <div className="flex flex-col items-end gap-2">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
         {allowDelete ? (
           <DeleteButtonWithConfirmation
             disabled={isPending || campground.active}
@@ -131,6 +132,10 @@ export function CampgroundActions({
         <ManageAmenitiesButton
           href={routes.platformAdmin.campgroundAmenities(campground.id)}
         ></ManageAmenitiesButton>
+
+        <ManageAgeBandsButton
+          href={routes.platformAdmin.campgroundAgeBands(campground.id)}
+        />
 
         <ManageSitesButton
           href={routes.platformAdmin.campgroundSites(campground.id)}

@@ -114,6 +114,16 @@ describe("routes.platformAdmin.campgroundAvailability", () => {
   });
 });
 
+describe("routes.platformAdmin.campgroundAgeBands", () => {
+  it("is the park-ops child age-band configuration page (#162)", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    assert.equal(
+      routes.platformAdmin.campgroundAgeBands(id),
+      `/platformAdmin/campgrounds/${id}/age-bands`,
+    );
+  });
+});
+
 describe("routes.platformAdmin.campgroundOccupancy", () => {
   it("is the park occupancy analytics stub (E3)", () => {
     const id = "11111111-1111-4111-8111-111111111111";
