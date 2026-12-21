@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   ageBandToFormRow,
+  ageBandWriteToDomain,
   emptyAgeBandFormRow,
   parseAgeBandsForWrite,
   type AgeBandFormRow,
@@ -80,28 +81,34 @@ export default function AgeBandsClient({
     }
 
     startTransition(async () => {
-      const result = await setCampgroundAgeBandsAction({
-        campgroundId,
-        bands: nextRows,
-      });
-      if (!result.success) {
-        setError(
-          withErrorReference(
-            translateErrorCode(
-              result.errorCode,
-              t_errors,
-              tc("error"),
+      try {
+        const result = await setCampgroundAgeBandsAction({
+          campgroundId,
+          bands: nextRows,
+        });
+        if (!result.success) {
+          setError(
+            withErrorReference(
+              translateErrorCode(
+                result.errorCode,
+                t_errors,
+                tc("error"),
+                result.details,
+              ),
               result.details,
+              (errorId) => tc("errorReference", { errorId }),
             ),
-            result.details,
-            (errorId) => tc("errorReference", { errorId }),
-          ),
+          );
+          return;
+        }
+        setRows(
+          parsed.bands.map(ageBandWriteToDomain).map(ageBandToFormRow).map(toDraft),
         );
-        return;
+        setSaved(true);
+        router.refresh();
+      } catch {
+        setError(tc("error"));
       }
-      setRows(nextRows);
-      setSaved(true);
-      router.refresh();
     });
   };
 

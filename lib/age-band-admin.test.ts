@@ -82,6 +82,44 @@ describe("parseAgeBandsForWrite", () => {
     );
   });
 
+  it("assigns unused band-N codes and treats whitespace as blank", () => {
+    const result = parseAgeBandsForWrite([
+      {
+        code: "band-2",
+        ageFrom: "0",
+        ageTo: "5",
+        nightlyAmount: "0",
+      },
+      {
+        code: "   ",
+        ageFrom: "6",
+        ageTo: "15",
+        nightlyAmount: "8",
+      },
+    ]);
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.deepEqual(
+      result.bands.map((band) => band.code),
+      ["band-2", "band-1"],
+    );
+  });
+
+  it("rejects a blank nightly amount and accepts a French decimal comma", () => {
+    assert.deepEqual(
+      parseAgeBandsForWrite([
+        { ageFrom: "0", ageTo: "5", nightlyAmount: "" },
+      ]),
+      { ok: false, reason: "invalid_amount" },
+    );
+    const result = parseAgeBandsForWrite([
+      { ageFrom: "0", ageTo: "5", nightlyAmount: "8,50" },
+    ]);
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.bands[0]?.nightly_amount, 8.5);
+  });
+
   it("rejects overlapping inclusive ranges and ages above 17", () => {
     assert.deepEqual(
       parseAgeBandsForWrite([

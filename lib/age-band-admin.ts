@@ -74,9 +74,11 @@ function parseNightlyAmount(value: unknown): number | undefined {
   }
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
-  if (trimmed === "") return 0;
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return undefined;
-  const n = Number(trimmed);
+  // Blank is invalid so a cleared price cannot silently become free.
+  if (trimmed === "") return undefined;
+  // Accept a French decimal comma (`8,50`) as well as a dot.
+  if (!/^\d+([.,]\d{1,2})?$/.test(trimmed)) return undefined;
+  const n = Number(trimmed.replace(",", "."));
   if (!Number.isFinite(n) || n < 0 || n > AGE_BAND_NIGHTLY_MAX) return undefined;
   return Math.round(n * 100) / 100;
 }
@@ -87,20 +89,22 @@ function parseBooleanFlag(value: unknown, fallback: boolean): boolean | undefine
   return undefined;
 }
 
-function normalizeCode(value: unknown, index: number): string | undefined {
-  if (value == null || value === "") {
-    return `band-${index + 1}`;
-  }
+/** Trimmed lowercase code, `""` when blank, or undefined when invalid. */
+function readExplicitCode(value: unknown): string | undefined {
+  if (value == null) return "";
   if (typeof value !== "string") return undefined;
   const code = value.trim().toLowerCase();
-  if (
-    code.length < 1 ||
-    code.length > AGE_BAND_CODE_MAX ||
-    !CODE_RE.test(code)
-  ) {
+  if (code === "") return "";
+  if (code.length > AGE_BAND_CODE_MAX || !CODE_RE.test(code)) {
     return undefined;
   }
   return code;
+}
+
+function nextUnusedBandCode(seen: Set<string>): string {
+  let n = 1;
+  while (seen.has(`band-${n}`)) n += 1;
+  return `band-${n}`;
 }
 
 function readAgeBounds(row: Record<string, unknown>):
@@ -136,6 +140,8 @@ export function parseAgeBandsForWrite(raw: unknown): AgeBandParseResult {
 
   const parsed: AgeBandWrite[] = [];
   const seen = new Set<string>();
+  const rows: Record<string, unknown>[] = [];
+  const explicitCodes: string[] = [];
 
   for (let i = 0; i < raw.length; i++) {
     const item = raw[i];
@@ -143,14 +149,27 @@ export function parseAgeBandsForWrite(raw: unknown): AgeBandParseResult {
       return { ok: false, reason: "invalid_age" };
     }
     const row = item as Record<string, unknown>;
-    const code = normalizeCode(row.code, i);
-    if (code == null) {
+    const explicit = readExplicitCode(row.code);
+    if (explicit == null) {
       return { ok: false, reason: "invalid_code" };
     }
-    if (seen.has(code)) {
-      return { ok: false, reason: "duplicate_code" };
+    if (explicit !== "") {
+      if (seen.has(explicit)) {
+        return { ok: false, reason: "duplicate_code" };
+      }
+      seen.add(explicit);
     }
-    seen.add(code);
+    rows.push(row);
+    explicitCodes.push(explicit);
+  }
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    let code = explicitCodes[i]!;
+    if (code === "") {
+      code = nextUnusedBandCode(seen);
+      seen.add(code);
+    }
 
     const bounds = readAgeBounds(row);
     if (
@@ -206,6 +225,17 @@ export function parseAgeBandsForWrite(raw: unknown): AgeBandParseResult {
   return {
     ok: true,
     bands: parsed.map((band, index) => ({ ...band, sort_order: index + 1 })),
+  };
+}
+
+export function ageBandWriteToDomain(band: AgeBandWrite): CampgroundAgeBand {
+  return {
+    code: band.code,
+    ageMin: band.age_min,
+    ageMax: band.age_max,
+    nightlyAmount: band.nightly_amount,
+    countsTowardCapacity: band.counts_toward_capacity,
+    countsTowardIncluded: band.counts_toward_included,
   };
 }
 

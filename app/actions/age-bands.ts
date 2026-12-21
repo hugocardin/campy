@@ -38,7 +38,8 @@ function mapAgeBandWriteError(error: PostgrestError): ActionResult<never> {
 
 function revalidateAgeBandPages(campgroundId: string) {
   revalidateLocalizedPath(routes.home());
-  revalidateLocalizedPath(routes.campgroundDetail(campgroundId));
+  // Layout covers the detail page and nested `/sites/[siteId]/book`.
+  revalidateLocalizedPath(routes.campgroundDetail(campgroundId), "layout");
   revalidateLocalizedPath(routes.platformAdmin.campgroundView(campgroundId));
   revalidateLocalizedPath(
     routes.platformAdmin.campgroundAgeBands(campgroundId),
