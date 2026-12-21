@@ -97,7 +97,7 @@ export function CampgroundActions({
 
   return (
     <div className="flex flex-col items-end gap-2">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
         {allowDelete ? (
           <DeleteButtonWithConfirmation
             disabled={isPending || campground.active}
