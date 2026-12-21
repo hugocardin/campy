@@ -3,7 +3,7 @@
 -- Calls public.search_campgrounds (list) and public.search_campgrounds_near once
 -- per CAMPGROUND_SORT_KEYS entry as anon and as authenticated — unfiltered and
 -- with a representative filter bag (guest_count / p_adults / p_child_ages /
--- dates / amps / max_price) so guest_count_norm and party branches actually run.
+-- p_pets / dates / amps / max_price) so guest_count_norm and party branches actually run.
 -- Catches missing columns / EXECUTE grants / security_invoker RLS regressions
 -- (e.g. the near-RPC guest_count_norm break that shipped without CI signal).
 -- Also fails if service_role regained EXECUTE on site_stay_is_free /
@@ -110,12 +110,12 @@ BEGIN
      )
      OR has_function_privilege(
        'service_role',
-       'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[])',
+       'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer)',
        'execute'
      )
      OR has_function_privilege(
        'service_role',
-       'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[])',
+       'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer)',
        'execute'
      )
   THEN
@@ -216,6 +216,7 @@ BEGIN
           guest_count := 2,
           p_adults := 2,
           p_child_ages := ARRAY[4, 9]::smallint[],
+          p_pets := 1,
           check_in := smoke_check_in,
           check_out := smoke_check_out,
           require_amps := ARRAY[30]::smallint[],
@@ -271,6 +272,7 @@ BEGIN
           guest_count := 2,
           p_adults := 2,
           p_child_ages := ARRAY[4, 9]::smallint[],
+          p_pets := 1,
           check_in := smoke_check_in,
           check_out := smoke_check_out,
           require_amps := ARRAY[30]::smallint[],
@@ -479,6 +481,117 @@ BEGIN
   END LOOP;
 
   EXECUTE 'RESET ROLE';
+
+  -- #165: omitted/zero pets keep prior prices; p_pets > 0 filters and prices.
+  IF fixture_seeded THEN
+    DECLARE
+      baseline_smoke numeric;
+      baseline_alpha numeric;
+      zero_smoke numeric;
+      pet_smoke numeric;
+      pet_alpha_n bigint;
+      capped_n bigint;
+      amenity_id uuid;
+      category_id integer;
+    BEGIN
+      SELECT s.min_price_per_night INTO baseline_smoke
+      FROM public.search_campgrounds(
+        result_limit := 10,
+        check_in := smoke_check_in,
+        check_out := smoke_check_out
+      ) AS s
+      WHERE s.id = seed_park_a;
+      SELECT s.min_price_per_night INTO baseline_alpha
+      FROM public.search_campgrounds(result_limit := 10) AS s
+      WHERE s.id = seed_park_b;
+      SELECT s.min_price_per_night INTO zero_smoke
+      FROM public.search_campgrounds(
+        result_limit := 10,
+        p_pets := 0,
+        check_in := smoke_check_in,
+        check_out := smoke_check_out
+      ) AS s
+      WHERE s.id = seed_park_a;
+      IF baseline_smoke IS NULL OR zero_smoke IS DISTINCT FROM baseline_smoke THEN
+        RAISE EXCEPTION
+          'p_pets omitted or zero must keep the prior min price (omitted=% zero=%)',
+          baseline_smoke, zero_smoke;
+      END IF;
+
+      SELECT c.id INTO category_id FROM public.amenity_categories AS c ORDER BY c.id LIMIT 1;
+      INSERT INTO public.amenities (code, category_id)
+      VALUES ('PET FRIENDLY', category_id)
+      ON CONFLICT (code) DO NOTHING;
+      SELECT a.id INTO amenity_id
+      FROM public.amenities AS a
+      WHERE public.amenity_code_canonical_key(a.code) = 'PET_FRIENDLY'
+      LIMIT 1;
+
+      UPDATE public.campgrounds
+      SET pet_fee_amount = 10, pet_fee_mode = 'per_night'
+      WHERE id = seed_park_a;
+      INSERT INTO public.campground_amenities (campground_id, amenity_id)
+      VALUES (seed_park_a, amenity_id)
+      ON CONFLICT DO NOTHING;
+      UPDATE public.sites SET max_pets = 2 WHERE campground_id = seed_park_a;
+
+      SELECT s.min_price_per_night INTO pet_smoke
+      FROM public.search_campgrounds(
+        result_limit := 10,
+        p_pets := 1,
+        check_in := smoke_check_in,
+        check_out := smoke_check_out
+      ) AS s
+      WHERE s.id = seed_park_a;
+      IF pet_smoke IS DISTINCT FROM (baseline_smoke + 10) THEN
+        RAISE EXCEPTION
+          'p_pets=1 must add the per-night pet fee (baseline=% got=%)',
+          baseline_smoke, pet_smoke;
+      END IF;
+
+      SELECT count(*) INTO pet_alpha_n
+      FROM public.search_campgrounds(result_limit := 10, p_pets := 1) AS s
+      WHERE s.id = seed_park_b;
+      IF pet_alpha_n <> 0 THEN
+        RAISE EXCEPTION 'non pet-friendly park must drop out when p_pets > 0';
+      END IF;
+
+      UPDATE public.sites SET max_pets = 0 WHERE campground_id = seed_park_a;
+      SELECT count(*) INTO capped_n
+      FROM public.search_campgrounds(result_limit := 10, p_pets := 1) AS s
+      WHERE s.id = seed_park_a;
+      IF capped_n <> 0 THEN
+        RAISE EXCEPTION 'max_pets=0 must hide the site when p_pets > 0';
+      END IF;
+
+      -- Near RPC uses the same pet filter and fee.
+      UPDATE public.sites SET max_pets = 2 WHERE campground_id = seed_park_a;
+      SELECT public.ST_Y(c.location::geometry), public.ST_X(c.location::geometry)
+      INTO near_lat, near_lng
+      FROM public.campgrounds AS c
+      WHERE c.id = seed_park_a;
+      SELECT s.min_price_per_night INTO pet_smoke
+      FROM public.search_campgrounds_near(
+        lat := near_lat,
+        lng := near_lng,
+        radius_m := radius_m,
+        result_limit := 10,
+        p_pets := 1,
+        check_in := smoke_check_in,
+        check_out := smoke_check_out
+      ) AS s
+      WHERE s.id = seed_park_a;
+      IF pet_smoke IS DISTINCT FROM (baseline_smoke + 10) THEN
+        RAISE EXCEPTION
+          'near p_pets=1 must add the per-night pet fee (baseline=% got=%)',
+          baseline_smoke, pet_smoke;
+      END IF;
+
+      RAISE NOTICE
+        'ok pet search omitted=% zero=% pets=% alpha_without_pets baseline=%',
+        baseline_smoke, zero_smoke, pet_smoke, baseline_alpha;
+    END;
+  END IF;
 END;
 $smoke$;
 

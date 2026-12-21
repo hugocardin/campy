@@ -75,13 +75,27 @@ describe("search RPC sort-key smoke sync", () => {
     );
     assert.match(
       sql,
-      /search_campgrounds\(text,text\[\],smallint\[\],boolean,boolean,boolean,text,numeric,text,text\[\],numeric,text\[\],text,text,integer,date,date,integer,integer,smallint\[\]\)/,
+      /search_campgrounds\(text,text\[\],smallint\[\],boolean,boolean,boolean,text,numeric,text,text\[\],numeric,text\[\],text,text,integer,date,date,integer,integer,smallint\[\],integer\)/,
       "search smoke service_role check must use the single search_campgrounds signature",
     );
     assert.match(
       sql,
-      /search_campgrounds_near\(double precision,double precision,double precision,text,text\[\],smallint\[\],boolean,boolean,boolean,text,numeric,text,text\[\],numeric,text\[\],text,text,integer,date,date,integer,integer,smallint\[\]\)/,
+      /search_campgrounds_near\(double precision,double precision,double precision,text,text\[\],smallint\[\],boolean,boolean,boolean,text,numeric,text,text\[\],numeric,text\[\],text,text,integer,date,date,integer,integer,smallint\[\],integer\)/,
       "search smoke service_role check must use the single search_campgrounds_near signature",
+    );
+  });
+
+  it("exercises defaulted p_pets on both search RPCs", () => {
+    const sql = readFileSync(smokeSqlPath, "utf8");
+    assert.match(
+      sql,
+      /p_pets\s*:=\s*1/,
+      "search smoke must pass p_pets so the #165 pet signature is called",
+    );
+    assert.match(
+      sql,
+      /p_pets omitted or zero must keep the prior min price/,
+      "search smoke must assert omitted and zero pets keep prior card prices",
     );
   });
 
