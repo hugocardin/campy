@@ -131,6 +131,48 @@
     }
   },
 
+  "AdminCampgroundAgeBandsPage": {
+    "pageHeader": {
+      "title": "{name} - Child age bands",
+      "description": "Owner: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Child age bands | Admin | Campy",
+      "description": "Configure child age-band pricing for this campground."
+    }
+  },
+
+  "ageBands": {
+    "manage": "Age bands",
+    "title": "Child age bands",
+    "hint": "Bands must cover contiguous ages starting at 0. Ages are whole years at check-in. Anyone older than the highest band is priced as an adult. Leave the list empty to price every guest as an adult.",
+    "currencyHint": "Nightly prices are in this park's listing currency ({currency}). Zero means free.",
+    "empty": "No age bands. Every guest is priced and counted as an adult.",
+    "bandHeading": "Band {n}",
+    "codeLabel": "Code",
+    "codePlaceholder": "e.g. infant",
+    "ageFromLabel": "From age (inclusive)",
+    "ageToLabel": "To age (inclusive)",
+    "nightlyLabel": "Nightly price ({currency})",
+    "countsTowardCapacity": "Counts toward site capacity",
+    "countsTowardIncluded": "Can fill included guest slots",
+    "addBand": "Add band",
+    "removeBand": "Remove",
+    "clear": "Clear bands",
+    "clearConfirm": "Clear all age bands? Every guest will be priced as an adult until you add bands again.",
+    "saved": "Age bands saved.",
+    "errors": {
+      "invalid": "Those age bands are not valid. Check the ages, prices, and flags.",
+      "tooMany": "A park can have at most 18 age bands.",
+      "invalidCode": "Each band code must start with a letter or digit and use only lowercase letters, digits, hyphens, or underscores.",
+      "duplicateCode": "Each band needs a unique code.",
+      "invalidAge": "Enter whole-year ages from 0 to 17, with the end age on or after the start age.",
+      "mustStartAtZero": "The first band must start at age 0.",
+      "notContiguous": "Bands must be contiguous and gap-free, with no overlapping ages.",
+      "invalidAmount": "Enter a nightly price of 0 or more, with at most 2 decimal places."
+    }
+  },
+
   "AdminCampgroundEditPage": {
     "pageHeader": {
       "title": "Edit {name}",
