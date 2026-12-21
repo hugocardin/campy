@@ -69,6 +69,68 @@ COMMENT ON TABLE public.campground_age_bands IS
 COMMENT ON COLUMN public.campground_age_bands.age_range IS
   'Half-open [low, high) whole-year ages. Coverage must be contiguous from 0.';
 
+-- Direct DML is allowed by RLS, so contiguity cannot live only in the RPC.
+-- Deferred so a multi-row replace can pass through intermediate gaps.
+CREATE OR REPLACE FUNCTION public.campground_age_bands_enforce_coverage()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_camp uuid;
+  v_seen uuid[] := ARRAY[]::uuid[];
+  v_prev integer;
+  v_low integer;
+  v_high integer;
+  v_n integer;
+BEGIN
+  FOREACH v_camp IN ARRAY ARRAY[
+    CASE WHEN TG_OP = 'DELETE' THEN NULL ELSE NEW.campground_id END,
+    CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE OLD.campground_id END
+  ]
+  LOOP
+    IF v_camp IS NULL OR v_camp = ANY (v_seen) THEN
+      CONTINUE;
+    END IF;
+    v_seen := v_seen || v_camp;
+    v_prev := 0;
+    v_n := 0;
+    FOR v_low, v_high IN
+      SELECT lower(b.age_range), upper(b.age_range)
+      FROM public.campground_age_bands AS b
+      WHERE b.campground_id = v_camp
+      ORDER BY lower(b.age_range), b.code
+    LOOP
+      v_n := v_n + 1;
+      IF v_n = 1 AND v_low IS DISTINCT FROM 0 THEN
+        RAISE EXCEPTION 'campground_age_bands coverage must start at age 0'
+          USING ERRCODE = '23514', DETAIL = 'age_gap';
+      END IF;
+      IF v_n > 1 AND v_low IS DISTINCT FROM v_prev THEN
+        RAISE EXCEPTION 'campground_age_bands must be contiguous and gap-free'
+          USING ERRCODE = '23514', DETAIL = 'age_gap';
+      END IF;
+      v_prev := v_high;
+    END LOOP;
+    IF v_n > 0 AND (v_prev < 1 OR v_prev > 18) THEN
+      RAISE EXCEPTION 'campground_age_bands adult cutoff must be <= 18'
+        USING ERRCODE = '23514', DETAIL = 'invalid_bands';
+    END IF;
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.campground_age_bands_enforce_coverage() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS campground_age_bands_coverage ON public.campground_age_bands;
+CREATE CONSTRAINT TRIGGER campground_age_bands_coverage
+  AFTER INSERT OR UPDATE OR DELETE ON public.campground_age_bands
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW
+  EXECUTE FUNCTION public.campground_age_bands_enforce_coverage();
+
 COMMENT ON COLUMN public.campground_age_bands.nightly_amount IS
   'Nightly fee in the park currency. 0 = free. Not weekend/season adjusted.';
 
@@ -148,7 +210,8 @@ AS $$
   SELECT
     p_ages IS NULL
     OR (
-      cardinality(p_ages) <= 8
+      (array_ndims(p_ages) IS NULL OR array_ndims(p_ages) = 1)
+      AND cardinality(p_ages) <= 8
       AND NOT EXISTS (
         SELECT 1
         FROM unnest(p_ages) AS a(age)
@@ -158,7 +221,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.booking_child_ages_ok(smallint[]) IS
-  'True when child ages are NULL or at most 8 values in 0..17 (#162).';
+  'True when child ages are NULL or a 1-D array of at most 8 values in 0..17 (#162).';
 
 REVOKE ALL ON FUNCTION public.booking_child_ages_ok(smallint[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.booking_child_ages_ok(smallint[])
@@ -192,6 +255,22 @@ ALTER TABLE public.bookings
   CHECK (
     (adult_count IS NULL AND child_ages IS NULL)
     OR (adult_count IS NOT NULL AND child_ages IS NOT NULL)
+  );
+
+ALTER TABLE public.bookings
+  DROP CONSTRAINT IF EXISTS bookings_party_totals_chk;
+ALTER TABLE public.bookings
+  ADD CONSTRAINT bookings_party_totals_chk
+  CHECK (
+    adult_count IS NULL
+    OR child_ages IS NULL
+    OR (
+      adult_count + cardinality(child_ages) <= 20
+      AND (
+        guest_count IS NULL
+        OR guest_count = adult_count + cardinality(child_ages)
+      )
+    )
   );
 
 COMMENT ON COLUMN public.bookings.adult_count IS
@@ -346,7 +425,9 @@ BEGIN
     RETURN;
   END IF;
 
-  IF p_adults IS NULL OR p_adults < 1 THEN
+  IF p_adults IS NULL
+     OR p_adults < 1
+     OR p_adults > public.guest_count_max() THEN
     ok := false;
     party_set := false;
     reason := 'invalid_party';
@@ -552,13 +633,8 @@ BEGIN
         WHEN others THEN
           v_amount := NULL;
       END;
-      IF v_amount IS NULL
-         OR v_amount <= 0
-         OR v_amount = 'NaN'::numeric
-         OR v_amount = 'Infinity'::numeric
-         OR v_amount = '-Infinity'::numeric THEN
-        CONTINUE;
-      END IF;
+      -- Included slots apply even when the extra-adult amount is 0 or omitted.
+      -- Child band fees still use leftover included slots.
       v_included_num := NULL;
       BEGIN
         v_included_num := NULLIF(v_per ->> 'included', '')::numeric;
@@ -577,16 +653,22 @@ BEGIN
       ELSE
         v_included := floor(v_included_num)::integer;
       END IF;
+      IF v_amount IS NULL
+         OR v_amount <= 0
+         OR v_amount = 'NaN'::numeric
+         OR v_amount = 'Infinity'::numeric
+         OR v_amount = '-Infinity'::numeric THEN
+        v_amount := 0;
+      END IF;
       EXIT;
     END LOOP;
   END IF;
   IF v_amount IS NULL
-     OR v_amount <= 0
+     OR v_amount < 0
      OR v_amount = 'NaN'::numeric
      OR v_amount = 'Infinity'::numeric
      OR v_amount = '-Infinity'::numeric THEN
     v_amount := 0;
-    v_included := 0;
   END IF;
 
   v_adults := v_party.adults;
@@ -686,13 +768,11 @@ BEGIN
 
   PERFORM 1 FROM public.campgrounds AS c WHERE c.id = p_campground_id FOR UPDATE;
 
-  -- Validate coverage before mutating.
+  -- Validate every field before any cast used for ordering or mutation.
   FOR v_item IN
     SELECT value
     FROM jsonb_array_elements(p_bands) AS e(value)
-    ORDER BY (value ->> 'age_min')::integer NULLS LAST, value ->> 'code'
   LOOP
-    v_n := v_n + 1;
     IF jsonb_typeof(v_item) IS DISTINCT FROM 'object' THEN
       RAISE EXCEPTION 'set_campground_age_bands: band must be an object'
         USING ERRCODE = '22023', DETAIL = 'invalid_bands';
@@ -708,18 +788,65 @@ BEGIN
     END IF;
     v_seen := v_seen || v_code;
 
-    BEGIN
-      v_min := (v_item ->> 'age_min')::integer;
-      v_max := (v_item ->> 'age_max')::integer;
-    EXCEPTION
-      WHEN others THEN
-        RAISE EXCEPTION 'set_campground_age_bands: invalid age bounds'
-          USING ERRCODE = '22023', DETAIL = 'invalid_bands';
-    END;
-    IF v_min IS NULL OR v_max IS NULL OR v_min < 0 OR v_max > 18 OR v_min >= v_max THEN
+    IF coalesce(v_item ->> 'age_min', '') !~ '^[0-9]+$'
+       OR coalesce(v_item ->> 'age_max', '') !~ '^[0-9]+$' THEN
+      RAISE EXCEPTION 'set_campground_age_bands: invalid age bounds'
+        USING ERRCODE = '22023', DETAIL = 'invalid_bands';
+    END IF;
+    v_min := (v_item ->> 'age_min')::integer;
+    v_max := (v_item ->> 'age_max')::integer;
+    IF v_min < 0 OR v_max > 18 OR v_min >= v_max THEN
       RAISE EXCEPTION 'set_campground_age_bands: age bounds must be 0 <= min < max <= 18'
         USING ERRCODE = '22023', DETAIL = 'invalid_bands';
     END IF;
+
+    BEGIN
+      v_amount := coalesce((v_item ->> 'nightly_amount')::numeric, 0);
+    EXCEPTION
+      WHEN others THEN
+        RAISE EXCEPTION 'set_campground_age_bands: invalid nightly_amount'
+          USING ERRCODE = '22023', DETAIL = 'invalid_bands';
+    END;
+    IF v_amount < 0
+       OR v_amount = 'NaN'::numeric
+       OR v_amount = 'Infinity'::numeric
+       OR v_amount = '-Infinity'::numeric
+       OR round(v_amount, 2) > 999999.99 THEN
+      RAISE EXCEPTION 'set_campground_age_bands: nightly_amount must be >= 0'
+        USING ERRCODE = '22023', DETAIL = 'invalid_bands';
+    END IF;
+
+    IF v_item ? 'counts_toward_capacity'
+       AND jsonb_typeof(v_item -> 'counts_toward_capacity') IS DISTINCT FROM 'boolean' THEN
+      RAISE EXCEPTION 'set_campground_age_bands: counts_toward_capacity must be boolean'
+        USING ERRCODE = '22023', DETAIL = 'invalid_bands';
+    END IF;
+    IF v_item ? 'counts_toward_included'
+       AND jsonb_typeof(v_item -> 'counts_toward_included') IS DISTINCT FROM 'boolean' THEN
+      RAISE EXCEPTION 'set_campground_age_bands: counts_toward_included must be boolean'
+        USING ERRCODE = '22023', DETAIL = 'invalid_bands';
+    END IF;
+    IF v_item ? 'sort_order'
+       AND jsonb_typeof(v_item -> 'sort_order') IS DISTINCT FROM 'null' THEN
+      IF jsonb_typeof(v_item -> 'sort_order') IS DISTINCT FROM 'number'
+         OR (v_item ->> 'sort_order') !~ '^-?[0-9]+$'
+         OR (v_item ->> 'sort_order')::integer < -32768
+         OR (v_item ->> 'sort_order')::integer > 32767 THEN
+        RAISE EXCEPTION 'set_campground_age_bands: invalid sort_order'
+          USING ERRCODE = '22023', DETAIL = 'invalid_bands';
+      END IF;
+    END IF;
+  END LOOP;
+
+  -- Contiguity after every row is known to have integer bounds.
+  FOR v_item IN
+    SELECT value
+    FROM jsonb_array_elements(p_bands) AS e(value)
+    ORDER BY (value ->> 'age_min')::integer, value ->> 'code'
+  LOOP
+    v_n := v_n + 1;
+    v_min := (v_item ->> 'age_min')::integer;
+    v_max := (v_item ->> 'age_max')::integer;
     IF v_n = 1 AND v_min <> 0 THEN
       RAISE EXCEPTION 'set_campground_age_bands: coverage must start at age 0'
         USING ERRCODE = '22023', DETAIL = 'age_gap';
@@ -729,18 +856,6 @@ BEGIN
         USING ERRCODE = '22023', DETAIL = 'age_gap';
     END IF;
     v_prev_max := v_max;
-
-    BEGIN
-      v_amount := coalesce((v_item ->> 'nightly_amount')::numeric, 0);
-    EXCEPTION
-      WHEN others THEN
-        RAISE EXCEPTION 'set_campground_age_bands: invalid nightly_amount'
-          USING ERRCODE = '22023', DETAIL = 'invalid_bands';
-    END;
-    IF v_amount < 0 OR v_amount = 'NaN'::numeric THEN
-      RAISE EXCEPTION 'set_campground_age_bands: nightly_amount must be >= 0'
-        USING ERRCODE = '22023', DETAIL = 'invalid_bands';
-    END IF;
   END LOOP;
 
   IF v_n > 0 AND (v_prev_max < 1 OR v_prev_max > 18) THEN
@@ -1159,6 +1274,7 @@ RETURNS numeric
 LANGUAGE sql
 STABLE
 SECURITY INVOKER
+SET search_path = ''
 AS $$
   SELECT min(priced.effective)
   FROM (
@@ -1171,9 +1287,19 @@ AS $$
         p_guests,
         p_adults,
         p_child_ages,
-        public.campground_age_bands_snapshot(p_campground_id)
+        party.bands
       ) AS effective
-    FROM public.sites AS s
+    FROM (
+      SELECT public.campground_age_bands_snapshot(p_campground_id) AS bands
+    ) AS snap
+    CROSS JOIN LATERAL (
+      SELECT
+        snap.bands,
+        public.stay_party_capacity_count(
+          p_guests, p_adults, p_child_ages, snap.bands
+        ) AS capacity_count
+    ) AS party
+    CROSS JOIN public.sites AS s
     JOIN public.site_types AS st ON st.id = s.site_type_id
     WHERE s.campground_id = p_campground_id
       AND (
@@ -1226,18 +1352,8 @@ AS $$
         )
       )
       AND (
-        public.stay_party_capacity_count(
-          p_guests,
-          p_adults,
-          p_child_ages,
-          public.campground_age_bands_snapshot(p_campground_id)
-        ) IS NULL
-        OR s.max_guests >= public.stay_party_capacity_count(
-          p_guests,
-          p_adults,
-          p_child_ages,
-          public.campground_age_bands_snapshot(p_campground_id)
-        )
+        party.capacity_count IS NULL
+        OR s.max_guests >= party.capacity_count
       )
       AND (
         p_check_in IS NULL
@@ -1291,6 +1407,7 @@ RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY INVOKER
+SET search_path = ''
 AS $$
   SELECT public.campground_matching_site_min_price(
     p_campground_id,
@@ -1425,7 +1542,7 @@ BEGIN
       n.max_price_norm,
       n.check_in_norm,
       n.check_out_norm,
-      CASE WHEN v_party_set THEN v_guest_total ELSE n.guest_count_norm END AS guest_count_norm,
+      n.guest_count_norm,
       (n.has_site_filters OR v_party_set) AS has_site_filters,
       (v_sort IN ('price', 'price-desc')) AS price_sort,
       -- Scope only when max_price is set (price sort alone must not hide parks).
@@ -1456,7 +1573,7 @@ BEGIN
       max_price,
       check_in,
       check_out,
-      guest_count
+      v_guest_total
     ) AS n
   ),
   base AS (
@@ -1785,7 +1902,7 @@ BEGIN
       n.max_price_norm,
       n.check_in_norm,
       n.check_out_norm,
-      CASE WHEN v_party_set THEN v_guest_total ELSE n.guest_count_norm END AS guest_count_norm,
+      n.guest_count_norm,
       (n.has_site_filters OR v_party_set) AS has_site_filters,
       (v_sort IN ('price', 'price-desc')) AS price_sort,
       CASE
@@ -1813,7 +1930,7 @@ BEGIN
       search_campgrounds_near.max_price,
       search_campgrounds_near.check_in,
       search_campgrounds_near.check_out,
-      search_campgrounds_near.guest_count
+      v_guest_total
     ) AS n
   ),
   origin AS (
