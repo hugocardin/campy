@@ -28,8 +28,8 @@ export default function FilterSwitch({
         aria-checked={checked}
         disabled={disabled}
         onClick={() => onCheckedChange(!checked)}
-        className={`relative h-6 w-10 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
-          checked ? "bg-primary" : "bg-muted"
+        className={`relative h-6 w-10 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 ${
+          checked ? "bg-primary" : "bg-muted-foreground"
         }`}
       >
         <span

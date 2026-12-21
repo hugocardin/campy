@@ -4,109 +4,108 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* ────────────────────────────────────────────────
-   Core theme variables – light mode first
-───────────────────────────────────────────────── */
 @theme {
   --font-sans: "Geist Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, monospace;
+}
 
-  --background: oklch(0.98 0.008 150);
-  --foreground: oklch(0.2 0.04 140);
+/* ────────────────────────────────────────────────
+   Pine & Campfire – light mode
+───────────────────────────────────────────────── */
+:root {
+  --background: #f6f4ee;
+  --foreground: #1c2420;
 
-  --card: oklch(0.99 0.005 148);
+  --card: #ffffff;
   --card-foreground: var(--foreground);
 
   --popover: var(--card);
   --popover-foreground: var(--card-foreground);
 
-  --primary: #4caf50;
-  --primary-hover: #43a047;
-  --primary-dark: #388e3c;
-  --primary-foreground: oklch(0.15 0.02 140);
+  --primary: #1e5631;
+  --primary-hover: #174628;
+  --primary-dark: #143f23;
+  --primary-foreground: #ffffff;
 
-  --primary-soft: #e8f5e9;
-  --primary-muted: #c8e6c9;
-  --primary-border: #a5d6a7;
+  --primary-soft: #e3ede4;
+  --primary-border: #8fb89a;
 
-  --secondary: oklch(0.92 0.02 150);
-  --secondary-foreground: var(--foreground);
+  --secondary: #e9e5d8;
+  --secondary-foreground: #1c2420;
 
-  --muted: oklch(0.95 0.015 150 / 0.7);
-  --muted-foreground: oklch(0.45 0.04 250);
+  --muted: #ede9de;
+  --muted-foreground: #5b6159;
 
-  --accent: var(--secondary);
-  --accent-foreground: var(--secondary-foreground);
+  --accent: #c8511b;
+  --accent-foreground: #ffffff;
 
-  --destructive: #ef4444;
-  --destructive-foreground: white;
+  --link: #1e5631;
+  --ring: #1e5631;
 
-  --border: oklch(0.88 0.02 150 / 0.5);
-  --input: var(--border);
-  --ring: var(--primary);
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+
+  --success: #1e6b3a;
+  --warning: #8a5300;
+  --star: #b45f06;
+  --favorite: #c2273d;
+
+  --border: #d8d3c5;
+  --input: #d8d3c5;
 
   --radius: 0.625rem;
 
   /* Guest search map circle / pin highlight. Leaflet reads the computed values. */
-  --map-accent-stroke: #0f766e;
-  --map-accent-fill: #14b8a6;
-
-  /* Optional charts – feel free to adjust or remove */
-  --chart-1: oklch(0.65 0.2 140);
-  --chart-2: oklch(0.75 0.18 100);
-  --chart-3: oklch(0.7 0.22 60);
-  --chart-4: oklch(0.68 0.19 200);
-  --chart-5: oklch(0.72 0.21 320);
+  --map-accent-stroke: #c8511b;
+  --map-accent-fill: rgba(200, 81, 27, 0.14);
 }
 
 /* ────────────────────────────────────────────────
-   Dark mode overrides
+   Pine & Campfire – dark mode
 ───────────────────────────────────────────────── */
 .dark {
-  --background: oklch(0.12 0.03 145);
-  --foreground: oklch(0.96 0.015 145);
+  --background: #131714;
+  --foreground: #ecefe9;
 
-  --card: oklch(0.16 0.03 142);
+  --card: #1c221e;
   --card-foreground: var(--foreground);
 
   --popover: var(--card);
   --popover-foreground: var(--card-foreground);
 
-  --primary: #66bb6a;
-  --primary-hover: #81c784;
-  --primary-dark: #4caf50;
-  --primary-foreground: oklch(0.12 0.02 140);
+  --primary: #48b870;
+  --primary-hover: #5cc784;
+  --primary-dark: #3a9a5c;
+  --primary-foreground: #08160d;
 
-  --primary-soft: #2e7d32;
-  --primary-muted: #388e3c;
-  --primary-border: #388e3c;
+  --primary-soft: #1a3324;
+  --primary-border: #3d7a54;
 
-  /* Same teal as light mode until a restyle picks dark-map accents. */
-  --map-accent-stroke: #0f766e;
-  --map-accent-fill: #14b8a6;
+  --secondary: #27302a;
+  --secondary-foreground: #ecefe9;
 
-  --secondary: oklch(0.25 0.03 145);
-  --secondary-foreground: var(--foreground);
+  --muted: #242c27;
+  --muted-foreground: #9ba59c;
 
-  --muted: oklch(0.22 0.02 145 / 0.6);
-  --muted-foreground: oklch(0.7 0.03 250);
+  --accent: #f27d42;
+  --accent-foreground: #1f0d03;
 
-  --accent: var(--secondary);
-  --accent-foreground: var(--secondary-foreground);
+  --link: #48b870;
+  --ring: #48b870;
 
-  --destructive: #f87171;
-  --destructive-foreground: white;
+  --destructive: #f2766e;
+  --destructive-foreground: #1f0705;
 
-  --border: oklch(0.3 0.04 145 / 0.5);
-  --input: var(--border);
-  --ring: var(--primary);
+  --success: #4cc17a;
+  --warning: #e5a93c;
+  --star: #f2b33d;
+  --favorite: #f26b86;
 
-  /* Charts in dark – adjust if using */
-  --chart-1: oklch(0.75 0.18 140);
-  --chart-2: oklch(0.82 0.16 100);
-  --chart-3: oklch(0.78 0.19 60);
-  --chart-4: oklch(0.76 0.17 200);
-  --chart-5: oklch(0.79 0.18 320);
+  --border: #323b35;
+  --input: #323b35;
+
+  --map-accent-stroke: #f27d42;
+  --map-accent-fill: rgba(242, 125, 66, 0.18);
 }
 
 @theme inline {
@@ -124,7 +123,6 @@
   --color-primary-hover: var(--primary-hover);
   --color-primary-dark: var(--primary-dark);
   --color-primary-soft: var(--primary-soft);
-  --color-primary-muted: var(--primary-muted);
   --color-primary-border: var(--primary-border);
 
   --color-map-accent-stroke: var(--map-accent-stroke);
@@ -139,21 +137,20 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
 
+  --color-link: var(--link);
+  --color-ring: var(--ring);
+
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
 
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-star: var(--star);
+  --color-favorite: var(--favorite);
+
   --color-border: var(--border);
   --color-input: var(--input);
-  --color-ring: var(--ring);
 
-  /* Optional – only if you plan to use charts soon */
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-
-  /* You can keep your existing radius helpers here too */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -170,47 +167,12 @@
   }
 
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
 
   body {
     @apply bg-background text-foreground;
   }
-}
-
-/*
- * Guest search list ↔ map hover (list card or map pin → same highlightedId).
- * DivIcon root is Leaflet-positioned (translate3d); never scale/transform-origin
- * that root or the tip jumps. Scale + glow the inner pin from its tip instead.
- * Drop-shadow uses --map-accent-stroke from this file.
- */
-.campground-marker {
-  /* className replaces leaflet-div-icon; reset is a safeguard if that changes. */
-  background: transparent;
-  border: none;
-}
-
-.campground-marker__pin {
-  display: block;
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-origin: bottom center;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .campground-marker__pin {
-    transition:
-      transform 120ms ease,
-      filter 120ms ease;
-  }
-}
-
-.campground-marker--highlighted .campground-marker__pin {
-  transform: scale(1.12);
-  filter: drop-shadow(
-    0 0 6px color-mix(in srgb, var(--map-accent-stroke) 85%, transparent)
-  );
 }
 
 .campground-price-marker {

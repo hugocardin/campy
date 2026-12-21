@@ -11,8 +11,8 @@ import { Marker, Popup } from "react-leaflet";
  * Leaflet `pathOptions` need computed color strings: SVG can take `var()`,
  * but canvas (`preferCanvas`) cannot.
  */
-const MAP_ACCENT_STROKE_FALLBACK = "#0f766e";
-const MAP_ACCENT_FILL_FALLBACK = "#14b8a6";
+const MAP_ACCENT_STROKE_FALLBACK = "#c8511b";
+const MAP_ACCENT_FILL_FALLBACK = "rgba(200, 81, 27, 0.14)";
 
 function readMapAccent(): { stroke: string; fill: string } {
   if (typeof document === "undefined") {
@@ -56,13 +56,14 @@ export function useMapAccentPathOptions() {
       circle: {
         color: accent.stroke,
         fillColor: accent.fill,
-        fillOpacity: 0.08,
+        // Fill token already carries alpha (0.14 / 0.18). Do not multiply again.
+        fillOpacity: 1,
         weight: 1.5,
       },
       center: {
         color: accent.stroke,
-        fillColor: accent.fill,
-        fillOpacity: 0.85,
+        fillColor: accent.stroke,
+        fillOpacity: 1,
         weight: 2,
       },
     }),
