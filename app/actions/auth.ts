@@ -34,7 +34,13 @@ import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
 import { toSafeInternalHref } from "@/lib/safe-internal-href";
 import { AuthError } from "@supabase/supabase-js";
-import { mapAuthError } from "@/lib/supabase/auth-utils";
+import {
+  mapAuthError,
+  mapPasswordUpdateError,
+  readGoTrueErrorCode,
+  readGoTrueErrorMessage,
+  type GoTrueErrorPayload,
+} from "@/lib/supabase/auth-utils";
 import { handleAuthResponse } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 import { AUTH_MODES, AuthMode } from "@/lib/types/auth";
@@ -399,19 +405,18 @@ export async function updatePasswordAction(
       if (response.status === 401) {
         return resultError(AuthErrorCode.AUTH_RESET_SESSION_REQUIRED);
       }
-      let payload: { code?: string; error_code?: string; msg?: string; message?: string } =
-        {};
+      let payload: GoTrueErrorPayload = {};
       try {
-        payload = (await response.json()) as typeof payload;
+        payload = (await response.json()) as GoTrueErrorPayload;
       } catch {
         payload = {};
       }
       return resultError(
-        mapAuthError(
+        mapPasswordUpdateError(
           new AuthError(
-            payload.msg ?? payload.message ?? `HTTP ${response.status}`,
+            readGoTrueErrorMessage(payload, response.status),
             response.status,
-            payload.code ?? payload.error_code,
+            readGoTrueErrorCode(payload),
           ),
         ),
       );

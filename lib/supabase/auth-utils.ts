@@ -60,18 +60,6 @@ export function mapAuthError(error: AuthError): AuthErrorCodeType {
   }
 
   if (
-    code === "session_not_found" ||
-    code === "session_expired" ||
-    code === "refresh_token_not_found" ||
-    code === "bad_jwt" ||
-    message.includes("session not found") ||
-    message.includes("session expired") ||
-    message.includes("auth session missing")
-  ) {
-    return AuthErrorCode.AUTH_RESET_SESSION_REQUIRED;
-  }
-
-  if (
     code === "user_banned" ||
     message.includes("banned") ||
     message.includes("user is banned")
@@ -96,4 +84,61 @@ export function mapAuthError(error: AuthError): AuthErrorCodeType {
   console.warn("Unhandled auth error:", { code, message: error.message });
 
   return AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR;
+}
+
+export type GoTrueErrorPayload = {
+  code?: unknown;
+  error_code?: unknown;
+  msg?: unknown;
+  message?: unknown;
+};
+
+/**
+ * GoTrue error JSON often puts the HTTP status in `code` (a number) and the
+ * machine code in `error_code` (a string). Newer bodies put the machine code
+ * in a string `code`. Ignore a numeric status so mapAuthError receives the
+ * string code, matching auth-js.
+ */
+export function readGoTrueErrorCode(
+  payload: GoTrueErrorPayload,
+): string | undefined {
+  if (typeof payload.code === "string" && payload.code.trim()) {
+    return payload.code;
+  }
+  if (typeof payload.error_code === "string" && payload.error_code.trim()) {
+    return payload.error_code;
+  }
+  return undefined;
+}
+
+export function readGoTrueErrorMessage(
+  payload: GoTrueErrorPayload,
+  status: number,
+): string {
+  if (typeof payload.msg === "string" && payload.msg.trim()) {
+    return payload.msg;
+  }
+  if (typeof payload.message === "string" && payload.message.trim()) {
+    return payload.message;
+  }
+  return `HTTP ${status}`;
+}
+
+/** Password-update only: session failures must not leak into shared sign-in mapping. */
+export function mapPasswordUpdateError(error: AuthError): AuthErrorCodeType {
+  const code = error.code;
+  const message = error.message?.toLowerCase() || "";
+  if (
+    error.status === 401 ||
+    code === "session_not_found" ||
+    code === "session_expired" ||
+    code === "refresh_token_not_found" ||
+    code === "bad_jwt" ||
+    message.includes("session not found") ||
+    message.includes("session expired") ||
+    message.includes("auth session missing")
+  ) {
+    return AuthErrorCode.AUTH_RESET_SESSION_REQUIRED;
+  }
+  return mapAuthError(error);
 }
