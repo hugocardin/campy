@@ -203,7 +203,17 @@
     "coverClear": "Retirer la couverture",
     "coverClearConfirm": "Retirer cette photo de couverture ? Les visiteurs verront à nouveau l'espace réservé.",
     "confirmUncertain": "Impossible de confirmer le téléversement. Vérifiez ci-dessous — il est peut-être déjà enregistré.",
-    "fileConstraints": "Maximum {mb} Mo. JPEG, PNG ou WebP seulement."
+    "fileConstraints": "Maximum {mb} Mo. JPEG, PNG ou WebP seulement.",
+    "galleryTitle": "Photos de la galerie",
+    "galleryHint": "Photos supplémentaires du camping pour la page visiteur. La photo de couverture reste distincte. JPEG, PNG ou WebP.",
+    "galleryPhotoAlt": "Photo de la galerie du camping",
+    "galleryEmpty": "Aucune photo de galerie pour l'instant.",
+    "galleryUpload": "Ajouter une photo à la galerie",
+    "galleryRemove": "Retirer",
+    "galleryRemoveConfirm": "Retirer cette photo de la galerie ?",
+    "galleryForeignPhoto": "URL externe (hors park-media). Retirez-la pour libérer un emplacement.",
+    "galleryCount": "{current} sur {max}",
+    "galleryAtLimit": "Ce camping a déjà le nombre maximal de photos de galerie."
   },
 
   "CampgroundDetailsPage": {

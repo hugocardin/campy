@@ -1,6 +1,7 @@
 "use client";
 
 import CampgroundCoverAdmin from "@/components/media/CampgroundCoverAdmin";
+import CampgroundPhotosAdmin from "@/components/media/CampgroundPhotosAdmin";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Amenity } from "@/entities/amenity";
@@ -96,6 +97,11 @@ export default function CampgroundDetail({
       <CampgroundCoverAdmin
         campgroundId={campground.id}
         coverPhoto={campground.coverPhoto}
+      />
+
+      <CampgroundPhotosAdmin
+        campgroundId={campground.id}
+        photos={campground.photos}
       />
 
       {/* Details */}

@@ -28,4 +28,6 @@ export interface CampgroundAdmin {
   commission_value: number;
   /** Public park-media cover URL, or null when unset. */
   coverPhoto: string | null;
+  /** Ordered park-media gallery URLs (`campgrounds.photos`). */
+  photos: string[];
 }

@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   CAMPGROUND_COVER_PLACEHOLDER,
+  PARK_MEDIA_MAX_CAMPGROUND_PHOTOS,
   campgroundCoverObjectPath,
+  campgroundGalleryObjectPath,
+  campgroundGalleryPathPrefix,
   campgroundMediaPathPrefix,
   coerceSitePhotoEntries,
+  isCampgroundGalleryPhotoUrl,
   isParkMediaMime,
   isParkMediaPublicUrl,
   normalizeParkMediaUrl,
@@ -32,6 +36,11 @@ describe("park-media helpers", () => {
       sitePhotoObjectPath("cg-1", "site-2", "obj", "image/webp"),
       "cg-1/sites/site-2/obj.webp",
     );
+    assert.equal(
+      campgroundGalleryObjectPath("cg-1", "obj", "image/jpeg"),
+      "cg-1/gallery/obj.jpg",
+    );
+    assert.equal(PARK_MEDIA_MAX_CAMPGROUND_PHOTOS, 12);
   });
 
   it("sniffs magic bytes for jpeg/png/webp", () => {
@@ -142,6 +151,41 @@ describe("park-media helpers", () => {
   it("builds campground / site storage prefixes for delete cleanup", () => {
     assert.equal(campgroundMediaPathPrefix("cg-1"), "cg-1/");
     assert.equal(sitePhotoPathPrefix("cg-1", "site-2"), "cg-1/sites/site-2/");
+    assert.equal(campgroundGalleryPathPrefix("cg-1"), "cg-1/gallery/");
+  });
+
+  it("accepts only this park's gallery park-media URLs", () => {
+    const cg = "11111111-1111-4111-8111-111111111111";
+    const good = parkMediaPublicUrl(`${cg}/gallery/abc.jpg`, PROJECT);
+    assert.equal(isCampgroundGalleryPhotoUrl(good, cg, PROJECT), true);
+    assert.equal(
+      isCampgroundGalleryPhotoUrl(
+        parkMediaPublicUrl(`${cg}/cover/abc.jpg`, PROJECT),
+        cg,
+        PROJECT,
+      ),
+      false,
+    );
+    assert.equal(
+      isCampgroundGalleryPhotoUrl(
+        parkMediaPublicUrl(
+          "22222222-2222-4222-8222-222222222222/gallery/abc.jpg",
+          PROJECT,
+        ),
+        cg,
+        PROJECT,
+      ),
+      false,
+    );
+    assert.equal(
+      isCampgroundGalleryPhotoUrl(`${good}?download=1`, cg, PROJECT),
+      false,
+    );
+    assert.equal(
+      isCampgroundGalleryPhotoUrl("https://evil.example/x.jpg", cg, PROJECT),
+      false,
+    );
+    assert.equal(isCampgroundGalleryPhotoUrl(good, "", PROJECT), false);
   });
 
 });

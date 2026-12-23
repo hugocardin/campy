@@ -4,7 +4,7 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 
 **Guest search geocoder (#24):** Photon (Komoot) — see `probes/search-v2-place-unaccent.md`. Optional `PHOTON_API_URL`; no API key.
 
-**Park media (Phase C):** public Storage bucket `park-media` + `campgrounds.cover_photo` + `sites.photos` — see `probes/park-media-storage.md` and migration `20261125025950_park_media_storage.sql`. Orphan cleanup: admin sweep + periodic cron on `/api/cron/park-media-orphan-sweep` (enable steps + `CRON_SECRET` in that probe).
+**Park media (Phase C):** public Storage bucket `park-media` + `campgrounds.cover_photo` + `campgrounds.photos` + `sites.photos` — see `probes/park-media-storage.md` and migrations `20261125025950_park_media_storage.sql` / `20261223011500_campground_gallery_slice1.sql`. Orphan cleanup: admin sweep + periodic cron on `/api/cron/park-media-orphan-sweep` (enable steps + `CRON_SECRET` in that probe). Gallery URLs in `campgrounds.photos` are referenced so they are never swept.
 
 **Pending booking holds (#82):** `bookings.hold_expires_at` + `cancel_expired_booking_holds` sweeper on `/api/cron/booking-hold-sweep` (same `CRON_SECRET` as park-media). See `probes/bookings-hold-82.md`.
 
