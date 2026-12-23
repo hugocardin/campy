@@ -75,12 +75,12 @@ describe("search RPC sort-key smoke sync", () => {
     );
     assert.match(
       sql,
-      /search_campgrounds\(text,text\[\],smallint\[\],boolean,boolean,boolean,text,numeric,text,text\[\],numeric,text\[\],text,text,integer,date,date,integer,integer,smallint\[\],integer\)/,
+      /search_campgrounds\(text,text\[\],smallint\[\],boolean,boolean,boolean,text,numeric,text,text\[\],numeric,text\[\],text,text,integer,date,date,integer,integer,smallint\[\],integer,text\)/,
       "search smoke service_role check must use the single search_campgrounds signature",
     );
     assert.match(
       sql,
-      /search_campgrounds_near\(double precision,double precision,double precision,text,text\[\],smallint\[\],boolean,boolean,boolean,text,numeric,text,text\[\],numeric,text\[\],text,text,integer,date,date,integer,integer,smallint\[\],integer\)/,
+      /search_campgrounds_near\(double precision,double precision,double precision,text,text\[\],smallint\[\],boolean,boolean,boolean,text,numeric,text,text\[\],numeric,text\[\],text,text,integer,date,date,integer,integer,smallint\[\],integer,text\)/,
       "search smoke service_role check must use the single search_campgrounds_near signature",
     );
   });

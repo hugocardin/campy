@@ -117,3 +117,32 @@ describe("country config SQL (issue 194 slice 1)", () => {
     assert.match(smoke, /PG_EXCEPTION_DETAIL/);
   });
 });
+
+describe("search country filter SQL (issue 194 slice 2)", () => {
+  const migration = readFileSync(
+    join(root, "supabase/migrations/20261224030000_search_filter_country.sql"),
+    "utf8",
+  );
+  const getCampgrounds = readFileSync(
+    join(root, "data/campgrounds/get-campgrounds.ts"),
+    "utf8",
+  );
+
+  it("filters both search RPCs by country before the result limit", () => {
+    assert.match(migration, /filter_country text DEFAULT NULL::text/);
+    assert.match(migration, /c\.country = p\.country_norm/);
+    assert.match(migration, /c\.country = o\.country_norm/);
+    assert.match(
+      migration,
+      /20261224030000_search_filter_country|filter_country/,
+    );
+    assert.equal(
+      migration.split("filter_country text DEFAULT NULL::text").length - 1,
+      2,
+    );
+  });
+
+  it("passes the parsed country into both search RPCs", () => {
+    assert.equal(getCampgrounds.split("filter_country: countryCode").length - 1, 2);
+  });
+});

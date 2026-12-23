@@ -146,9 +146,9 @@ export const getCampgroundProvinces = cache(
 );
 
 /**
- * Search RPCs return `country` and cap province aliases at 32, so a country
- * filter cannot be expressed as every subdivision alias. The catalog fits
- * under the search limit; keep rows whose stored country matches.
+ * Country is filtered in SQL before ORDER BY and LIMIT. Keep the same check
+ * on returned rows so a mismatched country cannot appear if an older RPC
+ * ignored the argument.
  */
 function filterCampgroundsByCountry(
   rows: Campground[],
@@ -350,6 +350,7 @@ export const getCampgrounds = cache(
             ...siteFilterRpcArgs(siteFilters, resolvedSort),
             sort_key: resolvedSort,
             result_limit: SEARCH_CAMPGROUNDS_LIMIT + 1,
+            filter_country: countryCode,
           }),
         );
 
@@ -384,6 +385,7 @@ export const getCampgrounds = cache(
           ...siteFilterRpcArgs(siteFilters, nonGeoSort),
           sort_key: nonGeoSort,
           result_limit: SEARCH_CAMPGROUNDS_LIMIT + 1,
+          filter_country: countryCode,
         }),
       );
 
