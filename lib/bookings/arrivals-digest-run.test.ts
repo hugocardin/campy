@@ -60,13 +60,13 @@ describe("executeArrivalsDigestSweep", () => {
     }
   });
 
-  it("counts per-park mail failures as softFailed", async () => {
+  it("counts one partial-failure park once in softFailed", async () => {
     const result = await executeArrivalsDigestSweep({
       send: async () => ({
         ok: true,
         digestDate: "2026-12-23",
-        parks: 2,
-        sent: 1,
+        parks: 1,
+        sent: 0,
         skippedCount: 0,
         failed: 1,
         softFailed: 0,
@@ -74,6 +74,7 @@ describe("executeArrivalsDigestSweep", () => {
     });
     assert.equal(result.kind, "success");
     if (result.kind === "success") {
+      assert.equal(result.parks, 1);
       assert.equal(result.failed, 1);
       assert.equal(result.softFailed, 1);
     }

@@ -718,7 +718,7 @@ async function handleArrivalsDigest(
   let sent = 0;
   let skipped = 0;
   let failed = 0;
-  let softFailed = 0;
+  const softFailed = 0;
   let infraFailed = false;
 
   let adminSources: ParkOpsRecipientSource[];
@@ -781,7 +781,6 @@ async function handleArrivalsDigest(
       continue;
     }
 
-    let parkSent = 0;
     let parkFailed = 0;
     let lastError: string | null = null;
     for (const recipient of recipients) {
@@ -800,16 +799,17 @@ async function handleArrivalsDigest(
         idempotencyKey:
           `arrivals-digest/${group.campgroundId}/${digestDate}/${recipient.id}`,
       });
-      if (result.ok) parkSent += 1;
-      else {
+      if (!result.ok) {
         parkFailed += 1;
         lastError = result.error;
       }
     }
 
     if (parkFailed > 0) {
+      // Count the park once in `failed`. The cron folds `failed` into
+      // `softFailed`, so also incrementing `softFailed` here would double-count
+      // a partial-failure park.
       failed += 1;
-      if (parkSent > 0) softFailed += 1;
       await admin
         .from("park_arrivals_digest_sends")
         .update({
