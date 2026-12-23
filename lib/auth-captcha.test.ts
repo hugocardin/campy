@@ -209,5 +209,7 @@ describe("local / CI Turnstile test-key documentation", () => {
       assert.ok(fr[code].trim().length > 0);
       assert.notEqual(en[code], fr[code]);
     }
+    assert.match(en.AUTH_CAPTCHA_NOT_CONFIGURED, /sign-in and sign-up/);
+    assert.match(fr.AUTH_CAPTCHA_NOT_CONFIGURED, /connexion et l'inscription/);
   });
 });

@@ -235,11 +235,11 @@ export default function AuthForm({
             </div>
 
             <div className="space-y-2">
-              <p className="text-sm text-muted-foreground">
-                {isSignin
-                  ? t_auth("form.captchaLabelSignIn")
-                  : t_auth("form.captchaLabel")}
-              </p>
+              {!isSignin && (
+                <p className="text-sm text-muted-foreground">
+                  {t_auth("form.captchaLabel")}
+                </p>
+              )}
               {turnstileSiteKey ? (
                 <TurnstileWidget
                   siteKey={turnstileSiteKey}

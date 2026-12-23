@@ -53,5 +53,5 @@
   "AUTH_ACCOUNT_DELETED": "Ce compte a été supprimé.",
   "AUTH_CAPTCHA_REQUIRED": "Terminez le défi CAPTCHA avant de continuer.",
   "AUTH_CAPTCHA_FAILED": "La vérification CAPTCHA a échoué. Réessayez le défi.",
-  "AUTH_CAPTCHA_NOT_CONFIGURED": "La connexion par courriel et mot de passe est indisponible, car le CAPTCHA n'est pas configuré. Réessayez plus tard."
+  "AUTH_CAPTCHA_NOT_CONFIGURED": "La connexion et l'inscription par courriel et mot de passe sont indisponibles, car le CAPTCHA n'est pas configuré. Réessayez plus tard."
 }
