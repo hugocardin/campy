@@ -15,8 +15,10 @@
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "@supabase/supabase-js";
-
-type EmailLocale = "en" | "fr";
+import {
+  buildBookingConfirmationEmail,
+  type EmailLocale,
+} from "./email.ts";
 
 type BookingRow = {
   id: string;
@@ -24,6 +26,13 @@ type BookingRow = {
   check_out: string;
   nights: number;
   total_price: number | string;
+  guest_count: number | string | null;
+  adult_count: number | string | null;
+  child_ages: unknown;
+  age_bands_snapshot: unknown;
+  pet_count: number | string | null;
+  pet_fee_snapshot: unknown;
+  pricing_rules_snapshot: unknown;
   confirmation_email_sent_at: string | null;
   confirmation_email_claimed_at: string | null;
   confirmation_locale: string | null;
@@ -125,10 +134,6 @@ function resolveLocale(rowLocale: string | null | undefined): EmailLocale {
   return "en";
 }
 
-function intlLocale(locale: EmailLocale): "en-CA" | "fr-CA" {
-  return locale === "fr" ? "fr-CA" : "en-CA";
-}
-
 function isUuid(value: unknown): value is string {
   return (
     typeof value === "string" &&
@@ -163,148 +168,19 @@ function addUtcDays(isoDate: string, days: number): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function formatDay(isoDate: string, locale: EmailLocale): string {
-  const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  return new Intl.DateTimeFormat(intlLocale(locale), {
-    dateStyle: "long",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(y, m - 1, d)));
-}
-
-function formatMoney(
-  amount: number,
-  currency: string,
-  locale: EmailLocale,
-): string {
-  const code = /^[A-Z]{3}$/i.test(currency) ? currency.toUpperCase() : "CAD";
-  return new Intl.NumberFormat(intlLocale(locale), {
-    style: "currency",
-    currency: code,
-    minimumFractionDigits: amount % 1 === 0 ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-function buildEmail(input: {
-  locale: EmailLocale;
-  guestName: string | null;
-  parkName: string;
-  siteName: string;
-  locationLine: string | null;
-  checkIn: string;
-  lastNight: string;
-  checkOut: string;
-  nights: number;
-  totalLabel: string;
-  bookingId: string;
-}): { subject: string; html: string; text: string } {
-  const fr = input.locale === "fr";
-  const greeting = input.guestName
-    ? fr
-      ? `Bonjour ${input.guestName},`
-      : `Hi ${input.guestName},`
-    : fr
-      ? "Bonjour,"
-      : "Hi,";
-
-  const subject = fr
-    ? `Réservation confirmée — ${input.parkName}`
-    : `Booking confirmed — ${input.parkName}`;
-
-  const intro = fr
-    ? "Votre réservation Campy est confirmée."
-    : "Your Campy booking is confirmed.";
-
-  const labels = fr
-    ? {
-        park: "Camping",
-        site: "Emplacement",
-        location: "Lieu",
-        checkIn: "Arrivée (première nuit)",
-        lastNight: "Dernière nuit",
-        checkOut: "Départ (matin)",
-        nights: "Nuits",
-        total: "Total",
-        ref: "Réf. réservation",
-        footer: "Merci d’avoir réservé avec Campy.",
-      }
-    : {
-        park: "Park",
-        site: "Site",
-        location: "Location",
-        checkIn: "Check-in (first night)",
-        lastNight: "Last night",
-        checkOut: "Check-out (morning)",
-        nights: "Nights",
-        total: "Total",
-        ref: "Booking ref",
-        footer: "Thanks for booking with Campy.",
-      };
-
-  const rows: Array<[string, string]> = [
-    [labels.park, input.parkName],
-    [labels.site, input.siteName],
-  ];
-  if (input.locationLine) {
-    rows.push([labels.location, input.locationLine]);
-  }
-  rows.push(
-    [labels.checkIn, formatDay(input.checkIn, input.locale)],
-    [labels.lastNight, formatDay(input.lastNight, input.locale)],
-    [labels.checkOut, formatDay(input.checkOut, input.locale)],
-    [labels.nights, String(input.nights)],
-    [labels.total, input.totalLabel],
-    [labels.ref, input.bookingId],
-  );
-
-  const htmlRows = rows
-    .map(
-      ([k, v]) =>
-        `<tr><td style="padding:4px 12px 4px 0;color:#555;vertical-align:top">${escapeHtml(k)}</td><td style="padding:4px 0;font-weight:600">${escapeHtml(v)}</td></tr>`,
-    )
-    .join("");
-
-  const html = `<!DOCTYPE html>
-<html lang="${input.locale}">
-<body style="font-family:system-ui,-apple-system,sans-serif;line-height:1.5;color:#111;max-width:560px;margin:0 auto;padding:24px">
-  <p>${escapeHtml(greeting)}</p>
-  <p>${escapeHtml(intro)}</p>
-  <table style="border-collapse:collapse;margin:16px 0">${htmlRows}</table>
-  <p style="color:#555">${escapeHtml(labels.footer)}</p>
-</body>
-</html>`;
-
-  const text = [
-    greeting,
-    "",
-    intro,
-    "",
-    ...rows.map(([k, v]) => `${k}: ${v}`),
-    "",
-    labels.footer,
-  ].join("\n");
-
-  return { subject, html, text };
-}
-
 const BOOKING_SELECT = `
   id,
   check_in,
   check_out,
   nights,
   total_price,
+  guest_count,
+  adult_count,
+  child_ages,
+  age_bands_snapshot,
+  pet_count,
+  pet_fee_snapshot,
+  pricing_rules_snapshot,
   confirmation_email_sent_at,
   confirmation_email_claimed_at,
   confirmation_locale,
@@ -429,11 +305,7 @@ Deno.serve(async (req) => {
   const checkOut = String(row.check_out).slice(0, 10);
   const lastNight = addUtcDays(checkOut, -1);
   const nights = Number(row.nights);
-  const total = Number(row.total_price);
   const currency = park?.currency ?? "CAD";
-  const totalLabel = Number.isFinite(total)
-    ? formatMoney(total, currency, locale)
-    : String(row.total_price);
 
   if (!RESEND_API_KEY) {
     // Soft-fail only: confirm path never awaits this. D9 parks Resend setup.
@@ -518,7 +390,7 @@ Deno.serve(async (req) => {
     }
   }
 
-  const content = buildEmail({
+  const content = buildBookingConfirmationEmail({
     locale,
     guestName: row.profiles?.full_name?.trim() || null,
     parkName,
@@ -528,8 +400,16 @@ Deno.serve(async (req) => {
     lastNight,
     checkOut,
     nights: Number.isFinite(nights) ? nights : 0,
-    totalLabel,
+    totalPrice: row.total_price,
+    currency,
     bookingId: row.id,
+    adultCount: row.adult_count,
+    childAges: row.child_ages,
+    guestCount: row.guest_count,
+    petCount: row.pet_count,
+    ageBandsSnapshot: row.age_bands_snapshot,
+    pricingRulesSnapshot: row.pricing_rules_snapshot,
+    petFeeSnapshot: row.pet_fee_snapshot,
   });
 
   let resendRes: Response;
