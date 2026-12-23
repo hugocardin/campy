@@ -18,7 +18,8 @@ export default function CampgroundHeroGallery({
 }: Props) {
   const t = useTranslations("campgrounds.CampgroundDetailsPage");
   const [activeIndex, setActiveIndex] = useState(0);
-  const activeUrl = urls[activeIndex] ?? urls[0];
+  const safeIndex = activeIndex < urls.length ? activeIndex : 0;
+  const activeUrl = urls[safeIndex] ?? urls[0];
   const showStrip = urls.length > 1;
 
   if (!activeUrl) return null;
@@ -38,7 +39,7 @@ export default function CampgroundHeroGallery({
       {showStrip ? (
         <ul className="flex max-w-full gap-2 overflow-x-auto pb-1">
           {urls.map((url, index) => {
-            const selected = index === activeIndex;
+            const selected = index === safeIndex;
             return (
               <li key={`${url}-${index}`} className="shrink-0">
                 <button

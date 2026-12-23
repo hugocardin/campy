@@ -44,6 +44,7 @@ function scrollMainToSites() {
     behavior: reduceMotion ? "auto" : "smooth",
   });
   if (window.scrollY !== 0) window.scrollTo(0, 0);
+  target.focus({ preventScroll: true });
   return true;
 }
 
