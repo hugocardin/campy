@@ -12,7 +12,7 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 
 **Park-ops booking notifications (#196 slice 2):** On confirm, `send-park-ops-email` emails the park owner and campground admins (`en`/`fr` by `notification_preferences` locale if set). Daily `/api/cron/arrivals-digest` lists that day's confirmed arrivals and skips parks with none. Mail errors never block confirmation. Guest confirmation mail and its retry cron are unchanged. See `probes/park-ops-booking-notifications-196.md`.
 
-**Guest ↔ park messaging (#191 slice 1):** `message_threads` + `messages` with RLS and start/post/list RPCs in `migrations/20261224020000_messaging_slice1.sql`. Apply after merge; do not apply from the PR. SQL checks: `supabase/tests/messaging_smoke.sql` (local/disposable DB only). Email alerts are slice 2.
+**Guest ↔ park messaging (#191 slice 1):** `message_threads` + `messages` with RLS and start/post/list RPCs in `migrations/20261224030000_messaging_slice1.sql`. Apply after merge; do not apply from the PR. SQL checks: `supabase/tests/messaging_smoke.sql` (local/disposable DB only). Email alerts are slice 2.
 
 ## Auth redirect allow-list (D6.1 sign-up `emailRedirectTo`)
 

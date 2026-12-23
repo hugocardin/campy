@@ -8,7 +8,7 @@ import { MESSAGE_BODY_MAX } from "./messaging";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const migrationPath = join(
   root,
-  "supabase/migrations/20261224020000_messaging_slice1.sql",
+  "supabase/migrations/20261224030000_messaging_slice1.sql",
 );
 const smokePath = join(root, "supabase/tests/messaging_smoke.sql");
 
@@ -46,7 +46,7 @@ describe("messaging SQL (issue 191 slice 1)", () => {
     assert.match(smoke, /ROLLBACK/);
   });
 
-  it("uses a migration timestamp after park-ops booking notifications", () => {
-    assert.match(migrationPath, /20261224020000_messaging_slice1\.sql$/);
+  it("uses a migration timestamp after the countries postal-code migration", () => {
+    assert.match(migrationPath, /20261224030000_messaging_slice1\.sql$/);
   });
 });

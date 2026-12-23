@@ -2,7 +2,7 @@
 --
 -- Guest ↔ park threads, optional booking link, RLS (other guests and other
 -- parks' owners cannot read or post), park owner / support admin reply.
--- Needs 20261224020000_messaging_slice1.sql.
+-- Needs 20261224030000_messaging_slice1.sql.
 -- Seeds rows inside one transaction, then ROLLBACKs.
 --
 -- Run via: npm run test:sql-smoke
