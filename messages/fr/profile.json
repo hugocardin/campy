@@ -136,6 +136,7 @@
     "parkUnavailable": "Détails du camping indisponibles",
     "siteUnavailable": "Détails de l’emplacement indisponibles",
     "viewParkCta": "Voir le camping",
+    "messageBookingCta": "Écrire au sujet de cette réservation",
     "checkoutCta": "Continuer le paiement",
     "holdCountdownLabel": "Temps restant",
     "holdCountdownRemaining": "Terminez le paiement avant la fin de la retenue.",

@@ -5,6 +5,7 @@ import {
   type MyBookingListItem,
 } from "@/lib/bookings/my-bookings-list";
 import { ActionResult, resultSuccess } from "@/lib/errors";
+import { isUuid } from "@/lib/is-uuid";
 import {
   handleDbResponse,
   handleUnexpectedError,
@@ -112,6 +113,55 @@ export async function listMyBookings(
       return handleUnexpectedError(
         new Error("listMyBookings: unparseable booking rows"),
       );
+    }
+
+    // Inactive parks hide the site embed, so campground_id is missing until
+    // this caller-only lookup fills it for the booking message action.
+    if (parsed.some((row) => row.campgroundId == null)) {
+      const linked = await supabase.rpc("list_my_booking_parks");
+      if (!linked.error && Array.isArray(linked.data)) {
+        const byBooking = new Map<
+          string,
+          { campgroundId: string; name: string | null; currency: string | null }
+        >();
+        for (const raw of linked.data) {
+          if (typeof raw !== "object" || raw === null) continue;
+          const row = raw as Record<string, unknown>;
+          const bookingId =
+            typeof row.booking_id === "string" && isUuid(row.booking_id)
+              ? row.booking_id
+              : null;
+          const campgroundId =
+            typeof row.campground_id === "string" && isUuid(row.campground_id)
+              ? row.campground_id
+              : null;
+          if (!bookingId || !campgroundId) continue;
+          byBooking.set(bookingId, {
+            campgroundId,
+            name:
+              typeof row.campground_name === "string" &&
+              row.campground_name.trim() !== ""
+                ? row.campground_name.trim()
+                : null,
+            currency:
+              typeof row.currency === "string" && row.currency.trim() !== ""
+                ? row.currency.trim()
+                : null,
+          });
+        }
+        for (let i = 0; i < parsed.length; i += 1) {
+          const row = parsed[i];
+          if (!row || row.campgroundId != null) continue;
+          const park = byBooking.get(row.id);
+          if (!park) continue;
+          parsed[i] = {
+            ...row,
+            campgroundId: park.campgroundId,
+            campgroundName: park.name,
+            currency: park.currency,
+          };
+        }
+      }
     }
 
     const campgroundIds = [

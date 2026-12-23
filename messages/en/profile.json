@@ -136,6 +136,7 @@
     "parkUnavailable": "Park details unavailable",
     "siteUnavailable": "Site details unavailable",
     "viewParkCta": "View campground",
+    "messageBookingCta": "Message about this booking",
     "checkoutCta": "Continue checkout",
     "holdCountdownLabel": "Hold time left",
     "holdCountdownRemaining": "Complete payment before the hold ends.",

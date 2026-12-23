@@ -36,10 +36,27 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
   const endRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef(messages);
   const inFlightRef = useRef(false);
+  const threadIdRef = useRef(header.id);
 
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  // router.refresh() replaces initialMessages; useState keeps the first copy
+  // unless those rows are merged into the open thread.
+  useEffect(() => {
+    if (threadIdRef.current !== header.id) {
+      threadIdRef.current = header.id;
+      messagesRef.current = initialMessages;
+      setMessages(initialMessages);
+      return;
+    }
+    setMessages((current) => {
+      const merged = mergeThreadMessages(current, initialMessages);
+      messagesRef.current = merged;
+      return merged;
+    });
+  }, [header.id, initialMessages]);
 
   async function markRenderedRead(nextMessages: MessageThreadMessage[]) {
     const cursor = lastMessageCursor(nextMessages);
@@ -169,9 +186,13 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
                           locale,
                           new Date(message.createdAt),
                           {
-                            dateStyle: "medium",
-                            timeStyle: "short",
+                            year: "numeric",
+                            month: "short",
+                            day: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
                             timeZone: "UTC",
+                            timeZoneName: "short",
                           },
                         )}
                       </time>

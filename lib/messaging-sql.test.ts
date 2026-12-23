@@ -43,6 +43,8 @@ describe("messaging SQL (issue 191 slice 1)", () => {
     assert.match(smoke, /other guest must not SELECT thread/);
     assert.match(smoke, /other park owner must not SELECT thread/);
     assert.match(smoke, /start_message_thread/);
+    assert.match(smoke, /list_my_booking_parks/);
+    assert.match(sql, /list_my_booking_parks/);
     assert.match(smoke, /ROLLBACK/);
   });
 

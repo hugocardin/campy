@@ -137,6 +137,41 @@ BEGIN
       updated_at = clock_timestamp()
   WHERE id = v_booking;
 
+  -- Inactive park hides the site from the guest; the booking park lookup still
+  -- returns this guest's park and stays empty for another guest.
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  UPDATE public.campgrounds SET active = false WHERE id = v_park;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
+  SELECT count(*) INTO v_n FROM public.sites WHERE id = v_site;
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'guest must not SELECT inactive park site, got %', v_n;
+  END IF;
+  SELECT count(*) INTO v_n
+  FROM public.list_my_booking_parks() AS p
+  WHERE p.booking_id = v_booking
+    AND p.campground_id = v_park
+    AND p.campground_name = 'Messaging Smoke Park';
+  IF v_n IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'guest booking park lookup want 1, got %', v_n;
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', other_guest_jwt, true);
+  SELECT count(*) INTO v_n
+  FROM public.list_my_booking_parks() AS p
+  WHERE p.booking_id = v_booking;
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'other guest must not see booking park, got %', v_n;
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  UPDATE public.campgrounds SET active = true WHERE id = v_park;
+
   -- Guest starts a park-detail thread.
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', guest_jwt, true);

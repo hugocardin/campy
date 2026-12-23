@@ -522,6 +522,49 @@ GRANT EXECUTE ON FUNCTION public.list_my_message_threads() TO authenticated;
 COMMENT ON FUNCTION public.list_my_message_threads() IS
   'Guest inbox: own threads with park name and unread flag (#191).';
 
+-- Guest site/park SELECT hides inactive parks, so a booking embed can lose
+-- campground_id. This returns only the caller's booking → park link so
+-- /profile/bookings can open booking-linked compose after deactivation.
+CREATE OR REPLACE FUNCTION public.list_my_booking_parks()
+RETURNS TABLE (
+  booking_id uuid,
+  campground_id uuid,
+  campground_name text,
+  currency text
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_uid uuid := (SELECT auth.uid());
+BEGIN
+  IF v_uid IS NULL OR NOT public._campy_caller_is_live() THEN
+    RAISE EXCEPTION 'messaging requires a live session'
+      USING ERRCODE = '42501';
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    b.id,
+    s.campground_id,
+    c.name,
+    c.currency
+  FROM public.bookings AS b
+  INNER JOIN public.sites AS s ON s.id = b.site_id
+  INNER JOIN public.campgrounds AS c ON c.id = s.campground_id
+  WHERE b.user_id = v_uid;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.list_my_booking_parks() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.list_my_booking_parks() FROM anon;
+GRANT EXECUTE ON FUNCTION public.list_my_booking_parks() TO authenticated;
+
+COMMENT ON FUNCTION public.list_my_booking_parks() IS
+  'Caller booking park ids and names, including inactive parks (#191).';
+
 CREATE OR REPLACE FUNCTION public.list_campground_message_threads(
   p_campground_id uuid
 )
