@@ -14,6 +14,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const localeAppRoot = join(root, "app", "[locale]");
 const SAMPLE_ID = "550e8400-e29b-41d4-a716-446655440000";
 const SAMPLE_SITE_ID = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
+const SAMPLE_THREAD_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 
 function listPageFiles(dir: string): string[] {
   const found: string[] = [];
@@ -40,6 +41,7 @@ function samplePathFromPageFile(pageFile: string): string | "catchall" {
   const sampled = segments.map((segment) => {
     if (segment === "[id]") return SAMPLE_ID;
     if (segment === "[siteId]") return SAMPLE_SITE_ID;
+    if (segment === "[threadId]") return SAMPLE_THREAD_ID;
     if (segment.startsWith("[") && segment.endsWith("]")) {
       throw new Error(`Unhandled dynamic segment ${segment} in ${rel}`);
     }
