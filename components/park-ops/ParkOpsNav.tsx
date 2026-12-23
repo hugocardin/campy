@@ -5,6 +5,7 @@ import { parkOpsActiveTab, type ParkOpsTab } from "@/lib/park-ops-nav";
 import { routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
+import { useEffect, useRef } from "react";
 
 type Props = {
   campgroundId: string;
@@ -15,6 +16,7 @@ const TAB_HREF: Record<ParkOpsTab, (id: string) => string> = {
   sites: (id) => routes.platformAdmin.campgroundSites(id),
   availability: (id) => routes.platformAdmin.campgroundAvailability(id),
   occupancy: (id) => routes.platformAdmin.campgroundOccupancy(id),
+  bookings: (id) => routes.platformAdmin.campgroundBookings(id),
   amenities: (id) => routes.platformAdmin.campgroundAmenities(id),
   edit: (id) => routes.platformAdmin.campgroundEdit(id),
 };
@@ -23,18 +25,26 @@ export default function ParkOpsNav({ campgroundId }: Props) {
   const t = useTranslations("campgrounds.parkOps");
   const pathname = usePathname();
   const active = parkOpsActiveTab(pathname, campgroundId);
+  const navRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const current = navRef.current?.querySelector('[aria-current="page"]');
+    current?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }, [active]);
 
   const tabs: { id: ParkOpsTab; label: string }[] = [
     { id: "overview", label: t("overview") },
     { id: "sites", label: t("sites") },
     { id: "availability", label: t("availability") },
     { id: "occupancy", label: t("occupancy") },
+    { id: "bookings", label: t("bookings") },
     { id: "amenities", label: t("amenities") },
     { id: "edit", label: t("edit") },
   ];
 
   return (
     <nav
+      ref={navRef}
       aria-label={t("navLabel")}
       data-slot="park-ops-nav"
       className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-card p-1 shadow-sm"

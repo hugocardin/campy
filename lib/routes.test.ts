@@ -152,3 +152,13 @@ describe("routes.platformAdmin.campgroundOccupancy", () => {
     );
   });
 });
+
+describe("routes.platformAdmin.campgroundBookings", () => {
+  it("is the park-ops bookings and arrivals page (#196)", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    assert.equal(
+      routes.platformAdmin.campgroundBookings(id),
+      `/platformAdmin/campgrounds/${id}/bookings`,
+    );
+  });
+});
