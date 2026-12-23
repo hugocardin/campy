@@ -19,6 +19,8 @@ export type SiteFormData = {
   price_per_night: string;
   min_stay_nights: string;
   max_guests: string;
+  /** Blank = no site cap (`max_pets` NULL). `0` disallows pets. */
+  max_pets: string;
   electricity_amps: ElectricityAmp[];
   driveway_type: DrivewayType | "";
   /** Pretty-printed JSON object text for the pricing_rules editor. */
@@ -134,6 +136,7 @@ export function toSiteFormData(site: Site): SiteFormData | undefined {
     price_per_night: String(site.price_per_night ?? ""),
     min_stay_nights: String(site.min_stay_nights ?? ""),
     max_guests: String(site.max_guests ?? ""),
+    max_pets: site.max_pets == null ? "" : String(site.max_pets),
     electricity_amps: normalizeElectricityAmps(site.electricity_amps ?? []),
     driveway_type: site.driveway_type ?? "",
     pricing_rules: site.pricing_rules_unexpected

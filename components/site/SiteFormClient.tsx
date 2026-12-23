@@ -54,6 +54,11 @@ import {
   parseGuestCount,
 } from "@/lib/guest-count";
 import {
+  SITE_MAX_PETS_MAX,
+  SITE_MAX_PETS_MIN,
+  parseMaxPetsWriteInput,
+} from "@/lib/pet-fees";
+import {
   PRICING_RULES_AMOUNT_MAX,
   PRICING_RULES_MAX_CHARS,
   PRICING_RULES_MAX_DEPTH,
@@ -110,6 +115,7 @@ export default function SiteFormClient({
     price_per_night: initialData?.price_per_night ?? "",
     min_stay_nights: initialData?.min_stay_nights ?? "",
     max_guests: initialData?.max_guests ?? String(SITE_MAX_GUESTS_DEFAULT),
+    max_pets: initialData?.max_pets ?? "",
     electricity_amps: normalizeElectricityAmps(
       initialData?.electricity_amps ?? [],
     ),
@@ -288,6 +294,15 @@ export default function SiteFormClient({
         }),
       );
     }
+    const maxPetsParsed = parseMaxPetsWriteInput(form.max_pets);
+    if (!maxPetsParsed.ok) {
+      return setError(
+        t_sites("errors.invalidMaxPets", {
+          min: SITE_MAX_PETS_MIN,
+          max: SITE_MAX_PETS_MAX,
+        }),
+      );
+    }
     if (isNaN(siteTypeIdNum)) {
       return setError(t_sites("errors.typeRequired"));
     }
@@ -321,6 +336,7 @@ export default function SiteFormClient({
       price_per_night: pricePerNightNum,
       min_stay_nights: isNaN(minStayNightsNum) ? undefined : minStayNightsNum,
       max_guests: maxGuestsParsed,
+      max_pets: maxPetsParsed.maxPets,
       electricity_amps: normalizeElectricityAmps(form.electricity_amps),
       driveway_type: driveway,
       pricing_rules: pricingRulesForPayload,
@@ -351,6 +367,10 @@ export default function SiteFormClient({
                   electricity_amps: t_sites("errors.invalidElectricityAmps"),
                   driveway_type: t_sites("errors.invalidDrivewayType"),
                   max_rig_length: t_sites("errors.maxRigLengthRequired"),
+                  max_pets: t_sites("errors.invalidMaxPets", {
+                    min: SITE_MAX_PETS_MIN,
+                    max: SITE_MAX_PETS_MAX,
+                  }),
                   pricing_rules: pricingFieldMessage,
                 },
                 fieldTooLongMessages: {
@@ -573,6 +593,32 @@ export default function SiteFormClient({
                 {t_sites("form.maxGuestsHint", {
                   min: GUEST_COUNT_MIN,
                   max: GUEST_COUNT_MAX,
+                })}
+              </p>
+            </div>
+
+            <div>
+              <Label htmlFor="max_pets">
+                {t_sites("form.maxPetsLabel")}
+              </Label>
+              <Input
+                id="max_pets"
+                name="max_pets"
+                type="text"
+                inputMode="numeric"
+                value={form.max_pets}
+                onChange={handleChange}
+                className="mt-1.5"
+                placeholder={t_sites("form.maxPetsPlaceholder")}
+                aria-describedby="max-pets-hint"
+              />
+              <p
+                id="max-pets-hint"
+                className="mt-1 text-xs text-muted-foreground"
+              >
+                {t_sites("form.maxPetsHint", {
+                  min: SITE_MAX_PETS_MIN,
+                  max: SITE_MAX_PETS_MAX,
                 })}
               </p>
             </div>

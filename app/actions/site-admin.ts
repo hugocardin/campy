@@ -15,6 +15,7 @@ import {
   resultSuccess,
 } from "@/lib/errors";
 import { isGuestCount } from "@/lib/guest-count";
+import { parseMaxPetsWriteInput } from "@/lib/pet-fees";
 import { isUuid } from "@/lib/is-uuid";
 import { sitePhotoPathPrefix } from "@/lib/park-media";
 import { removeParkMediaByPrefix } from "@/lib/park-media-storage";
@@ -64,6 +65,19 @@ function parseMaxGuestsInput(
     });
   }
   return resultSuccess(value);
+}
+
+/** Validate sites.max_pets: null, or integer 0..10. */
+function parseMaxPetsInput(
+  value: unknown,
+): ActionResult<number | null> {
+  const parsed = parseMaxPetsWriteInput(value);
+  if (!parsed.ok) {
+    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+      field: "max_pets",
+    });
+  }
+  return resultSuccess(parsed.maxPets);
 }
 
 async function resolveSiteTypeAttributes(
@@ -226,6 +240,14 @@ export async function updateSiteAction(
     return maxGuests;
   }
 
+  const maxPets =
+    input.max_pets === undefined
+      ? null
+      : parseMaxPetsInput(input.max_pets);
+  if (maxPets && !maxPets.success) {
+    return maxPets;
+  }
+
   try {
     const supabase = await createClient();
 
@@ -257,6 +279,9 @@ export async function updateSiteAction(
       driveway_type: normalized.driveway_type,
       updated_at: new Date().toISOString(),
     };
+    if (maxPets) {
+      updatePayload.max_pets = maxPets.data;
+    }
     if (pricingRules.data !== undefined) {
       updatePayload.pricing_rules = pricingRules.data;
     }
@@ -325,6 +350,13 @@ export async function createSiteAction(
     return maxGuests;
   }
 
+  const maxPets = parseMaxPetsInput(
+    input.max_pets === undefined ? null : input.max_pets,
+  );
+  if (!maxPets.success) {
+    return maxPets;
+  }
+
   let newSiteId;
   try {
     const supabase = await createClient();
@@ -357,6 +389,7 @@ export async function createSiteAction(
           pricing_rules: pricingRules.data ?? {},
           min_stay_nights: input.min_stay_nights,
           max_guests: maxGuests.data,
+          max_pets: maxPets.data,
           description: input.description,
           electricity_amps: ampsParsed.amps,
           driveway_type: normalized.driveway_type,

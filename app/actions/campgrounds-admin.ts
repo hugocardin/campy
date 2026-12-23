@@ -19,6 +19,11 @@ import {
 import { ActionResult, DbErrorCode, resultError, resultSuccess } from "@/lib/errors";
 import { CommonErrorCode } from "@/lib/errors/common";
 import { isUuid } from "@/lib/is-uuid";
+import {
+  parsePetFeeAmountInput,
+  parsePetFeeModeInput,
+  type PetFeeMode,
+} from "@/lib/pet-fees";
 import { campgroundMediaPathPrefix } from "@/lib/park-media";
 import { removeParkMediaByPrefix } from "@/lib/park-media-storage";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
@@ -63,6 +68,16 @@ function mapCampgroundWriteError(error: PostgrestError): ActionResult<never> {
         reason: `currency_locked_${lockReason}`,
       });
     }
+    if (/campgrounds_pet_fee_amount_chk/i.test(error.message)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "campground.pet_fee_amount",
+      });
+    }
+    if (/campgrounds_pet_fee_mode_chk/i.test(error.message)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "campground.pet_fee_mode",
+      });
+    }
   }
 
   const commissionGuard = parseCampgroundCommissionGuardError({
@@ -77,14 +92,16 @@ function mapCampgroundWriteError(error: PostgrestError): ActionResult<never> {
   }
 
   // Postgres "numeric field overflow" (any numeric(p,s) overflow — not integer
-  // out of range). Assumes commission_value is the only numeric(p,s) column in
-  // campground writes; revisit if another is added.
+  // out of range). commission_value and pet_fee_amount are both numeric(8,2).
   if (
     error.code === "22003" &&
     /numeric field overflow/i.test(error.message)
   ) {
+    const field = /pet_fee_amount/i.test(error.message)
+      ? "campground.pet_fee_amount"
+      : "campground.commission_value";
     return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-      field: "campground.commission_value",
+      field,
       reason: "value_out_of_range",
     });
   }
@@ -131,6 +148,24 @@ function normalizeListingCurrencyInput(
     });
   }
   return resultSuccess(parsed);
+}
+
+function normalizePetFeeWrite(
+  input: Pick<CampgroundCreateUpdateInput, "pet_fee_amount" | "pet_fee_mode">,
+): ActionResult<{ pet_fee_amount: number; pet_fee_mode: PetFeeMode }> {
+  const amount = parsePetFeeAmountInput(input.pet_fee_amount);
+  if (amount == null) {
+    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+      field: "campground.pet_fee_amount",
+    });
+  }
+  const mode = parsePetFeeModeInput(input.pet_fee_mode);
+  if (mode == null) {
+    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+      field: "campground.pet_fee_mode",
+    });
+  }
+  return resultSuccess({ pet_fee_amount: amount, pet_fee_mode: mode });
 }
 
 function revalidateCampgroundPublicAndAdmin(id: string) {
@@ -286,6 +321,10 @@ export async function updateCampgroundAction(
     if (!currencyResult.success) {
       return currencyResult;
     }
+    const petFeeResult = normalizePetFeeWrite(input);
+    if (!petFeeResult.success) {
+      return petFeeResult;
+    }
 
     const supabase = await createClient();
 
@@ -309,6 +348,8 @@ export async function updateCampgroundAction(
       currency: currencyResult.data,
       website: websiteResult.data,
       phone: input.phone || null,
+      pet_fee_amount: petFeeResult.data.pet_fee_amount,
+      pet_fee_mode: petFeeResult.data.pet_fee_mode,
       updated_at: new Date().toISOString(),
 
       // This is the important part: convert to geography type
@@ -375,6 +416,10 @@ export async function createCampgroundAction(
     if (!currencyResult.success) {
       return currencyResult;
     }
+    const petFeeResult = normalizePetFeeWrite(input);
+    if (!petFeeResult.success) {
+      return petFeeResult;
+    }
 
     const locationWKT = `POINT(${input.location.lng} ${input.location.lat})`;
     const supabase = await createClient();
@@ -399,6 +444,8 @@ export async function createCampgroundAction(
         phone: input.phone?.trim() || null,
         commission_type_id: commissionResult.data.commission_type_id,
         commission_value: commissionResult.data.commission_value,
+        pet_fee_amount: petFeeResult.data.pet_fee_amount,
+        pet_fee_mode: petFeeResult.data.pet_fee_mode,
         location: `SRID=4326;${locationWKT}`,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),

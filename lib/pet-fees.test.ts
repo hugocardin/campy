@@ -5,6 +5,9 @@ import {
   clampBookingPets,
   nightlyPriceWithPetFee,
   parseCampgroundPetFees,
+  parseMaxPetsWriteInput,
+  parsePetFeeAmountInput,
+  parsePetFeeModeInput,
   parsePetFeeSnapshot,
   parseSiteMaxPets,
   siteAllowsPets,
@@ -82,5 +85,37 @@ describe("site pet eligibility", () => {
       }),
       { petFeeAmount: 5, petFeeMode: "per_night", petFeeTotal: 20 },
     );
+  });
+});
+
+describe("park-ops pet fee writes", () => {
+  it("parses fee amounts, including blank as 0 and a French comma", () => {
+    assert.equal(parsePetFeeAmountInput(""), 0);
+    assert.equal(parsePetFeeAmountInput("0"), 0);
+    assert.equal(parsePetFeeAmountInput("7.50"), 7.5);
+    assert.equal(parsePetFeeAmountInput("7,50"), 7.5);
+    assert.equal(parsePetFeeAmountInput(5), 5);
+    assert.equal(parsePetFeeAmountInput("-1"), undefined);
+    assert.equal(parsePetFeeAmountInput("1.234"), undefined);
+    assert.equal(parsePetFeeAmountInput("NaN"), undefined);
+    assert.equal(parsePetFeeAmountInput("1000000"), undefined);
+  });
+
+  it("accepts only per_night and per_stay", () => {
+    assert.equal(parsePetFeeModeInput("per_night"), "per_night");
+    assert.equal(parsePetFeeModeInput("per_stay"), "per_stay");
+    assert.equal(parsePetFeeModeInput("weekly"), undefined);
+    assert.equal(parsePetFeeModeInput(""), undefined);
+  });
+
+  it("parses nullable max_pets in 0..10 and rejects out of range", () => {
+    assert.deepEqual(parseMaxPetsWriteInput(""), { ok: true, maxPets: null });
+    assert.deepEqual(parseMaxPetsWriteInput(null), { ok: true, maxPets: null });
+    assert.deepEqual(parseMaxPetsWriteInput("0"), { ok: true, maxPets: 0 });
+    assert.deepEqual(parseMaxPetsWriteInput(10), { ok: true, maxPets: 10 });
+    assert.deepEqual(parseMaxPetsWriteInput("11"), { ok: false });
+    assert.deepEqual(parseMaxPetsWriteInput("-1"), { ok: false });
+    assert.deepEqual(parseMaxPetsWriteInput("1.5"), { ok: false });
+    assert.deepEqual(parseMaxPetsWriteInput("pets"), { ok: false });
   });
 });

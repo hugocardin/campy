@@ -21,6 +21,86 @@ export const DEFAULT_CAMPGROUND_PET_FEES: CampgroundPetFees = {
   petFeeMode: "per_night",
 };
 
+/** `campgrounds.pet_fee_amount numeric(8,2)` upper bound. */
+export const PET_FEE_AMOUNT_MAX = 999_999.99;
+
+/** Inclusive `sites.max_pets` bounds (NULL is a separate “no site cap”). */
+export const SITE_MAX_PETS_MIN = 0;
+export const SITE_MAX_PETS_MAX = 10;
+
+const PET_FEE_AMOUNT_DECIMAL = /^\d+(?:\.\d{1,2})?$/;
+
+export function isPetFeeMode(value: unknown): value is PetFeeMode {
+  return value === "per_night" || value === "per_stay";
+}
+
+/**
+ * Park-ops write parser for `pet_fee_amount`.
+ * Blank → 0 (schema default / no fee). Rejects negatives, NaN, extra fraction
+ * digits, and amounts above numeric(8,2). Accepts a French decimal comma.
+ */
+export function parsePetFeeAmountInput(value: unknown): number | undefined {
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || value < 0 || value > PET_FEE_AMOUNT_MAX) {
+      return undefined;
+    }
+    const rounded = Math.round(value * 100) / 100;
+    if (Math.abs(value - rounded) > 1e-9) return undefined;
+    return rounded;
+  }
+  if (value == null) return 0;
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (trimmed === "") return 0;
+  const normalized = /^\d+,\d{1,2}$/.test(trimmed)
+    ? trimmed.replace(",", ".")
+    : trimmed;
+  if (!PET_FEE_AMOUNT_DECIMAL.test(normalized)) return undefined;
+  const n = Number(normalized);
+  if (!Number.isFinite(n) || n < 0 || n > PET_FEE_AMOUNT_MAX) return undefined;
+  return Math.round(n * 100) / 100;
+}
+
+/** Strict write parser. Unknown modes are rejected (guest reads still default). */
+export function parsePetFeeModeInput(value: unknown): PetFeeMode | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return isPetFeeMode(trimmed) ? trimmed : undefined;
+}
+
+/**
+ * Park-ops write parser for `sites.max_pets`.
+ * Blank / null → null (no site cap). `0` disallows pets. Integers 0..10 only.
+ */
+export function parseMaxPetsWriteInput(
+  value: unknown,
+): { ok: true; maxPets: number | null } | { ok: false } {
+  if (value == null) return { ok: true, maxPets: null };
+  if (typeof value === "number") {
+    if (
+      !Number.isInteger(value) ||
+      value < SITE_MAX_PETS_MIN ||
+      value > SITE_MAX_PETS_MAX
+    ) {
+      return { ok: false };
+    }
+    return { ok: true, maxPets: value };
+  }
+  if (typeof value !== "string") return { ok: false };
+  const trimmed = value.trim();
+  if (trimmed === "") return { ok: true, maxPets: null };
+  if (!/^\d+$/.test(trimmed)) return { ok: false };
+  const n = Number(trimmed);
+  if (
+    !Number.isInteger(n) ||
+    n < SITE_MAX_PETS_MIN ||
+    n > SITE_MAX_PETS_MAX
+  ) {
+    return { ok: false };
+  }
+  return { ok: true, maxPets: n };
+}
+
 export function parsePetFeeMode(value: unknown): PetFeeMode {
   return value === "per_stay" ? "per_stay" : "per_night";
 }
@@ -51,7 +131,13 @@ export function parseCampgroundPetFees(row: {
 export function parseSiteMaxPets(value: unknown): number | null {
   if (value == null || value === "") return null;
   const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isInteger(n) || n < 0 || n > 10) return null;
+  if (
+    !Number.isInteger(n) ||
+    n < SITE_MAX_PETS_MIN ||
+    n > SITE_MAX_PETS_MAX
+  ) {
+    return null;
+  }
   return n;
 }
 
