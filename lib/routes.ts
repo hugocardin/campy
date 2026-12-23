@@ -112,7 +112,7 @@ export const routes = {
   authAccountDeleted: () => `/auth?reason=${AUTH_REASON_ACCOUNT_DELETED}`,
   profile: () => "/profile",
   profileEdit: () => "/profile/edit",
-  /** Guest “My bookings” shell (empty state until Phase D writes). RLS: #55. */
+  /** Guest “My bookings” list (B5.1). RLS: #55. */
   profileBookings: () => "/profile/bookings",
   /** Guest saved campgrounds (B6 bookmarks). */
   profileBookmarks: () => "/profile/bookmarks",
