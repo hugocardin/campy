@@ -20,6 +20,10 @@
 --  11) create_booking persists pet_count / pet_fee_snapshot and occupancy edge
 --      revenue keeps snapshotted pet fees after the park edits its fee.
 --      Omitted pets keep pet_count 0 and the prior stay total.
+--  12) Mixed-age party edge revenue uses the booking age-band snapshot.
+--  13) Zero-fee pets keep site-only snapshot revenue after a later fee edit.
+--  14) Combined child-age + pet-fee edge revenue stays frozen after a mid-stay
+--      site price, band, and pet-fee change.
 -- Also: anon EXECUTE denied; non-owner / soft-deleted owner → park_ops required;
 -- support admin allowed; invalid range / unknown park errors.
 --
@@ -53,6 +57,9 @@ DECLARE
   v_site_nullfb uuid := 'a1430001-0000-4000-8000-00000000002a';
   v_site_child uuid := 'a1430001-0000-4000-8000-00000000002b';
   v_site_pet uuid := 'a1430001-0000-4000-8000-00000000002c';
+  v_site_mixed uuid := 'a1430001-0000-4000-8000-00000000002d';
+  v_site_zeropet uuid := 'a1430001-0000-4000-8000-00000000002e';
+  v_site_combo uuid := 'a1430001-0000-4000-8000-00000000002f';
 
   v_owner_role_id integer;
   v_user_role_id integer;
@@ -114,6 +121,48 @@ DECLARE
   v_pet_snap jsonb;
   v_amenity_id uuid;
   v_category_id integer;
+
+  v_mixed_bands jsonb := jsonb_build_array(
+    jsonb_build_object(
+      'code', 'infant',
+      'age_min', 0,
+      'age_max', 6,
+      'nightly_amount', 0,
+      'counts_toward_capacity', false,
+      'counts_toward_included', false,
+      'sort_order', 1
+    ),
+    jsonb_build_object(
+      'code', 'child',
+      'age_min', 6,
+      'age_max', 16,
+      'nightly_amount', 10,
+      'counts_toward_capacity', true,
+      'counts_toward_included', true,
+      'sort_order', 2
+    ),
+    jsonb_build_object(
+      'code', 'teen',
+      'age_min', 16,
+      'age_max', 18,
+      'nightly_amount', 4,
+      'counts_toward_capacity', true,
+      'counts_toward_included', true,
+      'sort_order', 3
+    )
+  );
+  -- 1 adult + ages 3/8/16: infant $0 + child $10 + teen $4.
+  -- Weekend edge stay 2026-05-29 → 2026-06-02: 214+214+114+114 = 656;
+  -- in-range night 2026-06-01 is 114.
+  v_mixed_edge_total numeric := 656.00;
+  v_mixed_edge_expect numeric := 114.00;
+  -- Zero-fee pets: same weekend site stay, pet amount 0 → 600 / overlap 100.
+  v_zeropet_edge_total numeric := 600.00;
+  v_zeropet_edge_expect numeric := 100.00;
+  -- Combined mixed-age + 1 pet at $5: 219+219+119+119 = 676; overlap 119.
+  v_combo_edge_total numeric := 676.00;
+  v_combo_edge_expect numeric := 119.00;
+  v_combo_live_drift numeric;
 
   -- Helper stay total for edge nights = 700; stored total differs (promo).
   -- overlap_priced = 200 → expect 630 * 200/700 = 180; even pro-rate = 252.
@@ -336,6 +385,29 @@ BEGIN
     v_site_pet, v_park, 'Occ-Pet', v_site_type_id, 100,
     v_child_rules, 6, 2, 'BACK_IN', 40, TIMESTAMPTZ '2026-01-01 00:00:00+00'
   )
+  ON CONFLICT (id) DO UPDATE
+    SET price_per_night_base = EXCLUDED.price_per_night_base,
+        pricing_rules = EXCLUDED.pricing_rules,
+        max_pets = EXCLUDED.max_pets,
+        driveway_type = EXCLUDED.driveway_type,
+        max_rig_length = EXCLUDED.max_rig_length;
+
+  INSERT INTO public.sites (
+    id, campground_id, name, site_type_id, price_per_night_base,
+    pricing_rules, max_guests, max_pets, driveway_type, max_rig_length, created_at
+  ) VALUES
+    (
+      v_site_mixed, v_park, 'Occ-Mixed', v_site_type_id, 100,
+      v_child_rules, 6, 2, 'BACK_IN', 40, TIMESTAMPTZ '2026-01-01 00:00:00+00'
+    ),
+    (
+      v_site_zeropet, v_park, 'Occ-ZeroPet', v_site_type_id, 100,
+      v_child_rules, 6, 2, 'BACK_IN', 40, TIMESTAMPTZ '2026-01-01 00:00:00+00'
+    ),
+    (
+      v_site_combo, v_park, 'Occ-Combo', v_site_type_id, 100,
+      v_child_rules, 6, 2, 'BACK_IN', 40, TIMESTAMPTZ '2026-01-01 00:00:00+00'
+    )
   ON CONFLICT (id) DO UPDATE
     SET price_per_night_base = EXCLUDED.price_per_night_base,
         pricing_rules = EXCLUDED.pricing_rules,
@@ -566,6 +638,91 @@ BEGIN
         total_price = EXCLUDED.total_price,
         status_id = EXCLUDED.status_id,
         guest_count = EXCLUDED.guest_count,
+        pet_count = EXCLUDED.pet_count,
+        pet_fee_snapshot = EXCLUDED.pet_fee_snapshot,
+        price_base_snapshot = EXCLUDED.price_base_snapshot,
+        pricing_rules_snapshot = EXCLUDED.pricing_rules_snapshot;
+
+  INSERT INTO public.bookings (
+    id, user_id, site_id, check_in, check_out, total_price, status_id,
+    guest_count, adult_count, child_ages, age_bands_snapshot,
+    price_base_snapshot, pricing_rules_snapshot
+  ) VALUES (
+    'a1430001-0000-4000-8000-00000000004c',
+    v_guest, v_site_mixed,
+    DATE '2026-05-29', DATE '2026-06-02',
+    v_mixed_edge_total, v_confirmed_id,
+    4, 1, ARRAY[3, 8, 16]::smallint[],
+    v_mixed_bands,
+    100.00, v_child_rules
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET check_in = EXCLUDED.check_in,
+        check_out = EXCLUDED.check_out,
+        total_price = EXCLUDED.total_price,
+        status_id = EXCLUDED.status_id,
+        guest_count = EXCLUDED.guest_count,
+        adult_count = EXCLUDED.adult_count,
+        child_ages = EXCLUDED.child_ages,
+        age_bands_snapshot = EXCLUDED.age_bands_snapshot,
+        price_base_snapshot = EXCLUDED.price_base_snapshot,
+        pricing_rules_snapshot = EXCLUDED.pricing_rules_snapshot;
+
+  INSERT INTO public.bookings (
+    id, user_id, site_id, check_in, check_out, total_price, status_id,
+    guest_count, pet_count, pet_fee_snapshot,
+    price_base_snapshot, pricing_rules_snapshot
+  ) VALUES (
+    'a1430001-0000-4000-8000-00000000004d',
+    v_guest, v_site_zeropet,
+    DATE '2026-05-29', DATE '2026-06-02',
+    v_zeropet_edge_total, v_confirmed_id,
+    2, 2,
+    jsonb_build_object(
+      'pet_fee_amount', 0,
+      'pet_fee_mode', 'per_night',
+      'pet_fee_total', 0
+    ),
+    100.00, v_child_rules
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET check_in = EXCLUDED.check_in,
+        check_out = EXCLUDED.check_out,
+        total_price = EXCLUDED.total_price,
+        status_id = EXCLUDED.status_id,
+        pet_count = EXCLUDED.pet_count,
+        pet_fee_snapshot = EXCLUDED.pet_fee_snapshot,
+        price_base_snapshot = EXCLUDED.price_base_snapshot,
+        pricing_rules_snapshot = EXCLUDED.pricing_rules_snapshot;
+
+  INSERT INTO public.bookings (
+    id, user_id, site_id, check_in, check_out, total_price, status_id,
+    guest_count, adult_count, child_ages, age_bands_snapshot,
+    pet_count, pet_fee_snapshot,
+    price_base_snapshot, pricing_rules_snapshot
+  ) VALUES (
+    'a1430001-0000-4000-8000-00000000004e',
+    v_guest, v_site_combo,
+    DATE '2026-05-29', DATE '2026-06-02',
+    v_combo_edge_total, v_confirmed_id,
+    4, 1, ARRAY[3, 8, 16]::smallint[],
+    v_mixed_bands,
+    1,
+    jsonb_build_object(
+      'pet_fee_amount', 5.00,
+      'pet_fee_mode', 'per_night',
+      'pet_fee_total', 20.00
+    ),
+    100.00, v_child_rules
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET check_in = EXCLUDED.check_in,
+        check_out = EXCLUDED.check_out,
+        total_price = EXCLUDED.total_price,
+        status_id = EXCLUDED.status_id,
+        adult_count = EXCLUDED.adult_count,
+        child_ages = EXCLUDED.child_ages,
+        age_bands_snapshot = EXCLUDED.age_bands_snapshot,
         pet_count = EXCLUDED.pet_count,
         pet_fee_snapshot = EXCLUDED.pet_fee_snapshot,
         price_base_snapshot = EXCLUDED.price_base_snapshot,
@@ -910,8 +1067,8 @@ BEGIN
   SELECT count(*), count(DISTINCT o.site_id)
   INTO got_n, got_distinct
   FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o;
-  IF got_n IS DISTINCT FROM 12 OR got_distinct IS DISTINCT FROM 12 THEN
-    RAISE EXCEPTION 'want exactly 12 distinct site rows; got count=% distinct=%',
+  IF got_n IS DISTINCT FROM 15 OR got_distinct IS DISTINCT FROM 15 THEN
+    RAISE EXCEPTION 'want exactly 15 distinct site rows; got count=% distinct=%',
       got_n, got_distinct;
   END IF;
 
@@ -1245,6 +1402,118 @@ BEGIN
       END IF;
   END;
   RAISE NOTICE 'ok create_booking pet snapshot total=%', got_rev;
+
+  -- (12) Mixed-age party edge revenue uses the booking snapshot.
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  IF public.site_stay_total_price(
+       100, v_child_rules,
+       DATE '2026-05-29', DATE '2026-06-02',
+       4, 1, ARRAY[3, 8, 16]::smallint[],
+       v_mixed_bands
+     ) IS DISTINCT FROM v_mixed_edge_total THEN
+    RAISE EXCEPTION 'mixed-age stay_total helper drift (want %)', v_mixed_edge_total;
+  END IF;
+  SELECT o.revenue_confirmed
+  INTO got_rev
+  FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o
+  WHERE o.site_id = v_site_mixed;
+  IF got_rev IS DISTINCT FROM v_mixed_edge_expect THEN
+    RAISE EXCEPTION 'mixed-age edge revenue want % got %',
+      v_mixed_edge_expect, got_rev;
+  END IF;
+  RAISE NOTICE 'ok mixed-age snapshot revenue=%', got_rev;
+
+  -- (13) Zero-fee pets keep site-only revenue after a later park fee edit.
+  SELECT o.revenue_confirmed
+  INTO got_rev
+  FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o
+  WHERE o.site_id = v_site_zeropet;
+  IF got_rev IS DISTINCT FROM v_zeropet_edge_expect THEN
+    RAISE EXCEPTION 'zero-fee pet edge revenue want % got %',
+      v_zeropet_edge_expect, got_rev;
+  END IF;
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  UPDATE public.campgrounds SET pet_fee_amount = 40.00 WHERE id = v_park;
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  SELECT o.revenue_confirmed
+  INTO got_rev
+  FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o
+  WHERE o.site_id = v_site_zeropet;
+  IF got_rev IS DISTINCT FROM v_zeropet_edge_expect THEN
+    RAISE EXCEPTION
+      'zero-fee pet revenue drifted after fee edit: want % got %',
+      v_zeropet_edge_expect, got_rev;
+  END IF;
+  RAISE NOTICE 'ok zero-fee pet snapshot revenue=%', got_rev;
+
+  -- (14) Combined child-age + pet fees stay frozen after a mid-stay reprice.
+  IF public.site_stay_total_price(
+       100, v_child_rules,
+       DATE '2026-05-29', DATE '2026-06-02',
+       4, 1, ARRAY[3, 8, 16]::smallint[],
+       v_mixed_bands,
+       1, 5.00, 'per_night'
+     ) IS DISTINCT FROM v_combo_edge_total THEN
+    RAISE EXCEPTION 'combined stay_total helper drift (want %)', v_combo_edge_total;
+  END IF;
+  SELECT o.revenue_confirmed
+  INTO got_rev
+  FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o
+  WHERE o.site_id = v_site_combo;
+  IF got_rev IS DISTINCT FROM v_combo_edge_expect THEN
+    RAISE EXCEPTION 'combined edge revenue want % got %',
+      v_combo_edge_expect, got_rev;
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  UPDATE public.sites
+  SET price_per_night_base = 50, pricing_rules = v_flat_rules
+  WHERE id = v_site_combo;
+  UPDATE public.campgrounds
+  SET pet_fee_amount = 40.00
+  WHERE id = v_park;
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  PERFORM public.set_campground_age_bands(
+    v_park,
+    jsonb_build_array(
+      jsonb_build_object(
+        'code', 'child',
+        'age_min', 0,
+        'age_max', 16,
+        'nightly_amount', 50,
+        'counts_toward_capacity', true,
+        'counts_toward_included', true,
+        'sort_order', 1
+      )
+    )
+  );
+  SELECT o.revenue_confirmed
+  INTO got_rev
+  FROM public.campground_occupancy_by_site(v_park, v_from, v_to) AS o
+  WHERE o.site_id = v_site_combo;
+  IF got_rev IS DISTINCT FROM v_combo_edge_expect THEN
+    RAISE EXCEPTION
+      'combined revenue drifted after mid-stay reprice: want % got %',
+      v_combo_edge_expect, got_rev;
+  END IF;
+  v_combo_live_drift := public.site_stay_total_price(
+    50, v_flat_rules,
+    DATE '2026-06-01', DATE '2026-06-02',
+    4, 1, ARRAY[3, 8, 16]::smallint[],
+    public.campground_age_bands_snapshot(v_park),
+    1, 40.00, 'per_night'
+  );
+  IF got_rev = v_combo_live_drift THEN
+    RAISE EXCEPTION 'combined revenue matched live reprice % — snapshot ignored',
+      v_combo_live_drift;
+  END IF;
+  RAISE NOTICE 'ok combined snapshot revenue=% after mid-stay reprice', got_rev;
 
   RAISE NOTICE
     'occupancy RPC smoke passed (mid/after/edge/grace/fallback/holds/snapshots + park_ops auth)';
