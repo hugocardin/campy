@@ -15,6 +15,7 @@ DECLARE
   v_owner_role_id integer;
   v_country text;
   v_region text;
+  v_detail text;
 BEGIN
   SELECT id INTO v_owner_role_id FROM public.user_roles WHERE code = 'owner';
   IF v_owner_role_id IS NULL THEN
@@ -58,6 +59,18 @@ BEGIN
   IF public.normalize_listing_region('MX', 'Jalisco') IS DISTINCT FROM 'JAL' THEN
     RAISE EXCEPTION 'Jalisco should normalize to JAL';
   END IF;
+  IF public.normalize_listing_region('MX', 'México') IS DISTINCT FROM 'MEX' THEN
+    RAISE EXCEPTION 'México as a region should normalize to MEX';
+  END IF;
+  IF public.normalize_listing_region('MX', 'Mexico') IS DISTINCT FROM 'MEX' THEN
+    RAISE EXCEPTION 'Mexico as a region should normalize to MEX';
+  END IF;
+  IF public.normalize_listing_region('MX', 'Ciudad de México') IS DISTINCT FROM 'CMX' THEN
+    RAISE EXCEPTION 'Ciudad de México should normalize to CMX';
+  END IF;
+  IF public.normalize_listing_region('MX', 'Ville de Mexico') IS DISTINCT FROM 'CMX' THEN
+    RAISE EXCEPTION 'Ville de Mexico should normalize to CMX';
+  END IF;
   IF public.normalize_listing_region('CA', 'Texas') IS NOT NULL THEN
     RAISE EXCEPTION 'Texas is not a CA region';
   END IF;
@@ -76,6 +89,21 @@ BEGIN
   END IF;
   IF public.normalize_listing_postal('CA', 'V6B1A1') IS DISTINCT FROM 'V6B 1A1' THEN
     RAISE EXCEPTION 'CA postal should canonicalize with a space';
+  END IF;
+  IF public.normalize_listing_postal('CA', 'D6B 1A1') IS NOT NULL THEN
+    RAISE EXCEPTION 'invalid CA postal D6B 1A1 should be NULL';
+  END IF;
+  IF public.normalize_listing_postal('CA', 'V6B---1A1!!!') IS NOT NULL THEN
+    RAISE EXCEPTION 'CA postal with extra punctuation should be NULL';
+  END IF;
+  IF public.normalize_listing_postal('US', 'abc98101xyz') IS NOT NULL THEN
+    RAISE EXCEPTION 'US ZIP with embedded letters should be NULL';
+  END IF;
+  IF public.normalize_listing_postal('US', '98-101') IS NOT NULL THEN
+    RAISE EXCEPTION 'US ZIP with misplaced hyphen should be NULL';
+  END IF;
+  IF public.normalize_listing_postal('MX', 'foo06000bar') IS NOT NULL THEN
+    RAISE EXCEPTION 'MX postal with embedded letters should be NULL';
   END IF;
 
   INSERT INTO public.campgrounds (
@@ -100,11 +128,9 @@ BEGIN
     RAISE EXCEPTION 'invalid country should fail';
   EXCEPTION
     WHEN check_violation THEN
-      IF SQLERRM NOT LIKE '%country_invalid%'
-        AND coalesce(current_setting('error.detail', true), '') <> 'country_invalid'
-      THEN
-        -- Trigger DETAIL is country_invalid; CHECK-only failures still 23514.
-        NULL;
+      GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
+      IF v_detail IS DISTINCT FROM 'country_invalid' THEN
+        RAISE EXCEPTION 'expected country_invalid, got %', v_detail;
       END IF;
   END;
 
@@ -115,12 +141,21 @@ BEGIN
     RAISE EXCEPTION 'Texas should be invalid for CA';
   EXCEPTION
     WHEN check_violation THEN
-      IF SQLERRM NOT LIKE '%region_invalid%'
-        AND coalesce(current_setting('error.detail', true), '') <> 'region_invalid'
-      THEN
-        NULL;
+      GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
+      IF v_detail IS DISTINCT FROM 'region_invalid' THEN
+        RAISE EXCEPTION 'expected region_invalid, got %', v_detail;
       END IF;
   END;
+
+  UPDATE public.campgrounds
+  SET province = '   '
+  WHERE id = v_park;
+
+  SELECT province INTO v_region
+  FROM public.campgrounds WHERE id = v_park;
+  IF v_region IS NOT NULL THEN
+    RAISE EXCEPTION 'whitespace-only province should become NULL, got %', v_region;
+  END IF;
 
   UPDATE public.campgrounds
   SET country = 'US', province = 'Washington', currency = 'USD'

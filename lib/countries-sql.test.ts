@@ -44,17 +44,39 @@ describe("country config SQL (issue 194 slice 1)", () => {
     }
   });
 
-  it("pins every configured subdivision code in normalize_listing_region", () => {
+  it("pins every folded region alias from lib/countries.ts in normalize_listing_region", () => {
+    const expected = new Set<string>();
     for (const country of COUNTRY_CODES) {
       for (const sub of COUNTRIES[country].subdivisions) {
-        assert.equal(resolveRegionCode(country, sub.code), sub.code);
-        assert.match(
-          sql,
-          new RegExp(`\\('${country}', '${sub.code}',`),
-          `missing SQL region ${country}/${sub.code}`,
-        );
+        for (const alias of [
+          sub.code,
+          ...Object.values(sub.names),
+          ...sub.aliases,
+        ]) {
+          const folded = foldCountryKey(alias);
+          if (!folded) continue;
+          expected.add(`${country}|${sub.code}|${folded}`);
+          assert.equal(resolveRegionCode(country, alias), sub.code);
+          assert.match(
+            sql,
+            new RegExp(`\\('${country}', '${sub.code}', '${folded}'\\)`),
+            `missing SQL region alias ${country}/${sub.code} ${alias} → ${folded}`,
+          );
+        }
       }
     }
+    const tuples = [
+      ...sql.matchAll(/\('([A-Z]{2})', '([A-Z]{2,3})', '([a-z0-9]+)'\)/g),
+    ];
+    assert.equal(
+      tuples.length,
+      expected.size,
+      `SQL region alias tuple count ${tuples.length} != TS folded alias count ${expected.size}`,
+    );
+    assert.doesNotMatch(sql, /\('MX', 'CMX', 'mexico'\)/);
+    assert.match(sql, /\('MX', 'MEX', 'mexico'\)/);
+    assert.equal(resolveRegionCode("MX", "México"), "MEX");
+    assert.equal(resolveRegionCode("MX", "Mexico"), "MEX");
   });
 
   it("pins postal helpers used by schema tests", () => {
@@ -66,6 +88,22 @@ describe("country config SQL (issue 194 slice 1)", () => {
     );
     assert.match(sql, /\^\[0-9\]\{5\}\$/);
     assert.match(sql, /\^\[0-9\]\{9\}\$/);
+    assert.match(sql, /\^\[A-Z0-9\]\{3\}\[ -\]\?\[A-Z0-9\]\{3\}\$/);
+    assert.match(sql, /\^\[0-9\]\{5\}\(\[ -\]\?\[0-9\]\{4\}\)\?\$/);
+    assert.doesNotMatch(sql, /regexp_replace\(v_raw, '\[\^A-Za-z0-9\]'/);
+    assert.doesNotMatch(sql, /regexp_replace\(v_raw, '\[\^0-9\]'/);
+  });
+
+  it("uses SECURITY INVOKER for the listing-location trigger", () => {
+    assert.match(
+      sql,
+      /CREATE OR REPLACE FUNCTION public\.campgrounds_normalize_listing_location\(\)[\s\S]*?SECURITY INVOKER/,
+    );
+    assert.doesNotMatch(
+      sql,
+      /CREATE OR REPLACE FUNCTION public\.campgrounds_normalize_listing_location\(\)[\s\S]*?SECURITY DEFINER/,
+    );
+    assert.match(sql, /SET search_path = ''/);
   });
 
   it("ships a SQL smoke covering country, region, and postal checks", () => {
@@ -75,5 +113,7 @@ describe("country config SQL (issue 194 slice 1)", () => {
     assert.match(smoke, /is_valid_listing_postal/);
     assert.match(smoke, /country_invalid/);
     assert.match(smoke, /region_invalid/);
+    assert.match(smoke, /GET STACKED DIAGNOSTICS/);
+    assert.match(smoke, /PG_EXCEPTION_DETAIL/);
   });
 });

@@ -123,9 +123,15 @@ function mapCampgroundWriteError(
 
 function normalizeListingCountryInput(
   country: string | null | undefined,
+  options: { defaultIfMissing: boolean },
 ): ActionResult<CountryCode> {
   if (country == null || country.trim() === "") {
-    return { success: true, data: DEFAULT_COUNTRY_CODE };
+    if (options.defaultIfMissing) {
+      return { success: true, data: DEFAULT_COUNTRY_CODE };
+    }
+    return resultError(CommonErrorCode.COMMON_MISSING_FIELD, {
+      field: "campground.country",
+    });
   }
   const parsed = parseCountryCode(country);
   if (!parsed) {
@@ -363,7 +369,9 @@ export async function updateCampgroundAction(
     if (!websiteResult.success) {
       return websiteResult;
     }
-    const countryResult = normalizeListingCountryInput(input.country);
+    const countryResult = normalizeListingCountryInput(input.country, {
+      defaultIfMissing: false,
+    });
     if (!countryResult.success) {
       return countryResult;
     }
@@ -474,7 +482,9 @@ export async function createCampgroundAction(
     if (!websiteResult.success) {
       return websiteResult;
     }
-    const countryResult = normalizeListingCountryInput(input.country);
+    const countryResult = normalizeListingCountryInput(input.country, {
+      defaultIfMissing: true,
+    });
     if (!countryResult.success) {
       return countryResult;
     }

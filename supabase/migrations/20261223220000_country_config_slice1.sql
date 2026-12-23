@@ -289,8 +289,8 @@ AS $$
       ('MX', 'CMX', 'cmx'),
       ('MX', 'CMX', 'df'),
       ('MX', 'CMX', 'distritofederal'),
-      ('MX', 'CMX', 'mexico'),
       ('MX', 'CMX', 'mexicocity'),
+      ('MX', 'CMX', 'villedemexico'),
       ('MX', 'COA', 'coa'),
       ('MX', 'COA', 'coahuila'),
       ('MX', 'COA', 'coahuiladezaragoza'),
@@ -310,6 +310,7 @@ AS $$
       ('MX', 'MEX', 'estadodemexico'),
       ('MX', 'MEX', 'etatdemexico'),
       ('MX', 'MEX', 'mex'),
+      ('MX', 'MEX', 'mexico'),
       ('MX', 'MEX', 'mexicostate'),
       ('MX', 'MIC', 'mic'),
       ('MX', 'MIC', 'michoacan'),
@@ -382,7 +383,10 @@ BEGIN
   END IF;
 
   IF v_country = 'CA' THEN
-    v_compact := upper(regexp_replace(v_raw, '[^A-Za-z0-9]', '', 'g'));
+    IF upper(v_raw) !~ '^[A-Z0-9]{3}[ -]?[A-Z0-9]{3}$' THEN
+      RETURN NULL;
+    END IF;
+    v_compact := upper(regexp_replace(v_raw, '[ -]', '', 'g'));
     IF v_compact ~ '^[ABCEGHJ-NPRSTVXY][0-9][ABCEGHJ-NPRSTV-Z][0-9][ABCEGHJ-NPRSTV-Z][0-9]$' THEN
       RETURN substr(v_compact, 1, 3) || ' ' || substr(v_compact, 4, 3);
     END IF;
@@ -390,7 +394,10 @@ BEGIN
   END IF;
 
   IF v_country = 'US' THEN
-    v_digits := regexp_replace(v_raw, '[^0-9]', '', 'g');
+    IF v_raw !~ '^[0-9]{5}([ -]?[0-9]{4})?$' THEN
+      RETURN NULL;
+    END IF;
+    v_digits := regexp_replace(v_raw, '[ -]', '', 'g');
     IF v_digits ~ '^[0-9]{5}$' THEN
       RETURN v_digits;
     END IF;
@@ -400,11 +407,10 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  v_digits := regexp_replace(v_raw, '[^0-9]', '', 'g');
-  IF v_digits ~ '^[0-9]{5}$' THEN
-    RETURN v_digits;
+  IF v_raw !~ '^[0-9]{5}$' THEN
+    RETURN NULL;
   END IF;
-  RETURN NULL;
+  RETURN v_raw;
 END;
 $$;
 
@@ -509,7 +515,7 @@ COMMENT ON CONSTRAINT campgrounds_country_check ON public.campgrounds IS
 CREATE OR REPLACE FUNCTION public.campgrounds_normalize_listing_location()
 RETURNS trigger
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = ''
 AS $$
 DECLARE
@@ -529,7 +535,9 @@ BEGIN
   END IF;
   NEW.country := v_country;
 
-  IF NEW.province IS NOT NULL AND btrim(NEW.province) <> '' THEN
+  IF NEW.province IS NULL OR btrim(NEW.province) = '' THEN
+    NEW.province := NULL;
+  ELSE
     v_region := public.normalize_listing_region(NEW.country, NEW.province);
     IF v_region IS NULL THEN
       RAISE EXCEPTION 'campgrounds province must match the listing country'

@@ -93,6 +93,21 @@ describe("region validation", () => {
     assert.equal(resolveRegionCode("MX", "Texas"), null);
   });
 
+  it("resolves México/Mexico to Estado de México, and Mexico City by city aliases", () => {
+    assert.equal(resolveRegionCode("MX", "México"), "MEX");
+    assert.equal(resolveRegionCode("MX", "Mexico"), "MEX");
+    assert.equal(resolveRegionCode("MX", "Estado de México"), "MEX");
+    assert.equal(resolveRegionCode("MX", "Ciudad de México"), "CMX");
+    assert.equal(resolveRegionCode("MX", "Mexico City"), "CMX");
+    assert.equal(resolveRegionCode("MX", "CDMX"), "CMX");
+    assert.equal(resolveRegionCode("MX", "CMX"), "CMX");
+    assert.equal(resolveRegionCode("MX", "Ville de Mexico"), "CMX");
+    assert.equal(
+      listCountrySubdivisions("MX").find((sub) => sub.code === "CMX")?.names.fr,
+      "Ville de Mexico",
+    );
+  });
+
   it("rejects empty, unknown, and malicious values", () => {
     assert.equal(resolveRegionCode("CA", ""), null);
     assert.equal(resolveRegionCode("CA", "%"), null);
@@ -129,6 +144,19 @@ describe("postal-code validation", () => {
     assert.equal(isValidPostalCode("CA", "06000"), false);
     assert.equal(isValidPostalCode("MX", "V6B 1A1"), false);
     assert.equal(isValidPostalCode("US", ""), false);
+  });
+
+  it("returns null for invalid codes and does not strip embedded letters or punctuation", () => {
+    assert.equal(normalizePostalCode("CA", "D6B 1A1"), null);
+    assert.equal(normalizePostalCode("CA", "123456"), null);
+    assert.equal(normalizePostalCode("CA", "V6B---1A1!!!"), null);
+    assert.equal(isValidPostalCode("CA", "V6B---1A1!!!"), false);
+    assert.equal(normalizePostalCode("US", "abc98101xyz"), null);
+    assert.equal(normalizePostalCode("US", "98-101"), null);
+    assert.equal(isValidPostalCode("US", "abc98101xyz"), false);
+    assert.equal(normalizePostalCode("MX", "foo06000bar"), null);
+    assert.equal(isValidPostalCode("MX", "foo06000bar"), false);
+    assert.equal(normalizePostalCode("CA", "V6B-1A1"), "V6B 1A1");
   });
 });
 

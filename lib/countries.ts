@@ -187,7 +187,7 @@ const MX_SUBDIVISIONS: readonly CountrySubdivision[] = [
   subdivision("CAM", "Campeche", "Campêche", "Campeche"),
   subdivision("CHP", "Chiapas", "Chiapas", "Chiapas"),
   subdivision("CHH", "Chihuahua", "Chihuahua", "Chihuahua"),
-  subdivision("CMX", "Mexico City", "Mexico", "Ciudad de México", [
+  subdivision("CMX", "Mexico City", "Ville de Mexico", "Ciudad de México", [
     "CDMX",
     "Distrito Federal",
     "DF",
@@ -203,6 +203,8 @@ const MX_SUBDIVISIONS: readonly CountrySubdivision[] = [
   subdivision("MEX", "Mexico State", "État de Mexico", "Estado de México", [
     "Edomex",
     "Estado de Mexico",
+    "México",
+    "Mexico",
   ]),
   subdivision("MIC", "Michoacán", "Michoacán", "Michoacán", [
     "Michoacan",
@@ -450,10 +452,17 @@ export function isValidRegion(
   return resolveRegionCode(country, raw) != null;
 }
 
+const POSTAL_INPUT_PATTERNS: Record<CountryCode, RegExp> = {
+  CA: /^[A-Za-z0-9]{3}[\s-]?[A-Za-z0-9]{3}$/,
+  US: /^\d{5}(?:[\s-]?\d{4})?$/,
+  MX: /^\d{5}$/,
+};
+
 /**
  * Canonical postal form for the country:
  * CA `A1A 1A1`, US `#####` or `#####-####`, MX `#####`.
- * Returns null when the value cannot be shaped for that country.
+ * Accepts only letters/digits plus one optional space or hyphen separator.
+ * Returns null when the value is invalid for that country.
  */
 export function normalizePostalCode(
   country: string | null | undefined,
@@ -463,22 +472,23 @@ export function normalizePostalCode(
   if (!countryCode || raw == null) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
+  if (!POSTAL_INPUT_PATTERNS[countryCode].test(trimmed)) return null;
 
+  let formatted: string;
   if (countryCode === "CA") {
-    const compact = trimmed.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (compact.length !== 6) return null;
-    return `${compact.slice(0, 3)} ${compact.slice(3)}`;
+    const compact = trimmed.toUpperCase().replace(/[\s-]/g, "");
+    formatted = `${compact.slice(0, 3)} ${compact.slice(3)}`;
+  } else if (countryCode === "US") {
+    const digits = trimmed.replace(/[\s-]/g, "");
+    formatted =
+      digits.length === 9
+        ? `${digits.slice(0, 5)}-${digits.slice(5)}`
+        : digits;
+  } else {
+    formatted = trimmed;
   }
 
-  if (countryCode === "US") {
-    const digits = trimmed.replace(/\D/g, "");
-    if (digits.length === 5) return digits;
-    if (digits.length === 9) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
-    return null;
-  }
-
-  const digits = trimmed.replace(/\D/g, "");
-  return digits.length === 5 ? digits : null;
+  return POSTAL_PATTERNS[countryCode].test(formatted) ? formatted : null;
 }
 
 export function isValidPostalCode(
