@@ -17,9 +17,10 @@ import {
 } from "@/components/ui/table";
 import { CampgroundAdmin } from "@/entities/campground-admin";
 import { Link, useRouter } from "@/i18n/navigation";
+import { formatListingCampgroundLocation } from "@/lib/format-campground-location";
 import { routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 type Props = {
   campgrounds: CampgroundAdmin[];
@@ -28,6 +29,7 @@ type Props = {
 export default function CampgroundsClient({ campgrounds }: Props) {
   const t = useTranslations("campgrounds");
   const tOps = useTranslations("campgrounds.parkOps");
+  const locale = useLocale();
   const router = useRouter();
 
   if (campgrounds.length === 0) {
@@ -64,7 +66,14 @@ export default function CampgroundsClient({ campgrounds }: Props) {
                 </Badge>
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
-                {campground.city}, {campground.province}
+                {formatListingCampgroundLocation(
+                  {
+                    city: campground.city,
+                    province: campground.province,
+                    country: campground.country,
+                  },
+                  locale,
+                )}
               </p>
               <p className="mt-1 text-sm">
                 {campground.owner_full_name
@@ -112,7 +121,14 @@ export default function CampgroundsClient({ campgrounds }: Props) {
                   {campground.name}
                 </TableCell>
                 <TableCell>
-                  {campground.city}, {campground.province}
+                  {formatListingCampgroundLocation(
+                  {
+                    city: campground.city,
+                    province: campground.province,
+                    country: campground.country,
+                  },
+                  locale,
+                )}
                 </TableCell>
                 <TableCell>
                   {campground.owner_full_name

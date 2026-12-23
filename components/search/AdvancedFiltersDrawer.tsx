@@ -18,7 +18,12 @@ import {
   GUEST_MAX_PRICE_CAP,
   GUEST_PRICE_CURRENCY,
 } from "@/lib/campground-price";
-import { isCanadianProvinceCode } from "@/lib/canadian-provinces";
+import {
+  countryForRegionCode,
+  countryNameLocaleFromUi,
+  regionDisplayName,
+} from "@/lib/countries";
+import { isListingRegionCode } from "@/lib/listing-regions";
 import type { DrivewayType } from "@/lib/driveway-type";
 import {
   ELECTRICITY_AMP_NONE,
@@ -153,8 +158,8 @@ export default function AdvancedFiltersDrawer({
 }: Props) {
   const t = useTranslations("search.controls");
   const tAmenities = useTranslations("amenities");
-  const tProvinces = useTranslations("search.provinces");
   const locale = useLocale();
+  const nameLocale = countryNameLocaleFromUi(locale);
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -217,14 +222,19 @@ export default function AdvancedFiltersDrawer({
 
   const provinceKeys =
     draft.province &&
-    isCanadianProvinceCode(draft.province) &&
+    isListingRegionCode(draft.province) &&
     !provinces.includes(draft.province)
       ? [...provinces, draft.province]
       : provinces;
   const provinceOptions = provinceKeys
     .map((key) => ({
       key,
-      label: isCanadianProvinceCode(key) ? tProvinces(key) : key,
+      label: (() => {
+        const country = countryForRegionCode(key);
+        return country
+          ? (regionDisplayName(country, key, nameLocale) ?? key)
+          : key;
+      })(),
     }))
     .sort((a, b) =>
       a.label.localeCompare(b.label, locale, { sensitivity: "base" }),

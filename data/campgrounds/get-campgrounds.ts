@@ -1,10 +1,10 @@
 import { Campground } from "@/entities/campground";
 import {
-  distinctProvinceRaws,
-  provinceMatchValues,
-  resolveProvinceCode,
-  uniqueProvinceFilterKeys,
-} from "@/lib/canadian-provinces";
+  distinctListingRegionRaws,
+  listingRegionMatchValues,
+  resolveListingRegionCode,
+  uniqueListingRegionFilterKeys,
+} from "@/lib/listing-regions";
 import {
   CampgroundSiteFilters,
   CampgroundSort,
@@ -102,7 +102,7 @@ const fetchCampgroundProvinceRawsCached = unstable_cache(
       }
       return null;
     });
-    return distinctProvinceRaws(values);
+    return distinctListingRegionRaws(values);
   },
   ["campground-province-raws"],
   { revalidate: 3600, tags: [CAMPGROUND_PROVINCES_CACHE_TAG] },
@@ -128,8 +128,8 @@ const getCampgroundProvinceRaws = cache(
 );
 
 /**
- * Distinct province filter keys (canonical codes when known). Labels are
- * locale-aware in the UI; matching expands aliases — see canadian-provinces.
+ * Distinct region filter keys (canonical codes when known). Labels are
+ * locale-aware in the UI; matching expands aliases — see listing-regions.
  */
 export const getCampgroundProvinces = cache(
   async (): Promise<ActionResult<string[]>> => {
@@ -140,7 +140,7 @@ export const getCampgroundProvinces = cache(
       );
       return raws;
     }
-    return resultSuccess(uniqueProvinceFilterKeys(raws.data));
+    return resultSuccess(uniqueListingRegionFilterKeys(raws.data));
   },
 );
 
@@ -290,7 +290,7 @@ export const getCampgrounds = cache(
       });
       const term = q ? sanitizeCampgroundSearchTerm(q) : "";
       // Unknown / malicious ?province= is ignored (All provinces).
-      const provinceCode = resolveProvinceCode(province);
+      const provinceCode = resolveListingRegionCode(province);
       const siteFilters = parseSiteFiltersCacheKey(siteFiltersKey);
 
       let provinceAliases: string[] = [];
@@ -306,7 +306,7 @@ export const getCampgrounds = cache(
           );
         }
         const rawDb = raws.success ? raws.data : [];
-        provinceAliases = provinceMatchValues(provinceCode, rawDb);
+        provinceAliases = listingRegionMatchValues(provinceCode, rawDb);
       }
 
       if (geo) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { provinceFilterKey } from "@/lib/canadian-provinces";
+import { listingRegionFilterKey } from "@/lib/listing-regions";
 import {
   CampgroundRadiusKm,
   type CampgroundSiteFilters,
@@ -283,7 +283,7 @@ export default function CampgroundListControls({
   const qParam = searchParams.get("q") ?? "";
   const provinceParamRaw = searchParams.get("province") ?? "";
   // Unknown / malicious ?province= → treat as All (do not surface as an option).
-  const provinceParam = provinceFilterKey(provinceParamRaw) ?? "";
+  const provinceParam = listingRegionFilterKey(provinceParamRaw) ?? "";
   const geo = parseCampgroundGeo({
     lat: searchParams.get("lat") ?? undefined,
     lng: searchParams.get("lng") ?? undefined,

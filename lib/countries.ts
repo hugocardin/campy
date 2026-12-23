@@ -522,3 +522,60 @@ export function postalLabel(
 ): string | null {
   return getCountryConfig(raw)?.postal.labels[locale] ?? null;
 }
+
+/** Map a UI locale (`en`, `fr`, `en-CA`, …) onto country-config name locales. */
+export function countryNameLocaleFromUi(locale: string): CountryNameLocale {
+  const lower = locale.trim().toLowerCase();
+  if (lower.startsWith("fr")) return "fr";
+  if (lower.startsWith("es")) return "es";
+  return "en";
+}
+
+export function findSubdivision(
+  country: string | null | undefined,
+  raw: string | null | undefined,
+): CountrySubdivision | null {
+  const countryCode = parseCountryCode(country);
+  const regionCode = resolveRegionCode(countryCode, raw);
+  if (!countryCode || !regionCode) return null;
+  return (
+    COUNTRIES[countryCode].subdivisions.find((sub) => sub.code === regionCode) ??
+    null
+  );
+}
+
+export function regionDisplayName(
+  country: string | null | undefined,
+  raw: string | null | undefined,
+  locale: CountryNameLocale,
+): string | null {
+  return findSubdivision(country, raw)?.names[locale] ?? null;
+}
+
+/**
+ * Country that owns a canonical subdivision code.
+ * Codes are unique across CA / US / MX (`QUE` vs `QC`, `CA` = California).
+ */
+export function countryForRegionCode(
+  code: string | null | undefined,
+): CountryCode | null {
+  if (code == null) return null;
+  const upper = code.trim().toUpperCase();
+  if (!upper) return null;
+  const hits: CountryCode[] = [];
+  for (const country of COUNTRY_CODES) {
+    if (COUNTRIES[country].subdivisions.some((sub) => sub.code === upper)) {
+      hits.push(country);
+    }
+  }
+  return hits.length === 1 ? hits[0]! : null;
+}
+
+export function listCountryOptions(
+  locale: CountryNameLocale,
+): Array<{ code: CountryCode; name: string }> {
+  return COUNTRY_CODES.map((code) => ({
+    code,
+    name: COUNTRIES[code].names[locale],
+  }));
+}

@@ -6,7 +6,7 @@
     },
     "meta": {
       "title": "Campy – Find and Book Campgrounds",
-      "description": "Find & book you trips in Canada. Start your adventure today."
+      "description": "Find and book campgrounds in Canada, the United States, and Mexico."
     }
   },
   "controls": {
@@ -49,11 +49,11 @@
     "sortPriceDesc": "Price (high to low)",
     "sortRating": "Highest rated",
     "sortCity": "City (A–Z)",
-    "sortProvince": "Province (A–Z)",
+    "sortProvince": "Region (A–Z)",
     "distanceKm": "{km} km away",
     "fromPrice": "From {price} {currency} / night",
-    "provinceLabel": "Filter by province",
-    "provinceAll": "All provinces",
+    "provinceLabel": "Filter by province or state",
+    "provinceAll": "All regions",
     "stayKindLabel": "Stay type",
     "stayKindAny": "Any stay",
     "stayKindCamping": "Camping / RV",

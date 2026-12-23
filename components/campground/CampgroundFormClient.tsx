@@ -4,7 +4,10 @@ import { Save } from "lucide-react";
 import { useState, useTransition } from "react";
 
 import { ErrorAlert } from "@/components/alerts/ErrorAlert";
-import { CampgroundFormData } from "@/components/campground/campground-form-utils";
+import {
+  applyListingCountryChange,
+  CampgroundFormData,
+} from "@/components/campground/campground-form-utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,6 +36,20 @@ import {
   parseGuestPriceCurrency,
 } from "@/lib/campground-price";
 import {
+  DEFAULT_COUNTRY_CODE,
+  countryDefaultCurrency,
+  countryNameLocaleFromUi,
+  getCountryConfig,
+  isValidPostalCode,
+  listCountryOptions,
+  listCountrySubdivisions,
+  parseCountryCode,
+  postalLabel,
+  regionDisplayName,
+  regionLabel,
+  resolveRegionCode,
+} from "@/lib/countries";
+import {
   PET_FEE_AMOUNT_MAX,
   PET_FEE_MODES,
   isPetFeeMode,
@@ -46,7 +63,7 @@ import {
 } from "@/lib/errors";
 import { toSafeHttpUrl } from "@/lib/safe-http-url";
 import { cn } from "@/lib/utils";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 const COMMISSION_TYPE_NONE = "__none__";
 
@@ -100,6 +117,8 @@ export default function CampgroundFormClient({
   currencyLockReason = null,
   allowPlatformFields,
 }: CampgroundFormProps) {
+  const locale = useLocale();
+  const nameLocale = countryNameLocaleFromUi(locale);
   const tc = useTranslations("common");
   const t_errors = useTranslations("errors");
   const t_campgrounds = useTranslations("campgrounds");
@@ -114,8 +133,14 @@ export default function CampgroundFormClient({
     address: initialData?.address ?? "",
     city: initialData?.city ?? "",
     province: initialData?.province ?? "",
-    country: initialData?.country ?? "",
-    currency: initialData?.currency ?? GUEST_PRICE_CURRENCY,
+    country:
+      parseCountryCode(initialData?.country) ??
+      (initialData ? "" : DEFAULT_COUNTRY_CODE),
+    postal: initialData?.postal ?? "",
+    currency:
+      initialData?.currency ??
+      countryDefaultCurrency(initialData?.country) ??
+      GUEST_PRICE_CURRENCY,
     website: initialData?.website ?? "",
     phone: initialData?.phone ?? "",
     location: {
@@ -157,6 +182,20 @@ export default function CampgroundFormClient({
       return setError(t_campgrounds("errors.websiteInvalid"));
     if (!parseGuestPriceCurrency(form.currency))
       return setError(t_campgrounds("errors.currencyInvalid"));
+    const countryCode = parseCountryCode(form.country);
+    if (!countryCode) {
+      return setError(t_campgrounds("errors.countryInvalid"));
+    }
+    if (form.province.trim() && !resolveRegionCode(countryCode, form.province)) {
+      return setError(t_campgrounds("errors.regionInvalid"));
+    }
+    if (form.postal.trim() && !isValidPostalCode(countryCode, form.postal)) {
+      return setError(
+        t_campgrounds("errors.postalInvalid", {
+          example: getCountryConfig(countryCode)?.postal.example ?? "",
+        }),
+      );
+    }
     const petFeeAmount = parsePetFeeAmountInput(form.pet_fee_amount);
     if (petFeeAmount == null) {
       return setError(
@@ -257,6 +296,7 @@ export default function CampgroundFormClient({
       city: form.city,
       province: form.province,
       country: form.country,
+      postal: form.postal,
       currency: form.currency,
       website: form.website,
       phone: form.phone,
@@ -285,6 +325,12 @@ export default function CampgroundFormClient({
                 fieldMessages: {
                   "campground.website": t_campgrounds("errors.websiteInvalid"),
                   "campground.currency": t_campgrounds("errors.currencyInvalid"),
+                  "campground.country": t_campgrounds("errors.countryInvalid"),
+                  "campground.province": t_campgrounds("errors.regionInvalid"),
+                  "campground.postal": t_campgrounds("errors.postalInvalid", {
+                    example:
+                      getCountryConfig(form.country)?.postal.example ?? "",
+                  }),
                   "campground.commission_type_id": t_campgrounds(
                     "errors.commissionTypeInvalid",
                   ),
@@ -335,6 +381,34 @@ export default function CampgroundFormClient({
     setForm((prev) => ({ ...prev, owner_id: value }));
     setError(null);
   };
+
+  const handleCountryChange = (value: string) => {
+    setForm((prev) =>
+      applyListingCountryChange(prev, value, {
+        currencyLocked: Boolean(currencyLockReason),
+      }),
+    );
+    setError(null);
+  };
+
+  const handleRegionChange = (value: string) => {
+    setForm((prev) => ({ ...prev, province: value }));
+    setError(null);
+  };
+
+  const listingCountry = parseCountryCode(form.country) ?? DEFAULT_COUNTRY_CODE;
+  const listingConfig = getCountryConfig(listingCountry);
+  const countryOptions = listCountryOptions(nameLocale);
+  const regionOptions = listCountrySubdivisions(listingCountry);
+  const regionFieldLabel =
+    regionLabel(listingCountry, nameLocale) ??
+    t_campgrounds("form.provinceLabel");
+  const postalFieldLabel =
+    postalLabel(listingCountry, nameLocale) ??
+    t_campgrounds("form.postalLabel");
+  const selectedRegionCode = resolveRegionCode(listingCountry, form.province);
+  const orphanRegion =
+    form.province && !selectedRegionCode ? form.province : null;
 
   const knownCommissionTypes = commissionTypes.filter((type) =>
     Boolean(parseCommissionTypeName(type.name)),
@@ -491,6 +565,29 @@ export default function CampgroundFormClient({
               />
             </div>
 
+            <div>
+              <Label htmlFor="country">
+                {t_campgrounds("form.countryLabel")}
+              </Label>
+              <Select
+                value={listingCountry}
+                onValueChange={handleCountryChange}
+              >
+                <SelectTrigger id="country" className="mt-1.5">
+                  <SelectValue
+                    placeholder={t_campgrounds("form.countryPlaceholder")}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {countryOptions.map((option) => (
+                    <SelectItem key={option.code} value={option.code}>
+                      {option.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label htmlFor="city">{t_campgrounds("form.cityLabel")}</Label>
@@ -504,74 +601,86 @@ export default function CampgroundFormClient({
                 />
               </div>
               <div>
-                <Label htmlFor="province">
-                  {t_campgrounds("form.provinceLabel")}
-                </Label>
-                <Input
-                  id="province"
-                  name="province"
-                  value={form.province}
-                  onChange={handleChange}
-                  placeholder={t_campgrounds("form.provincePlaceholder")}
-                  className="mt-1.5"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="country">
-                  {t_campgrounds("form.countryLabel")}
-                </Label>
-                <Input
-                  id="country"
-                  name="country"
-                  value={form.country}
-                  onChange={handleChange}
-                  className="mt-1.5"
-                  placeholder={t_campgrounds("form.countryPlaceholder")}
-                />
-              </div>
-              <div>
-                <Label htmlFor="currency">
-                  {t_campgrounds("form.currencyLabel")}
-                </Label>
+                <Label htmlFor="province">{regionFieldLabel}</Label>
                 <Select
-                  value={form.currency || GUEST_PRICE_CURRENCY}
-                  disabled={Boolean(currencyLockReason)}
-                  onValueChange={(value) => {
-                    const currency =
-                      parseGuestPriceCurrency(value) ?? GUEST_PRICE_CURRENCY;
-                    setForm((prev) => ({ ...prev, currency }));
-                  }}
+                  value={selectedRegionCode ?? orphanRegion ?? undefined}
+                  onValueChange={handleRegionChange}
                 >
-                  <SelectTrigger
-                    id="currency"
-                    className="mt-1.5"
-                    aria-describedby="currency-hint"
-                  >
-                    <SelectValue />
+                  <SelectTrigger id="province" className="mt-1.5">
+                    <SelectValue
+                      placeholder={t_campgrounds("form.regionPlaceholder")}
+                    />
                   </SelectTrigger>
                   <SelectContent>
-                    {GUEST_PRICE_CURRENCIES.map((code) => (
-                      <SelectItem key={code} value={code}>
-                        {code}
+                    {orphanRegion ? (
+                      <SelectItem value={orphanRegion}>{orphanRegion}</SelectItem>
+                    ) : null}
+                    {regionOptions.map((sub) => (
+                      <SelectItem key={sub.code} value={sub.code}>
+                        {regionDisplayName(
+                          listingCountry,
+                          sub.code,
+                          nameLocale,
+                        ) ?? sub.code}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <p
-                  id="currency-hint"
-                  className="mt-1 text-xs text-muted-foreground"
-                >
-                  {currencyLockReason
-                    ? currencyLockHintMessage(
-                        currencyLockReason,
-                        t_campgrounds,
-                      )
-                    : t_campgrounds("form.currencyHint")}
-                </p>
               </div>
+            </div>
+
+            <div>
+              <Label htmlFor="postal">{postalFieldLabel}</Label>
+              <Input
+                id="postal"
+                name="postal"
+                value={form.postal}
+                onChange={handleChange}
+                className="mt-1.5"
+                placeholder={listingConfig?.postal.example ?? ""}
+                autoComplete="postal-code"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="currency">
+                {t_campgrounds("form.currencyLabel")}
+              </Label>
+              <Select
+                value={form.currency || GUEST_PRICE_CURRENCY}
+                disabled={Boolean(currencyLockReason)}
+                onValueChange={(value) => {
+                  const currency =
+                    parseGuestPriceCurrency(value) ?? GUEST_PRICE_CURRENCY;
+                  setForm((prev) => ({ ...prev, currency }));
+                }}
+              >
+                <SelectTrigger
+                  id="currency"
+                  className="mt-1.5"
+                  aria-describedby="currency-hint"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {GUEST_PRICE_CURRENCIES.map((code) => (
+                    <SelectItem key={code} value={code}>
+                      {code}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p
+                id="currency-hint"
+                className="mt-1 text-xs text-muted-foreground"
+              >
+                {currencyLockReason
+                  ? currencyLockHintMessage(
+                      currencyLockReason,
+                      t_campgrounds,
+                    )
+                  : t_campgrounds("form.currencyHint")}
+              </p>
             </div>
 
             <div className="grid grid-cols-2 gap-4">

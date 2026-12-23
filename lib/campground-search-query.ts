@@ -11,7 +11,7 @@ import {
   parseSearchStayDates,
   validateCampgroundGeo,
 } from "@/lib/campground-search";
-import { provinceFilterKey } from "@/lib/canadian-provinces";
+import { listingRegionFilterKey } from "@/lib/listing-regions";
 import {
   GUEST_PRICE_CURRENCY,
   formatGuestMaxPriceParam,
@@ -379,7 +379,10 @@ export function buildCampgroundSearchParams(
     params.set("sort", sortQuery);
   }
   if (next.province) {
-    params.set("province", provinceFilterKey(next.province) ?? next.province);
+    params.set(
+      "province",
+      listingRegionFilterKey(next.province) ?? next.province,
+    );
   }
   if (geo) {
     params.set("lat", String(geo.lat));

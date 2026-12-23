@@ -7,7 +7,7 @@ import {
   SUGGEST_MIN_CHARS,
   type SearchSuggestion,
 } from "@/lib/geocoding/types";
-import { formatCampgroundLocation } from "@/lib/format-campground-location";
+import { formatListingCampgroundLocation } from "@/lib/format-campground-location";
 import { PASSWORD_MANAGER_IGNORE_PROPS } from "@/lib/password-manager-ignore";
 import { Search } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -252,7 +252,13 @@ export default function SearchSuggestInput({
                   : t("suggestionPlace")
                 : `${t("suggestionCampground")}${
                     suggestion.city || suggestion.province
-                      ? ` · ${formatCampgroundLocation(suggestion.city, suggestion.province)}`
+                      ? ` · ${formatListingCampgroundLocation(
+                          {
+                            city: suggestion.city,
+                            province: suggestion.province,
+                          },
+                          locale,
+                        )}`
                       : ""
                   }`;
             return (

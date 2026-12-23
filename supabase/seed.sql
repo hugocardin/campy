@@ -1,5 +1,71 @@
 -- Dev / local demo data only — do not apply as a schema migration.
 --
+-- Multi-country demo parks (#194 slice 2). Safe to re-run: inserts only when
+-- the named park is missing. Does not change existing Canadian rows.
+-- Keep at least one inactive park (Moraine Lake / SMOKE-Test).
+
+INSERT INTO public.campgrounds (
+  owner_id, name, description, address, city, province, country, currency,
+  location, website, phone, active
+)
+SELECT
+  c.owner_id,
+  'Cougar Rock Campground',
+  'Demo US campground near Mount Rainier for country UI checks.',
+  'Longmire Road',
+  'Ashford',
+  'WA',
+  'US',
+  'USD',
+  ST_SetSRID(ST_MakePoint(-121.786, 46.770), 4326)::geography,
+  'https://www.nps.gov/mora/planyourvisit/cougar-rock-campground.htm',
+  '+1 360-569-2211',
+  true
+FROM public.campgrounds AS c
+WHERE c.name = 'Alice Lake Provincial Park'
+  AND NOT EXISTS (
+    SELECT 1 FROM public.campgrounds x WHERE x.name = 'Cougar Rock Campground'
+  );
+
+INSERT INTO public.campgrounds (
+  owner_id, name, description, address, city, province, country, currency,
+  location, website, phone, active
+)
+SELECT
+  c.owner_id,
+  'Todos Santos Surf Camp',
+  'Demo Mexico campground for country UI checks.',
+  'Camino a la Poza',
+  'Todos Santos',
+  'BCS',
+  'MX',
+  'MXN',
+  ST_SetSRID(ST_MakePoint(-110.223, 23.447), 4326)::geography,
+  'https://example.com/todos-santos-surf-camp',
+  '+52 612-555-0140',
+  true
+FROM public.campgrounds AS c
+WHERE c.name = 'Alice Lake Provincial Park'
+  AND NOT EXISTS (
+    SELECT 1 FROM public.campgrounds x WHERE x.name = 'Todos Santos Surf Camp'
+  );
+
+INSERT INTO public.sites (
+  campground_id, name, site_type_id, price_per_night_base, max_guests
+)
+SELECT c.id, v.site, 1, v.price, 6
+FROM public.campgrounds AS c
+JOIN (
+  VALUES
+    ('Cougar Rock Campground', 'CR-1', 42.00),
+    ('Todos Santos Surf Camp', 'TS-1', 850.00)
+) AS v(park, site, price) ON c.name = v.park
+WHERE NOT EXISTS (
+  SELECT 1 FROM public.sites s
+  WHERE s.campground_id = c.id AND s.name = v.site
+);
+
+--
 -- Prerequisites (not seeded here):
 --   * Amenity codes WATER / SEWER (from
 --     20261115191024_search_campgrounds_hookup_filters)

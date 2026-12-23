@@ -19,6 +19,7 @@ import {
 import {
   DEFAULT_COUNTRY_CODE,
   parseCountryCode,
+  isValidPostalCode,
   resolveRegionCode,
   type CountryCode,
 } from "@/lib/countries";
@@ -140,6 +141,22 @@ function normalizeListingCountryInput(
     });
   }
   return { success: true, data: parsed };
+}
+
+function normalizeListingPostalInput(
+  country: CountryCode,
+  postal: string | null | undefined,
+): ActionResult<string | null> {
+  const trimmed = postal?.trim() ?? "";
+  if (!trimmed) {
+    return { success: true, data: null };
+  }
+  if (!isValidPostalCode(country, trimmed)) {
+    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+      field: "campground.postal",
+    });
+  }
+  return { success: true, data: trimmed };
 }
 
 function normalizeListingRegionInput(
@@ -382,9 +399,17 @@ export async function updateCampgroundAction(
     if (!regionResult.success) {
       return regionResult;
     }
+    const postalResult = normalizeListingPostalInput(
+      countryResult.data,
+      input.postal,
+    );
+    if (!postalResult.success) {
+      return postalResult;
+    }
     const currencyResult = normalizeListingCurrencyInput(input.currency, {
       defaultIfMissing: false,
     });
+    void postalResult.data;
     if (!currencyResult.success) {
       return currencyResult;
     }
@@ -495,9 +520,17 @@ export async function createCampgroundAction(
     if (!regionResult.success) {
       return regionResult;
     }
+    const postalResult = normalizeListingPostalInput(
+      countryResult.data,
+      input.postal,
+    );
+    if (!postalResult.success) {
+      return postalResult;
+    }
     const currencyResult = normalizeListingCurrencyInput(input.currency, {
       defaultIfMissing: true,
     });
+    void postalResult.data;
     if (!currencyResult.success) {
       return currencyResult;
     }
