@@ -27,6 +27,7 @@ export type ParkOpsRecipient = {
 export type ParkOpsArrivalRow = {
   bookingId: string;
   campgroundId: string;
+  ownerId: string | null;
   parkName: string;
   siteName: string;
   checkIn: string;
@@ -43,6 +44,7 @@ export type ParkOpsArrivalRow = {
 
 export type ParkOpsArrivalGroup = {
   campgroundId: string;
+  ownerId: string | null;
   parkName: string;
   arrivals: ParkOpsArrivalRow[];
 };
@@ -132,6 +134,12 @@ export function selectParkOpsRecipients(input: {
   return out;
 }
 
+function compareArrivalRows(a: ParkOpsArrivalRow, b: ParkOpsArrivalRow): number {
+  const site = a.siteName.localeCompare(b.siteName);
+  if (site !== 0) return site;
+  return a.bookingId.localeCompare(b.bookingId);
+}
+
 export function groupArrivalsByPark(
   rows: ParkOpsArrivalRow[],
 ): ParkOpsArrivalGroup[] {
@@ -140,15 +148,42 @@ export function groupArrivalsByPark(
     const existing = groups.get(row.campgroundId);
     if (existing) {
       existing.arrivals.push(row);
+      if (!existing.ownerId && row.ownerId) existing.ownerId = row.ownerId;
       continue;
     }
     groups.set(row.campgroundId, {
       campgroundId: row.campgroundId,
+      ownerId: row.ownerId,
       parkName: row.parkName,
       arrivals: [row],
     });
   }
-  return [...groups.values()].filter((group) => group.arrivals.length > 0);
+  const grouped = [...groups.values()].filter(
+    (group) => group.arrivals.length > 0,
+  );
+  for (const group of grouped) {
+    group.arrivals.sort(compareArrivalRows);
+  }
+  grouped.sort((a, b) => a.campgroundId.localeCompare(b.campgroundId));
+  return grouped;
+}
+
+/** True only for a real YYYY-MM-DD calendar date. */
+export function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const [year, month, day] = value.split("-").map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  return (
+    utc.getUTCFullYear() === year &&
+    utc.getUTCMonth() === month - 1 &&
+    utc.getUTCDate() === day
+  );
 }
 
 export function parksWithArrivals(

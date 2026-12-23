@@ -13,7 +13,15 @@ export type ArrivalsDigestSuccess = {
   softFailed: number;
 };
 
-export type ArrivalsDigestResult = ArrivalsDigestSuccess;
+export type ArrivalsDigestInfraError = {
+  kind: "infra_error";
+  error: string;
+  status?: number;
+};
+
+export type ArrivalsDigestResult =
+  | ArrivalsDigestSuccess
+  | ArrivalsDigestInfraError;
 
 type SendDigestFn = (input: {
   digestDate?: string;
@@ -23,9 +31,19 @@ function asCount(value: number | undefined): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
+/** Mail / Resend failures stay cron-green. Auth, config, and DB do not. */
+export function isArrivalsDigestMailError(error: string): boolean {
+  return (
+    error === "resend_not_configured" ||
+    error === "resend_failed" ||
+    error === "resend_idempotency_conflict"
+  );
+}
+
 /**
- * Daily arrivals digest. Soft-fails mail / invoke errors so the cron stays
- * green. Parks with zero arrivals are skipped inside the Edge Function.
+ * Daily arrivals digest. Soft-fails mail errors so the cron stays green.
+ * Auth, misconfiguration, and database load failures return infra_error.
+ * Parks with zero arrivals are skipped inside the Edge Function.
  */
 export async function executeArrivalsDigestSweep(opts?: {
   digestDate?: string;
@@ -41,17 +59,28 @@ export async function executeArrivalsDigestSweep(opts?: {
 
   const result = await send({ digestDate: opts?.digestDate });
   if (!result.ok) {
-    console.error("[bookings] arrivals digest soft-failed", {
+    if (isArrivalsDigestMailError(result.error)) {
+      console.error("[bookings] arrivals digest mail soft-failed", {
+        error: result.error,
+      });
+      return {
+        kind: "success",
+        digestDate: opts?.digestDate ?? null,
+        parks: 0,
+        sent: 0,
+        skipped: 0,
+        failed: 0,
+        softFailed: 1,
+      };
+    }
+    console.error("[bookings] arrivals digest infrastructure failure", {
       error: result.error,
+      status: result.status,
     });
     return {
-      kind: "success",
-      digestDate: opts?.digestDate ?? null,
-      parks: 0,
-      sent: 0,
-      skipped: 0,
-      failed: 0,
-      softFailed: 1,
+      kind: "infra_error",
+      error: result.error,
+      ...(result.status != null ? { status: result.status } : {}),
     };
   }
 

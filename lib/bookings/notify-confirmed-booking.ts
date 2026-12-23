@@ -8,7 +8,7 @@ export type NotifyConfirmedBookingDeps = {
 };
 
 /**
- * After a booking is confirmed: guest email, then owner/admin notify.
+ * After a booking is confirmed: guest email and owner/admin notify in parallel.
  * Never throws — confirmation must succeed even if mail fails.
  */
 export async function notifyConfirmedBooking(input: {
@@ -33,24 +33,24 @@ export async function notifyConfirmedBooking(input: {
     }
   }
 
-  try {
-    await requestGuest({
+  const [guestResult, ownerResult] = await Promise.allSettled([
+    requestGuest({
       bookingId: input.bookingId,
       locale: input.locale,
-    });
-  } catch (err) {
+    }),
+    requestOwner({ bookingId: input.bookingId }),
+  ]);
+
+  if (guestResult.status === "rejected") {
     console.error("[bookings] guest confirmation email threw", {
       bookingId: input.bookingId,
-      err,
+      err: guestResult.reason,
     });
   }
-
-  try {
-    await requestOwner({ bookingId: input.bookingId });
-  } catch (err) {
+  if (ownerResult.status === "rejected") {
     console.error("[bookings] owner booking notification threw", {
       bookingId: input.bookingId,
-      err,
+      err: ownerResult.reason,
     });
   }
 }

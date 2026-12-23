@@ -40,6 +40,16 @@ export async function handleArrivalsDigestCron(
 
   try {
     const result = await deps.sweep();
+    if (result.kind === "infra_error") {
+      return jsonResponse(
+        {
+          ok: false,
+          error: result.error,
+          ...(result.status != null ? { status: result.status } : {}),
+        },
+        500,
+      );
+    }
     return jsonResponse(
       {
         ok: true,

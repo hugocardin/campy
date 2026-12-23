@@ -27,7 +27,7 @@ describe("executeArrivalsDigestSweep", () => {
     });
   });
 
-  it("soft-fails invoke errors so the cron can stay green", async () => {
+  it("soft-fails mail errors so the cron can stay green", async () => {
     const result = await executeArrivalsDigestSweep({
       send: async () => ({
         ok: false,
@@ -36,8 +36,28 @@ describe("executeArrivalsDigestSweep", () => {
       }),
     });
     assert.equal(result.kind, "success");
-    assert.equal(result.softFailed, 1);
-    assert.equal(result.sent, 0);
+    if (result.kind === "success") {
+      assert.equal(result.softFailed, 1);
+      assert.equal(result.sent, 0);
+    }
+  });
+
+  it("does not mask auth, misconfiguration, or database load failures", async () => {
+    for (const error of [
+      "service_role_required",
+      "misconfigured",
+      "load_failed",
+    ]) {
+      const result = await executeArrivalsDigestSweep({
+        send: async () => ({
+          ok: false,
+          error,
+          retryable: true,
+        }),
+      });
+      assert.equal(result.kind, "infra_error");
+      if (result.kind === "infra_error") assert.equal(result.error, error);
+    }
   });
 
   it("counts per-park mail failures as softFailed", async () => {
@@ -52,8 +72,11 @@ describe("executeArrivalsDigestSweep", () => {
         softFailed: 0,
       }),
     });
-    assert.equal(result.failed, 1);
-    assert.equal(result.softFailed, 1);
+    assert.equal(result.kind, "success");
+    if (result.kind === "success") {
+      assert.equal(result.failed, 1);
+      assert.equal(result.softFailed, 1);
+    }
   });
 });
 
@@ -86,6 +109,21 @@ describe("handleArrivalsDigestCron", () => {
     });
     assert.equal(res.status, 401);
     assert.equal(called, 0);
+  });
+
+  it("500 when the sweep reports an infrastructure failure", async () => {
+    const res = await handleArrivalsDigestCron(req("Bearer x"), {
+      authorize: () => true,
+      sweep: async () => ({
+        kind: "infra_error",
+        error: "load_failed",
+        status: 502,
+      }),
+    });
+    assert.equal(res.status, 500);
+    const body = (await res.json()) as Record<string, unknown>;
+    assert.equal(body.ok, false);
+    assert.equal(body.error, "load_failed");
   });
 
   it("200 even when mail soft-fails", async () => {

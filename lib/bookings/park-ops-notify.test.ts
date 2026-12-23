@@ -7,6 +7,7 @@ import {
 import {
   calendarDateInTimeZone,
   groupArrivalsByPark,
+  isCalendarDate,
   resolveParkOpsEmailLocale,
   selectParkOpsRecipients,
   type ParkOpsArrivalRow,
@@ -33,6 +34,7 @@ function arrival(
   },
 ): ParkOpsArrivalRow {
   return {
+    ownerId: "owner-1",
     parkName: "Alice Lake",
     siteName: "AL-1",
     checkIn: "2026-12-23",
@@ -137,8 +139,40 @@ describe("park-ops arrivals grouping", () => {
     ]);
     assert.equal(groups.length, 2);
     assert.equal(groups[0]?.arrivals.length, 2);
+    assert.equal(groups[0]?.ownerId, "owner-1");
     assert.equal(groups[1]?.campgroundId, "park-b");
     assert.deepEqual(groupArrivalsByPark([]), []);
+  });
+
+  it("sorts each park's arrivals by site name then booking id", () => {
+    const groups = groupArrivalsByPark([
+      arrival({
+        bookingId: "b2",
+        campgroundId: "park-a",
+        siteName: "AL-2",
+      }),
+      arrival({
+        bookingId: "b1",
+        campgroundId: "park-a",
+        siteName: "AL-1",
+      }),
+      arrival({
+        bookingId: "b0",
+        campgroundId: "park-a",
+        siteName: "AL-1",
+      }),
+    ]);
+    assert.deepEqual(
+      groups[0]?.arrivals.map((row) => row.bookingId),
+      ["b0", "b1", "b2"],
+    );
+  });
+
+  it("accepts only real calendar dates", () => {
+    assert.equal(isCalendarDate("2026-12-23"), true);
+    assert.equal(isCalendarDate("2026-02-31"), false);
+    assert.equal(isCalendarDate("2026/12/24"), false);
+    assert.equal(isCalendarDate("2026-13-01"), false);
   });
 
   it("formats the operator calendar date in America/Toronto", () => {
@@ -197,6 +231,27 @@ describe("park-ops email templates", () => {
     assert.match(fr.subject, /Nouvelle réservation confirmée/);
     assert.match(fr.text, /Bonjour Pat/);
     assert.match(fr.text, /compte supprimé/);
+
+    const frPets = buildOwnerBookingNotificationEmail({
+      locale: "fr",
+      recipientName: "Pat",
+      parkName: "Alice Lake",
+      siteName: "AL-1",
+      guestName: "Ada",
+      guestEmail: "ada@example.test",
+      checkIn: "2026-12-23",
+      checkOut: "2026-12-25",
+      nights: 2,
+      totalPrice: 80,
+      currency: "CAD",
+      bookingId: "booking-1",
+      adultCount: 2,
+      childAges: [],
+      petCount: 2,
+      guestCount: 2,
+    });
+    assert.match(frPets.text, /2 animaux/);
+    assert.doesNotMatch(frPets.text, /animalaux/);
   });
 
   it("renders the arrivals digest in en and fr", () => {

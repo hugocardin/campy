@@ -114,7 +114,7 @@ function partyLine(
   if (input.petCount != null && input.petCount > 0) {
     parts.push(
       fr
-        ? `${input.petCount} animal${input.petCount === 1 ? "" : "aux"}`
+        ? `${input.petCount} ${input.petCount === 1 ? "animal" : "animaux"}`
         : `${input.petCount} pet${input.petCount === 1 ? "" : "s"}`,
     );
   }

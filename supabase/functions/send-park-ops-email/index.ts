@@ -22,6 +22,7 @@ import {
 import {
   calendarDateInTimeZone,
   groupArrivalsByPark,
+  isCalendarDate,
   OPERATOR_FALLBACK_TIME_ZONE,
   parseChildAges,
   roleCodeFromJoin,
@@ -109,10 +110,6 @@ function isUuid(value: unknown): value is string {
       value,
     )
   );
-}
-
-function isIsoDate(value: unknown): value is string {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
 function asFiniteNumber(value: unknown): number | null {
@@ -209,6 +206,7 @@ async function loadAdminSources(
       )
       .in("role_id", roleIds)
       .is("deleted_at", null)
+      .order("id", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
     if (error) throw error;
     const rows = data ?? [];
@@ -240,12 +238,13 @@ async function loadOwnerSource(
 async function loadRecipientsForPark(
   admin: AdminClient,
   ownerId: string | null,
+  admins?: ParkOpsRecipientSource[],
 ): Promise<ParkOpsRecipient[]> {
-  const [owner, admins] = await Promise.all([
+  const [owner, adminSources] = await Promise.all([
     loadOwnerSource(admin, ownerId),
-    loadAdminSources(admin),
+    admins ? Promise.resolve(admins) : loadAdminSources(admin),
   ]);
-  return selectParkOpsRecipients({ owner, admins });
+  return selectParkOpsRecipients({ owner, admins: adminSources });
 }
 
 const BOOKING_SELECT = `
@@ -472,7 +471,7 @@ async function handleBookingConfirmed(
     }
   }
 
-  if (failed > 0 && sent === 0) {
+  if (failed > 0) {
     await releaseClaim();
     return json(502, {
       ok: false,
@@ -502,7 +501,6 @@ async function handleBookingConfirmed(
     booking_id: row.id,
     sent,
     failed,
-    partial: failed > 0,
   });
 }
 
@@ -523,9 +521,24 @@ type ArrivalQueryRow = {
   } | null;
   sites: {
     name: string | null;
-    campgrounds: { id: string; name: string | null; owner_id: string | null } | null;
+    campgrounds:
+      | { id: string; name: string | null; owner_id: string | null }
+      | { id: string; name: string | null; owner_id: string | null }[]
+      | null;
   } | null;
 };
+
+function parkFromJoin(
+  value: ArrivalQueryRow["sites"] extends infer S
+    ? S extends { campgrounds: infer C }
+      ? C
+      : never
+    : never,
+): { id: string; name: string | null; owner_id: string | null } | null {
+  if (!value) return null;
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value;
+}
 
 function statusName(
   value: ArrivalQueryRow["booking_statuses"],
@@ -561,17 +574,19 @@ async function loadConfirmedArrivals(
       )
       .eq("status_id", statusRow.id)
       .eq("check_in", digestDate)
+      .order("id", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
     if (error) throw error;
     const rows = (data ?? []) as unknown as ArrivalQueryRow[];
     for (const row of rows) {
       if (statusName(row.booking_statuses) !== "confirmed") continue;
-      const park = row.sites?.campgrounds;
+      const park = parkFromJoin(row.sites?.campgrounds ?? null);
       if (!park?.id) continue;
       const guestDeleted = Boolean(row.profiles?.deleted_at);
       arrivals.push({
         bookingId: row.id,
         campgroundId: park.id,
+        ownerId: typeof park.owner_id === "string" ? park.owner_id : null,
         parkName: park.name?.trim() || "Campground",
         siteName: row.sites?.name?.trim() || "Site",
         checkIn: String(row.check_in).slice(0, 10),
@@ -593,55 +608,73 @@ async function loadConfirmedArrivals(
   return arrivals;
 }
 
+function isUniqueViolation(error: { code?: string } | null): boolean {
+  return error?.code === "23505";
+}
+
 async function claimDigest(
   admin: AdminClient,
   campgroundId: string,
   digestDate: string,
 ): Promise<"claimed" | "already_sent" | "in_progress" | "claim_failed"> {
-  const { data: existing, error: loadError } = await admin
+  const claimIso = new Date().toISOString();
+  const staleIso = new Date(Date.now() - CLAIM_STALE_MS).toISOString();
+
+  const { error: insertError } = await admin
+    .from("park_arrivals_digest_sends")
+    .insert({
+      campground_id: campgroundId,
+      digest_on: digestDate,
+      claimed_at: claimIso,
+      last_error: null,
+    });
+
+  if (!insertError) return "claimed";
+  if (!isUniqueViolation(insertError)) {
+    console.error("[send-park-ops-email] digest insert claim failed", insertError);
+    return "claim_failed";
+  }
+
+  const { data: claimed, error: claimError } = await admin
+    .from("park_arrivals_digest_sends")
+    .update({ claimed_at: claimIso, last_error: null })
+    .eq("campground_id", campgroundId)
+    .eq("digest_on", digestDate)
+    .is("sent_at", null)
+    .or(`claimed_at.is.null,claimed_at.lt.${staleIso}`)
+    .select("campground_id")
+    .maybeSingle();
+
+  if (claimError) {
+    console.error("[send-park-ops-email] digest claim failed", claimError);
+    return "claim_failed";
+  }
+  if (claimed) return "claimed";
+
+  const { data: again, error: againError } = await admin
     .from("park_arrivals_digest_sends")
     .select("sent_at, claimed_at")
     .eq("campground_id", campgroundId)
     .eq("digest_on", digestDate)
     .maybeSingle();
-  if (loadError) {
-    console.error("[send-park-ops-email] digest load failed", loadError);
+  if (againError) {
+    console.error("[send-park-ops-email] digest claim reload failed", againError);
     return "claim_failed";
   }
-  if (existing?.sent_at) return "already_sent";
-
-  const claimIso = new Date().toISOString();
-  const staleMs = Date.now() - CLAIM_STALE_MS;
-  if (existing?.claimed_at) {
-    const claimedMs = Date.parse(existing.claimed_at);
-    if (Number.isFinite(claimedMs) && claimedMs > staleMs) {
-      return "in_progress";
-    }
-  }
-
-  const { error: upsertError } = await admin
-    .from("park_arrivals_digest_sends")
-    .upsert(
-      {
-        campground_id: campgroundId,
-        digest_on: digestDate,
-        claimed_at: claimIso,
-        last_error: null,
-      },
-      { onConflict: "campground_id,digest_on" },
-    );
-  if (upsertError) {
-    console.error("[send-park-ops-email] digest claim failed", upsertError);
-    return "claim_failed";
-  }
-  return "claimed";
+  if (again?.sent_at) return "already_sent";
+  return "in_progress";
 }
 
 async function handleArrivalsDigest(
   admin: AdminClient,
   digestDateInput: unknown,
 ): Promise<Response> {
-  const digestDate = isIsoDate(digestDateInput)
+  if (digestDateInput !== undefined && digestDateInput !== null) {
+    if (!isCalendarDate(digestDateInput)) {
+      return json(400, { ok: false, error: "invalid_digest_date" });
+    }
+  }
+  const digestDate = isCalendarDate(digestDateInput)
     ? digestDateInput
     : calendarDateInTimeZone(OPERATOR_FALLBACK_TIME_ZONE, new Date());
 
@@ -686,6 +719,15 @@ async function handleArrivalsDigest(
   let skipped = 0;
   let failed = 0;
   let softFailed = 0;
+  let infraFailed = false;
+
+  let adminSources: ParkOpsRecipientSource[];
+  try {
+    adminSources = await loadAdminSources(admin);
+  } catch (err) {
+    console.error("[send-park-ops-email] digest admin load failed", err);
+    return json(502, { ok: false, error: "load_failed", retryable: true });
+  }
 
   for (const group of groups) {
     if (group.arrivals.length === 0) {
@@ -703,25 +745,20 @@ async function handleArrivalsDigest(
       continue;
     }
     if (claim === "claim_failed") {
-      failed += 1;
+      infraFailed = true;
       continue;
     }
-
-    const { data: parkRow } = await admin
-      .from("campgrounds")
-      .select("owner_id")
-      .eq("id", group.campgroundId)
-      .maybeSingle();
 
     let recipients: ParkOpsRecipient[];
     try {
       recipients = await loadRecipientsForPark(
         admin,
-        typeof parkRow?.owner_id === "string" ? parkRow.owner_id : null,
+        group.ownerId,
+        adminSources,
       );
     } catch (err) {
       console.error("[send-park-ops-email] digest recipients failed", err);
-      failed += 1;
+      infraFailed = true;
       await admin
         .from("park_arrivals_digest_sends")
         .update({ claimed_at: null, last_error: "load_failed" })
@@ -770,8 +807,9 @@ async function handleArrivalsDigest(
       }
     }
 
-    if (parkSent === 0) {
+    if (parkFailed > 0) {
       failed += 1;
+      if (parkSent > 0) softFailed += 1;
       await admin
         .from("park_arrivals_digest_sends")
         .update({
@@ -785,15 +823,29 @@ async function handleArrivalsDigest(
     }
 
     sent += 1;
-    if (parkFailed > 0) softFailed += 1;
     await admin
       .from("park_arrivals_digest_sends")
       .update({
         sent_at: new Date().toISOString(),
-        last_error: parkFailed > 0 ? lastError : null,
+        last_error: null,
       })
       .eq("campground_id", group.campgroundId)
-      .eq("digest_on", digestDate);
+      .eq("digest_on", digestDate)
+      .is("sent_at", null);
+  }
+
+  if (infraFailed) {
+    return json(502, {
+      ok: false,
+      error: "load_failed",
+      retryable: true,
+      digest_date: digestDate,
+      parks: groups.length,
+      sent,
+      skipped,
+      failed,
+      soft_failed: softFailed,
+    });
   }
 
   return json(200, {
@@ -853,11 +905,7 @@ Deno.serve(async (req) => {
       return await handleArrivalsDigest(admin, record.digest_date);
     } catch (err) {
       console.error("[send-park-ops-email] arrivals_digest threw", err);
-      return json(200, {
-        ok: true,
-        soft_failed: 1,
-        error: "unexpected",
-      });
+      return json(500, { ok: false, error: "unexpected" });
     }
   }
 
