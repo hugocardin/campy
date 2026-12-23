@@ -35,6 +35,20 @@ describe("search party", () => {
     assert.equal(parseSearchPartyParams({ adults: "0" }), null);
   });
 
+  it("treats empty party params as unset and rejects invalid pets or ages", () => {
+    assert.equal(parseSearchPartyParams({}), null);
+    assert.deepEqual(parseChildAges(""), []);
+    assert.equal(parseChildAges("1,2,3,4,5,6,7,8,9"), undefined);
+    assert.equal(parseSearchPartyParams({ pets: "21" }), null);
+    assert.equal(parseSearchPartyParams({ pets: "-1" }), null);
+    assert.equal(parseSearchPartyParams({ pets: "1.5" }), null);
+    assert.deepEqual(parseSearchPartyParams({ pets: "0" }), {
+      adults: 2,
+      childAges: [],
+      pets: 0,
+    });
+  });
+
   it("maps a legacy guests count to adults", () => {
     const { party, explicit } = partyFromSearchParams({ guests: "4" });
     assert.equal(explicit, true);

@@ -489,6 +489,15 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
     assert.equal(anySiteFilterActive(guestsOnly), true);
     assert.equal(parseCampgroundSiteFilters({ guests: "0" }).guests, undefined);
     assert.equal(parseCampgroundSiteFilters({ guests: "99" }).guests, undefined);
+    assert.deepEqual(parseCampgroundSiteFilters({ types: "" }).siteTypes, []);
+    assert.deepEqual(
+      parseCampgroundSiteFilters({ types: "bad code,1BAD" }).siteTypes,
+      [],
+    );
+    assert.equal(
+      parseCampgroundSiteFilters({ maxPrice: "0" }).maxPrice,
+      undefined,
+    );
   });
 
   it("detects any site filter active", () => {

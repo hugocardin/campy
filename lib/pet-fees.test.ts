@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { parseAgeBandsSnapshot } from "./age-band-pricing";
+import { siteStayTotalPrice } from "./site-effective-price";
 import {
   bookingPetsMax,
   clampBookingPets,
@@ -68,6 +70,8 @@ describe("site pet eligibility", () => {
     assert.equal(siteMatchesPetCount(2, true, 1), false);
     assert.equal(siteMatchesPetCount(1, true, null), true);
     assert.equal(siteMatchesPetCount(1, true, 0), false);
+    assert.equal(bookingPetsMax(true, 0), 0);
+    assert.equal(clampBookingPets(2, true, 0), 0);
   });
 
   it("parses fee rows and snapshots", () => {
@@ -139,5 +143,81 @@ describe("park-ops pet fee writes", () => {
     assert.deepEqual(parseMaxPetsWriteInput("-1"), { ok: false });
     assert.deepEqual(parseMaxPetsWriteInput("1.5"), { ok: false });
     assert.deepEqual(parseMaxPetsWriteInput("pets"), { ok: false });
+  });
+});
+
+describe("combined child-age and pet-fee estimates", () => {
+  const bands = parseAgeBandsSnapshot([
+    {
+      code: "infant",
+      age_min: 0,
+      age_max: 6,
+      nightly_amount: 0,
+      counts_toward_capacity: false,
+      counts_toward_included: false,
+    },
+    {
+      code: "child",
+      age_min: 6,
+      age_max: 16,
+      nightly_amount: 8,
+      counts_toward_capacity: true,
+      counts_toward_included: true,
+    },
+    {
+      code: "teen",
+      age_min: 16,
+      age_max: 18,
+      nightly_amount: 4,
+      counts_toward_capacity: true,
+      counts_toward_included: true,
+    },
+  ]);
+  const party = { adults: 1, childAges: [3, 8, 16] };
+
+  it("adds mixed-age child fees and per-night pet fees on the same stay", () => {
+    const stay = siteStayTotalPrice(50, {}, "2030-06-04", "2030-06-06", 4, {
+      party,
+      ageBands: bands,
+    });
+    assert.equal(stay, 124);
+    assert.equal(stay + stayPetFeeTotal(1, 5, "per_night", 2), 134);
+    assert.equal(
+      nightlyPriceWithPetFee(stay / 2, 1, {
+        petFeeAmount: 5,
+        petFeeMode: "per_night",
+      }, 2),
+      67,
+    );
+  });
+
+  it("keeps a zero pet fee from changing the child-age stay total", () => {
+    const stay = siteStayTotalPrice(50, {}, "2030-06-04", "2030-06-06", 4, {
+      party,
+      ageBands: bands,
+    });
+    assert.equal(stay + stayPetFeeTotal(2, 0, "per_night", 2), 124);
+    assert.equal(
+      nightlyPriceWithPetFee(50, 2, { petFeeAmount: 0, petFeeMode: "per_stay" }),
+      50,
+    );
+  });
+
+  it("adds a per-stay pet fee once on top of the mixed-age stay", () => {
+    const stay = siteStayTotalPrice(50, {}, "2030-06-04", "2030-06-06", 4, {
+      party,
+      ageBands: bands,
+    });
+    assert.equal(stay + stayPetFeeTotal(2, 10, "per_stay", 2), 144);
+  });
+
+  it("returns 0 for an inverted combined stay window", () => {
+    assert.equal(
+      siteStayTotalPrice(50, {}, "2030-06-06", "2030-06-04", 4, {
+        party,
+        ageBands: bands,
+      }),
+      0,
+    );
   });
 });

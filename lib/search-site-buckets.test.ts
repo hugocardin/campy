@@ -19,6 +19,13 @@ describe("search site buckets", () => {
     assert.equal(formatSearchSiteBucketsParam(["cabin", "rv"]), "rv,cabin");
   });
 
+  it("treats empty or unknown bucket lists as any site type", () => {
+    assert.deepEqual(parseSearchSiteBuckets(""), []);
+    assert.deepEqual(parseSearchSiteBuckets(undefined), []);
+    assert.deepEqual(parseSearchSiteBuckets("yurt,rv_tent"), []);
+    assert.deepEqual(expandSearchSiteBuckets([]), []);
+  });
+
   it("expands rv and tent to include RV_AND_TENT", () => {
     assert.deepEqual(expandSearchSiteBuckets(["rv"]), ["RV", "RV_AND_TENT"]);
     assert.deepEqual(expandSearchSiteBuckets(["tent"]), [
