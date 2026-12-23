@@ -237,6 +237,8 @@
     "stayPanelStarting": "From",
     "stayPanelSeeSites": "See sites",
     "stayPanelNoPrice": "See site prices below",
+    "stayPanelNoMatchingSites": "No matching sites",
+    "stayPanelSitesUnavailable": "Site prices are unavailable",
     "stayPanelGuestsValue": "{count, plural, one {# guest} other {# guests}}",
     "stayPanelAdultsValue": "{count, plural, one {# adult} other {# adults}}",
     "stayPanelChildrenValue": "{count, plural, one {# child} other {# children}}",

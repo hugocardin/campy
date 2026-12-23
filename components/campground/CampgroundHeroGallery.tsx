@@ -8,9 +8,14 @@ import { useState } from "react";
 type Props = {
   name: string;
   urls: string[];
+  usedPlaceholder?: boolean;
 };
 
-export default function CampgroundHeroGallery({ name, urls }: Props) {
+export default function CampgroundHeroGallery({
+  name,
+  urls,
+  usedPlaceholder = false,
+}: Props) {
   const t = useTranslations("campgrounds.CampgroundDetailsPage");
   const [activeIndex, setActiveIndex] = useState(0);
   const activeUrl = urls[activeIndex] ?? urls[0];
@@ -23,7 +28,7 @@ export default function CampgroundHeroGallery({ name, urls }: Props) {
       <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl bg-muted sm:aspect-[2/1]">
         <Image
           src={activeUrl}
-          alt={t("galleryPhotoAlt", { name })}
+          alt={usedPlaceholder ? "" : t("galleryPhotoAlt", { name })}
           fill
           className="object-cover"
           sizes="(max-width: 1280px) 100vw, 1280px"

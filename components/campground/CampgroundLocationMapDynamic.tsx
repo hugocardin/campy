@@ -1,6 +1,7 @@
 "use client";
 
 import { Campground } from "@/entities/campground";
+import { hasValidCampgroundLocation } from "@/lib/campground-location";
 import { useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
 
@@ -23,6 +24,6 @@ export default function CampgroundLocationMapDynamic({
 }: {
   campground: Campground;
 }) {
-  if (!campground.location) return null;
+  if (!hasValidCampgroundLocation(campground.location)) return null;
   return <CampgroundLocationMap campground={campground} />;
 }

@@ -2,6 +2,7 @@
 
 import CampgroundMapPreview from "@/components/search/CampgroundMapPreview";
 import { Campground } from "@/entities/campground";
+import { hasValidCampgroundLocation } from "@/lib/campground-location";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useMemo } from "react";
@@ -24,12 +25,8 @@ const PIN_ICON = L.icon({
 export default function CampgroundLocationMap({ campground }: Props) {
   const location = campground.location;
   const position = useMemo(() => {
-    if (!location) return null;
-    const { lat, lng } = location;
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-    if (lat === 0 && lng === 0) return null;
-    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
-    return [lat, lng] as [number, number];
+    if (!hasValidCampgroundLocation(location)) return null;
+    return [location.lat, location.lng] as [number, number];
   }, [location]);
 
   if (!position) return null;

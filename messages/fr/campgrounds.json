@@ -237,6 +237,8 @@
     "stayPanelStarting": "À partir de",
     "stayPanelSeeSites": "Voir les emplacements",
     "stayPanelNoPrice": "Voir les prix des emplacements ci-dessous",
+    "stayPanelNoMatchingSites": "Aucun emplacement correspondant",
+    "stayPanelSitesUnavailable": "Les prix des emplacements sont indisponibles",
     "stayPanelGuestsValue": "{count, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}",
     "stayPanelAdultsValue": "{count, plural, one {# adulte} many {# adultes} other {# adultes}}",
     "stayPanelChildrenValue": "{count, plural, one {# enfant} many {# enfants} other {# enfants}}",

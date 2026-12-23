@@ -47,6 +47,7 @@ import { bookingEarliestCheckInUtcDate } from "@/lib/bookings/create";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import { campgroundHeroPhotoUrls } from "@/lib/campground-hero-photos";
+import { hasValidCampgroundLocation } from "@/lib/campground-location";
 import { parseSearchStayDates } from "@/lib/campground-search";
 import { formatCanadianDateTime } from "@/lib/format-locale";
 import { formatCampgroundLocation } from "@/lib/format-campground-location";
@@ -62,10 +63,7 @@ import {
   siteMatchesPetCount,
 } from "@/lib/pet-fees";
 import { siteEffectiveNightlyPrice } from "@/lib/site-effective-price";
-import {
-  formatRigLengthForDisplay,
-  parseRigLengthUnit,
-} from "@/lib/site-rig-length";
+import { formatRigLength, parseRigLengthUnit } from "@/lib/site-rig-length";
 import { translateCode } from "@/lib/translate-code";
 import { ArrowLeft, MapPin } from "lucide-react";
 import { getTranslations } from "next-intl/server";
@@ -417,7 +415,6 @@ export default async function CampgroundDetailsPage({
     galleryPhotos,
   );
   const tUnits = await getTranslations("common.units");
-  const rigUnit = primaryRigUnit ?? "ft";
 
   const siteNightlyPrice = (site: NonNullable<typeof sites>[number]) => {
     const nightly =
@@ -434,10 +431,16 @@ export default async function CampgroundDetailsPage({
       : nightly;
   };
 
+  const finiteSitePrices =
+    sites?.map((site) => siteNightlyPrice(site)).filter(Number.isFinite) ?? [];
   const startingNightly =
-    sites != null && sites.length > 0
-      ? Math.min(...sites.map((site) => siteNightlyPrice(site)))
-      : null;
+    finiteSitePrices.length > 0 ? Math.min(...finiteSitePrices) : null;
+  const stayPanelNoPriceLabel =
+    sites == null
+      ? t("stayPanelSitesUnavailable")
+      : sites.length === 0
+        ? t("stayPanelNoMatchingSites")
+        : t("stayPanelNoPrice");
   const startingPriceLabel = formatCampgroundPricePerNight(
     startingNightly,
     locale,
@@ -452,10 +455,10 @@ export default async function CampgroundDetailsPage({
     });
 
   const stayLines: { label: string; value: string }[] = [];
-  if (stayQuery.checkIn && stayQuery.lastNight) {
+  if (stay) {
     stayLines.push({
       label: t("stayPanelDates"),
-      value: `${formatStayNight(stayQuery.checkIn)} – ${formatStayNight(stayQuery.lastNight)}`,
+      value: `${formatStayNight(stay.checkIn)} – ${formatStayNight(stay.lastNight)}`,
     });
   }
   if (stayQuery.adults != null) {
@@ -485,6 +488,8 @@ export default async function CampgroundDetailsPage({
 
   const mapCampground = {
     ...campground,
+    // Gallery-only parks have no cover; reuse the hero photo on the map card.
+    coverPhoto: heroPhotos.usedPlaceholder ? null : heroPhotos.urls[0],
     minPricePerNight: startingNightly ?? campground.minPricePerNight,
     averageRating: reviewStats?.averageRating ?? campground.averageRating,
     reviewCount: reviewStats?.reviewCount ?? campground.reviewCount,
@@ -501,7 +506,11 @@ export default async function CampgroundDetailsPage({
         </Button>
       </div>
 
-      <CampgroundHeroGallery name={campground.name} urls={heroPhotos.urls} />
+      <CampgroundHeroGallery
+        name={campground.name}
+        urls={heroPhotos.urls}
+        usedPlaceholder={heroPhotos.usedPlaceholder}
+      />
 
       <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1.5">
@@ -603,7 +612,7 @@ export default async function CampgroundDetailsPage({
             </CardContent>
           </Card>
 
-          {campground.location ? (
+          {hasValidCampgroundLocation(campground.location) ? (
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle>{t("mapHeading")}</CardTitle>
@@ -706,14 +715,12 @@ export default async function CampgroundDetailsPage({
                       electricityAmpLabel,
                     );
                     if (amps != null) chips.push(amps);
-                    const rigDisplay = formatRigLengthForDisplay(
-                      site.max_rig_length,
-                      rigUnit,
+                    const rigDisplay = formatRigLength(site.max_rig_length, {
+                      labels: { ft: tUnits("ft"), m: tUnits("m") },
                       locale,
-                    );
-                    if (rigDisplay) {
-                      chips.push(`${rigDisplay} ${tUnits(rigUnit)}`);
-                    }
+                      primaryUnit: primaryRigUnit,
+                    });
+                    if (rigDisplay) chips.push(rigDisplay);
                     chips.push(
                       t("siteGuestsChip", { count: site.max_guests }),
                     );
@@ -784,7 +791,10 @@ export default async function CampgroundDetailsPage({
               startingPriceLabel ? t("stayPanelStarting") : null
             }
             startingValue={startingPriceLabel}
-            noPriceLabel={t("stayPanelNoPrice")}
+            startingCaption={
+              startingPriceLabel ? t("sitePriceCaption") : null
+            }
+            noPriceLabel={stayPanelNoPriceLabel}
             ctaLabel={t("stayPanelSeeSites")}
             ctaHref="#sites"
           />

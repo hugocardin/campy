@@ -15,6 +15,7 @@ type Props = {
   emptyStay: string;
   startingLabel: string | null;
   startingValue: string | null;
+  startingCaption: string | null;
   noPriceLabel: string;
   ctaLabel: string;
   ctaHref: string;
@@ -56,6 +57,7 @@ export default function CampgroundStayPanel({
   emptyStay,
   startingLabel,
   startingValue,
+  startingCaption,
   noPriceLabel,
   ctaLabel,
   ctaHref,
@@ -95,6 +97,9 @@ export default function CampgroundStayPanel({
           <p className="text-xl font-semibold tracking-tight">
             {startingValue ?? noPriceLabel}
           </p>
+          {startingValue && startingCaption ? (
+            <p className="text-xs text-muted-foreground">{startingCaption}</p>
+          ) : null}
         </div>
 
         <Button asChild className="w-full">
