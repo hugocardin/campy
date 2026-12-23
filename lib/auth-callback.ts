@@ -1,8 +1,11 @@
 import { routing } from "@/i18n/routing";
 import { localizedPathname } from "@/lib/locale-path";
+import { isOAuthCallbackFlow } from "@/lib/auth-oauth";
 import {
+  AUTH_REASON_ACCOUNT_DELETED,
   AUTH_REASON_EMAIL_CONFIRM_FAILED,
   AUTH_REASON_EMAIL_LINK_EXPIRED,
+  AUTH_REASON_OAUTH_FAILED,
   type AuthNoticeReason,
 } from "@/lib/auth-reason";
 import { routes } from "@/lib/routes";
@@ -66,14 +69,27 @@ export function buildLocalizedAuthTarget(
 
 /**
  * Map GoTrue redirect error params / exchange failure to an allow-listed auth reason.
- * Unknown values → generic email-confirm-failed (never echo raw query text).
+ * Unknown values → generic email-confirm-failed or oauth-failed (never echo raw query text).
  */
 export function authCallbackFailureReason(input: {
   errorCode?: string | null;
+  error?: string | null;
+  flow?: string | null;
 }): AuthNoticeReason {
   const code = (input.errorCode ?? "").trim().toLowerCase();
+  const error = (input.error ?? "").trim().toLowerCase();
   if (code === "otp_expired") {
     return AUTH_REASON_EMAIL_LINK_EXPIRED;
+  }
+  if (
+    code === "user_banned" ||
+    error === "user_banned" ||
+    code.includes("banned")
+  ) {
+    return AUTH_REASON_ACCOUNT_DELETED;
+  }
+  if (isOAuthCallbackFlow(input.flow)) {
+    return AUTH_REASON_OAUTH_FAILED;
   }
   return AUTH_REASON_EMAIL_CONFIRM_FAILED;
 }

@@ -56,6 +56,45 @@ email on another device confirms the account in GoTrue but the exchange fails;
 the callback then sends the guest to `/auth` with `reason=email-confirm-failed`
 (criteria preserved) so they can sign in.
 
+## OAuth sign-in (B7 Google and Facebook)
+
+Email/password stays available. `oauthSignInAction` starts Supabase
+`signInWithOAuth` for `google` or `facebook` only. `redirectTo` is the same
+`/auth/callback` URL as email confirmation, plus `flow=oauth`, with the
+sanitized post-auth `redirect` (including `/profile/bookings`) and `locale`.
+Origin is `NEXT_PUBLIC_SITE_URL` only. Without that env var, OAuth start fails
+closed instead of guessing a host.
+
+The existing `/auth/callback` route exchanges the PKCE `code`, then:
+
+- sends a live guest to the sanitized target
+- signs out and returns to `/auth?reason=account-deleted` when
+  `profiles.deleted_at` is set (or Auth reports a banned user)
+
+First-time OAuth users do **not** get a second profile path. The existing
+`handle_new_user` trigger inserts `profiles` with the default `user` role on
+`auth.users` insert. Returning guests keep the same `auth.users` id, so
+`ON CONFLICT DO NOTHING` does not create another profile. Supabase automatic
+identity linking attaches a Google/Facebook identity to an existing confirmed
+email user with the same address, which is what keeps email accounts from
+being duplicated.
+
+**Dashboard (a person must finish this; the app cannot enable providers):**
+
+1. Keep the Redirect URLs from the D6.1 section (`…/auth/callback**`).
+2. [Authentication → Providers](https://supabase.com/dashboard/project/_/auth/providers): enable **Google** and **Facebook**.
+3. Google Cloud OAuth client (Web): authorized JavaScript origins = app origins;
+   authorized redirect URI = `https://<project-ref>.supabase.co/auth/v1/callback`.
+   Paste Client ID and secret into the Google provider.
+4. Meta / Facebook Login: Valid OAuth Redirect URI = the same Supabase
+   `/auth/v1/callback`. Paste App ID and secret into the Facebook provider.
+   Request `email` and `public_profile`.
+5. Leave automatic identity linking on so a confirmed email account and a later
+   Google/Facebook sign-in with that email stay one user.
+
+Until those provider credentials exist, the auth page still shows the buttons,
+and starting OAuth returns a provider error.
+
 **Optional cross-device (token hash):** keep the default ConfirmationURL (PKCE)
 unless you need phone/other-browser confirm. If you switch the Confirm signup
 template, `{{ .RedirectTo }}` must already be the full callback URL with a query

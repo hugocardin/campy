@@ -4,7 +4,7 @@ import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 
-import { authAction } from "@/app/actions/auth";
+import { authAction, oauthSignInAction } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -20,8 +20,14 @@ import {
   AUTH_REASON_ACCOUNT_DELETED,
   AUTH_REASON_EMAIL_CONFIRM_FAILED,
   AUTH_REASON_EMAIL_LINK_EXPIRED,
+  AUTH_REASON_OAUTH_FAILED,
   type AuthNoticeReason,
 } from "@/lib/auth-reason";
+import {
+  isSafeOAuthAuthorizeUrl,
+  OAUTH_PROVIDERS,
+  type OAuthProvider,
+} from "@/lib/auth-oauth";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { AUTH_MODES, AuthMode } from "@/lib/types/auth";
 
@@ -73,6 +79,29 @@ export default function AuthForm({
       if (AUTH_MODES.SIGNUP) {
         setMessage(t_auth("signupSuccess"));
       }
+    });
+  };
+
+  const handleOAuth = (provider: OAuthProvider) => {
+    setError(null);
+    setMessage(null);
+    startTransition(async () => {
+      const result = await oauthSignInAction(provider, redirectTo);
+      if (!result.success) {
+        setError(
+          withErrorReference(
+            translateErrorCode(result.errorCode, t_errors, tc("error"), result.details),
+            result.details,
+            (errorId) => tc("errorReference", { errorId }),
+          ),
+        );
+        return;
+      }
+      if (!isSafeOAuthAuthorizeUrl(result.data.url)) {
+        setError(t_errors("AUTH_UNKNOWN_AUTH_ERROR"));
+        return;
+      }
+      window.location.assign(result.data.url);
     });
   };
 
@@ -167,6 +196,11 @@ export default function AuthForm({
                 {t_auth("notices.emailConfirmFailed")}
               </p>
             )}
+            {noticeReason === AUTH_REASON_OAUTH_FAILED && !error && (
+              <p className="text-sm text-destructive whitespace-pre-line">
+                {t_auth("notices.oauthFailed")}
+              </p>
+            )}
             {error && (
               <p className="text-sm text-destructive whitespace-pre-line">{error}</p>
             )}
@@ -191,6 +225,34 @@ export default function AuthForm({
               </button>
             </div>
           </form>
+
+          <div className="relative my-6">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-card px-2 text-muted-foreground">
+                {t_auth("oauth.orContinueWith")}
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {OAUTH_PROVIDERS.map((provider) => (
+              <Button
+                key={provider}
+                type="button"
+                variant="outline"
+                disabled={isPending}
+                className="w-full"
+                onClick={() => handleOAuth(provider)}
+              >
+                {provider === "google"
+                  ? t_auth("oauth.continueGoogle")
+                  : t_auth("oauth.continueFacebook")}
+              </Button>
+            ))}
+          </div>
         </CardContent>
       </Card>
     </div>

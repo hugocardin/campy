@@ -8,8 +8,10 @@ import {
   resolveAuthCallbackLocale,
 } from "./auth-callback";
 import {
+  AUTH_REASON_ACCOUNT_DELETED,
   AUTH_REASON_EMAIL_CONFIRM_FAILED,
   AUTH_REASON_EMAIL_LINK_EXPIRED,
+  AUTH_REASON_OAUTH_FAILED,
 } from "./auth-reason";
 import { routes } from "./routes";
 
@@ -55,6 +57,10 @@ describe("buildLocalizedAuthTarget", () => {
       ),
       "/campgrounds/a/sites/b/book?checkIn=2026-07-01",
     );
+    assert.equal(
+      buildLocalizedAuthTarget("fr", "/profile/bookings"),
+      `/fr${routes.profileBookings()}`,
+    );
   });
 });
 
@@ -84,6 +90,21 @@ describe("authCallbackFailureReason", () => {
     assert.equal(
       authCallbackFailureReason({}),
       AUTH_REASON_EMAIL_CONFIRM_FAILED,
+    );
+  });
+
+  it("maps banned users and OAuth callback failures", () => {
+    assert.equal(
+      authCallbackFailureReason({ errorCode: "user_banned" }),
+      AUTH_REASON_ACCOUNT_DELETED,
+    );
+    assert.equal(
+      authCallbackFailureReason({ error: "access_denied", flow: "oauth" }),
+      AUTH_REASON_OAUTH_FAILED,
+    );
+    assert.equal(
+      authCallbackFailureReason({ flow: "oauth" }),
+      AUTH_REASON_OAUTH_FAILED,
     );
   });
 });

@@ -1,8 +1,26 @@
 "use server";
 
 import { redirect } from "@/i18n/navigation";
-import { buildSignUpEmailRedirectTo } from "@/lib/auth-redirect";
-import { ActionResult, resultError, resultSuccess } from "@/lib/errors";
+import {
+  signedInProfileIsSoftDeleted,
+  signOutSoftDeletedSession,
+} from "@/lib/auth-live-session";
+import {
+  classifyOAuthAuthorizeProbe,
+  isSafeOAuthAuthorizeUrl,
+  parseOAuthProvider,
+} from "@/lib/auth-oauth";
+import {
+  buildAuthCallbackRedirectTo,
+  buildSignUpEmailRedirectTo,
+} from "@/lib/auth-redirect";
+import {
+  ActionResult,
+  AuthErrorCode,
+  DbErrorCode,
+  resultError,
+  resultSuccess,
+} from "@/lib/errors";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
 import { toSafeInternalHref } from "@/lib/safe-internal-href";
@@ -24,6 +42,15 @@ async function finishAuthenticatedRedirect(redirectTo: string): Promise<never> {
   });
 }
 
+async function refuseSoftDeletedSession(): Promise<ActionResult<void>> {
+  const supabase = await createClient();
+  if (!(await signedInProfileIsSoftDeleted(supabase))) {
+    return resultSuccess();
+  }
+  await signOutSoftDeletedSession(supabase);
+  return resultError(DbErrorCode.DB_ACCOUNT_DELETED);
+}
+
 export async function authAction(
   mode: AuthMode,
   email: string,
@@ -41,6 +68,11 @@ export async function authAction(
 
     if (!result.success) {
       return result;
+    }
+
+    const live = await refuseSoftDeletedSession();
+    if (!live.success) {
+      return live;
     }
 
     return finishAuthenticatedRedirect(safeRedirect);
@@ -76,11 +108,108 @@ export async function authAction(
 
   // Email confirmation disabled → immediate session; treat like sign-in.
   if (data.session) {
+    const live = await refuseSoftDeletedSession();
+    if (!live.success) {
+      return live;
+    }
     return finishAuthenticatedRedirect(safeRedirect);
   }
 
   // Confirmation required → stay on the form and show "check your email".
   return resultSuccess();
+}
+
+/**
+ * Start Google or Facebook OAuth (B7). PKCE verifier cookies are set on this
+ * response; the provider then returns to `/auth/callback` with the sanitized
+ * post-auth redirect. First-time users get a profile via `handle_new_user`.
+ */
+export async function oauthSignInAction(
+  providerRaw: string,
+  redirectTo: string = routes.profile(),
+): Promise<ActionResult<{ url: string }>> {
+  const provider = parseOAuthProvider(providerRaw);
+  if (!provider) {
+    return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
+  }
+
+  const supabase = await createClient();
+  const safeRedirect = toSafeInternalHref(redirectTo);
+  const locale = await getLocale();
+  const oauthRedirectTo = buildAuthCallbackRedirectTo({
+    safeRedirect,
+    locale,
+    flow: "oauth",
+  });
+
+  if (!oauthRedirectTo) {
+    console.error(
+      "[oauthSignInAction] OAuth redirectTo omitted — no usable NEXT_PUBLIC_SITE_URL",
+    );
+    return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
+  }
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: {
+      redirectTo: oauthRedirectTo,
+      skipBrowserRedirect: true,
+    },
+  });
+
+  if (error) {
+    return resultError(mapAuthError(error));
+  }
+
+  if (!isSafeOAuthAuthorizeUrl(data.url)) {
+    return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
+  }
+
+  // Stay on Campy when the provider is disabled: GoTrue otherwise returns raw
+  // JSON on /authorize and the guest has no way back.
+  try {
+    const probe = await fetch(data.url, {
+      method: "GET",
+      redirect: "manual",
+      cache: "no-store",
+    });
+    let errorCode: string | null = probe.headers.get("x-sb-error-code");
+    let message: string | null = null;
+    if (probe.status >= 400) {
+      try {
+        const body = (await probe.json()) as {
+          error_code?: string;
+          msg?: string;
+          message?: string;
+        };
+        errorCode = body.error_code ?? errorCode;
+        message = body.msg ?? body.message ?? null;
+      } catch {
+        // Keep header error code when the body is not JSON.
+      }
+    }
+    const classified = classifyOAuthAuthorizeProbe({
+      status: probe.status,
+      errorCode,
+      message,
+    });
+    if (classified !== "redirect") {
+      console.error("[oauthSignInAction] authorize probe failed", {
+        provider,
+        status: probe.status,
+        classified,
+      });
+      return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
+    }
+  } catch (err) {
+    console.error("[oauthSignInAction] authorize probe error", {
+      provider,
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return resultError(AuthErrorCode.AUTH_NETWORK_ERROR);
+  }
+
+  return resultSuccess({ url: data.url });
 }
 
 export async function signOutAction(): Promise<void> {

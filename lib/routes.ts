@@ -104,7 +104,7 @@ export const routes = {
     return `/auth?${params.toString()}`;
   },
   /**
-   * Non-localized PKCE / email-confirm callback (D6.1).
+   * Non-localized PKCE / email-confirm / OAuth callback (D6.1 / B7).
    * Excluded from next-intl middleware; allow-list in Supabase Redirect URLs.
    */
   authCallback: () => "/auth/callback",

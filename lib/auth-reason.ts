@@ -10,15 +10,20 @@ export const AUTH_REASON_EMAIL_CONFIRM_FAILED = "email-confirm-failed" as const;
 /** GoTrue reported an expired / already-used confirmation link. */
 export const AUTH_REASON_EMAIL_LINK_EXPIRED = "email-link-expired" as const;
 
+/** OAuth start or callback could not establish a session. */
+export const AUTH_REASON_OAUTH_FAILED = "oauth-failed" as const;
+
 export type AuthNoticeReason =
   | typeof AUTH_REASON_ACCOUNT_DELETED
   | typeof AUTH_REASON_EMAIL_CONFIRM_FAILED
-  | typeof AUTH_REASON_EMAIL_LINK_EXPIRED;
+  | typeof AUTH_REASON_EMAIL_LINK_EXPIRED
+  | typeof AUTH_REASON_OAUTH_FAILED;
 
 const AUTH_REASON_SET = new Set<string>([
   AUTH_REASON_ACCOUNT_DELETED,
   AUTH_REASON_EMAIL_CONFIRM_FAILED,
   AUTH_REASON_EMAIL_LINK_EXPIRED,
+  AUTH_REASON_OAUTH_FAILED,
 ]);
 
 /**
