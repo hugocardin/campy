@@ -1,0 +1,297 @@
+-- Security advisor smoke (#198).
+--
+-- Asserts the four advisor-flagged functions have a locked search_path, that
+-- their trigger / RPC callers still work, that anon cannot EXECUTE
+-- current_user_role_code(), and that guest search / v_campgrounds still load
+-- as anon. Seeds rows inside one transaction, then ROLLBACKs.
+--
+-- Run via: npm run test:sql-smoke  (= sequential *_smoke.sql on the local fixture)
+-- Do not run against the shared/live Supabase project.
+
+BEGIN;
+
+DO $smoke$
+DECLARE
+  v_owner uuid := 'a1980001-0000-4000-8000-000000000001';
+  v_admin uuid := 'a1980001-0000-4000-8000-000000000002';
+  v_park uuid := 'a1980001-0000-4000-8000-000000000010';
+  v_site uuid := 'a1980001-0000-4000-8000-000000000021';
+
+  v_owner_role_id integer;
+  v_admin_role_id integer;
+  v_site_type_id integer;
+  v_pending_id integer;
+  v_confirmed_id integer;
+
+  owner_jwt text;
+  admin_jwt text;
+  anon_jwt text := json_build_object('role', 'anon')::text;
+
+  v_cfg text[];
+  v_role text;
+  v_n bigint;
+  v_match boolean;
+  v_reply text;
+  v_desc text;
+  v_updated timestamptz;
+  v_name text;
+  err_state text;
+  err_msg text;
+BEGIN
+  SELECT ur.id INTO v_owner_role_id FROM public.user_roles AS ur WHERE ur.code = 'owner';
+  SELECT ur.id INTO v_admin_role_id FROM public.user_roles AS ur WHERE ur.code = 'platform_admin';
+  SELECT st.id INTO v_site_type_id FROM public.site_types AS st WHERE st.code = 'RV' LIMIT 1;
+  SELECT bs.id INTO v_pending_id FROM public.booking_statuses AS bs WHERE bs.name = 'pending';
+  SELECT bs.id INTO v_confirmed_id FROM public.booking_statuses AS bs WHERE bs.name = 'confirmed';
+
+  IF v_owner_role_id IS NULL OR v_admin_role_id IS NULL THEN
+    RAISE EXCEPTION 'user_roles missing owner/platform_admin';
+  END IF;
+  IF v_site_type_id IS NULL THEN
+    RAISE EXCEPTION 'site_types missing RV';
+  END IF;
+  IF v_pending_id IS NULL OR v_confirmed_id IS NULL THEN
+    RAISE EXCEPTION 'booking_statuses missing pending/confirmed';
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'RESET SESSION AUTHORIZATION';
+  PERFORM set_config('request.jwt.claims', '', true);
+
+  INSERT INTO auth.users (id, email) VALUES
+    (v_owner, 'security-advisor-smoke-owner@example.com'),
+    (v_admin, 'security-advisor-smoke-admin@example.com')
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO public.profiles (id, role_id, full_name, email) VALUES
+    (v_owner, v_owner_role_id, 'Security Advisor Smoke Owner', 'security-advisor-smoke-owner@example.com'),
+    (v_admin, v_admin_role_id, 'Security Advisor Smoke Admin', 'security-advisor-smoke-admin@example.com')
+  ON CONFLICT (id) DO UPDATE
+    SET role_id = EXCLUDED.role_id,
+        deleted_at = NULL;
+
+  INSERT INTO public.campgrounds (
+    id, owner_id, name, city, province, country, location, active,
+    currency, commission_type_id, commission_value, description
+  ) VALUES (
+    v_park, v_owner, 'Advisor Smoke Park', 'Squamish', 'BC', 'CA',
+    public.ST_SetSRID(public.ST_MakePoint(-123.15, 49.70), 4326)::public.geography,
+    true, 'CAD', 1, 0, 'Advisor smoke park'
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET owner_id = EXCLUDED.owner_id,
+        active = true,
+        description = EXCLUDED.description;
+
+  INSERT INTO public.sites (
+    id, campground_id, name, site_type_id, price_per_night_base,
+    max_guests, driveway_type, max_rig_length
+  ) VALUES (
+    v_site, v_park, 'ADV-1', v_site_type_id, 40, 4, 'BACK_IN', 40
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET price_per_night_base = EXCLUDED.price_per_night_base;
+
+  owner_jwt := json_build_object('sub', v_owner::text, 'role', 'authenticated')::text;
+  admin_jwt := json_build_object('sub', v_admin::text, 'role', 'authenticated')::text;
+
+  -- -------------------------------------------------------------------------
+  -- Locked search_path on the four advisor-flagged functions.
+  -- -------------------------------------------------------------------------
+  SELECT p.proconfig INTO v_cfg
+  FROM pg_proc AS p
+  JOIN pg_namespace AS n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public' AND p.proname = '_campy_booking_status_id';
+  IF v_cfg IS NULL OR NOT EXISTS (
+    SELECT 1 FROM unnest(v_cfg) AS cfg WHERE cfg IN ('search_path=', 'search_path=""')
+  ) THEN
+    RAISE EXCEPTION '_campy_booking_status_id search_path not locked, got %', v_cfg;
+  END IF;
+
+  SELECT p.proconfig INTO v_cfg
+  FROM pg_proc AS p
+  JOIN pg_namespace AS n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public' AND p.proname = 'campground_text_matches';
+  IF v_cfg IS NULL OR NOT EXISTS (
+    SELECT 1 FROM unnest(v_cfg) AS cfg WHERE cfg IN ('search_path=', 'search_path=""')
+  ) THEN
+    RAISE EXCEPTION 'campground_text_matches search_path not locked, got %', v_cfg;
+  END IF;
+
+  SELECT p.proconfig INTO v_cfg
+  FROM pg_proc AS p
+  JOIN pg_namespace AS n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public' AND p.proname = '_campy_normalize_owner_reply';
+  IF v_cfg IS NULL OR NOT EXISTS (
+    SELECT 1 FROM unnest(v_cfg) AS cfg WHERE cfg IN ('search_path=', 'search_path=""')
+  ) THEN
+    RAISE EXCEPTION '_campy_normalize_owner_reply search_path not locked, got %', v_cfg;
+  END IF;
+
+  SELECT p.proconfig INTO v_cfg
+  FROM pg_proc AS p
+  JOIN pg_namespace AS n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public' AND p.proname = 'update_timestamp';
+  IF v_cfg IS NULL OR NOT EXISTS (
+    SELECT 1 FROM unnest(v_cfg) AS cfg WHERE cfg IN ('search_path=', 'search_path=""')
+  ) THEN
+    RAISE EXCEPTION 'update_timestamp search_path not locked, got %', v_cfg;
+  END IF;
+  RAISE NOTICE 'ok four functions have locked search_path';
+
+  -- -------------------------------------------------------------------------
+  -- Callers still work with the locked search_path.
+  -- -------------------------------------------------------------------------
+  IF public._campy_booking_status_id('pending') IS DISTINCT FROM v_pending_id
+     OR public._campy_booking_status_id('confirmed') IS DISTINCT FROM v_confirmed_id THEN
+    RAISE EXCEPTION '_campy_booking_status_id lookup mismatch';
+  END IF;
+
+  v_reply := public._campy_normalize_owner_reply(E'  hello\r\nworld  ');
+  IF v_reply IS DISTINCT FROM E'hello\nworld' THEN
+    RAISE EXCEPTION '_campy_normalize_owner_reply CRLF normalize failed, got %', v_reply;
+  END IF;
+  IF public._campy_normalize_owner_reply(U&'\200B') IS NOT NULL THEN
+    RAISE EXCEPTION '_campy_normalize_owner_reply ZWSP-only must be NULL';
+  END IF;
+
+  PERFORM public.campground_search_prepare();
+  v_match := public.campground_text_matches(
+    'Advisor Smoke Park', 'Squamish', 'BC', 'advisor', 'advisor'
+  );
+  IF v_match IS NOT TRUE THEN
+    RAISE EXCEPTION 'campground_text_matches should match Advisor Smoke Park';
+  END IF;
+  v_match := public.campground_text_matches(
+    'Advisor Smoke Park', 'Squamish', 'BC', 'zzzzzz', 'zzzzzz'
+  );
+  IF v_match IS NOT FALSE THEN
+    RAISE EXCEPTION 'campground_text_matches should miss unrelated query';
+  END IF;
+
+  CREATE TEMP TABLE security_advisor_ts (
+    id integer PRIMARY KEY,
+    updated_at timestamptz NOT NULL
+  ) ON COMMIT DROP;
+  INSERT INTO security_advisor_ts (id, updated_at)
+  VALUES (1, timestamptz '2000-01-01 00:00:00+00');
+  CREATE TRIGGER security_advisor_ts_trg
+    BEFORE UPDATE ON security_advisor_ts
+    FOR EACH ROW
+    EXECUTE FUNCTION public.update_timestamp();
+  UPDATE security_advisor_ts SET id = id WHERE id = 1;
+  SELECT t.updated_at INTO v_updated FROM security_advisor_ts AS t WHERE t.id = 1;
+  IF v_updated IS NULL OR v_updated <= timestamptz '2000-01-01 00:00:00+00' THEN
+    RAISE EXCEPTION 'update_timestamp trigger did not stamp updated_at, got %', v_updated;
+  END IF;
+  RAISE NOTICE 'ok locked helpers still return expected results';
+
+  -- -------------------------------------------------------------------------
+  -- current_user_role_code: anon EXECUTE revoked; authenticated still works.
+  -- -------------------------------------------------------------------------
+  IF has_function_privilege('anon', 'public.current_user_role_code()', 'execute') THEN
+    RAISE EXCEPTION 'anon must not have EXECUTE on current_user_role_code';
+  END IF;
+  IF NOT has_function_privilege(
+       'authenticated', 'public.current_user_role_code()', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'authenticated must keep EXECUTE on current_user_role_code';
+  END IF;
+  IF NOT has_function_privilege(
+       'service_role', 'public.current_user_role_code()', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'service_role must keep EXECUTE on current_user_role_code';
+  END IF;
+
+  EXECUTE 'SET LOCAL ROLE anon';
+  PERFORM set_config('request.jwt.claims', anon_jwt, true);
+  BEGIN
+    PERFORM public.current_user_role_code();
+    RAISE EXCEPTION 'anon current_user_role_code must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'anon current_user_role_code want 42501, got % / %', err_state, err_msg;
+      END IF;
+  END;
+
+  -- Guest catalog still loads without anon EXECUTE on the role helper.
+  SELECT count(*) INTO v_n FROM public.v_campgrounds AS v WHERE v.id = v_park;
+  IF v_n IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'anon v_campgrounds must still return the active smoke park, got %', v_n;
+  END IF;
+
+  SELECT count(*) INTO v_n
+  FROM public.search_campgrounds(
+    q := 'Advisor Smoke',
+    result_limit := 20
+  ) AS s
+  WHERE s.id = v_park;
+  IF v_n IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'anon search_campgrounds text match must still find the smoke park, got %', v_n;
+  END IF;
+  RAISE NOTICE 'ok anon guest reads still work after role-helper revoke';
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  v_role := public.current_user_role_code();
+  IF v_role IS DISTINCT FROM 'owner' THEN
+    RAISE EXCEPTION 'owner current_user_role_code want owner, got %', v_role;
+  END IF;
+
+  SELECT count(*) INTO v_n FROM public.commission_types;
+  IF v_n < 1 THEN
+    RAISE EXCEPTION 'owner must still read commission_types via current_user_role_code RLS';
+  END IF;
+  RAISE NOTICE 'ok authenticated role helper and commission_types RLS';
+
+  -- -------------------------------------------------------------------------
+  -- restrict_campground_updates still calls the helper after the anon revoke.
+  -- SESSION AUTHORIZATION so session_user is not the trusted postgres writer.
+  -- -------------------------------------------------------------------------
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL SESSION AUTHORIZATION authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+
+  UPDATE public.campgrounds
+  SET description = 'Advisor smoke owner edit'
+  WHERE id = v_park;
+  SELECT c.description INTO v_desc FROM public.campgrounds AS c WHERE c.id = v_park;
+  IF v_desc IS DISTINCT FROM 'Advisor smoke owner edit' THEN
+    RAISE EXCEPTION 'owner description update should succeed, got %', v_desc;
+  END IF;
+
+  BEGIN
+    UPDATE public.campgrounds SET active = false WHERE id = v_park;
+    RAISE EXCEPTION 'owner must not change campground active';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg NOT LIKE '%platform_admin%' THEN
+        RAISE EXCEPTION 'owner active change want platform_admin guard, got % / %', err_state, err_msg;
+      END IF;
+  END;
+
+  EXECUTE 'RESET SESSION AUTHORIZATION';
+  EXECUTE 'SET LOCAL SESSION AUTHORIZATION authenticated';
+  PERFORM set_config('request.jwt.claims', admin_jwt, true);
+  UPDATE public.campgrounds
+  SET description = 'Advisor smoke admin edit'
+  WHERE id = v_park;
+  SELECT c.name, c.description INTO v_name, v_desc
+  FROM public.campgrounds AS c WHERE c.id = v_park;
+  IF v_desc IS DISTINCT FROM 'Advisor smoke admin edit' THEN
+    RAISE EXCEPTION 'platform_admin description update should succeed, got % / %', v_name, v_desc;
+  END IF;
+
+  EXECUTE 'RESET SESSION AUTHORIZATION';
+  PERFORM set_config('request.jwt.claims', '', true);
+  RAISE NOTICE 'ok restrict_campground_updates still enforces platform_admin';
+END;
+$smoke$;
+
+ROLLBACK;
