@@ -360,6 +360,21 @@ export function displayStatusForParkOpsBooking(
   return booking.status;
 }
 
+/** Arrivals views keep a same-day confirmed stay badged Confirmed. */
+export function badgeStatusForParkOpsBooking(
+  booking: Pick<
+    ParkOpsBookingListItem,
+    "status" | "holdExpiresAt" | "checkIn" | "checkOut"
+  >,
+  nowMs: number,
+  today: string,
+  arrivalsView: boolean,
+): ParkOpsBookingDisplayStatus {
+  const status = displayStatusForParkOpsBooking(booking, nowMs, today);
+  if (arrivalsView && status === "staying") return "confirmed";
+  return status;
+}
+
 function isArrivalCandidate(
   booking: Pick<ParkOpsBookingListItem, "status" | "holdExpiresAt">,
   nowMs: number,
@@ -400,15 +415,18 @@ function compareIso(a: string, b: string): number {
 function compareTimestamp(
   a: string | null | undefined,
   b: string | null | undefined,
+  direction: "asc" | "desc" = "asc",
 ): number {
   const aMs = a ? Date.parse(a) : Number.NaN;
   const bMs = b ? Date.parse(b) : Number.NaN;
   const aOk = Number.isFinite(aMs);
   const bOk = Number.isFinite(bMs);
   if (!aOk && !bOk) return 0;
+  // Missing timestamps stay last in both directions.
   if (!aOk) return 1;
   if (!bOk) return -1;
-  return aMs - bMs;
+  const cmp = aMs - bMs;
+  return direction === "desc" ? -cmp : cmp;
 }
 
 export function groupParkOpsBookings(
@@ -436,7 +454,7 @@ export function groupParkOpsBookings(
   });
   grouped.past.sort((a, b) => compareIso(b.checkIn, a.checkIn));
   grouped.cancelled.sort((a, b) =>
-    compareTimestamp(b.createdAt, a.createdAt),
+    compareTimestamp(a.createdAt, b.createdAt, "desc"),
   );
 
   return grouped;

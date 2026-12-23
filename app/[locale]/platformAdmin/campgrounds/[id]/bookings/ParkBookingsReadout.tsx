@@ -27,7 +27,7 @@ import {
   PARK_OPS_BOOKING_QUERY_ARRIVALS,
   PARK_OPS_BOOKING_QUERY_SECTION,
   PARK_OPS_BOOKING_SECTIONS,
-  displayStatusForParkOpsBooking,
+  badgeStatusForParkOpsBooking,
   filterParkOpsArrivals,
   groupParkOpsBookings,
   partyPeopleCount,
@@ -194,6 +194,7 @@ function BookingCards({
   nowMs,
   today,
   timeZone,
+  arrivalsView,
   t,
 }: {
   bookings: ParkOpsBookingListItem[];
@@ -202,6 +203,7 @@ function BookingCards({
   nowMs: number;
   today: string;
   timeZone: string;
+  arrivalsView: boolean;
   t: Copy;
 }) {
   if (bookings.length === 0) {
@@ -212,10 +214,11 @@ function BookingCards({
     <>
       <ul className={parkOpsCardListClass}>
         {bookings.map((booking) => {
-          const displayStatus = displayStatusForParkOpsBooking(
+          const displayStatus = badgeStatusForParkOpsBooking(
             booking,
             nowMs,
             today,
+            arrivalsView,
           );
           const lastNight = inclusiveLastNight(booking.checkOut);
           return (
@@ -302,10 +305,11 @@ function BookingCards({
           </TableHeader>
           <TableBody>
             {bookings.map((booking) => {
-              const displayStatus = displayStatusForParkOpsBooking(
+              const displayStatus = badgeStatusForParkOpsBooking(
                 booking,
                 nowMs,
                 today,
+                arrivalsView,
               );
               const lastNight = inclusiveLastNight(booking.checkOut);
               return (
@@ -472,6 +476,7 @@ export default async function ParkBookingsReadout({
             nowMs={nowMs}
             today={today}
             timeZone={timeZone}
+            arrivalsView
             t={t}
           />
         </section>
@@ -492,6 +497,7 @@ export default async function ParkBookingsReadout({
             nowMs={nowMs}
             today={today}
             timeZone={timeZone}
+            arrivalsView={false}
             t={t}
           />
         </section>
@@ -513,6 +519,7 @@ export default async function ParkBookingsReadout({
               nowMs={nowMs}
               today={today}
               timeZone={timeZone}
+              arrivalsView={false}
               t={t}
             />
           </section>

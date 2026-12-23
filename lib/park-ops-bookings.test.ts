@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  badgeStatusForParkOpsBooking,
   childFeeTotalFromSnapshots,
   classifyParkOpsBooking,
   displayStatusForParkOpsBooking,
@@ -237,6 +238,38 @@ describe("groupParkOpsBookings", () => {
       ["2026-12-23T16:00:00Z", "2026-12-23T18:00:00Z"],
     );
   });
+
+  it("sorts cancelled stays newest first and keeps a missing created time last", () => {
+    const grouped = groupParkOpsBookings(
+      [
+        item({
+          id: "55555555-5555-4555-8555-555555555555",
+          status: "cancelled",
+          createdAt: null,
+        }),
+        item({
+          id: "66666666-6666-4666-8666-666666666666",
+          status: "cancelled",
+          createdAt: "2026-12-21T12:00:00Z",
+        }),
+        item({
+          id: "77777777-7777-4777-8777-777777777777",
+          status: "refunded",
+          createdAt: "2026-12-22T12:00:00Z",
+        }),
+      ],
+      Date.parse("2026-12-23T15:00:00Z"),
+      "2026-12-23",
+    );
+    assert.deepEqual(
+      grouped.cancelled.map((row) => row.id),
+      [
+        "77777777-7777-4777-8777-777777777777",
+        "66666666-6666-4666-8666-666666666666",
+        "55555555-5555-4555-8555-555555555555",
+      ],
+    );
+  });
 });
 
 describe("parseParkOpsBookingRow", () => {
@@ -420,6 +453,19 @@ describe("displayStatusForParkOpsBooking", () => {
         "2026-12-23",
       ),
       "staying",
+    );
+  });
+
+  it("keeps a same-day arrival badged confirmed in the arrivals view", () => {
+    const booking = item({ checkIn: "2026-12-23", checkOut: "2026-12-25" });
+    const nowMs = Date.parse("2026-12-23T15:00:00Z");
+    assert.equal(
+      badgeStatusForParkOpsBooking(booking, nowMs, "2026-12-23", false),
+      "staying",
+    );
+    assert.equal(
+      badgeStatusForParkOpsBooking(booking, nowMs, "2026-12-23", true),
+      "confirmed",
     );
   });
 });
