@@ -95,6 +95,43 @@ being duplicated.
 Until those provider credentials exist, the auth page still shows the buttons,
 and starting OAuth returns a provider error.
 
+## CAPTCHA on sign-up (B8 Cloudflare Turnstile)
+
+Sign-up shows a Cloudflare Turnstile widget and passes the token to Supabase
+Auth `signUp` as `options.captchaToken`. Email/password sign-in and Google /
+Facebook OAuth do **not** render the widget and do **not** send a token.
+
+Missing token, a failed widget, or a failed Cloudflare `siteverify` blocks
+account creation with a localized `en` / `fr` error. The sanitized post-auth
+`redirect` is unchanged.
+
+**App env (required for sign-up; never commit real secrets):**
+
+| Name | Where | Notes |
+| --- | --- | --- |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | App host (public) | Widget site key. Unset → sign-up fails closed with a clear error; the challenge is not skipped. |
+| `TURNSTILE_SECRET_KEY` | App host (server only) | Used to `siteverify` the sign-up token before `signUp`. Unset → same fail-closed error. |
+
+**Local / CI test keys** (Cloudflare dummy keys; public; never use in production):
+
+| Purpose | Site key | Secret |
+| --- | --- | --- |
+| Always passes | `1x00000000000000000000AA` | `1x0000000000000000000000000000000AA` |
+| Always fails | `2x00000000000000000000AB` | `2x0000000000000000000000000000000AA` |
+
+Put the always-pass pair in `.env.local` for local sign-up. CI sets the same
+dummy pair so the build still sees a site key. Dummy sitekeys work on
+`localhost`. See
+[Turnstile testing](https://developers.cloudflare.com/turnstile/troubleshooting/testing/).
+
+**Dashboard (a person must finish this):**
+
+1. [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile): create a widget. Copy the site key into `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and the secret into `TURNSTILE_SECRET_KEY`. Allow the production hostname and, for local real keys, `localhost`.
+2. [Authentication → Attack Protection](https://supabase.com/dashboard/project/_/auth/protection) (Bot and Abuse Protection): paste the **same** Turnstile secret. Leave CAPTCHA protection **off** unless sign-in also sends a token — GoTrue applies CAPTCHA to password sign-in as well as sign-up. This app keeps the challenge on the sign-up form only.
+
+Until the app env vars are set, the sign-up form shows the not-configured error
+and account creation is refused.
+
 **Optional cross-device (token hash):** keep the default ConfirmationURL (PKCE)
 unless you need phone/other-browser confirm. If you switch the Confirm signup
 template, `{{ .RedirectTo }}` must already be the full callback URL with a query

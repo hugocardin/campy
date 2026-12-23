@@ -16,6 +16,11 @@ import {
   buildSignUpEmailRedirectTo,
 } from "@/lib/auth-redirect";
 import {
+  buildSignUpAuthOptions,
+  verifySignUpCaptcha,
+  type SignUpCaptchaFailure,
+} from "@/lib/auth-captcha";
+import {
   ActionResult,
   AuthErrorCode,
   DbErrorCode,
@@ -89,11 +94,25 @@ async function readOAuthProviderAvailability(
   }
 }
 
+function captchaFailureError(reason: SignUpCaptchaFailure) {
+  if (reason === "not_configured") {
+    return resultError(AuthErrorCode.AUTH_CAPTCHA_NOT_CONFIGURED);
+  }
+  if (reason === "missing") {
+    return resultError(AuthErrorCode.AUTH_CAPTCHA_REQUIRED);
+  }
+  if (reason === "network") {
+    return resultError(AuthErrorCode.AUTH_NETWORK_ERROR);
+  }
+  return resultError(AuthErrorCode.AUTH_CAPTCHA_FAILED);
+}
+
 export async function authAction(
   mode: AuthMode,
   email: string,
   password: string,
   redirectTo: string = routes.profile(),
+  captchaToken?: string,
 ): Promise<ActionResult<void>> {
   const supabase = await createClient();
   // Sanitize once at this trust boundary; finishAuthenticatedRedirect re-checks.
@@ -134,10 +153,24 @@ export async function authAction(
     );
   }
 
+  // Sign-up only (B8). Missing keys fail closed — never skip the challenge.
+  const captcha = await verifySignUpCaptcha({ token: captchaToken });
+  if (!captcha.ok) {
+    if (captcha.reason === "not_configured") {
+      console.error(
+        "[authAction] signUp CAPTCHA is not configured — set NEXT_PUBLIC_TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY",
+      );
+    }
+    return captchaFailureError(captcha.reason);
+  }
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    ...(emailRedirectTo ? { options: { emailRedirectTo } } : {}),
+    options: buildSignUpAuthOptions({
+      captchaToken: captcha.token,
+      emailRedirectTo,
+    }),
   });
 
   if (error) {

@@ -50,5 +50,8 @@
   "AUTH_INVALID_EMAIL": "Please enter a valid email address.",
   "AUTH_NETWORK_ERROR": "Network error. Please check your connection and try again.",
   "AUTH_UNKNOWN_AUTH_ERROR": "An authentication error occurred. Please try again.",
-  "AUTH_ACCOUNT_DELETED": "This account has been deleted."
+  "AUTH_ACCOUNT_DELETED": "This account has been deleted.",
+  "AUTH_CAPTCHA_REQUIRED": "Complete the CAPTCHA challenge before creating an account.",
+  "AUTH_CAPTCHA_FAILED": "CAPTCHA verification failed. Try the challenge again.",
+  "AUTH_CAPTCHA_NOT_CONFIGURED": "Sign-up is unavailable because CAPTCHA is not configured. Try again later."
 }

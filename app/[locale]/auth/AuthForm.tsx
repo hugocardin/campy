@@ -1,10 +1,11 @@
 "use client";
 
 import { Eye, EyeOff, Loader2 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 
 import { authAction, oauthSignInAction } from "@/app/actions/auth";
+import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -35,15 +36,19 @@ type AuthFormProps = {
   redirectTo: string;
   /** Allow-listed `/auth?reason=` notice (account deleted / email confirm). */
   noticeReason?: AuthNoticeReason;
+  /** Public Turnstile site key; null when `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is unset. */
+  turnstileSiteKey: string | null;
 };
 
 export default function AuthForm({
   redirectTo,
   noticeReason,
+  turnstileSiteKey,
 }: AuthFormProps) {
   const t_auth = useTranslations("auth");
   const tc = useTranslations("common");
   const t_errors = useTranslations("errors");
+  const locale = useLocale();
 
   const [mode, setMode] = useState<AuthMode>(AUTH_MODES.SIGNIN);
   const [email, setEmail] = useState("");
@@ -54,7 +59,19 @@ export default function AuthForm({
   const [isPending, startTransition] = useTransition();
   const [pendingOAuthProvider, setPendingOAuthProvider] =
     useState<OAuthProvider | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetNonce, setCaptchaResetNonce] = useState(0);
   const authBusy = isPending || pendingOAuthProvider !== null;
+
+  const showCaptchaError = (errorCode: string) => {
+    setError(
+      withErrorReference(
+        translateErrorCode(errorCode, t_errors, tc("error")),
+        undefined,
+        (errorId) => tc("errorReference", { errorId }),
+      ),
+    );
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,8 +79,25 @@ export default function AuthForm({
     setError(null);
     setMessage(null);
 
+    if (mode === AUTH_MODES.SIGNUP) {
+      if (!turnstileSiteKey) {
+        showCaptchaError("AUTH_CAPTCHA_NOT_CONFIGURED");
+        return;
+      }
+      if (!captchaToken) {
+        showCaptchaError("AUTH_CAPTCHA_REQUIRED");
+        return;
+      }
+    }
+
     startTransition(async () => {
-      const result = await authAction(mode, email, password, redirectTo);
+      const result = await authAction(
+        mode,
+        email,
+        password,
+        redirectTo,
+        mode === AUTH_MODES.SIGNUP ? captchaToken ?? undefined : undefined,
+      );
 
       if (!result.success) {
         console.log("Auth error:", result);
@@ -74,11 +108,16 @@ export default function AuthForm({
             (errorId) => tc("errorReference", { errorId }),
           ),
         );
+        if (mode === AUTH_MODES.SIGNUP) {
+          setCaptchaToken(null);
+          setCaptchaResetNonce((n) => n + 1);
+        }
         return;
       }
 
       setEmail("");
       setPassword("");
+      setCaptchaToken(null);
 
       if (AUTH_MODES.SIGNUP) {
         setMessage(t_auth("signupSuccess"));
@@ -128,6 +167,8 @@ export default function AuthForm({
     );
     setError(null);
     setMessage(null);
+    setCaptchaToken(null);
+    setCaptchaResetNonce((n) => n + 1);
   };
 
   const isSignin = mode === AUTH_MODES.SIGNIN;
@@ -200,6 +241,30 @@ export default function AuthForm({
                 </button>
               </div>
             </div>
+
+            {!isSignin && (
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  {t_auth("form.captchaLabel")}
+                </p>
+                {turnstileSiteKey ? (
+                  <TurnstileWidget
+                    siteKey={turnstileSiteKey}
+                    language={locale}
+                    resetNonce={captchaResetNonce}
+                    onToken={(token) => {
+                      setCaptchaToken(token);
+                      if (token) setError(null);
+                    }}
+                    onError={() => showCaptchaError("AUTH_CAPTCHA_FAILED")}
+                  />
+                ) : (
+                  <p className="text-sm text-destructive">
+                    {t_errors("AUTH_CAPTCHA_NOT_CONFIGURED")}
+                  </p>
+                )}
+              </div>
+            )}
 
             {noticeReason === AUTH_REASON_ACCOUNT_DELETED && !error && (
               <p className="text-sm text-destructive whitespace-pre-line">
