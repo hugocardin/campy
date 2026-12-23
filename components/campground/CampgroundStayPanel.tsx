@@ -1,5 +1,8 @@
+"use client";
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useEffect } from "react";
 
 type StayLine = {
   label: string;
@@ -17,6 +20,32 @@ type Props = {
   ctaHref: string;
 };
 
+const SITES_SCROLL_OFFSET = 16;
+
+/**
+ * The guest shell scrolls `main#app-main`, but a hash jump also scrolls the
+ * window and tucks the Sites heading under the sticky header. Scroll only main.
+ */
+function scrollMainToSites() {
+  const target = document.getElementById("sites");
+  const main = document.getElementById("app-main");
+  if (!target || !main) return false;
+
+  const top =
+    main.scrollTop +
+    (target.getBoundingClientRect().top - main.getBoundingClientRect().top) -
+    SITES_SCROLL_OFFSET;
+  const reduceMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  main.scrollTo({
+    top: Math.max(0, top),
+    behavior: reduceMotion ? "auto" : "smooth",
+  });
+  if (window.scrollY !== 0) window.scrollTo(0, 0);
+  return true;
+}
+
 /**
  * Sticky desktop stay summary. Party / pet values are read-only URL context;
  * child-age (#162) and pet-fee (#165) inputs stay on search and checkout.
@@ -31,6 +60,11 @@ export default function CampgroundStayPanel({
   ctaLabel,
   ctaHref,
 }: Props) {
+  useEffect(() => {
+    if (window.location.hash !== "#sites") return;
+    scrollMainToSites();
+  }, []);
+
   return (
     <Card className="border-border shadow-sm" data-slot="stay-book-panel">
       <CardHeader className="pb-3">
@@ -64,7 +98,17 @@ export default function CampgroundStayPanel({
         </div>
 
         <Button asChild className="w-full">
-          <a href={ctaHref}>{ctaLabel}</a>
+          <a
+            href={ctaHref}
+            onClick={(event) => {
+              if (ctaHref !== "#sites") return;
+              if (!scrollMainToSites()) return;
+              event.preventDefault();
+              history.replaceState(null, "", ctaHref);
+            }}
+          >
+            {ctaLabel}
+          </a>
         </Button>
       </CardContent>
     </Card>
