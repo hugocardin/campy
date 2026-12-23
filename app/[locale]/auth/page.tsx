@@ -1,5 +1,6 @@
 import { redirect } from "@/i18n/navigation";
 import { parseAuthReason } from "@/lib/auth-reason";
+import { readTurnstileSiteKey } from "@/lib/auth-captcha";
 import { toSafeInternalHref } from "@/lib/safe-internal-href";
 import { createClient } from "@/lib/supabase/server";
 import { routes } from "@/lib/routes";
@@ -34,5 +35,11 @@ export default async function AuthPage({
     return redirect({ href: redirectTo, locale });
   }
 
-  return <AuthForm redirectTo={redirectTo} noticeReason={noticeReason} />;
+  return (
+    <AuthForm
+      redirectTo={redirectTo}
+      noticeReason={noticeReason}
+      turnstileSiteKey={readTurnstileSiteKey()}
+    />
+  );
 }

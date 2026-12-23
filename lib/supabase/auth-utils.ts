@@ -24,6 +24,16 @@ export function mapAuthError(error: AuthError): AuthErrorCodeType {
     return AuthErrorCode.AUTH_WEAK_PASSWORD;
   }
 
+  // Before the email-confirm "verify" match: GoTrue CAPTCHA copy mentions
+  // verification and would otherwise look like an unconfirmed email.
+  if (
+    code === "captcha_failed" ||
+    message.includes("captcha") ||
+    message.includes("captcha_token")
+  ) {
+    return AuthErrorCode.AUTH_CAPTCHA_FAILED;
+  }
+
   if (message.includes("confirmed") || message.includes("verify")) {
     return AuthErrorCode.AUTH_EMAIL_NOT_CONFIRMED;
   }
