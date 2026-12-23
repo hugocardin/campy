@@ -2,19 +2,28 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+export type SignedInProfileLiveStatus = "live" | "deleted" | "error";
+
 /**
- * True when the signed-in user has `profiles.deleted_at` set.
- * Missing rows and read errors are treated as not deleted so a transient
- * profile miss does not lock a live guest out of sign-in; write RPCs still
- * refuse soft-deleted callers via `_campy_caller_is_live()`.
+ * Live-profile gate after a session is issued.
+ * Lookup errors fail closed so a transient read cannot skip the soft-delete check.
  */
-export async function signedInProfileIsSoftDeleted(
+export async function signedInProfileLiveStatus(
   supabase: SupabaseClient,
-): Promise<boolean> {
+): Promise<SignedInProfileLiveStatus> {
   const {
     data: { user },
+    error: userError,
   } = await supabase.auth.getUser();
-  if (!user) return false;
+  if (userError || !user) {
+    if (userError) {
+      console.error("[auth] getUser failed before live-profile check", {
+        message: userError.message,
+        status: userError.status,
+      });
+    }
+    return "error";
+  }
 
   const { data, error } = await supabase
     .from("profiles")
@@ -27,19 +36,19 @@ export async function signedInProfileIsSoftDeleted(
       message: error.message,
       code: error.code,
     });
-    return false;
+    return "error";
   }
 
-  return data?.deleted_at != null;
+  return data?.deleted_at != null ? "deleted" : "live";
 }
 
-/** Clear a soft-deleted session on this device. */
+/** Clear a session on this device after a deleted or failed live-profile check. */
 export async function signOutSoftDeletedSession(
   supabase: SupabaseClient,
 ): Promise<void> {
   const { error } = await supabase.auth.signOut({ scope: "local" });
   if (error) {
-    console.error("[auth] signOut after soft-delete failed", {
+    console.error("[auth] signOut after live-profile check failed", {
       message: error.message,
       status: error.status,
     });

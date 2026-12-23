@@ -23,41 +23,55 @@ export function isOAuthCallbackFlow(
   return (value ?? "").trim().toLowerCase() === AUTH_CALLBACK_FLOW_OAUTH;
 }
 
+function expectedSupabaseOrigin(
+  supabaseUrl: string | null | undefined = process.env.NEXT_PUBLIC_SUPABASE_URL,
+): string | null {
+  if (typeof supabaseUrl !== "string" || supabaseUrl.trim().length === 0) {
+    return null;
+  }
+  try {
+    const url = new URL(supabaseUrl);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Browser redirect after `signInWithOAuth`. Only http(s) authorize URLs —
- * never javascript: or a relative path.
+ * Browser redirect after `signInWithOAuth`. Must be this project's
+ * `/auth/v1/authorize` URL — not an arbitrary http(s) target.
  */
-export function isSafeOAuthAuthorizeUrl(value: string | null | undefined): boolean {
+export function isSafeOAuthAuthorizeUrl(
+  value: string | null | undefined,
+  supabaseUrl: string | null | undefined = process.env.NEXT_PUBLIC_SUPABASE_URL,
+): boolean {
   if (typeof value !== "string" || value.length === 0) return false;
+  const expectedOrigin = expectedSupabaseOrigin(supabaseUrl);
+  if (!expectedOrigin) return false;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
+    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+    if (url.origin !== expectedOrigin) return false;
+    return url.pathname.startsWith("/auth/v1/authorize");
   } catch {
     return false;
   }
 }
 
-export type OAuthAuthorizeProbe = "redirect" | "provider-disabled" | "failed";
+export type OAuthProviderAvailability = "enabled" | "disabled" | "error";
 
 /**
- * Classify a GoTrue `/authorize` probe. A 3xx means the provider start URL is
- * live. `validation_failed` / "provider is not enabled" stays on the auth page
- * instead of sending the guest to raw JSON.
+ * Read GoTrue `/auth/v1/settings` (`external[provider] === true`).
+ * Read-only: does not create an `auth.flow_state` row.
  */
-export function classifyOAuthAuthorizeProbe(input: {
-  status: number;
-  errorCode?: string | null;
-  message?: string | null;
-}): OAuthAuthorizeProbe {
-  if (input.status >= 300 && input.status < 400) return "redirect";
-  const code = (input.errorCode ?? "").trim().toLowerCase();
-  const message = (input.message ?? "").trim().toLowerCase();
-  if (
-    code === "validation_failed" ||
-    message.includes("provider is not enabled") ||
-    message.includes("unsupported provider")
-  ) {
-    return "provider-disabled";
+export function classifyOAuthProviderAvailability(input: {
+  ok: boolean;
+  external?: Record<string, unknown> | null;
+  provider: OAuthProvider;
+}): OAuthProviderAvailability {
+  if (!input.ok || !input.external || typeof input.external !== "object") {
+    return "error";
   }
-  return "failed";
+  return input.external[input.provider] === true ? "enabled" : "disabled";
 }

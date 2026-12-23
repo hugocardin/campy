@@ -52,9 +52,13 @@ export default function AuthForm({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [pendingOAuthProvider, setPendingOAuthProvider] =
+    useState<OAuthProvider | null>(null);
+  const authBusy = isPending || pendingOAuthProvider !== null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authBusy) return;
     setError(null);
     setMessage(null);
 
@@ -83,26 +87,39 @@ export default function AuthForm({
   };
 
   const handleOAuth = (provider: OAuthProvider) => {
+    if (authBusy) return;
     setError(null);
     setMessage(null);
-    startTransition(async () => {
-      const result = await oauthSignInAction(provider, redirectTo);
-      if (!result.success) {
-        setError(
-          withErrorReference(
-            translateErrorCode(result.errorCode, t_errors, tc("error"), result.details),
-            result.details,
-            (errorId) => tc("errorReference", { errorId }),
-          ),
-        );
-        return;
-      }
-      if (!isSafeOAuthAuthorizeUrl(result.data.url)) {
+    setPendingOAuthProvider(provider);
+    void oauthSignInAction(provider, redirectTo)
+      .then((result) => {
+        if (!result.success) {
+          setPendingOAuthProvider(null);
+          setError(
+            withErrorReference(
+              translateErrorCode(
+                result.errorCode,
+                t_errors,
+                tc("error"),
+                result.details,
+              ),
+              result.details,
+              (errorId) => tc("errorReference", { errorId }),
+            ),
+          );
+          return;
+        }
+        if (!isSafeOAuthAuthorizeUrl(result.data.url)) {
+          setPendingOAuthProvider(null);
+          setError(t_errors("AUTH_UNKNOWN_AUTH_ERROR"));
+          return;
+        }
+        window.location.assign(result.data.url);
+      })
+      .catch(() => {
+        setPendingOAuthProvider(null);
         setError(t_errors("AUTH_UNKNOWN_AUTH_ERROR"));
-        return;
-      }
-      window.location.assign(result.data.url);
-    });
+      });
   };
 
   const toggleMode = () => {
@@ -154,6 +171,7 @@ export default function AuthForm({
                 placeholder={t_auth("form.emailPlaceholder")}
                 required
                 autoComplete="email"
+                disabled={authBusy}
               />
             </div>
 
@@ -170,11 +188,13 @@ export default function AuthForm({
                   required
                   minLength={8}
                   autoComplete={isSignin ? "current-password" : "new-password"}
+                  disabled={authBusy}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  disabled={authBusy}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground disabled:opacity-50"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -210,7 +230,7 @@ export default function AuthForm({
               </p>
             )}
 
-            <Button type="submit" disabled={isPending} className="w-full">
+            <Button type="submit" disabled={authBusy} className="w-full">
               {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {isPending ? tc("processing") : submitText}
             </Button>
@@ -219,7 +239,8 @@ export default function AuthForm({
               <button
                 type="button"
                 onClick={toggleMode}
-                className="text-primary hover:underline font-medium"
+                disabled={authBusy}
+                className="text-primary hover:underline font-medium disabled:opacity-50"
               >
                 {switchText}
               </button>
@@ -243,13 +264,18 @@ export default function AuthForm({
                 key={provider}
                 type="button"
                 variant="outline"
-                disabled={isPending}
+                disabled={authBusy}
                 className="w-full"
                 onClick={() => handleOAuth(provider)}
               >
-                {provider === "google"
-                  ? t_auth("oauth.continueGoogle")
-                  : t_auth("oauth.continueFacebook")}
+                {pendingOAuthProvider === provider && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
+                {pendingOAuthProvider === provider
+                  ? tc("processing")
+                  : provider === "google"
+                    ? t_auth("oauth.continueGoogle")
+                    : t_auth("oauth.continueFacebook")}
               </Button>
             ))}
           </div>

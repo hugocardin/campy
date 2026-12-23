@@ -2,13 +2,14 @@
 
 import { redirect } from "@/i18n/navigation";
 import {
-  signedInProfileIsSoftDeleted,
+  signedInProfileLiveStatus,
   signOutSoftDeletedSession,
 } from "@/lib/auth-live-session";
 import {
-  classifyOAuthAuthorizeProbe,
+  classifyOAuthProviderAvailability,
   isSafeOAuthAuthorizeUrl,
   parseOAuthProvider,
+  type OAuthProvider,
 } from "@/lib/auth-oauth";
 import {
   buildAuthCallbackRedirectTo,
@@ -44,11 +45,48 @@ async function finishAuthenticatedRedirect(redirectTo: string): Promise<never> {
 
 async function refuseSoftDeletedSession(): Promise<ActionResult<void>> {
   const supabase = await createClient();
-  if (!(await signedInProfileIsSoftDeleted(supabase))) {
+  const liveStatus = await signedInProfileLiveStatus(supabase);
+  if (liveStatus === "live") {
     return resultSuccess();
   }
   await signOutSoftDeletedSession(supabase);
-  return resultError(DbErrorCode.DB_ACCOUNT_DELETED);
+  if (liveStatus === "deleted") {
+    return resultError(DbErrorCode.DB_ACCOUNT_DELETED);
+  }
+  return resultError(AuthErrorCode.AUTH_NETWORK_ERROR);
+}
+
+async function readOAuthProviderAvailability(
+  provider: OAuthProvider,
+): Promise<ReturnType<typeof classifyOAuthProviderAvailability>> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
+  if (!supabaseUrl || !anonKey) return "error";
+
+  try {
+    const settingsUrl = new URL("/auth/v1/settings", supabaseUrl);
+    const response = await fetch(settingsUrl, {
+      method: "GET",
+      headers: { apikey: anonKey },
+      cache: "no-store",
+    });
+    let external: Record<string, unknown> | null = null;
+    if (response.ok) {
+      const body = (await response.json()) as { external?: Record<string, unknown> };
+      external = body.external ?? null;
+    }
+    return classifyOAuthProviderAvailability({
+      ok: response.ok,
+      external,
+      provider,
+    });
+  } catch (err) {
+    console.error("[oauthSignInAction] settings lookup failed", {
+      provider,
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return "error";
+  }
 }
 
 export async function authAction(
@@ -149,6 +187,15 @@ export async function oauthSignInAction(
     return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
   }
 
+  const availability = await readOAuthProviderAvailability(provider);
+  if (availability === "error") {
+    return resultError(AuthErrorCode.AUTH_NETWORK_ERROR);
+  }
+  if (availability === "disabled") {
+    console.error("[oauthSignInAction] provider is not enabled", { provider });
+    return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
+  }
+
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
     options: {
@@ -163,50 +210,6 @@ export async function oauthSignInAction(
 
   if (!isSafeOAuthAuthorizeUrl(data.url)) {
     return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
-  }
-
-  // Stay on Campy when the provider is disabled: GoTrue otherwise returns raw
-  // JSON on /authorize and the guest has no way back.
-  try {
-    const probe = await fetch(data.url, {
-      method: "GET",
-      redirect: "manual",
-      cache: "no-store",
-    });
-    let errorCode: string | null = probe.headers.get("x-sb-error-code");
-    let message: string | null = null;
-    if (probe.status >= 400) {
-      try {
-        const body = (await probe.json()) as {
-          error_code?: string;
-          msg?: string;
-          message?: string;
-        };
-        errorCode = body.error_code ?? errorCode;
-        message = body.msg ?? body.message ?? null;
-      } catch {
-        // Keep header error code when the body is not JSON.
-      }
-    }
-    const classified = classifyOAuthAuthorizeProbe({
-      status: probe.status,
-      errorCode,
-      message,
-    });
-    if (classified !== "redirect") {
-      console.error("[oauthSignInAction] authorize probe failed", {
-        provider,
-        status: probe.status,
-        classified,
-      });
-      return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
-    }
-  } catch (err) {
-    console.error("[oauthSignInAction] authorize probe error", {
-      provider,
-      message: err instanceof Error ? err.message : String(err),
-    });
-    return resultError(AuthErrorCode.AUTH_NETWORK_ERROR);
   }
 
   return resultSuccess({ url: data.url });

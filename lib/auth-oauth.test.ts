@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   AUTH_CALLBACK_FLOW_OAUTH,
-  classifyOAuthAuthorizeProbe,
+  classifyOAuthProviderAvailability,
   isOAuthCallbackFlow,
   isSafeOAuthAuthorizeUrl,
   parseOAuthProvider,
 } from "./auth-oauth";
+
+const PROJECT = "https://example.supabase.co";
 
 describe("parseOAuthProvider", () => {
   it("allows google and facebook only", () => {
@@ -29,30 +31,60 @@ describe("isOAuthCallbackFlow", () => {
 });
 
 describe("isSafeOAuthAuthorizeUrl", () => {
-  it("allows http(s) authorize URLs only", () => {
+  it("requires this project's /auth/v1/authorize URL", () => {
     assert.equal(
       isSafeOAuthAuthorizeUrl(
         "https://example.supabase.co/auth/v1/authorize?provider=google",
+        PROJECT,
       ),
       true,
     );
-    assert.equal(isSafeOAuthAuthorizeUrl("javascript:alert(1)"), false);
-    assert.equal(isSafeOAuthAuthorizeUrl("/auth"), false);
-    assert.equal(isSafeOAuthAuthorizeUrl(""), false);
+    assert.equal(
+      isSafeOAuthAuthorizeUrl("https://evil.example/auth/v1/authorize", PROJECT),
+      false,
+    );
+    assert.equal(
+      isSafeOAuthAuthorizeUrl("https://example.supabase.co/auth/v1/token", PROJECT),
+      false,
+    );
+    assert.equal(isSafeOAuthAuthorizeUrl("javascript:alert(1)", PROJECT), false);
+    assert.equal(isSafeOAuthAuthorizeUrl("/auth", PROJECT), false);
+    assert.equal(isSafeOAuthAuthorizeUrl("", PROJECT), false);
+    assert.equal(
+      isSafeOAuthAuthorizeUrl(
+        "https://example.supabase.co/auth/v1/authorize?provider=google",
+        "",
+      ),
+      false,
+    );
   });
 });
 
-describe("classifyOAuthAuthorizeProbe", () => {
-  it("treats provider redirects as success and disabled providers as blocked", () => {
-    assert.equal(classifyOAuthAuthorizeProbe({ status: 302 }), "redirect");
+describe("classifyOAuthProviderAvailability", () => {
+  it("reads external provider flags from GoTrue settings", () => {
     assert.equal(
-      classifyOAuthAuthorizeProbe({
-        status: 400,
-        errorCode: "validation_failed",
-        message: "Unsupported provider: provider is not enabled",
+      classifyOAuthProviderAvailability({
+        ok: true,
+        external: { google: true, facebook: false },
+        provider: "google",
       }),
-      "provider-disabled",
+      "enabled",
     );
-    assert.equal(classifyOAuthAuthorizeProbe({ status: 500 }), "failed");
+    assert.equal(
+      classifyOAuthProviderAvailability({
+        ok: true,
+        external: { google: true, facebook: false },
+        provider: "facebook",
+      }),
+      "disabled",
+    );
+    assert.equal(
+      classifyOAuthProviderAvailability({
+        ok: false,
+        external: { google: true },
+        provider: "google",
+      }),
+      "error",
+    );
   });
 });

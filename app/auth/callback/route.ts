@@ -6,11 +6,16 @@ import {
   parseEmailConfirmOtpType,
   resolveAuthCallbackLocale,
 } from "@/lib/auth-callback";
-import { AUTH_REASON_ACCOUNT_DELETED } from "@/lib/auth-reason";
 import {
-  signedInProfileIsSoftDeleted,
+  AUTH_REASON_ACCOUNT_DELETED,
+  AUTH_REASON_EMAIL_CONFIRM_FAILED,
+  AUTH_REASON_OAUTH_FAILED,
+} from "@/lib/auth-reason";
+import {
+  signedInProfileLiveStatus,
   signOutSoftDeletedSession,
 } from "@/lib/auth-live-session";
+import { isOAuthCallbackFlow } from "@/lib/auth-oauth";
 import { routing } from "@/i18n/routing";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse, type NextRequest } from "next/server";
@@ -62,7 +67,8 @@ export async function GET(request: NextRequest) {
   const supabase = await createClient();
 
   async function finishAuthenticatedSession() {
-    if (await signedInProfileIsSoftDeleted(supabase)) {
+    const liveStatus = await signedInProfileLiveStatus(supabase);
+    if (liveStatus === "deleted") {
       await signOutSoftDeletedSession(supabase);
       return redirectWithLocale(
         buildAuthCallbackFallbackHref({
@@ -74,8 +80,25 @@ export async function GET(request: NextRequest) {
         locale,
       );
     }
+    if (liveStatus === "error") {
+      await signOutSoftDeletedSession(supabase);
+      return redirectWithLocale(
+        buildAuthCallbackFallbackHref({
+          origin,
+          locale,
+          redirectCandidate,
+          reason: isOAuthCallbackFlow(flow)
+            ? AUTH_REASON_OAUTH_FAILED
+            : AUTH_REASON_EMAIL_CONFIRM_FAILED,
+        }),
+        locale,
+      );
+    }
     return redirectWithLocale(new URL(successPath, origin), locale);
   }
+
+  let sessionErrorCode: string | null = null;
+  let sessionError: string | null = null;
 
   if (tokenHash && otpType) {
     const { error } = await supabase.auth.verifyOtp({
@@ -85,6 +108,8 @@ export async function GET(request: NextRequest) {
     if (!error) {
       return finishAuthenticatedSession();
     }
+    sessionErrorCode = error.code ?? null;
+    sessionError = error.message ?? null;
     console.error("[auth/callback] verifyOtp failed", {
       message: error.message,
       status: error.status,
@@ -102,6 +127,8 @@ export async function GET(request: NextRequest) {
     if (!error) {
       return finishAuthenticatedSession();
     }
+    sessionErrorCode = error.code ?? null;
+    sessionError = error.message ?? null;
     console.error("[auth/callback] exchangeCodeForSession failed", {
       message: error.message,
       status: error.status,
@@ -118,8 +145,8 @@ export async function GET(request: NextRequest) {
   }
 
   const reason = authCallbackFailureReason({
-    errorCode: goTrueErrorCode,
-    error: goTrueError,
+    errorCode: goTrueErrorCode ?? sessionErrorCode,
+    error: goTrueError ?? sessionError,
     flow,
   });
   return redirectWithLocale(
