@@ -122,6 +122,31 @@ describe("mergeThreadMessages", () => {
       id: second.id,
     });
   });
+
+  it("orders timestamps by instant, including fractional seconds", () => {
+    const earlier = parseMessageThreadMessage({
+      id: messageId,
+      thread_id: threadId,
+      sender_user_id: guestId,
+      sender_is_guest: true,
+      body: "Hello",
+      created_at: "2026-12-23T20:00:00Z",
+    });
+    const later = parseMessageThreadMessage({
+      id: "66666666-6666-4666-8666-666666666666",
+      thread_id: threadId,
+      sender_user_id: guestId,
+      sender_is_guest: false,
+      body: "Hi",
+      created_at: "2026-12-23T20:00:00.123456+00:00",
+    });
+    assert.ok(earlier && later);
+    const merged = mergeThreadMessages([later], [earlier]);
+    assert.deepEqual(
+      merged.map((row) => row.id),
+      [earlier.id, later.id],
+    );
+  });
 });
 
 describe("guestComposeHref", () => {

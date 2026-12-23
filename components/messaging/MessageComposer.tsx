@@ -10,6 +10,7 @@ import { useState, useTransition, type FormEvent } from "react";
 type Props = {
   submitLabel: string;
   pendingLabel: string;
+  placeholder?: string;
   disabled?: boolean;
   onSubmit: (body: string) => Promise<{ ok: true } | { ok: false; error: string }>;
 };
@@ -17,6 +18,7 @@ type Props = {
 export default function MessageComposer({
   submitLabel,
   pendingLabel,
+  placeholder,
   disabled = false,
   onSubmit,
 }: Props) {
@@ -51,7 +53,7 @@ export default function MessageComposer({
           rows={4}
           required
           disabled={disabled || pending}
-          placeholder={t("composerPlaceholder")}
+          placeholder={placeholder ?? t("composerPlaceholder")}
           className="min-h-24 resize-y"
         />
         <p className="text-xs text-muted-foreground">

@@ -1,6 +1,7 @@
 {
   "composerLabel": "Message",
   "composerPlaceholder": "Write a message to the campground…",
+  "composerReplyPlaceholder": "Write a reply to the guest…",
   "composerHint": "Up to {max, number} characters.",
   "sendCta": "Send",
   "startCta": "Start conversation",
@@ -18,6 +19,9 @@
   "composeParkHint": "Send a message to {name}. The park team will reply here.",
   "composeBookingHint": "Send a message to {name} about this booking.",
   "composeBookingPicker": "Or message about a booking at this park",
+  "composeOtherBookings": "Message about a different booking at this park",
+  "composeSelectedBooking": "Selected",
+  "composeParkThreadLink": "Message the campground without a booking",
   "messageParkCta": "Message campground",
   "messageBookingCta": "Message about this booking",
 

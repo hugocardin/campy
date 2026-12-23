@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS public.message_threads (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   campground_id uuid NOT NULL REFERENCES public.campgrounds (id) ON DELETE RESTRICT,
   guest_user_id uuid NOT NULL REFERENCES public.profiles (id) ON DELETE RESTRICT,
-  booking_id uuid REFERENCES public.bookings (id) ON DELETE SET NULL,
+  booking_id uuid REFERENCES public.bookings (id) ON DELETE RESTRICT,
   last_message_at timestamptz,
   last_sender_user_id uuid REFERENCES public.profiles (id) ON DELETE SET NULL,
   last_message_preview text,
@@ -34,6 +34,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS message_threads_guest_park_unlinked_uidx
 CREATE UNIQUE INDEX IF NOT EXISTS message_threads_booking_uidx
   ON public.message_threads (booking_id)
   WHERE booking_id IS NOT NULL;
+
+-- Bookings are not hard-deleted in normal operation. RESTRICT avoids
+-- ON DELETE SET NULL colliding with the unlinked-thread unique index.
+ALTER TABLE public.message_threads
+  DROP CONSTRAINT IF EXISTS message_threads_booking_id_fkey;
+ALTER TABLE public.message_threads
+  ADD CONSTRAINT message_threads_booking_id_fkey
+  FOREIGN KEY (booking_id) REFERENCES public.bookings (id) ON DELETE RESTRICT;
 
 CREATE INDEX IF NOT EXISTS message_threads_guest_last_idx
   ON public.message_threads (guest_user_id, last_message_at DESC NULLS LAST, id DESC);
@@ -171,21 +179,33 @@ DECLARE
   v_preview text;
 BEGIN
   v_preview := left(NEW.body, 140);
+  -- Advance preview only. A slower insert with an earlier created_at must not
+  -- roll last_message_* or read receipts backwards.
   UPDATE public.message_threads AS t
   SET
     last_message_at = NEW.created_at,
     last_sender_user_id = NEW.sender_user_id,
     last_message_preview = v_preview,
-    updated_at = NEW.created_at,
+    updated_at = GREATEST(t.updated_at, NEW.created_at),
     guest_last_read_at = CASE
-      WHEN NEW.sender_user_id = t.guest_user_id THEN NEW.created_at
+      WHEN NEW.sender_user_id = t.guest_user_id THEN GREATEST(
+        COALESCE(t.guest_last_read_at, '-infinity'::timestamptz),
+        NEW.created_at
+      )
       ELSE t.guest_last_read_at
     END,
     park_last_read_at = CASE
-      WHEN NEW.sender_user_id IS DISTINCT FROM t.guest_user_id THEN NEW.created_at
+      WHEN NEW.sender_user_id IS DISTINCT FROM t.guest_user_id THEN GREATEST(
+        COALESCE(t.park_last_read_at, '-infinity'::timestamptz),
+        NEW.created_at
+      )
       ELSE t.park_last_read_at
     END
-  WHERE t.id = NEW.thread_id;
+  WHERE t.id = NEW.thread_id
+    AND (
+      t.last_message_at IS NULL
+      OR NEW.created_at >= t.last_message_at
+    );
   RETURN NEW;
 END;
 $$;
@@ -302,6 +322,11 @@ BEGIN
       USING ERRCODE = 'P0001';
   END IF;
 
+  PERFORM 1
+  FROM public.message_threads
+  WHERE id = v_thread
+  FOR UPDATE;
+
   INSERT INTO public.messages (thread_id, sender_user_id, body)
   VALUES (v_thread, v_uid, v_body);
 
@@ -345,6 +370,11 @@ BEGIN
 
   v_body := public._campy_normalize_message_body(p_body);
 
+  PERFORM 1
+  FROM public.message_threads
+  WHERE id = p_thread_id
+  FOR UPDATE;
+
   INSERT INTO public.messages (thread_id, sender_user_id, body)
   VALUES (p_thread_id, v_uid, v_body)
   RETURNING id INTO v_message;
@@ -363,7 +393,12 @@ COMMENT ON FUNCTION public.post_message(uuid, text) IS
 -- ---------------------------------------------------------------------------
 -- mark_message_thread_read
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.mark_message_thread_read(p_thread_id uuid)
+DROP FUNCTION IF EXISTS public.mark_message_thread_read(uuid);
+
+CREATE OR REPLACE FUNCTION public.mark_message_thread_read(
+  p_thread_id uuid,
+  p_read_up_to timestamptz DEFAULT NULL
+)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -373,14 +408,16 @@ DECLARE
   v_uid uuid := (SELECT auth.uid());
   v_guest uuid;
   v_park uuid;
+  v_last timestamptz;
+  v_up_to timestamptz;
 BEGIN
   IF v_uid IS NULL OR NOT public._campy_caller_is_live() THEN
     RAISE EXCEPTION 'messaging requires a live session'
       USING ERRCODE = '42501';
   END IF;
 
-  SELECT t.guest_user_id, t.campground_id
-    INTO v_guest, v_park
+  SELECT t.guest_user_id, t.campground_id, t.last_message_at
+    INTO v_guest, v_park, v_last
   FROM public.message_threads AS t
   WHERE t.id = p_thread_id;
 
@@ -389,9 +426,19 @@ BEGIN
       USING ERRCODE = 'P0002';
   END IF;
 
+  -- Cap at messages the viewer actually rendered. A later arrival stays unread.
+  v_up_to := LEAST(
+    COALESCE(p_read_up_to, v_last, clock_timestamp()),
+    COALESCE(v_last, clock_timestamp()),
+    clock_timestamp()
+  );
+
   IF v_guest = v_uid THEN
     UPDATE public.message_threads
-    SET guest_last_read_at = clock_timestamp(),
+    SET guest_last_read_at = GREATEST(
+          COALESCE(guest_last_read_at, '-infinity'::timestamptz),
+          v_up_to
+        ),
         updated_at = clock_timestamp()
     WHERE id = p_thread_id;
     RETURN;
@@ -399,7 +446,10 @@ BEGIN
 
   IF public.can_manage_campground(v_park) THEN
     UPDATE public.message_threads
-    SET park_last_read_at = clock_timestamp(),
+    SET park_last_read_at = GREATEST(
+          COALESCE(park_last_read_at, '-infinity'::timestamptz),
+          v_up_to
+        ),
         updated_at = clock_timestamp()
     WHERE id = p_thread_id;
     RETURN;
@@ -410,12 +460,12 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.mark_message_thread_read(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.mark_message_thread_read(uuid) FROM anon;
-GRANT EXECUTE ON FUNCTION public.mark_message_thread_read(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.mark_message_thread_read(uuid, timestamptz) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.mark_message_thread_read(uuid, timestamptz) FROM anon;
+GRANT EXECUTE ON FUNCTION public.mark_message_thread_read(uuid, timestamptz) TO authenticated;
 
-COMMENT ON FUNCTION public.mark_message_thread_read(uuid) IS
-  'Mark a thread read for the guest or the park side (#191).';
+COMMENT ON FUNCTION public.mark_message_thread_read(uuid, timestamptz) IS
+  'Mark a thread read for the guest or the park side, up to a rendered message (#191).';
 
 -- ---------------------------------------------------------------------------
 -- Listing RPCs (display names; profiles stay own-row SELECT)

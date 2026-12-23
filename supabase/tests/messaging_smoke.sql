@@ -348,6 +348,18 @@ BEGIN
     RAISE EXCEPTION 'guest unread after park reply want true, got %', v_unread;
   END IF;
 
+  -- Marking only up to an earlier timestamp must leave the newer reply unread.
+  PERFORM public.mark_message_thread_read(
+    v_thread,
+    clock_timestamp() - interval '1 hour'
+  );
+  SELECT t.unread INTO v_unread
+  FROM public.list_my_message_threads() AS t
+  WHERE t.id = v_thread;
+  IF v_unread IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'guest unread after partial mark want true, got %', v_unread;
+  END IF;
+
   PERFORM public.mark_message_thread_read(v_thread);
   SELECT t.unread INTO v_unread
   FROM public.list_my_message_threads() AS t

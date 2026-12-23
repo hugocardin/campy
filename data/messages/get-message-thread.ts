@@ -12,7 +12,10 @@ import {
   resultError,
   resultSuccess,
 } from "@/lib/errors";
-import { handleUnexpectedError } from "@/lib/supabase/db-utils";
+import {
+  handleUnexpectedError,
+  mapPostgrestError,
+} from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 
 export type MessageThreadView = {
@@ -29,7 +32,7 @@ export async function getMessageThread(
       p_thread_id: threadId,
     });
     if (headerResult.error) {
-      return handleUnexpectedError(headerResult.error);
+      return mapPostgrestError(headerResult.error);
     }
     const headerRows = Array.isArray(headerResult.data) ? headerResult.data : [];
     const header = parseMessageThreadHeader(headerRows[0]);
@@ -43,7 +46,7 @@ export async function getMessageThread(
       p_after_id: null,
     });
     if (messagesResult.error) {
-      return handleUnexpectedError(messagesResult.error);
+      return mapPostgrestError(messagesResult.error);
     }
     const rawMessages = Array.isArray(messagesResult.data)
       ? messagesResult.data
@@ -78,7 +81,7 @@ export async function listMessageThreadMessagesAfter(
       p_after_id: afterId,
     });
     if (error) {
-      return handleUnexpectedError(error);
+      return mapPostgrestError(error);
     }
     const rawMessages = Array.isArray(data) ? data : [];
     const messages: MessageThreadMessage[] = [];

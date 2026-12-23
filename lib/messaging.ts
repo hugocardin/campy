@@ -209,8 +209,15 @@ export function mergeThreadMessages(
     next.push(row);
   }
   next.sort((a, b) => {
-    if (a.createdAt === b.createdAt) return a.id.localeCompare(b.id);
-    return a.createdAt.localeCompare(b.createdAt);
+    const aMs = Date.parse(a.createdAt);
+    const bMs = Date.parse(b.createdAt);
+    if (Number.isFinite(aMs) && Number.isFinite(bMs) && aMs !== bMs) {
+      return aMs - bMs;
+    }
+    if (a.createdAt !== b.createdAt) {
+      return a.createdAt < b.createdAt ? -1 : 1;
+    }
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
   return next;
 }

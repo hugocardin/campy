@@ -36,8 +36,10 @@ export default async function ProfileMessageComposePage({
   if (!campgroundId || !isUuid(campgroundId)) {
     notFound();
   }
-  const bookingId =
-    bookingIdRaw && isUuid(bookingIdRaw) ? bookingIdRaw : null;
+  if (bookingIdRaw && !isUuid(bookingIdRaw)) {
+    notFound();
+  }
+  const bookingId = bookingIdRaw && isUuid(bookingIdRaw) ? bookingIdRaw : null;
 
   const campground = await getCampgroundById(campgroundId);
   const bookingsResult = await listMyBookings(user.id);

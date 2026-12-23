@@ -46,6 +46,13 @@ describe("messaging SQL (issue 191 slice 1)", () => {
     assert.match(smoke, /ROLLBACK/);
   });
 
+  it("marks a thread read only up to the rendered message", () => {
+    assert.match(sql, /p_read_up_to timestamptz DEFAULT NULL/);
+    assert.match(sql, /GREATEST\(/);
+    assert.match(sql, /ON DELETE RESTRICT/);
+    assert.match(sql, /NEW\.created_at >= t\.last_message_at/);
+  });
+
   it("uses a migration timestamp after the countries postal-code migration", () => {
     assert.match(migrationPath, /20261224030000_messaging_slice1\.sql$/);
   });

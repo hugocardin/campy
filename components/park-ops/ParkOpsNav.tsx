@@ -79,7 +79,10 @@ export default function ParkOpsNav({
                     : "bg-primary text-primary-foreground",
                 )}
               >
-                {unreadMessages}
+                <span aria-hidden="true">{unreadMessages}</span>
+                <span className="sr-only">
+                  {t("messagesUnread", { count: unreadMessages })}
+                </span>
               </span>
             ) : null}
           </Link>

@@ -8,6 +8,7 @@ import {
 import MessageComposer from "@/components/messaging/MessageComposer";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { useRouter } from "@/i18n/navigation";
 import { translateErrorCode } from "@/lib/errors";
 import { formatCanadianDateTime } from "@/lib/format-locale";
 import {
@@ -30,11 +31,33 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
   const t = useTranslations("messaging");
   const tErrors = useTranslations("errors");
   const locale = useLocale();
+  const router = useRouter();
   const [messages, setMessages] = useState(initialMessages);
   const endRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef(messages);
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
-    void markMessageThreadReadAction(header.id);
+    messagesRef.current = messages;
+  }, [messages]);
+
+  async function markRenderedRead(nextMessages: MessageThreadMessage[]) {
+    const cursor = lastMessageCursor(nextMessages);
+    const marked = await markMessageThreadReadAction({
+      threadId: header.id,
+      campgroundId: header.campgroundId,
+      readUpTo: cursor?.createdAt ?? null,
+    });
+    if (marked.success) {
+      window.dispatchEvent(new Event("campy:messages-read"));
+      router.refresh();
+    }
+  }
+
+  useEffect(() => {
+    void markRenderedRead(messagesRef.current);
+    // Mark once for the thread that was opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [header.id]);
 
   useEffect(() => {
@@ -45,17 +68,25 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
     let cancelled = false;
 
     async function poll() {
+      if (cancelled || inFlightRef.current) return;
       if (document.visibilityState !== "visible") return;
-      const cursor = lastMessageCursor(messages);
-      const result = await pollMessageThreadAction({
-        threadId: header.id,
-        afterCreatedAt: cursor?.createdAt ?? null,
-        afterId: cursor?.id ?? null,
-      });
-      if (cancelled || !result.success) return;
-      if (result.data.length === 0) return;
-      setMessages((current) => mergeThreadMessages(current, result.data));
-      void markMessageThreadReadAction(header.id);
+      inFlightRef.current = true;
+      try {
+        const cursor = lastMessageCursor(messagesRef.current);
+        const result = await pollMessageThreadAction({
+          threadId: header.id,
+          afterCreatedAt: cursor?.createdAt ?? null,
+          afterId: cursor?.id ?? null,
+        });
+        if (cancelled || !result.success) return;
+        if (result.data.length === 0) return;
+        const merged = mergeThreadMessages(messagesRef.current, result.data);
+        messagesRef.current = merged;
+        setMessages(merged);
+        await markRenderedRead(merged);
+      } finally {
+        inFlightRef.current = false;
+      }
     }
 
     const timer = window.setInterval(() => {
@@ -72,7 +103,9 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [header.id, messages]);
+    // Poll timer stays tied to the open thread; the cursor lives in a ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [header.id]);
 
   const guestLabel = header.guestDeleted
     ? t("deletedGuest")
@@ -123,19 +156,25 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
                       <p className="whitespace-pre-wrap break-words">
                         {message.body}
                       </p>
-                      <p
+                      <time
+                        dateTime={message.createdAt}
                         className={cn(
-                          "mt-1 text-[11px]",
+                          "mt-1 block text-[11px]",
                           mine
                             ? "text-primary-foreground/80"
                             : "text-muted-foreground",
                         )}
                       >
-                        {formatCanadianDateTime(locale, new Date(message.createdAt), {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
-                      </p>
+                        {formatCanadianDateTime(
+                          locale,
+                          new Date(message.createdAt),
+                          {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                            timeZone: "UTC",
+                          },
+                        )}
+                      </time>
                     </div>
                   </li>
                 );
@@ -149,6 +188,11 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
       <MessageComposer
         submitLabel={t("sendCta")}
         pendingLabel={t("sending")}
+        placeholder={
+          header.viewerIsGuest
+            ? t("composerPlaceholder")
+            : t("composerReplyPlaceholder")
+        }
         onSubmit={async (body) => {
           const result = await postMessageAction({
             threadId: header.id,
@@ -165,15 +209,22 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
               ),
             };
           }
+          const cursor = lastMessageCursor(messagesRef.current);
           const refreshed = await pollMessageThreadAction({
             threadId: header.id,
-            afterCreatedAt: lastMessageCursor(messages)?.createdAt ?? null,
-            afterId: lastMessageCursor(messages)?.id ?? null,
+            afterCreatedAt: cursor?.createdAt ?? null,
+            afterId: cursor?.id ?? null,
           });
           if (refreshed.success) {
-            setMessages((current) =>
-              mergeThreadMessages(current, refreshed.data),
+            const merged = mergeThreadMessages(
+              messagesRef.current,
+              refreshed.data,
             );
+            messagesRef.current = merged;
+            setMessages(merged);
+            await markRenderedRead(merged);
+          } else {
+            router.refresh();
           }
           return { ok: true };
         }}

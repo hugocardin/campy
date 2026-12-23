@@ -1,6 +1,7 @@
 {
   "composerLabel": "Votre message",
   "composerPlaceholder": "Écrivez un message au camping…",
+  "composerReplyPlaceholder": "Écrivez une réponse au voyageur…",
   "composerHint": "Jusqu'à {max, number} caractères.",
   "sendCta": "Envoyer",
   "startCta": "Commencer la conversation",
@@ -18,6 +19,9 @@
   "composeParkHint": "Envoyez un message à {name}. L'équipe du camping répondra ici.",
   "composeBookingHint": "Envoyez un message à {name} au sujet de cette réservation.",
   "composeBookingPicker": "Ou écrivez au sujet d'une réservation dans ce camping",
+  "composeOtherBookings": "Écrire au sujet d'une autre réservation dans ce camping",
+  "composeSelectedBooking": "Sélectionnée",
+  "composeParkThreadLink": "Écrire au camping sans lier une réservation",
   "messageParkCta": "Écrire au camping",
   "messageBookingCta": "Écrire au sujet de cette réservation",
 

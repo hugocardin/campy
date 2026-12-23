@@ -38,23 +38,48 @@ export default function MessageComposeClient({
           : t("composeParkHint", { name: campgroundName })}
       </p>
 
+      {bookingId ? (
+        <p>
+          <Link
+            href={routes.profileMessageCompose({ campgroundId })}
+            className="text-sm text-link hover:underline"
+          >
+            {t("composeParkThreadLink")}
+          </Link>
+        </p>
+      ) : null}
+
       {bookings.length > 0 ? (
         <div className="space-y-2">
-          <p className="text-sm font-medium">{t("composeBookingPicker")}</p>
+          <p className="text-sm font-medium">
+            {bookingId ? t("composeOtherBookings") : t("composeBookingPicker")}
+          </p>
           <ul className="flex flex-col gap-2">
-            {bookings.map((booking) => (
-              <li key={booking.id}>
-                <Link
-                  href={routes.profileMessageCompose({
-                    campgroundId: booking.campgroundId,
-                    bookingId: booking.id,
-                  })}
-                  className="text-sm text-link hover:underline"
-                >
-                  {booking.label}
-                </Link>
-              </li>
-            ))}
+            {bookings.map((booking) => {
+              const selected = booking.id === bookingId;
+              return (
+                <li key={booking.id}>
+                  {selected ? (
+                    <span className="text-sm font-medium" aria-current="true">
+                      {booking.label}
+                      <span className="ml-2 text-muted-foreground">
+                        {t("composeSelectedBooking")}
+                      </span>
+                    </span>
+                  ) : (
+                    <Link
+                      href={routes.profileMessageCompose({
+                        campgroundId: booking.campgroundId,
+                        bookingId: booking.id,
+                      })}
+                      className="text-sm text-link hover:underline"
+                    >
+                      {booking.label}
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}

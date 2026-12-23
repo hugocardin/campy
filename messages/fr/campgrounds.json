@@ -130,6 +130,7 @@
     "occupancy": "Occupation",
     "bookings": "Réservations",
     "messages": "Messagerie",
+    "messagesUnread": "{count, plural, one {# conversation non lue} many {# conversations non lues} other {# conversations non lues}}",
     "amenities": "Commodités",
     "edit": "Modifier",
     "ageBands": "Tranches d’âge",

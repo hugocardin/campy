@@ -162,22 +162,34 @@ export async function postMessageAction(input: {
   }
 }
 
-export async function markMessageThreadReadAction(
-  threadId: unknown,
-): Promise<ActionResult<void>> {
+export async function markMessageThreadReadAction(input: {
+  threadId: unknown;
+  campgroundId?: unknown;
+  readUpTo?: unknown;
+}): Promise<ActionResult<void>> {
   try {
-    if (typeof threadId !== "string" || !isUuid(threadId)) {
+    if (typeof input.threadId !== "string" || !isUuid(input.threadId)) {
       return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
         field: "threadId",
       });
     }
+    const readUpTo =
+      typeof input.readUpTo === "string" && input.readUpTo.trim() !== ""
+        ? input.readUpTo
+        : null;
     const supabase = await createClient();
     const { error } = await supabase.rpc("mark_message_thread_read", {
-      p_thread_id: threadId,
+      p_thread_id: input.threadId,
+      p_read_up_to: readUpTo,
     });
     if (error) {
       return mapMessagingError(error);
     }
+    const campgroundId =
+      typeof input.campgroundId === "string" && isUuid(input.campgroundId)
+        ? input.campgroundId
+        : undefined;
+    revalidateMessagingPaths(campgroundId, input.threadId);
     return resultSuccess();
   } catch (err) {
     return handleUnexpectedError(err);

@@ -130,6 +130,7 @@
     "occupancy": "Occupancy",
     "bookings": "Bookings",
     "messages": "Messages",
+    "messagesUnread": "{count, plural, one {# unread conversation} other {# unread conversations}}",
     "amenities": "Amenities",
     "edit": "Edit",
     "ageBands": "Age bands",
