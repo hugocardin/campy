@@ -41,7 +41,7 @@ export default async function AdminDashboard() {
   }
 
   return (
-    <div className="container mx-auto py-6 md:py-10 px-4 sm:px-6 lg:px-8">
+    <div className="container mx-auto space-y-8 px-4 py-6 sm:px-6 md:py-10 lg:px-8">
       <BackHeader
         title={t("pageHeader.title")}
         description={t("pageHeader.description")}

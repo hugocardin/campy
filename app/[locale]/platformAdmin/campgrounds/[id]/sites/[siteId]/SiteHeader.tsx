@@ -17,6 +17,7 @@ export function SiteHeader({ site, campground }: SiteHeaderProps) {
 
   return (
     <BackHeader
+      heading="h2"
       title={t_page("pageHeader.title", { name: site.name })}
       description={t_page("pageHeader.description", {
         campgroundName: campground.name,

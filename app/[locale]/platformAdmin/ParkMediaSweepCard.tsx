@@ -13,6 +13,13 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
@@ -75,9 +82,12 @@ export function ParkMediaSweepCard() {
   };
 
   return (
-    <div className="mt-10 max-w-xl space-y-3 border-t pt-8">
-      <h2 className="text-lg font-medium">{t("title")}</h2>
-      <p className="text-sm text-muted-foreground">{t("description")}</p>
+    <Card className="max-w-xl border-border bg-card shadow-sm">
+      <CardHeader>
+        <CardTitle>{t("title")}</CardTitle>
+        <CardDescription>{t("description")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
       <AlertDialog>
         <AlertDialogTrigger asChild>
           <Button type="button" variant="outline" disabled={isPending}>
@@ -105,6 +115,7 @@ export function ParkMediaSweepCard() {
       {error && (
         <p className="text-sm text-destructive whitespace-pre-line">{error}</p>
       )}
-    </div>
+      </CardContent>
+    </Card>
   );
 }

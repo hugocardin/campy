@@ -47,8 +47,9 @@ export default async function SiteCreatePage({
   const siteTypes = siteTypesResult.data!;
 
   return (
-    <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
+    <div className="space-y-6">
       <BackHeader
+        heading="h2"
         title={t("pageHeader.title", { name: campground.name })}
         description={t("pageHeader.description", {
           ownerName: campground.owner_full_name,

@@ -93,7 +93,7 @@ export default function SiteViewClient({
                   {t_sites("form.siteTypeLabel")}
                 </h3>
                 <p className="whitespace-pre-wrap leading-relaxed">
-                  {site.site_type_code}
+                  {t_sites(`types.${site.site_type_code}`)}
                 </p>
               </div>
             </div>

@@ -118,14 +118,43 @@
     }
   },
 
+  "parkOps": {
+    "navLabel": "Sections du camping",
+    "overview": "Aperçu",
+    "sites": "Emplacements",
+    "availability": "Disponibilité",
+    "occupancy": "Occupation",
+    "amenities": "Commodités",
+    "edit": "Modifier",
+    "ageBands": "Tranches d’âge",
+    "backToParks": "Tous les campings",
+    "overviewTitle": "Aperçu du camping",
+    "overviewHint": "Occupation, revenus et totaux de réservation du {first} au {last} inclusivement.",
+    "kpiOccupancy": "Occupation",
+    "kpiBooked": "Nuits réservées",
+    "kpiRevenue": "Revenus confirmés",
+    "kpiPending": "En attente",
+    "kpiBlocked": "Nuits bloquées",
+    "kpiSites": "Emplacements",
+    "statusTitle": "État du camping",
+    "statusLabel": "État",
+    "location": "Lieu",
+    "currency": "Devise",
+    "owner": "Propriétaire",
+    "actionsTitle": "Actions rapides",
+    "viewGuestPage": "Voir la page visiteurs",
+    "openOccupancy": "Détail de l’occupation",
+    "occupancyUnavailable": "Impossible de charger les totaux d’occupation. Ouvrez Occupation pour réessayer."
+  },
+
   "AdminCampgroundDetailsPage": {
     "pageHeader": {
       "title": "Camping\u00A0: {name}",
       "description": "Propriétaire\u00A0: {ownerName} ({ownerEmail})"
     },
     "meta": {
-      "title": "Gérer le camping | Administration | Campy",
-      "description": "Gérer le camping."
+      "title": "Aperçu du camping | Administration | Campy",
+      "description": "Occupation, revenus et état du camping."
     }
   },
 

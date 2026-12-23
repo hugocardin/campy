@@ -161,6 +161,8 @@
       "conflictsMore": "et {count} de plus",
       "loadError": "Impossible de charger les emplacements ou les dates bloquées de ce camping. Réessayez.",
       "loadErrorBack": "Retour au camping",
+      "mobileBlocked": "{count, plural, one {# nuit bloquée ce mois-ci} many {# nuits bloquées ce mois-ci} other {# nuits bloquées ce mois-ci}}",
+      "mobileOpenCalendar": "Ouvrir le calendrier de l’emplacement",
       "errors": {
         "noSites": "Sélectionnez au moins un emplacement.",
         "tooManySites": "Trop d'emplacements sélectionnés. Réduisez la sélection et réessayez.",

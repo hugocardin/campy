@@ -1,16 +1,17 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-amenities";
-import { getCampgroundPetFeesForParkOps } from "@/data/campgrounds/get-campground-pet-fees";
+import { getCampgroundOccupancy } from "@/data/campgrounds/get-campground-occupancy";
+import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
+import { resolveOccupancyRangeFromSearchParams } from "@/lib/campground-occupancy";
 import { DbErrorCode } from "@/lib/errors";
+import { resolveParkTimeZone } from "@/lib/park-timezone";
 import { routes } from "@/lib/routes";
 import { requireParkOpsSession } from "@/lib/supabase/require-park-ops";
 import { generatePageMetadata } from "@/lib/page-metadata";
 import { redirect } from "@/i18n/navigation";
 import { getLocale } from "next-intl/server";
 import { Suspense } from "react";
-import CampgroundClient from "./CampgroundClient";
-import { CampgroundHeader } from "./CampgroundHeader";
+import CampgroundOverview from "./CampgroundOverview";
 
 const PAGE_NAMESPACE = "campgrounds.AdminCampgroundDetailsPage" as const;
 
@@ -42,17 +43,12 @@ export default async function CampgroundDetailPage({
     });
   }
 
-  const [campgroundResult, amenitiesResult, petFeesResult] = await Promise.all([
+  const [campgroundResult, sitesResult] = await Promise.all([
     getCampgroundAdminById(params.id),
-    getAmenitiesForCampground(params.id),
-    getCampgroundPetFeesForParkOps(params.id),
+    getSitesOfCampground(params.id),
   ]);
 
-  if (
-    !campgroundResult.success ||
-    !amenitiesResult.success ||
-    !petFeesResult.success
-  ) {
+  if (!campgroundResult.success || !sitesResult.success) {
     return redirect({
       href: routes.platformAdmin.campgrounds(),
       locale,
@@ -60,35 +56,43 @@ export default async function CampgroundDetailPage({
   }
 
   const campground = campgroundResult.data!;
-  const amenities = amenitiesResult.data!;
   const isPlatformAdmin = auth.data.isPlatformAdmin;
+  const occupancyTimeZone = resolveParkTimeZone(null);
+  const rangeResult = resolveOccupancyRangeFromSearchParams(
+    {},
+    { timeZone: occupancyTimeZone },
+  );
+  const occupancyResult = rangeResult.ok
+    ? await getCampgroundOccupancy(params.id, rangeResult, campground.currency)
+    : { success: false as const };
+
+  const occupancy = occupancyResult.success ? occupancyResult.data.summary : null;
+  const firstNight = rangeResult.ok ? rangeResult.from : "";
+  const lastNight = rangeResult.ok ? rangeResult.lastNight : "";
 
   return (
-    <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
-      <CampgroundHeader
+    <Suspense
+      fallback={
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+          </div>
+          <Skeleton className="h-50 w-full" />
+        </div>
+      }
+    >
+      <CampgroundOverview
         campground={campground}
+        siteCount={sitesResult.data.length}
+        occupancy={occupancy}
+        firstNight={firstNight}
+        lastNight={lastNight}
+        occupancyError={!occupancyResult.success || !rangeResult.ok}
         allowDelete={isPlatformAdmin}
         allowActivate={isPlatformAdmin}
       />
-
-      <Suspense
-        fallback={
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row gap-4">
-              <Skeleton className="h-10 flex-1" />
-              <Skeleton className="h-10 w-40" />
-            </div>
-            <Skeleton className="h-50 w-full" />
-          </div>
-        }
-      >
-        <CampgroundClient
-          campground={campground}
-          amenities={amenities}
-          petFees={petFeesResult.data}
-          showCommission={isPlatformAdmin}
-        />
-      </Suspense>
-    </div>
+    </Suspense>
   );
 }

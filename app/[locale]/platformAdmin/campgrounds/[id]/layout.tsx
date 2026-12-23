@@ -1,3 +1,5 @@
+import ParkOpsShell from "@/components/park-ops/ParkOpsShell";
+import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { DbErrorCode } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { requireParkOps } from "@/lib/supabase/require-park-ops";
@@ -5,8 +7,9 @@ import { redirect } from "@/i18n/navigation";
 import { getLocale } from "next-intl/server";
 
 /**
- * Ownership / park-ops gate for every campground subpage (E1 / #140).
- * Create stays outside this layout (`campgrounds/create`).
+ * Ownership / park-ops gate plus shared park shell for every campground
+ * subpage (E1 / #140, #163 slice 4). Create stays outside this layout
+ * (`campgrounds/create`).
  */
 export default async function CampgroundParkOpsLayout({
   children,
@@ -28,5 +31,17 @@ export default async function CampgroundParkOpsLayout({
     });
   }
 
-  return children;
+  const campgroundResult = await getCampgroundAdminById(id);
+  if (!campgroundResult.success) {
+    return redirect({
+      href: routes.platformAdmin.campgrounds(),
+      locale,
+    });
+  }
+
+  return (
+    <ParkOpsShell campground={campgroundResult.data}>
+      {children}
+    </ParkOpsShell>
+  );
 }

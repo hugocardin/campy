@@ -23,20 +23,20 @@ export function DashboardCard({
   description,
 }: DashboardCardProps) {
   return (
-    <Link href={href}>
+    <Link href={href} className="block h-full">
       <Card
         className={cn(
-          "group h-full transition-all duration-200",
-          "hover:shadow-md hover:border-primary/50 hover:scale-[1.02]",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+          "group h-full border-border bg-card shadow-sm transition-colors duration-200",
+          "hover:border-primary-border hover:bg-primary-soft/30",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         )}
       >
         <CardHeader className="flex flex-row items-center gap-4 pb-4">
-          <div className="rounded-lg bg-primary/10 p-3 group-hover:bg-primary/20 transition-colors">
-            <Icon className="h-6 w-6 text-primary" />
+          <div className="rounded-lg bg-primary-soft p-3 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+            <Icon className="h-6 w-6" />
           </div>
           <div className="space-y-1">
-            <CardTitle className="text-xl group-hover:text-primary transition-colors">
+            <CardTitle className="text-xl transition-colors group-hover:text-primary">
               {title}
             </CardTitle>
             <CardDescription className="text-sm leading-relaxed">

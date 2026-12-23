@@ -118,14 +118,43 @@
     }
   },
 
+  "parkOps": {
+    "navLabel": "Park sections",
+    "overview": "Overview",
+    "sites": "Sites",
+    "availability": "Availability",
+    "occupancy": "Occupancy",
+    "amenities": "Amenities",
+    "edit": "Edit",
+    "ageBands": "Age bands",
+    "backToParks": "All campgrounds",
+    "overviewTitle": "Park overview",
+    "overviewHint": "Occupancy, revenue, and booking totals for {first} through {last}.",
+    "kpiOccupancy": "Occupancy",
+    "kpiBooked": "Booked nights",
+    "kpiRevenue": "Confirmed revenue",
+    "kpiPending": "Pending holds",
+    "kpiBlocked": "Blocked nights",
+    "kpiSites": "Sites",
+    "statusTitle": "Park status",
+    "statusLabel": "Status",
+    "location": "Location",
+    "currency": "Currency",
+    "owner": "Owner",
+    "actionsTitle": "Quick actions",
+    "viewGuestPage": "View guest page",
+    "openOccupancy": "Full occupancy readout",
+    "occupancyUnavailable": "Occupancy totals could not be loaded. Open Occupancy to try again."
+  },
+
   "AdminCampgroundDetailsPage": {
     "pageHeader": {
       "title": "Campground : {name}",
       "description": "Owner: {ownerName} ({ownerEmail})"
     },
     "meta": {
-      "title": "Manage Campground | Admin | Campy",
-      "description": "Manage campground."
+      "title": "Park overview | Admin | Campy",
+      "description": "Occupancy, revenue, and park status."
     }
   },
 

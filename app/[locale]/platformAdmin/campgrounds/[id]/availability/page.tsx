@@ -46,11 +46,11 @@ export default async function CampgroundAvailabilityPage({
 
   if (!sitesResult.success || !blocksResult.success) {
     return (
-      <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-6">
+      <div className="space-y-6">
         <BackHeader
+          heading="h2"
           title={t("pageHeader.title", { name: campground.name })}
           description={t("pageHeader.description")}
-          backTo={routes.platformAdmin.campgroundView(params.id)}
         />
         <p className="text-destructive">{tb("loadError")}</p>
         <Link
@@ -64,11 +64,11 @@ export default async function CampgroundAvailabilityPage({
   }
 
   return (
-    <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
+    <div className="space-y-6">
       <BackHeader
+        heading="h2"
         title={t("pageHeader.title", { name: campground.name })}
         description={t("pageHeader.description")}
-        backTo={routes.platformAdmin.campgroundView(params.id)}
       />
 
       <CampgroundAvailabilityClient

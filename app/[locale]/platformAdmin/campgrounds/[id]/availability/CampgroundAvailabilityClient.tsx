@@ -10,6 +10,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  parkOpsCardClass,
+  parkOpsCardListClass,
+} from "@/components/park-ops/park-ops-list";
 import type { SiteAvailabilityBlock } from "@/entities/site-availability-block";
 import { Link, useRouter } from "@/i18n/navigation";
 import { formatCanadianDateTime } from "@/lib/format-locale";
@@ -424,7 +428,36 @@ export default function CampgroundAvailabilityClient({
           {sites.length === 0 ? (
             <p className="text-muted-foreground italic">{tb("noSites")}</p>
           ) : (
-            <div className="overflow-x-auto rounded-md border">
+            <>
+            <ul className={parkOpsCardListClass}>
+              {sites.map((site) => {
+                const blockedDays = blockedBySite.get(site.id);
+                const blockedCount = monthDays.filter((day) => {
+                  if (day < listFloor) return false;
+                  return blockedDays?.has(day) ?? false;
+                }).length;
+                return (
+                  <li key={site.id}>
+                    <Link
+                      href={routes.platformAdmin.campgroundSiteAvailability(
+                        campgroundId,
+                        site.id,
+                      )}
+                      className={parkOpsCardClass}
+                    >
+                      <p className="font-medium">{site.name}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {tb("mobileBlocked", { count: blockedCount })}
+                      </p>
+                      <p className="mt-2 text-sm text-link">
+                        {tb("mobileOpenCalendar")}
+                      </p>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="hidden overflow-x-auto rounded-xl border border-border md:block">
               <table className="w-full border-collapse text-xs">
                 <thead>
                   <tr className="border-b bg-muted/40">
@@ -498,6 +531,7 @@ export default function CampgroundAvailabilityClient({
                 </tbody>
               </table>
             </div>
+            </>
           )}
           <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-2">

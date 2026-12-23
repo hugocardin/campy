@@ -5,12 +5,6 @@ import {
   deleteCampgroundAction,
   inactivateCampgroundAction,
 } from "@/app/actions/campgrounds-admin";
-import { EditButton } from "@/components/buttons/EditButton";
-import { ManageAgeBandsButton } from "@/components/buttons/ManageAgeBandsButton";
-import { ManageAmenitiesButton } from "@/components/buttons/ManageAmenitiesButton";
-import { ManageParkAvailabilityButton } from "@/components/buttons/ManageParkAvailabilityButton";
-import { ManageParkOccupancyButton } from "@/components/buttons/ManageParkOccupancyButton";
-import { ManageSitesButton } from "@/components/buttons/ManageSitesButton";
 import { DeleteButtonWithConfirmation } from "@/components/dialogs/DeleteButtonWithConfirmation";
 import { Button } from "@/components/ui/button";
 import { CampgroundAdmin } from "@/entities/campground-admin";
@@ -95,6 +89,8 @@ export function CampgroundActions({
     });
   };
 
+  if (!allowDelete && !allowActivate) return null;
+
   return (
     <div className="flex flex-col items-end gap-2">
       <div className="flex flex-wrap items-center justify-end gap-3">
@@ -128,34 +124,10 @@ export function CampgroundActions({
             )}
           </Button>
         ) : null}
-
-        <ManageAmenitiesButton
-          href={routes.platformAdmin.campgroundAmenities(campground.id)}
-        ></ManageAmenitiesButton>
-
-        <ManageAgeBandsButton
-          href={routes.platformAdmin.campgroundAgeBands(campground.id)}
-        />
-
-        <ManageSitesButton
-          href={routes.platformAdmin.campgroundSites(campground.id)}
-        ></ManageSitesButton>
-
-        <ManageParkAvailabilityButton
-          href={routes.platformAdmin.campgroundAvailability(campground.id)}
-        />
-
-        <ManageParkOccupancyButton
-          href={routes.platformAdmin.campgroundOccupancy(campground.id)}
-        />
-
-        <EditButton
-          href={routes.platformAdmin.campgroundEdit(campground.id)}
-        ></EditButton>
       </div>
 
       {error && (
-        <div className="text-sm text-destructive text-right md:text-left max-w-75 md:max-w-none whitespace-pre-line">
+        <div className="max-w-75 whitespace-pre-line text-right text-sm text-destructive md:max-w-none md:text-left">
           {error}
         </div>
       )}

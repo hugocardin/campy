@@ -51,7 +51,7 @@ export default async function SiteViewPage({
   const amenities = amenitiesResult.data!;
 
   return (
-    <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
+    <div className="space-y-6">
       <SiteHeader campground={campground} site={site}></SiteHeader>
 
       <Suspense
