@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   TURNSTILE_SITEVERIFY_URL,
@@ -20,14 +20,37 @@ import {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
+function restoreEnv(name: string, previous: string | undefined) {
+  if (previous === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = previous;
+  }
+}
+
 describe("Turnstile env readers", () => {
+  const prevSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  const prevSecret = process.env.TURNSTILE_SECRET_KEY;
+
+  afterEach(() => {
+    restoreEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", prevSiteKey);
+    restoreEnv("TURNSTILE_SECRET_KEY", prevSecret);
+  });
+
   it("returns null when the site key is unset or blank", () => {
-    assert.equal(readTurnstileSiteKey(undefined), null);
+    delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+    assert.equal(readTurnstileSiteKey(), null);
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "";
+    assert.equal(readTurnstileSiteKey(), null);
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "   ";
+    assert.equal(readTurnstileSiteKey(), null);
     assert.equal(readTurnstileSiteKey(""), null);
     assert.equal(readTurnstileSiteKey("   "), null);
   });
 
   it("returns the trimmed site key when set", () => {
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = `  ${TURNSTILE_TEST_SITE_KEY_ALWAYS_PASS}  `;
+    assert.equal(readTurnstileSiteKey(), TURNSTILE_TEST_SITE_KEY_ALWAYS_PASS);
     assert.equal(
       readTurnstileSiteKey(`  ${TURNSTILE_TEST_SITE_KEY_ALWAYS_PASS}  `),
       TURNSTILE_TEST_SITE_KEY_ALWAYS_PASS,
@@ -35,7 +58,12 @@ describe("Turnstile env readers", () => {
   });
 
   it("returns null when the secret is unset or blank", () => {
-    assert.equal(readTurnstileSecretKey(undefined), null);
+    delete process.env.TURNSTILE_SECRET_KEY;
+    assert.equal(readTurnstileSecretKey(), null);
+    process.env.TURNSTILE_SECRET_KEY = "";
+    assert.equal(readTurnstileSecretKey(), null);
+    process.env.TURNSTILE_SECRET_KEY = "\n";
+    assert.equal(readTurnstileSecretKey(), null);
     assert.equal(readTurnstileSecretKey(""), null);
     assert.equal(readTurnstileSecretKey("\n"), null);
   });
@@ -91,6 +119,14 @@ describe("buildSignUpAuthOptions", () => {
 });
 
 describe("verifySignUpCaptcha", () => {
+  const prevSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  const prevSecret = process.env.TURNSTILE_SECRET_KEY;
+
+  afterEach(() => {
+    restoreEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", prevSiteKey);
+    restoreEnv("TURNSTILE_SECRET_KEY", prevSecret);
+  });
+
   it("fails closed when the site key or secret is unset", async () => {
     const missingSite = await verifySignUpCaptcha({
       token: TURNSTILE_TEST_DUMMY_TOKEN,
@@ -105,6 +141,21 @@ describe("verifySignUpCaptcha", () => {
       secretKey: null,
     });
     assert.deepEqual(missingSecret, { ok: false, reason: "not_configured" });
+
+    delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+    process.env.TURNSTILE_SECRET_KEY = TURNSTILE_TEST_SECRET_ALWAYS_PASS;
+    const unsetSiteEnv = await verifySignUpCaptcha({
+      token: TURNSTILE_TEST_DUMMY_TOKEN,
+    });
+    assert.deepEqual(unsetSiteEnv, { ok: false, reason: "not_configured" });
+
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY =
+      TURNSTILE_TEST_SITE_KEY_ALWAYS_PASS;
+    delete process.env.TURNSTILE_SECRET_KEY;
+    const unsetSecretEnv = await verifySignUpCaptcha({
+      token: TURNSTILE_TEST_DUMMY_TOKEN,
+    });
+    assert.deepEqual(unsetSecretEnv, { ok: false, reason: "not_configured" });
   });
 
   it("rejects a missing token before calling Cloudflare", async () => {
