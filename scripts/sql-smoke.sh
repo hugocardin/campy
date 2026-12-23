@@ -78,6 +78,59 @@ for f in "${SMOKE_FILES[@]}"; do
   echo "  $f"
 done
 
+run_python_drift_guard() {
+  local ts_file="lib/campground-search.ts"
+  local sql_file="supabase/tests/search_rpc_sort_smoke.sql"
+  local ts_keys sql_keys
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "python3 is required when tsx/node_modules are unavailable." >&2
+    exit 1
+  fi
+  ts_keys="$(
+    python3 - "$ts_file" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(
+    r"export const CAMPGROUND_SORT_KEYS\s*=\s*\[(.*?)\]\s*as const",
+    text,
+    re.S,
+)
+if not m:
+    raise SystemExit("CAMPGROUND_SORT_KEYS not found in " + sys.argv[1])
+keys = re.findall(r"\"([^\"]+)\"", m.group(1))
+if not keys:
+    raise SystemExit("no keys parsed from CAMPGROUND_SORT_KEYS")
+print("\n".join(sorted(keys)))
+PY
+  )"
+  sql_keys="$(
+    python3 - "$sql_file" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(
+    r"sort_keys\s+text\[\]\s*:=\s*ARRAY\[(.*?)\]",
+    text,
+    re.S,
+)
+if not m:
+    raise SystemExit("sort_keys ARRAY not found in " + sys.argv[1])
+keys = re.findall(r"'([^']+)'", m.group(1))
+if not keys:
+    raise SystemExit("no keys parsed from SQL sort_keys")
+print("\n".join(sorted(keys)))
+PY
+  )"
+  if [[ -z "$ts_keys" || -z "$sql_keys" ]]; then
+    echo "drift check produced empty key lists (parser failed or python3 error)." >&2
+    exit 1
+  fi
+  if [[ "$ts_keys" != "$sql_keys" ]]; then
+    echo "CAMPGROUND_SORT_KEYS drift between TypeScript and SQL smoke." >&2
+    exit 1
+  fi
+  echo "sort keys OK"
+}
+
 echo "Checking CAMPGROUND_SORT_KEYS ↔ SQL sync…"
 tsx_bin=""
 if [[ -x "./node_modules/.bin/tsx" ]]; then
@@ -89,8 +142,8 @@ if [[ -n "$tsx_bin" ]]; then
   "$tsx_bin" --test "$SYNC_TEST"
   echo "TS sync test passed."
 else
-  echo "tsx unavailable — search runner python drift guard is skipped here;" >&2
-  echo "npm test still covers $SYNC_TEST." >&2
+  echo "tsx unavailable — falling back to python drift guard."
+  run_python_drift_guard
 fi
 
 run_all_smokes() {
@@ -111,6 +164,8 @@ run_all_smokes() {
 
 if [[ -n "${SQL_SMOKE_LOCAL_DATABASE_URL:-}" ]]; then
   echo "SQL_SMOKE_LOCAL_DATABASE_URL is set — using that local DB (no docker boot)."
+  # Writable suites RESET ROLE and seed rows; refuse hosted / search_smoke URLs.
+  rpc_smoke_guard_writable_url "$SQL_SMOKE_LOCAL_DATABASE_URL" 0
 fi
 
 rpc_smoke_boot_local_postgis \

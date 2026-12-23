@@ -123,6 +123,8 @@ jobs:
 
   # #167: boot the shared PostGIS fixture once and run every
   # supabase/tests/*_smoke.sql suite sequentially (search, occupancy, age bands).
+  # search-rpc-smoke and occupancy-rpc-smoke stay as separate jobs so those
+  # existing check names are unchanged.
   sql-smoke:
     name: SQL smoke suites
     runs-on: ubuntu-latest
@@ -136,15 +138,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: ".nvmrc"
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
 
       - name: Install PostgreSQL 17 client (PGDG)
         run: ./scripts/ci/install-psql-17.sh

@@ -562,6 +562,13 @@ BEGIN
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', other_jwt, true);
 
+  SELECT count(*) INTO v_n
+  FROM public.campground_age_bands
+  WHERE campground_id = v_inactive;
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'other-park manager must not read bands on inactive park, got %', v_n;
+  END IF;
+
   BEGIN
     INSERT INTO public.campground_age_bands (
       campground_id, code, age_range, nightly_amount
@@ -585,6 +592,12 @@ BEGIN
   GET DIAGNOSTICS v_n = ROW_COUNT;
   IF v_n IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'other-park manager UPDATE must affect 0 rows, got %', v_n;
+  END IF;
+
+  DELETE FROM public.campground_age_bands WHERE campground_id = v_park;
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'other-park manager DELETE must affect 0 rows, got %', v_n;
   END IF;
 
   BEGIN
