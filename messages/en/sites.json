@@ -161,7 +161,7 @@
       "conflictsMore": "and {count} more",
       "loadError": "Couldn't load sites or blocked dates for this park. Try again.",
       "loadErrorBack": "Back to campground",
-      "mobileBlocked": "{count, plural, one {# blocked night this month} other {# blocked nights this month}}",
+      "mobileBlocked": "{count, plural, one {# blocked night in {month}} other {# blocked nights in {month}}}",
       "mobileOpenCalendar": "Open site calendar",
       "errors": {
         "noSites": "Select at least one site.",

@@ -447,7 +447,10 @@ export default function CampgroundAvailabilityClient({
                     >
                       <p className="font-medium">{site.name}</p>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        {tb("mobileBlocked", { count: blockedCount })}
+                        {tb("mobileBlocked", {
+                          count: blockedCount,
+                          month: monthLabel,
+                        })}
                       </p>
                       <p className="mt-2 text-sm text-link">
                         {tb("mobileOpenCalendar")}
@@ -533,7 +536,7 @@ export default function CampgroundAvailabilityClient({
             </div>
             </>
           )}
-          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+          <div className="hidden flex-wrap gap-4 text-sm text-muted-foreground md:flex">
             <span className="inline-flex items-center gap-2">
               <span className="h-3 w-3 rounded-sm bg-destructive/80" />
               {tb("legendBlocked")}

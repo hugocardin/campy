@@ -21,15 +21,16 @@ export function parkOpsCampgroundBase(campgroundId: string): string {
 
 /**
  * Resolve the active park-ops tab from a locale-stripped pathname.
- * Site subpages keep the Sites tab selected. Age-band config selects no tab
- * until that page gets its own reserved slot.
+ * Site subpages keep the Sites tab selected. A trailing slash on the park
+ * base still means Overview. Unmapped subroutes, including age-band config,
+ * select no tab.
  */
 export function parkOpsActiveTab(
   pathname: string,
   campgroundId: string,
 ): ParkOpsTab | null {
   const base = parkOpsCampgroundBase(campgroundId);
-  if (pathname === base) return "overview";
+  if (pathname === base || pathname === `${base}/`) return "overview";
   if (pathname === `${base}/edit` || pathname.startsWith(`${base}/edit/`)) {
     return "edit";
   }
@@ -54,12 +55,5 @@ export function parkOpsActiveTab(
   if (pathname === `${base}/sites` || pathname.startsWith(`${base}/sites/`)) {
     return "sites";
   }
-  if (
-    pathname === `${base}/age-bands` ||
-    pathname.startsWith(`${base}/age-bands/`)
-  ) {
-    return null;
-  }
-  if (pathname.startsWith(`${base}/`)) return "overview";
   return null;
 }

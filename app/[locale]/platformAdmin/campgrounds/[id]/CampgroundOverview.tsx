@@ -86,12 +86,14 @@ export default async function CampgroundOverview({
           <h2 className="text-xl font-semibold tracking-tight">
             {t("overviewTitle")}
           </h2>
-          <p className="text-sm text-muted-foreground">
-            {t("overviewHint", {
-              first: dateLabel(firstNight),
-              last: dateLabel(lastNight),
-            })}
-          </p>
+          {firstNight && lastNight ? (
+            <p className="text-sm text-muted-foreground">
+              {t("overviewHint", {
+                first: dateLabel(firstNight),
+                last: dateLabel(lastNight),
+              })}
+            </p>
+          ) : null}
         </div>
         {allowDelete || allowActivate ? (
           <CampgroundActions

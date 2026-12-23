@@ -6,8 +6,9 @@ const id = "11111111-1111-4111-8111-111111111111";
 const base = `/platformAdmin/campgrounds/${id}`;
 
 describe("parkOpsActiveTab", () => {
-  it("selects overview on the park root", () => {
+  it("selects overview on the park root and a trailing slash", () => {
     assert.equal(parkOpsActiveTab(base, id), "overview");
+    assert.equal(parkOpsActiveTab(`${base}/`, id), "overview");
   });
 
   it("selects sites for the list and nested site pages", () => {
@@ -33,8 +34,9 @@ describe("parkOpsActiveTab", () => {
     assert.equal(parkOpsActiveTab(`${base}/edit`, id), "edit");
   });
 
-  it("selects no tab on the existing age-bands page", () => {
+  it("selects no tab on unmapped park subroutes", () => {
     assert.equal(parkOpsActiveTab(`${base}/age-bands`, id), null);
+    assert.equal(parkOpsActiveTab(`${base}/pet-fees`, id), null);
   });
 
   it("returns null outside this campground", () => {

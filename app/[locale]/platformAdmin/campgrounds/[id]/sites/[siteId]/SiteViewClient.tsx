@@ -15,6 +15,7 @@ import {
   formatPricingRulesForEditor,
   isEmptyPricingRules,
 } from "@/lib/site-pricing-rules";
+import { translateCode } from "@/lib/translate-code";
 import { useTranslations } from "next-intl";
 
 type Props = {
@@ -93,7 +94,7 @@ export default function SiteViewClient({
                   {t_sites("form.siteTypeLabel")}
                 </h3>
                 <p className="whitespace-pre-wrap leading-relaxed">
-                  {t_sites(`types.${site.site_type_code}`)}
+                  {translateCode(t_sites, "types", site.site_type_code)}
                 </p>
               </div>
             </div>

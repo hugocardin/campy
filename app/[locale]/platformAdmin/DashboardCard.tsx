@@ -23,12 +23,14 @@ export function DashboardCard({
   description,
 }: DashboardCardProps) {
   return (
-    <Link href={href} className="block h-full">
+    <Link
+      href={href}
+      className="group block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+    >
       <Card
         className={cn(
-          "group h-full border-border bg-card shadow-sm transition-colors duration-200",
+          "h-full border-border bg-card shadow-sm transition-colors duration-200",
           "hover:border-primary-border hover:bg-primary-soft/30",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         )}
       >
         <CardHeader className="flex flex-row items-center gap-4 pb-4">

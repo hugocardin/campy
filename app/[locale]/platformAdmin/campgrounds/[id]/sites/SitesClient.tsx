@@ -19,6 +19,7 @@ import { CampgroundAdmin } from "@/entities/campground-admin";
 import { Site } from "@/entities/sites";
 import { Link, useRouter } from "@/i18n/navigation";
 import { routes } from "@/lib/routes";
+import { translateCode } from "@/lib/translate-code";
 import { useTranslations } from "next-intl";
 
 type Props = {
@@ -53,7 +54,7 @@ export default function SitesClient({ campground, sites }: Props) {
                 </p>
               </div>
               <p className="mt-1 text-sm text-muted-foreground">
-                {t_sites(`types.${site.site_type_code}`)}
+                {translateCode(t_sites, "types", site.site_type_code)}
               </p>
               <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
                 <div>
@@ -113,7 +114,9 @@ export default function SitesClient({ campground, sites }: Props) {
               >
                 <TableCell className="font-medium">{site.name}</TableCell>
                 <TableCell>{site.description}</TableCell>
-                <TableCell>{t_sites(`types.${site.site_type_code}`)}</TableCell>
+                <TableCell>
+                  {translateCode(t_sites, "types", site.site_type_code)}
+                </TableCell>
                 <TableCell>
                   <FormattedRigLength feet={site.max_rig_length} />
                 </TableCell>
