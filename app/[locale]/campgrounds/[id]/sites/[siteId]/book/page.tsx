@@ -13,6 +13,7 @@ import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { resolveCampgroundPriceCurrency } from "@/lib/campground-price";
 import { isUuid } from "@/lib/is-uuid";
 import { bilingualAlternates } from "@/lib/locale-alternates";
+import { normalizeSitePhotoUrls } from "@/lib/park-media";
 import { routes } from "@/lib/routes";
 import { createClient } from "@/lib/supabase/server";
 import { getTranslations } from "next-intl/server";
@@ -173,6 +174,7 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
         campgroundName={campground.name}
         siteId={siteId}
         siteName={site.name}
+        sitePhotoUrl={normalizeSitePhotoUrls(site.photos)[0] ?? null}
         pricePerNight={Number(site.price_per_night)}
         pricingRules={site.pricing_rules}
         minStayNights={site.min_stay_nights}

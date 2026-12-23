@@ -5,6 +5,9 @@ import {
   createBookingAction,
   simulateBookingPaymentAction,
 } from "@/app/actions/bookings";
+import BookingCheckoutStepper from "@/components/booking/BookingCheckoutStepper";
+import BookingHoldCountdown from "@/components/booking/BookingHoldCountdown";
+import BookingSummaryCard from "@/components/booking/BookingSummaryCard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -39,7 +42,6 @@ import {
 } from "@/lib/bookings/create";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import type { GuestPriceCurrency } from "@/lib/campground-price";
-import { canadianIntlLocale } from "@/lib/format-locale";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { GUEST_COUNT_MAX } from "@/lib/guest-count";
 import {
@@ -58,6 +60,8 @@ import {
   type PetFeeMode,
 } from "@/lib/pet-fees";
 import { routes } from "@/lib/routes";
+import { holdRemainingMs } from "@/lib/bookings/hold-countdown";
+import { formatCanadianDateTime } from "@/lib/format-locale";
 import {
   inclusiveLastNight,
   isIsoDateString,
@@ -86,6 +90,8 @@ type Props = {
   campgroundName: string;
   siteId: string;
   siteName: string;
+  /** First guest-safe site photo URL, if the site has one. */
+  sitePhotoUrl?: string | null;
   /** Listed base nightly (`sites.price_per_night_base`). */
   pricePerNight: number;
   /** Optional weekend/season rules — same object booking RPC evaluates. */
@@ -133,6 +139,7 @@ export default function BookSiteClient({
   campgroundName,
   siteId,
   siteName,
+  sitePhotoUrl = null,
   pricePerNight,
   pricingRules,
   minStayNights,
@@ -232,6 +239,8 @@ export default function BookSiteClient({
   const [hold, setHold] = useState<BookingRpcRow | null>(
     simulatedPaymentsEnabled ? initialHold : null,
   );
+  const [nowMs, setNowMs] = useState<number | null>(null);
+  const expiredHoldIdRef = useRef<string | null>(null);
   // Price a live hold from its frozen snapshot, including an empty snapshot.
   // After Change dates, hold is null so the form uses the park's current bands.
   const activeBands =
@@ -445,6 +454,22 @@ export default function BookSiteClient({
     );
   };
 
+  useEffect(() => {
+    if (step !== "pay" || !hold?.hold_expires_at) {
+      return;
+    }
+    const tick = () => setNowMs(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [step, hold?.id, hold?.hold_expires_at]);
+
+  const holdRemaining =
+    step === "pay" && hold?.hold_expires_at && nowMs != null
+      ? holdRemainingMs(hold.hold_expires_at, nowMs)
+      : null;
+  const holdExpired = holdRemaining === 0;
+
   const resetToDates = (
     row?: BookingRpcRow | null,
     opts?: { clearDates?: boolean },
@@ -464,6 +489,17 @@ export default function BookSiteClient({
     setPets(nextPets);
     setPetsDraft(String(nextPets));
   };
+
+  useEffect(() => {
+    if (!holdExpired || !hold || isPending) return;
+    if (expiredHoldIdRef.current === hold.id) return;
+    expiredHoldIdRef.current = hold.id;
+    showError(tErrors("BOOKING_HOLD_EXPIRED"));
+    resetToDates(hold);
+    router.refresh();
+    // resetToDates / showError close over the latest render; expiry is keyed by hold id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holdExpired, hold, isPending, router, tErrors]);
 
   const onHold = () => {
     clearBanner();
@@ -538,6 +574,12 @@ export default function BookSiteClient({
 
   const onPay = (success: boolean) => {
     if (!hold) return;
+    if (holdExpired) {
+      showError(tErrors("BOOKING_HOLD_EXPIRED"));
+      resetToDates(hold);
+      router.refresh();
+      return;
+    }
     clearBanner();
     startTransition(async () => {
       const currentHold = hold;
@@ -618,483 +660,580 @@ export default function BookSiteClient({
       fractionDigits: 2,
     }) ?? "";
 
-  return (
-    <div className="space-y-6 max-w-xl">
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("summaryTitle")}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 text-sm">
+  const formatStayDate = (iso: string) =>
+    isIsoDateString(iso)
+      ? formatCanadianDateTime(locale, new Date(`${iso}T00:00:00Z`), {
+          dateStyle: "medium",
+          timeZone: "UTC",
+        })
+      : iso;
+
+  const summaryCheckIn = hold?.check_in ?? (isIsoDateString(checkIn) ? checkIn : "");
+  const summaryLastNight = hold
+    ? inclusiveLastNight(hold.check_out)
+    : isIsoDateString(lastNight)
+      ? lastNight
+      : "";
+
+  const childAgesSummary =
+    party != null ? (
+      <div className="space-y-1 border-t border-border pt-2 text-sm">
+        <p className="font-medium">{t("breakdownTitle")}</p>
+        <p>
+          {t("breakdownParty", {
+            adults: party.adults,
+            children: party.childAges.length,
+          })}
+        </p>
+        {priceBreakdown != null &&
+        priceBreakdown.paidAdults > 0 &&
+        priceBreakdown.adultNightlyAmount > 0 ? (
           <p>
-            <span className="text-muted-foreground">{t("campgroundLabel")}: </span>
-            {campgroundName}
+            {t("breakdownAdults", {
+              count: priceBreakdown.paidAdults,
+              amount: formatMoney(priceBreakdown.adultNightlyAmount),
+              total: formatMoney(priceBreakdown.adultNightlyTotal),
+            })}
           </p>
-          <p>
-            <span className="text-muted-foreground">{t("siteLabel")}: </span>
-            {siteName}
-          </p>
-          <p>
-            <span className="text-muted-foreground">
-              {t("pricePerNightLabel")}:{" "}
-            </span>
-            {formatMoney(pricePerNight)}
-          </p>
-          {showAverage && averageNightly != null ? (
-            <p>
-              <span className="text-muted-foreground">
-                {t("averagePerNightLabel")}:{" "}
-              </span>
-              {formatMoney(averageNightly)}
-            </p>
-          ) : null}
-          <p>
-            <span className="text-muted-foreground">{t("minStayLabel")}: </span>
-            {t("minStayValue", { count: minStayNights })}
-          </p>
-          {party != null ? (
-            <div className="space-y-1 border-t border-border pt-2">
-              <p className="font-medium">{t("breakdownTitle")}</p>
-              <p>
-                {t("breakdownParty", {
-                  adults: party.adults,
-                  children: party.childAges.length,
+        ) : null}
+        {priceBreakdown?.bands.map((band) => (
+          <p key={`${band.code}-${band.ageMin}-${band.ageMax}`}>
+            {band.nightlyAmount > 0
+              ? t("breakdownBand", {
+                  count: band.count,
+                  min: band.ageMin,
+                  max: Math.max(band.ageMin, band.ageMax - 1),
+                  amount: formatMoney(band.nightlyAmount),
+                  charged: band.chargedCount,
+                  total: formatMoney(band.nightlyTotal),
+                })
+              : t("breakdownBandFree", {
+                  count: band.count,
+                  min: band.ageMin,
+                  max: Math.max(band.ageMin, band.ageMax - 1),
                 })}
-              </p>
-              {priceBreakdown != null &&
-              priceBreakdown.paidAdults > 0 &&
-              priceBreakdown.adultNightlyAmount > 0 ? (
-                <p>
-                  {t("breakdownAdults", {
-                    count: priceBreakdown.paidAdults,
-                    amount: formatMoney(priceBreakdown.adultNightlyAmount),
-                    total: formatMoney(priceBreakdown.adultNightlyTotal),
-                  })}
-                </p>
-              ) : null}
-              {priceBreakdown?.bands.map((band) => (
-                <p key={`${band.code}-${band.ageMin}-${band.ageMax}`}>
-                  {band.nightlyAmount > 0
-                    ? t("breakdownBand", {
-                        count: band.count,
-                        min: band.ageMin,
-                        max: Math.max(band.ageMin, band.ageMax - 1),
-                        amount: formatMoney(band.nightlyAmount),
-                        charged: band.chargedCount,
-                        total: formatMoney(band.nightlyTotal),
-                      })
-                    : t("breakdownBandFree", {
-                        count: band.count,
-                        min: band.ageMin,
-                        max: Math.max(band.ageMin, band.ageMax - 1),
-                      })}
-                </p>
-              ))}
-              {priceBreakdown != null && activeBands.length === 0 ? (
-                <p className="text-muted-foreground">{t("breakdownNoBands")}</p>
-              ) : null}
-            </div>
-          ) : null}
-          {summaryPets > 0 ? (
-            <div className="space-y-1 border-t border-border pt-2">
-              {party == null ? (
-                <p className="font-medium">{t("breakdownTitle")}</p>
-              ) : null}
-              <p>
-                {(() => {
-                  const snapshot =
-                    hold != null
-                      ? parsePetFeeSnapshot(hold.pet_fee_snapshot)
-                      : null;
-                  if (hold == null && petFeesLoadFailed) {
-                    return t("petFeesLoadError");
-                  }
-                  const feeAmount = snapshot?.petFeeAmount ?? petFeeAmount;
-                  const feeMode = snapshot?.petFeeMode ?? petFeeMode;
-                  const nights = summaryNights;
-                  const feeTotal =
-                    snapshot?.petFeeTotal ??
-                    (nights != null
-                      ? stayPetFeeTotal(
-                          summaryPets,
-                          feeAmount,
-                          feeMode,
-                          nights,
-                        )
-                      : feeMode === "per_stay"
-                        ? stayPetFeeTotal(summaryPets, feeAmount, feeMode, 1)
-                        : null);
-                  if (feeAmount <= 0 || (feeTotal != null && feeTotal <= 0)) {
-                    return t("breakdownPetsFree", { count: summaryPets });
-                  }
-                  if (feeTotal == null) {
-                    return t("breakdownPetsRate", {
-                      count: summaryPets,
-                      amount: formatMoney(feeAmount),
-                      mode: t("breakdownPetsPerNight"),
-                    });
-                  }
-                  if (feeMode === "per_night" && nights != null) {
-                    return t("breakdownPetsNights", {
-                      count: summaryPets,
-                      amount: formatMoney(feeAmount),
-                      nights,
-                      total: formatMoney(feeTotal),
-                    });
-                  }
-                  return t("breakdownPets", {
-                    count: summaryPets,
-                    amount: formatMoney(feeAmount),
-                    mode: t("breakdownPetsPerStay"),
-                    total: formatMoney(feeTotal),
-                  });
-                })()}
-              </p>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
+          </p>
+        ))}
+        {priceBreakdown != null && activeBands.length === 0 ? (
+          <p className="text-muted-foreground">{t("breakdownNoBands")}</p>
+        ) : null}
+      </div>
+    ) : null;
+
+  const petFeesSummary =
+    summaryPets > 0 ? (
+      <div className="space-y-1 border-t border-border pt-2 text-sm">
+        {party == null ? (
+          <p className="font-medium">{t("breakdownTitle")}</p>
+        ) : null}
+        <p>
+          {(() => {
+            const snapshot =
+              hold != null ? parsePetFeeSnapshot(hold.pet_fee_snapshot) : null;
+            if (hold == null && petFeesLoadFailed) {
+              return t("petFeesLoadError");
+            }
+            const feeAmount = snapshot?.petFeeAmount ?? petFeeAmount;
+            const feeMode = snapshot?.petFeeMode ?? petFeeMode;
+            const nights = summaryNights;
+            const feeTotal =
+              snapshot?.petFeeTotal ??
+              (nights != null
+                ? stayPetFeeTotal(summaryPets, feeAmount, feeMode, nights)
+                : feeMode === "per_stay"
+                  ? stayPetFeeTotal(summaryPets, feeAmount, feeMode, 1)
+                  : null);
+            if (feeAmount <= 0 || (feeTotal != null && feeTotal <= 0)) {
+              return t("breakdownPetsFree", { count: summaryPets });
+            }
+            if (feeTotal == null) {
+              return t("breakdownPetsRate", {
+                count: summaryPets,
+                amount: formatMoney(feeAmount),
+                mode: t("breakdownPetsPerNight"),
+              });
+            }
+            if (feeMode === "per_night" && nights != null) {
+              return t("breakdownPetsNights", {
+                count: summaryPets,
+                amount: formatMoney(feeAmount),
+                nights,
+                total: formatMoney(feeTotal),
+              });
+            }
+            return t("breakdownPets", {
+              count: summaryPets,
+              amount: formatMoney(feeAmount),
+              mode: t("breakdownPetsPerStay"),
+              total: formatMoney(feeTotal),
+            });
+          })()}
+        </p>
+      </div>
+    ) : null;
+
+  const summaryLines = [
+    {
+      label: t("pricePerNightLabel"),
+      value: formatMoney(pricePerNight),
+    },
+    ...(showAverage && averageNightly != null
+      ? [
+          {
+            label: t("averagePerNightLabel"),
+            value: formatMoney(averageNightly),
+          },
+        ]
+      : []),
+    {
+      label: t("minStayLabel"),
+      value: t("minStayValue", { count: minStayNights }),
+    },
+    ...(summaryCheckIn
+      ? [{ label: t("checkInLabel"), value: formatStayDate(summaryCheckIn) }]
+      : []),
+    ...(summaryLastNight
+      ? [{ label: t("lastNightLabel"), value: formatStayDate(summaryLastNight) }]
+      : []),
+  ];
+
+  const canShowEstimate =
+    preview.ok &&
+    estimate != null &&
+    !partyInvalid &&
+    !petsOverMax &&
+    !(petFeesLoadFailed && formPets > 0);
+
+  return (
+    <div className="space-y-6">
+      <BookingCheckoutStepper
+        current={step}
+        label={t("stepperLabel")}
+        labels={{
+          dates: t("stepDates"),
+          pay: t("stepPay"),
+          confirmed: t("stepConfirmed"),
+        }}
+        currentLabel={t("stepCurrent")}
+      />
 
       {bannerNode}
 
-      {step === "dates" ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("datesTitle")}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              {t("datesDescription")}
-            </p>
-            {!simulatedPaymentsEnabled ? (
-              <p className="text-sm rounded-md border border-dashed border-muted-foreground/40 bg-muted/40 px-3 py-2">
-                {t("paymentsUnavailable")}
-              </p>
-            ) : null}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="check_in">{t("checkInLabel")}</Label>
-                <Input
-                  id="check_in"
-                  type="date"
-                  value={checkIn}
-                  onChange={(e) => setCheckIn(e.target.value)}
-                  disabled={isPending || !simulatedPaymentsEnabled}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="last_night">{t("lastNightLabel")}</Label>
-                <Input
-                  id="last_night"
-                  type="date"
-                  value={lastNight}
-                  min={checkIn || undefined}
-                  onChange={(e) => setLastNight(e.target.value)}
-                  disabled={isPending || !simulatedPaymentsEnabled}
-                />
-              </div>
-              <div className="space-y-3 sm:col-span-2">
-                <div className="space-y-2">
-                  <Label htmlFor="adults">
-                    {guestsRequired ? t("adultsLabelRequired") : t("adultsLabel")}
-                  </Label>
-                  <Input
-                    id="adults"
-                    type="number"
-                    inputMode="numeric"
-                    min={SEARCH_ADULTS_MIN}
-                    max={GUEST_COUNT_MAX - childAges.length}
-                    step={1}
-                    className="w-28"
-                    placeholder={t("adultsPlaceholder")}
-                    value={adultsDraft}
-                    onChange={(e) => setAdultsDraft(e.target.value)}
-                    disabled={isPending || !simulatedPaymentsEnabled}
-                    required={guestsRequired}
-                    aria-required={guestsRequired}
-                    autoComplete="off"
-                    {...PASSWORD_MANAGER_IGNORE_PROPS}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="children">{t("childrenLabel")}</Label>
-                  <Input
-                    id="children"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={Math.min(
-                      SEARCH_CHILDREN_MAX,
-                      GUEST_COUNT_MAX - (adults ?? SEARCH_ADULTS_MIN),
-                    )}
-                    step={1}
-                    className="w-28"
-                    value={String(childAges.length)}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      if (raw.trim() === "") {
-                        setChildAges([]);
-                        return;
-                      }
-                      if (!/^\d+$/.test(raw.trim())) return;
-                      const count = Math.min(
-                        SEARCH_CHILDREN_MAX,
-                        Math.max(
-                          0,
-                          GUEST_COUNT_MAX - (adults ?? SEARCH_ADULTS_MIN),
-                        ),
-                        Math.max(0, Number(raw.trim())),
-                      );
-                      setChildAges((current) => {
-                        const next = current.slice(0, count);
-                        while (next.length < count) {
-                          next.push(SEARCH_CHILD_AGE_DEFAULT);
-                        }
-                        return next;
-                      });
-                    }}
-                    disabled={isPending || !simulatedPaymentsEnabled}
-                    autoComplete="off"
-                    {...PASSWORD_MANAGER_IGNORE_PROPS}
-                  />
-                </div>
-                {childAges.length > 0 ? (
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium">{t("childAgesLabel")}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {t("childAgesHint")}
-                    </p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {childAges.map((age, index) => (
-                        <label
-                          key={index}
-                          className="space-y-1 text-xs text-muted-foreground"
-                        >
-                          {t("childAgeLabel", { n: index + 1 })}
-                          <Select
-                            value={String(age)}
-                            disabled={isPending || !simulatedPaymentsEnabled}
-                            onValueChange={(value) => {
-                              const nextAge = Number(value);
-                              setChildAges((current) => {
-                                const next = [...current];
-                                next[index] = nextAge;
-                                return next;
-                              });
-                            }}
-                          >
-                            <SelectTrigger
-                              aria-label={t("childAgeLabel", { n: index + 1 })}
-                            >
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="0">
-                                {t("childAgeUnder1")}
-                              </SelectItem>
-                              {Array.from(
-                                { length: SEARCH_CHILD_AGE_MAX },
-                                (_, i) => i + 1,
-                              ).map((years) => (
-                                <SelectItem key={years} value={String(years)}>
-                                  {t("childAgeYears", { years })}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-                {petRulesUnavailable ? (
-                  <p className="text-sm text-destructive" role="alert">
-                    {t("petRulesLoadError")}
-                  </p>
-                ) : petsAllowed ? (
-                  <div className="space-y-2">
-                    <Label htmlFor="pets">{t("petsLabel")}</Label>
-                    <Input
-                      id="pets"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={petsMax}
-                      step={1}
-                      className="w-28"
-                      value={petsDraft}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        if (raw.trim() !== "" && !/^\d+$/.test(raw.trim())) {
-                          return;
-                        }
-                        setPetsDraft(raw);
-                        if (raw.trim() === "") {
-                          setPets(0);
-                          return;
-                        }
-                        const requested = Number(raw.trim());
-                        if (requested <= petsMax) {
-                          setPets(requested);
-                          clearBanner();
-                        }
-                      }}
-                      onBlur={() => {
-                        if (petsDraft.trim() === "") {
-                          setPets(0);
-                          setPetsDraft("0");
-                        }
-                      }}
-                      disabled={isPending || !simulatedPaymentsEnabled}
-                      autoComplete="off"
-                      {...PASSWORD_MANAGER_IGNORE_PROPS}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      {maxPets == null
-                        ? petFeeAmount > 0
-                          ? t("petsHintUnlimited")
-                          : t("petsHintUnlimitedFree")
-                        : t("petsHint", { max: petsMax })}
-                    </p>
-                    {petsOverMax ? (
-                      <p className="text-xs text-destructive" role="alert">
-                        {t("errors.overPetCapacity", { max: petsMax })}
-                      </p>
-                    ) : null}
-                    {petFeesLoadFailed ? (
-                      <p className="text-xs text-destructive">
-                        {t("petFeesLoadError")}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : petsDroppedFromUrl ? (
-                  <p className="text-sm text-muted-foreground">
-                    {t("petsNotAllowed")}
-                  </p>
-                ) : null}
-                <p className="text-xs text-muted-foreground">
-                  {t(guestsRequired ? "partyHintRequired" : "partyHint", {
-                    siteMax: maxGuests,
-                  })}
+      <div className="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <div className="order-1 min-w-0 space-y-6">
+
+          {step === "dates" ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t("datesTitle")}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  {t("datesDescription")}
                 </p>
-                {partyInvalid ? (
-                  <p className="text-sm text-destructive" role="alert">
-                    {t("errors.invalidParty", {
-                      maxChildren: SEARCH_CHILDREN_MAX,
-                      maxGuests: GUEST_COUNT_MAX,
+                {!simulatedPaymentsEnabled ? (
+                  <p className="text-sm rounded-md border border-dashed border-muted-foreground/40 bg-muted/40 px-3 py-2">
+                    {t("paymentsUnavailable")}
+                  </p>
+                ) : null}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="check_in">{t("checkInLabel")}</Label>
+                    <Input
+                      id="check_in"
+                      type="date"
+                      value={checkIn}
+                      onChange={(e) => setCheckIn(e.target.value)}
+                      disabled={isPending || !simulatedPaymentsEnabled}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="last_night">{t("lastNightLabel")}</Label>
+                    <Input
+                      id="last_night"
+                      type="date"
+                      value={lastNight}
+                      min={checkIn || undefined}
+                      onChange={(e) => setLastNight(e.target.value)}
+                      disabled={isPending || !simulatedPaymentsEnabled}
+                    />
+                  </div>
+                  <div className="space-y-3 sm:col-span-2" data-slot="party">
+                    <p className="text-sm font-medium">{t("partySectionTitle")}</p>
+                    <div className="space-y-2" data-slot="child-ages">
+                      <div className="space-y-2">
+                        <Label htmlFor="adults">
+                          {guestsRequired
+                            ? t("adultsLabelRequired")
+                            : t("adultsLabel")}
+                        </Label>
+                        <Input
+                          id="adults"
+                          type="number"
+                          inputMode="numeric"
+                          min={SEARCH_ADULTS_MIN}
+                          max={GUEST_COUNT_MAX - childAges.length}
+                          step={1}
+                          className="w-28"
+                          placeholder={t("adultsPlaceholder")}
+                          value={adultsDraft}
+                          onChange={(e) => setAdultsDraft(e.target.value)}
+                          disabled={isPending || !simulatedPaymentsEnabled}
+                          required={guestsRequired}
+                          aria-required={guestsRequired}
+                          autoComplete="off"
+                          {...PASSWORD_MANAGER_IGNORE_PROPS}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="children">{t("childrenLabel")}</Label>
+                        <Input
+                          id="children"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={Math.min(
+                            SEARCH_CHILDREN_MAX,
+                            GUEST_COUNT_MAX - (adults ?? SEARCH_ADULTS_MIN),
+                          )}
+                          step={1}
+                          className="w-28"
+                          value={String(childAges.length)}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw.trim() === "") {
+                              setChildAges([]);
+                              return;
+                            }
+                            if (!/^\d+$/.test(raw.trim())) return;
+                            const count = Math.min(
+                              SEARCH_CHILDREN_MAX,
+                              Math.max(
+                                0,
+                                GUEST_COUNT_MAX - (adults ?? SEARCH_ADULTS_MIN),
+                              ),
+                              Math.max(0, Number(raw.trim())),
+                            );
+                            setChildAges((current) => {
+                              const next = current.slice(0, count);
+                              while (next.length < count) {
+                                next.push(SEARCH_CHILD_AGE_DEFAULT);
+                              }
+                              return next;
+                            });
+                          }}
+                          disabled={isPending || !simulatedPaymentsEnabled}
+                          autoComplete="off"
+                          {...PASSWORD_MANAGER_IGNORE_PROPS}
+                        />
+                      </div>
+                      {childAges.length > 0 ? (
+                        <div className="space-y-2">
+                          <p className="text-sm font-medium">
+                            {t("childAgesLabel")}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {t("childAgesHint")}
+                          </p>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {childAges.map((age, index) => (
+                              <label
+                                key={index}
+                                className="space-y-1 text-xs text-muted-foreground"
+                              >
+                                {t("childAgeLabel", { n: index + 1 })}
+                                <Select
+                                  value={String(age)}
+                                  disabled={
+                                    isPending || !simulatedPaymentsEnabled
+                                  }
+                                  onValueChange={(value) => {
+                                    const nextAge = Number(value);
+                                    setChildAges((current) => {
+                                      const next = [...current];
+                                      next[index] = nextAge;
+                                      return next;
+                                    });
+                                  }}
+                                >
+                                  <SelectTrigger
+                                    aria-label={t("childAgeLabel", {
+                                      n: index + 1,
+                                    })}
+                                  >
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="0">
+                                      {t("childAgeUnder1")}
+                                    </SelectItem>
+                                    {Array.from(
+                                      { length: SEARCH_CHILD_AGE_MAX },
+                                      (_, i) => i + 1,
+                                    ).map((years) => (
+                                      <SelectItem
+                                        key={years}
+                                        value={String(years)}
+                                      >
+                                        {t("childAgeYears", { years })}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="space-y-2" data-slot="pet-fees">
+                      {petRulesUnavailable ? (
+                        <p className="text-sm text-destructive" role="alert">
+                          {t("petRulesLoadError")}
+                        </p>
+                      ) : petsAllowed ? (
+                        <div className="space-y-2">
+                          <Label htmlFor="pets">{t("petsLabel")}</Label>
+                          <Input
+                            id="pets"
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            max={petsMax}
+                            step={1}
+                            className="w-28"
+                            value={petsDraft}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              if (
+                                raw.trim() !== "" &&
+                                !/^\d+$/.test(raw.trim())
+                              ) {
+                                return;
+                              }
+                              setPetsDraft(raw);
+                              if (raw.trim() === "") {
+                                setPets(0);
+                                return;
+                              }
+                              const requested = Number(raw.trim());
+                              if (requested <= petsMax) {
+                                setPets(requested);
+                                clearBanner();
+                              }
+                            }}
+                            onBlur={() => {
+                              if (petsDraft.trim() === "") {
+                                setPets(0);
+                                setPetsDraft("0");
+                              }
+                            }}
+                            disabled={isPending || !simulatedPaymentsEnabled}
+                            autoComplete="off"
+                            {...PASSWORD_MANAGER_IGNORE_PROPS}
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            {maxPets == null
+                              ? petFeeAmount > 0
+                                ? t("petsHintUnlimited")
+                                : t("petsHintUnlimitedFree")
+                              : t("petsHint", { max: petsMax })}
+                          </p>
+                          {petsOverMax ? (
+                            <p className="text-xs text-destructive" role="alert">
+                              {t("errors.overPetCapacity", { max: petsMax })}
+                            </p>
+                          ) : null}
+                          {petFeesLoadFailed ? (
+                            <p className="text-xs text-destructive">
+                              {t("petFeesLoadError")}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : petsDroppedFromUrl ? (
+                        <p className="text-sm text-muted-foreground">
+                          {t("petsNotAllowed")}
+                        </p>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {t(guestsRequired ? "partyHintRequired" : "partyHint", {
+                        siteMax: maxGuests,
+                      })}
+                    </p>
+                    {partyInvalid ? (
+                      <p className="text-sm text-destructive" role="alert">
+                        {t("errors.invalidParty", {
+                          maxChildren: SEARCH_CHILDREN_MAX,
+                          maxGuests: GUEST_COUNT_MAX,
+                        })}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                {canShowEstimate ? (
+                  <p className="text-sm">
+                    {t("estimate", {
+                      nights: preview.nights,
+                      total: formatMoney(estimate),
                     })}
                   </p>
                 ) : null}
-              </div>
-            </div>
-            {preview.ok &&
-            estimate != null &&
-            !partyInvalid &&
-            !petsOverMax &&
-            !(petFeesLoadFailed && formPets > 0) ? (
-              <p className="text-sm">
-                {t("estimate", {
-                  nights: preview.nights,
-                  total: formatMoney(estimate),
-                })}
-              </p>
-            ) : null}
-            {petFeesLoadFailed && formPets > 0 ? (
-              <p className="text-sm text-destructive">{t("petFeesLoadError")}</p>
-            ) : null}
-            <Button
-              onClick={onHold}
-              disabled={
-                isPending ||
-                !preview.ok ||
-                !simulatedPaymentsEnabled ||
-                partyInvalid ||
-                (guestsRequired && party == null) ||
-                (capacityCount != null && capacityCount > maxGuests)
-              }
-            >
-              {isPending ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-                  {t("holding")}
-                </>
-              ) : (
-                t("holdCta")
-              )}
-            </Button>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {step === "pay" && hold ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("payTitle")}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm rounded-md border border-dashed border-muted-foreground/40 bg-muted/40 px-3 py-2">
-              {t("payStubNotice")}
-            </p>
-            <p className="text-sm">
-              {t("payAmount", { total: formatMoney(Number(hold.total_price)) })}
-            </p>
-            {hold.hold_expires_at ? (
-              <p className="text-xs text-muted-foreground">
-                {t("holdExpires", {
-                  when: new Date(hold.hold_expires_at).toLocaleString(
-                    canadianIntlLocale(locale),
-                  ),
-                })}
-              </p>
-            ) : null}
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <Button onClick={() => onPay(true)} disabled={isPending}>
-                {isPending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+                {petFeesLoadFailed && formPets > 0 ? (
+                  <p className="text-sm text-destructive">
+                    {t("petFeesLoadError")}
+                  </p>
                 ) : null}
-                {t("paySuccessCta")}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => onPay(false)}
-                disabled={isPending}
-              >
-                {t("payFailureCta")}
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={onChangeDates}
-                disabled={isPending}
-              >
-                {isPending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-                ) : null}
-                {t("changeDatesCta")}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      ) : null}
+                <Button
+                  onClick={onHold}
+                  disabled={
+                    isPending ||
+                    !preview.ok ||
+                    !simulatedPaymentsEnabled ||
+                    partyInvalid ||
+                    (guestsRequired && party == null) ||
+                    (capacityCount != null && capacityCount > maxGuests)
+                  }
+                >
+                  {isPending ? (
+                    <>
+                      <Loader2
+                        className="mr-2 h-4 w-4 animate-spin"
+                        aria-hidden
+                      />
+                      {t("holding")}
+                    </>
+                  ) : (
+                    t("holdCta")
+                  )}
+                </Button>
+              </CardContent>
+            </Card>
+          ) : null}
 
-      {step === "confirmed" && hold ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("confirmedTitle")}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              {t("confirmedDescription")}
-            </p>
-            <p className="text-sm">
-              {t("confirmedTotal", {
-                total: formatMoney(Number(hold.total_price)),
-              })}
-            </p>
-            <Button asChild>
-              <Link href={routes.profileBookings()}>{t("myBookingsCta")}</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      ) : null}
+          {step === "pay" && hold ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t("payTitle")}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <p className="text-sm rounded-md border border-dashed border-muted-foreground/40 bg-muted/40 px-3 py-2">
+                  {t("payStubNotice")}
+                </p>
+                <p className="text-sm">
+                  {t("payAmount", {
+                    total: formatMoney(Number(hold.total_price)),
+                  })}
+                </p>
+                <BookingHoldCountdown
+                  remainingMs={holdRemaining}
+                  label={t("holdCountdownLabel")}
+                  remainingLabel={t("holdCountdownRemaining")}
+                  expiredLabel={t("holdCountdownExpired")}
+                />
+                {hold.hold_expires_at ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t("holdExpires", {
+                      when: formatCanadianDateTime(
+                        locale,
+                        new Date(hold.hold_expires_at),
+                        { dateStyle: "medium", timeStyle: "short" },
+                      ),
+                    })}
+                  </p>
+                ) : null}
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                  <Button
+                    onClick={() => onPay(true)}
+                    disabled={isPending || holdExpired}
+                  >
+                    {isPending ? (
+                      <Loader2
+                        className="mr-2 h-4 w-4 animate-spin"
+                        aria-hidden
+                      />
+                    ) : null}
+                    {t("paySuccessCta")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => onPay(false)}
+                    disabled={isPending || holdExpired}
+                  >
+                    {t("payFailureCta")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={onChangeDates}
+                    disabled={isPending}
+                  >
+                    {isPending ? (
+                      <Loader2
+                        className="mr-2 h-4 w-4 animate-spin"
+                        aria-hidden
+                      />
+                    ) : null}
+                    {t("changeDatesCta")}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {step === "confirmed" && hold ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t("confirmedTitle")}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  {t("confirmedDescription")}
+                </p>
+                <p className="text-sm">
+                  {t("confirmedTotal", {
+                    total: formatMoney(Number(hold.total_price)),
+                  })}
+                </p>
+                <Button asChild>
+                  <Link href={routes.profileBookings()}>
+                    {t("myBookingsCta")}
+                  </Link>
+                </Button>
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+
+        <aside className="order-2 min-w-0 lg:sticky lg:top-4">
+          <BookingSummaryCard
+            title={t("summaryTitle")}
+            photoUrl={sitePhotoUrl}
+            photoAlt={t("sitePhotoAlt", { name: siteName })}
+            noPhotoLabel={t("siteNoPhoto")}
+            campgroundName={campgroundName}
+            siteName={siteName}
+            capacityLabel={t("capacityValue", { count: maxGuests })}
+            lines={summaryLines}
+            childAgesSlot={childAgesSummary}
+            petFeesSlot={petFeesSummary}
+            estimate={
+              canShowEstimate
+                ? t("estimate", {
+                    nights: preview.nights,
+                    total: formatMoney(estimate),
+                  })
+                : null
+            }
+            holdTotal={
+              hold != null && (step === "pay" || step === "confirmed")
+                ? t(step === "confirmed" ? "confirmedTotal" : "payAmount", {
+                    total: formatMoney(Number(hold.total_price)),
+                  })
+                : null
+            }
+          />
+        </aside>
+      </div>
     </div>
   );
 }
