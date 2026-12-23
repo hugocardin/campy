@@ -1,9 +1,11 @@
 -- Bookings and holds SQL smoke (#167 slice 2).
 --
 -- create_booking happy and bad paths: overlapping confirmed / live-hold dates
--- rejected, expired holds do not block a new booking, invalid or inactive
--- site/campground rejected, listing-currency mismatch rejected, and
--- unauthorized guest/manager access blocked by RLS.
+-- rejected, half-open adjacent stays allowed, expired holds do not block a new
+-- booking, invalid or inactive site/campground rejected, listing-currency
+-- changes rejected after amounts exist, and unauthorized guest/manager access
+-- blocked by RLS. create_booking has no currency argument; amounts follow the
+-- park listing currency, and the listing-currency lock is the mismatch guard.
 -- Seeds park rows inside one transaction, then ROLLBACKs.
 --
 -- Run via: npm run test:sql-smoke  (= sequential *_smoke.sql on the local fixture)
@@ -53,6 +55,8 @@ DECLARE
   v_exp_out date;
   v_booking uuid;
   v_hold_booking uuid;
+  v_replacement_booking uuid;
+  v_adjacent_booking uuid;
   v_status integer;
   v_hold_expires timestamptz;
   v_total numeric;
@@ -214,7 +218,28 @@ BEGIN
         RAISE EXCEPTION 'confirmed overlap want 23P01, got % / %', err_state, err_msg;
       END IF;
   END;
+  BEGIN
+    PERFORM public.create_booking(v_site, v_in + 1, v_out + 1, NULL, 2);
+    RAISE EXCEPTION 'partial overlapping confirmed dates must be rejected';
+  EXCEPTION
+    WHEN exclusion_violation THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '23P01' THEN
+        RAISE EXCEPTION 'confirmed partial overlap want 23P01, got % / %', err_state, err_msg;
+      END IF;
+  END;
   RAISE NOTICE 'ok overlapping confirmed dates rejected';
+
+  -- Half-open [check_in, check_out): a stay starting on check_out is free.
+  SELECT c.id, c.status_id
+    INTO v_adjacent_booking, v_status
+  FROM public.create_booking(v_site, v_out, v_out + 2, NULL, 2) AS c;
+  IF v_adjacent_booking IS NULL OR v_status IS DISTINCT FROM v_pending_id THEN
+    RAISE EXCEPTION 'adjacent stay starting on check_out must be allowed';
+  END IF;
+  RAISE NOTICE 'ok adjacent stay starting on check_out allowed';
 
   -- -------------------------------------------------------------------------
   -- Overlapping live-hold dates rejected.
@@ -232,6 +257,18 @@ BEGIN
       GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
       IF err_state IS DISTINCT FROM '23P01' THEN
         RAISE EXCEPTION 'live-hold overlap want 23P01, got % / %', err_state, err_msg;
+      END IF;
+  END;
+  BEGIN
+    PERFORM public.create_booking(v_site_hold, v_hold_in + 1, v_hold_out + 1, NULL, 2);
+    RAISE EXCEPTION 'partial overlapping live-hold dates must be rejected';
+  EXCEPTION
+    WHEN exclusion_violation THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '23P01' THEN
+        RAISE EXCEPTION 'live-hold partial overlap want 23P01, got % / %', err_state, err_msg;
       END IF;
   END;
   RAISE NOTICE 'ok overlapping live-hold dates rejected';
@@ -253,17 +290,23 @@ BEGIN
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', guest_jwt, true);
   SELECT c.id, c.status_id
-    INTO v_booking, v_status
+    INTO v_replacement_booking, v_status
   FROM public.create_booking(v_site_expired, v_exp_in, v_exp_out, NULL, 2) AS c;
-  IF v_booking IS NULL OR v_status IS DISTINCT FROM v_pending_id THEN
+  IF v_replacement_booking IS NULL OR v_status IS DISTINCT FROM v_pending_id THEN
     RAISE EXCEPTION 'expired hold must not block a new booking';
   END IF;
 
   EXECUTE 'RESET ROLE';
   PERFORM set_config('request.jwt.claims', '', true);
-  SELECT b.status_id INTO v_status FROM public.bookings AS b WHERE b.id = v_expired_hold;
+  SELECT b.status_id, b.hold_expires_at
+    INTO v_status, v_hold_expires
+  FROM public.bookings AS b
+  WHERE b.id = v_expired_hold;
   IF v_status IS DISTINCT FROM v_cancelled_id THEN
     RAISE EXCEPTION 'expired overlapping hold want cancelled, got %', v_status;
+  END IF;
+  IF v_hold_expires IS NOT NULL THEN
+    RAISE EXCEPTION 'expired overlapping hold want hold_expires_at NULL, got %', v_hold_expires;
   END IF;
   RAISE NOTICE 'ok expired hold does not block new booking';
 
@@ -297,7 +340,9 @@ BEGIN
   RAISE NOTICE 'ok invalid/inactive site or campground rejected';
 
   -- -------------------------------------------------------------------------
-  -- Currency mismatch: booking amounts lock the park listing currency (no FX).
+  -- Currency: create_booking takes no currency and stores amounts in the park
+  -- listing currency. Changing that listing currency after a booking exists
+  -- is rejected (no FX).
   -- -------------------------------------------------------------------------
   EXECUTE 'RESET ROLE';
   PERFORM set_config('request.jwt.claims', '', true);
@@ -354,21 +399,28 @@ BEGIN
       END IF;
   END;
 
-  -- Anon has no guest JWT. The call must fail (EXECUTE revoked, caller
-  -- refused, or trusted fixture session missing p_user_id) and insert nothing.
+  -- Anon must not EXECUTE create_booking. Passing a live guest id catches a
+  -- grant regression that a missing p_user_id call would hide as 22023.
   EXECUTE 'RESET ROLE';
+  IF has_function_privilege(
+       'anon',
+       'public.create_booking(uuid,date,date,uuid,integer,integer,smallint[],integer)',
+       'execute'
+     ) THEN
+    RAISE EXCEPTION 'anon must not have EXECUTE on create_booking';
+  END IF;
   EXECUTE 'SET LOCAL ROLE anon';
   PERFORM set_config('request.jwt.claims', anon_jwt, true);
   BEGIN
-    PERFORM public.create_booking(v_site, v_in + 40, v_in + 42);
+    PERFORM public.create_booking(v_site, v_in + 40, v_in + 42, v_guest, 2);
     RAISE EXCEPTION 'anon create_booking must be denied';
   EXCEPTION
     WHEN insufficient_privilege THEN
       NULL;
     WHEN OTHERS THEN
       GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
-      IF err_state NOT IN ('42501', '22023') THEN
-        RAISE EXCEPTION 'anon create_booking want denial, got % / %', err_state, err_msg;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'anon create_booking want 42501, got % / %', err_state, err_msg;
       END IF;
   END;
   RAISE NOTICE 'ok unauthorized create_booking callers denied';
@@ -379,11 +431,10 @@ BEGIN
   -- -------------------------------------------------------------------------
   EXECUTE 'RESET ROLE';
   PERFORM set_config('request.jwt.claims', '', true);
-  SELECT b.id INTO v_booking
+  SELECT count(*) INTO v_n
   FROM public.bookings AS b
-  WHERE b.site_id = v_site AND b.status_id = v_confirmed_id
-  LIMIT 1;
-  IF v_booking IS NULL THEN
+  WHERE b.id = v_booking AND b.status_id = v_confirmed_id;
+  IF v_n IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'confirmed booking missing before RLS checks';
   END IF;
 
@@ -440,6 +491,32 @@ BEGIN
     RAISE EXCEPTION 'park owner must SELECT booking on owned site, got %', v_n;
   END IF;
 
+  BEGIN
+    UPDATE public.bookings SET total_price = 1 WHERE id = v_booking;
+    RAISE EXCEPTION 'park owner UPDATE on bookings must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'park owner UPDATE want 42501, got % / %', err_state, err_msg;
+      END IF;
+  END;
+
+  BEGIN
+    DELETE FROM public.bookings WHERE id = v_booking;
+    RAISE EXCEPTION 'park owner DELETE on bookings must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'park owner DELETE want 42501, got % / %', err_state, err_msg;
+      END IF;
+  END;
+
   EXECUTE 'RESET ROLE';
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', other_owner_jwt, true);
@@ -458,14 +535,14 @@ BEGIN
 
   BEGIN
     DELETE FROM public.bookings WHERE id = v_booking;
-    RAISE EXCEPTION 'manager DELETE on bookings must be denied';
+    RAISE EXCEPTION 'support admin DELETE on bookings must be denied';
   EXCEPTION
     WHEN insufficient_privilege THEN
       NULL;
     WHEN OTHERS THEN
       GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
       IF err_state IS DISTINCT FROM '42501' THEN
-        RAISE EXCEPTION 'manager DELETE want 42501, got % / %', err_state, err_msg;
+        RAISE EXCEPTION 'support admin DELETE want 42501, got % / %', err_state, err_msg;
       END IF;
   END;
 
