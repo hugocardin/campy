@@ -65,8 +65,9 @@ jobs:
           deno-version: v2.1.4
 
       - name: Typecheck Edge Functions
-        working-directory: supabase/functions/send-booking-confirmation
-        run: deno check --no-lock index.ts
+        run: |
+          (cd supabase/functions/send-booking-confirmation && deno check --no-lock index.ts)
+          (cd supabase/functions/send-park-ops-email && deno check --no-lock index.ts)
 
       - name: Test
         run: npm test

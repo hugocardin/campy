@@ -8,6 +8,7 @@ import {
   isPublicCampgroundDetailPath,
   isPublicPath,
 } from "./auth-route-access";
+import { isPublicLegalPath } from "./guest-public-paths";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const localeAppRoot = join(root, "app", "[locale]");
@@ -56,6 +57,7 @@ function isKnownPublicAppRoute(pathnameWithoutLocale: string): boolean {
   ) {
     return true;
   }
+  if (isPublicLegalPath(pathnameWithoutLocale)) return true;
   return isPublicCampgroundDetailPath(pathnameWithoutLocale);
 }
 

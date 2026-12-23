@@ -130,6 +130,14 @@ describe("routes.profileBookmarks", () => {
   });
 });
 
+describe("routes legal pages", () => {
+  it("registers Terms, Privacy, and Cancellation Policy for checkout links (#197)", () => {
+    assert.equal(routes.terms(), "/terms");
+    assert.equal(routes.privacy(), "/privacy");
+    assert.equal(routes.cancellationPolicy(), "/cancellation-policy");
+  });
+});
+
 describe("routes.platformAdmin.flaggedReviews", () => {
   it("is the support admin flagged-reviews queue (L2.4)", () => {
     assert.equal(
