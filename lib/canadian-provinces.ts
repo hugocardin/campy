@@ -1,7 +1,16 @@
 /**
  * Canonical Canadian province/territory codes for guest search filters.
  * Admin may still store free-text aliases; filter matching expands to aliases.
+ *
+ * Subdivision codes and aliases come from the central country config
+ * (`lib/countries.ts`, #194). Slice 2 will generalize search beyond CA.
  */
+
+import {
+  COUNTRIES,
+  foldCountryKey,
+  resolveRegionCode,
+} from "@/lib/countries";
 
 export const CANADIAN_PROVINCE_CODES = [
   "AB",
@@ -24,78 +33,39 @@ export type CanadianProvinceCode = (typeof CANADIAN_PROVINCE_CODES)[number];
 /** Max aliases passed to search_campgrounds / near-me RPC text[] (matches DB cap). */
 export const PROVINCE_ALIAS_MATCH_MAX = 32;
 
+function uniqueAliases(values: Iterable<string>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of values) {
+    if (!value || seen.has(value)) continue;
+    seen.add(value);
+    out.push(value);
+  }
+  return out;
+}
+
 /** Display / DB aliases per code (code itself included). */
 export const CANADIAN_PROVINCE_ALIASES: Record<
   CanadianProvinceCode,
   readonly string[]
-> = {
-  AB: ["AB", "Alberta", "Alta", "Alta."],
-  BC: [
-    "BC",
-    "British Columbia",
-    "Colombie-Britannique",
-    "Colombie Britannique",
-    "C.-B.",
-    "C.B.",
-    "CB",
-  ],
-  MB: ["MB", "Manitoba", "Man", "Man."],
-  NB: ["NB", "New Brunswick", "Nouveau-Brunswick", "N.B."],
-  NL: [
-    "NL",
-    "Newfoundland and Labrador",
-    "Newfoundland & Labrador",
-    "Newfoundland",
-    "Terre-Neuve-et-Labrador",
-    "Terre-Neuve et Labrador",
-    "Terre-Neuve",
-    "T.-N.-L.",
-    "T.N.L.",
-    "NF",
-    "NFLD",
-  ],
-  NS: ["NS", "Nova Scotia", "Nouvelle-Écosse", "Nouvelle Ecosse", "N.S."],
-  NT: [
-    "NT",
-    "Northwest Territories",
-    "Territoires du Nord-Ouest",
-    "N.W.T.",
-    "NWT",
-  ],
-  NU: ["NU", "Nunavut"],
-  ON: ["ON", "Ontario", "Ont", "Ont."],
-  PE: [
-    "PE",
-    "PEI",
-    "P.E.I.",
-    "Prince Edward Island",
-    "Île-du-Prince-Édouard",
-    "Ile-du-Prince-Edouard",
-    "Île du Prince-Édouard",
-  ],
-  QC: [
-    "QC",
-    "Quebec",
-    "Québec",
-    "Que.",
-    "PQ",
-    "P.Q.",
-    "Province de Québec",
-    "Province de Quebec",
-  ],
-  SK: ["SK", "Saskatchewan", "Sask", "Sask."],
-  YT: ["YT", "Yukon", "Yukon Territory", "Territoire du Yukon"],
-};
+> = Object.fromEntries(
+  COUNTRIES.CA.subdivisions.map((sub) => [
+    sub.code,
+    uniqueAliases([
+      sub.code,
+      sub.names.en,
+      sub.names.fr,
+      sub.names.es,
+      ...sub.aliases,
+    ]),
+  ]),
+) as unknown as Record<CanadianProvinceCode, readonly string[]>;
 
 const CODE_SET = new Set<string>(CANADIAN_PROVINCE_CODES);
 
 /** Fold for alias lookup: strip accents/punctuation, lowercase. */
 export function foldProvinceKey(raw: string): string {
-  return raw
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
+  return foldCountryKey(raw);
 }
 
 function buildFoldedAliasToCode(): Map<string, CanadianProvinceCode> {
@@ -116,9 +86,6 @@ function buildFoldedAliasToCode(): Map<string, CanadianProvinceCode> {
   return map;
 }
 
-const FOLDED_ALIAS_TO_CODE: Map<string, CanadianProvinceCode> =
-  buildFoldedAliasToCode();
-
 export function isCanadianProvinceCode(
   value: string,
 ): value is CanadianProvinceCode {
@@ -134,14 +101,9 @@ export function isCanadianProvinceCode(
 export function resolveProvinceCode(
   raw: string | null | undefined,
 ): CanadianProvinceCode | null {
-  if (raw == null) return null;
-  const trimmed = raw.trim().slice(0, 100);
-  if (!trimmed) return null;
-  if (isCanadianProvinceCode(trimmed.toUpperCase())) {
-    return trimmed.toUpperCase() as CanadianProvinceCode;
-  }
-  const folded = foldProvinceKey(trimmed);
-  return FOLDED_ALIAS_TO_CODE.get(folded) ?? null;
+  const code = resolveRegionCode("CA", raw);
+  if (!code || !isCanadianProvinceCode(code)) return null;
+  return code;
 }
 
 /**
