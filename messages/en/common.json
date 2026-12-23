@@ -56,6 +56,8 @@
     "accountMenu": "Account menu",
     "profile": "Profile & preferences",
     "myBookings": "My bookings",
+    "messages": "Messages",
+    "messagesUnread": "{count, plural, one {# unread conversation} other {# unread conversations}}",
     "savedCampgrounds": "Saved campgrounds",
     "parkOpsDashboard": "Park ops dashboard",
     "plateformAdminDashboard": "Plateform Admin Dashboard",

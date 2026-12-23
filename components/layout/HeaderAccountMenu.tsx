@@ -10,14 +10,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Link } from "@/i18n/navigation";
+import { Link, usePathname } from "@/i18n/navigation";
 import { USER_ROLE_PLATEFORMADMIN } from "@/lib/constants";
 import { getInitials } from "@/lib/person-initials";
 import { isParkOpsRole } from "@/lib/park-ops-role";
 import { routes } from "@/lib/routes";
+import { createClient } from "@/lib/supabase/client";
 import { isSupportAdminRole } from "@/lib/support-admin-role";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
 
 type HeaderAccountMenuProps = {
   email: string | undefined;
@@ -41,7 +43,30 @@ export default function HeaderAccountMenu({
 }: HeaderAccountMenuProps) {
   const tc = useTranslations("common");
   const tAuth = useTranslations("auth");
+  const pathname = usePathname();
   const initials = getInitials(fullName, email);
+  const [unreadMessages, setUnreadMessages] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    const supabase = createClient();
+
+    function refreshUnread() {
+      void supabase
+        .rpc("count_unread_my_message_threads")
+        .then(({ data, error }) => {
+          if (cancelled || error || typeof data !== "number") return;
+          setUnreadMessages(data);
+        });
+    }
+
+    refreshUnread();
+    window.addEventListener("campy:messages-read", refreshUnread);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("campy:messages-read", refreshUnread);
+    };
+  }, [pathname]);
 
   return (
     <DropdownMenu>
@@ -49,7 +74,11 @@ export default function HeaderAccountMenu({
         <Button
           variant="ghost"
           className="h-8 gap-1.5 rounded-full px-1.5 sm:pr-2"
-          aria-label={tc("header.accountMenu")}
+          aria-label={
+            unreadMessages > 0
+              ? `${tc("header.accountMenu")}, ${tc("header.messagesUnread", { count: unreadMessages })}`
+              : tc("header.accountMenu")
+          }
         >
           <Avatar className="h-6 w-6">
             <AvatarFallback className="bg-primary text-[10px] font-semibold text-primary-foreground">
@@ -59,6 +88,13 @@ export default function HeaderAccountMenu({
           {displayName ? (
             <span className="hidden max-w-28 truncate text-sm font-medium sm:inline">
               {displayName}
+            </span>
+          ) : null}
+          {unreadMessages > 0 ? (
+            <span
+              className="inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"
+            >
+              <span aria-hidden="true">{unreadMessages}</span>
             </span>
           ) : null}
           <ChevronDown className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />
@@ -95,6 +131,22 @@ export default function HeaderAccountMenu({
 
         <DropdownMenuItem asChild>
           <Link href={routes.profileBookings()}>{tc("header.myBookings")}</Link>
+        </DropdownMenuItem>
+
+        <DropdownMenuItem asChild>
+          <Link href={routes.profileMessages()} className="flex items-center justify-between gap-2">
+            <span>{tc("header.messages")}</span>
+            {unreadMessages > 0 ? (
+              <span
+                className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground"
+              >
+                <span aria-hidden="true">{unreadMessages}</span>
+                <span className="sr-only">
+                  {tc("header.messagesUnread", { count: unreadMessages })}
+                </span>
+              </span>
+            ) : null}
+          </Link>
         </DropdownMenuItem>
 
         <DropdownMenuItem asChild>

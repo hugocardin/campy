@@ -9,6 +9,7 @@ import { useEffect, useRef } from "react";
 
 type Props = {
   campgroundId: string;
+  unreadMessages?: number;
 };
 
 const TAB_HREF: Record<ParkOpsTab, (id: string) => string> = {
@@ -17,11 +18,15 @@ const TAB_HREF: Record<ParkOpsTab, (id: string) => string> = {
   availability: (id) => routes.platformAdmin.campgroundAvailability(id),
   occupancy: (id) => routes.platformAdmin.campgroundOccupancy(id),
   bookings: (id) => routes.platformAdmin.campgroundBookings(id),
+  messages: (id) => routes.platformAdmin.campgroundMessages(id),
   amenities: (id) => routes.platformAdmin.campgroundAmenities(id),
   edit: (id) => routes.platformAdmin.campgroundEdit(id),
 };
 
-export default function ParkOpsNav({ campgroundId }: Props) {
+export default function ParkOpsNav({
+  campgroundId,
+  unreadMessages = 0,
+}: Props) {
   const t = useTranslations("campgrounds.parkOps");
   const pathname = usePathname();
   const active = parkOpsActiveTab(pathname, campgroundId);
@@ -38,6 +43,7 @@ export default function ParkOpsNav({ campgroundId }: Props) {
     { id: "availability", label: t("availability") },
     { id: "occupancy", label: t("occupancy") },
     { id: "bookings", label: t("bookings") },
+    { id: "messages", label: t("messages") },
     { id: "amenities", label: t("amenities") },
     { id: "edit", label: t("edit") },
   ];
@@ -64,6 +70,21 @@ export default function ParkOpsNav({ campgroundId }: Props) {
             )}
           >
             {tab.label}
+            {tab.id === "messages" && unreadMessages > 0 ? (
+              <span
+                className={cn(
+                  "ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold",
+                  isActive
+                    ? "bg-primary-foreground/20"
+                    : "bg-primary text-primary-foreground",
+                )}
+              >
+                <span aria-hidden="true">{unreadMessages}</span>
+                <span className="sr-only">
+                  {t("messagesUnread", { count: unreadMessages })}
+                </span>
+              </span>
+            ) : null}
           </Link>
         );
       })}

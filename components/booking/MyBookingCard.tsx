@@ -106,6 +106,16 @@ export default async function MyBookingCard({
           bookStayQueryFromMyBooking(booking),
         )
       : null;
+  // Stays available after the guest leaves checkout, including inactive parks.
+  const messageHref = booking.campgroundId
+    ? routes.profileMessageCompose({
+        campgroundId: booking.campgroundId,
+        bookingId: booking.id,
+      })
+    : null;
+  const showHoldActions = Boolean(
+    displayStatus === "pending" && booking.holdExpiresAt && checkoutHref,
+  );
 
   const partyLabel = (() => {
     if (booking.adultCount != null) {
@@ -221,7 +231,7 @@ export default async function MyBookingCard({
           </div>
         </dl>
 
-        {displayStatus === "pending" && booking.holdExpiresAt && checkoutHref ? (
+        {showHoldActions && booking.holdExpiresAt && checkoutHref ? (
           <MyBookingHoldActions
             holdExpiresAt={booking.holdExpiresAt}
             checkoutHref={checkoutHref}
@@ -231,10 +241,20 @@ export default async function MyBookingCard({
             expiredLabel={t("holdCountdownExpired")}
             checkoutCta={t("checkoutCta")}
           />
-        ) : parkHref ? (
-          <Button asChild variant="outline" size="sm">
-            <Link href={parkHref}>{t("viewParkCta")}</Link>
-          </Button>
+        ) : null}
+        {parkHref || messageHref ? (
+          <div className="flex flex-wrap gap-2">
+            {parkHref && !showHoldActions ? (
+              <Button asChild variant="outline" size="sm">
+                <Link href={parkHref}>{t("viewParkCta")}</Link>
+              </Button>
+            ) : null}
+            {messageHref ? (
+              <Button asChild variant="outline" size="sm">
+                <Link href={messageHref}>{t("messageBookingCta")}</Link>
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </CardContent>
     </Card>

@@ -27,10 +27,18 @@ describe("parkOpsActiveTab", () => {
     );
   });
 
-  it("selects park-level availability, occupancy, bookings, amenities, and edit", () => {
+  it("selects park-level availability, occupancy, bookings, messages, amenities, and edit", () => {
     assert.equal(parkOpsActiveTab(`${base}/availability`, id), "availability");
     assert.equal(parkOpsActiveTab(`${base}/occupancy`, id), "occupancy");
     assert.equal(parkOpsActiveTab(`${base}/bookings`, id), "bookings");
+    assert.equal(parkOpsActiveTab(`${base}/messages`, id), "messages");
+    assert.equal(
+      parkOpsActiveTab(
+        `${base}/messages/22222222-2222-4222-8222-222222222222`,
+        id,
+      ),
+      "messages",
+    );
     assert.equal(parkOpsActiveTab(`${base}/amenities`, id), "amenities");
     assert.equal(parkOpsActiveTab(`${base}/edit`, id), "edit");
   });

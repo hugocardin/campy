@@ -18,9 +18,14 @@ import { useTranslations, useLocale } from "next-intl";
 type Props = {
   profile: UserProfile;
   user: User;
+  unreadMessages?: number;
 };
 
-export default function ProfileClient({ profile, user }: Props) {
+export default function ProfileClient({
+  profile,
+  user,
+  unreadMessages = 0,
+}: Props) {
   const t_profile = useTranslations("profile");
 
   const initials = getInitials(profile.full_name, profile.email);
@@ -119,6 +124,21 @@ export default function ProfileClient({ profile, user }: Props) {
           <Button asChild variant="outline" size="sm">
             <Link href={routes.profileBookmarks()}>
               {t_profile("BookmarksPage.navLink")}
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href={routes.profileMessages()} className="inline-flex items-center gap-2">
+              {t_profile("MessagesPage.navLink")}
+              {unreadMessages > 0 ? (
+                <Badge className="border-primary-border bg-primary-soft text-primary">
+                  <span aria-hidden="true">{unreadMessages}</span>
+                  <span className="sr-only">
+                    {t_profile("MessagesPage.unread", {
+                      count: unreadMessages,
+                    })}
+                  </span>
+                </Badge>
+              ) : null}
             </Link>
           </Button>
         </div>

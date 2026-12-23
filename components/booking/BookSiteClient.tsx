@@ -1229,11 +1229,23 @@ export default function BookSiteClient({
                     total: formatMoney(Number(hold.total_price)),
                   })}
                 </p>
-                <Button asChild>
-                  <Link href={routes.profileBookings()}>
-                    {t("myBookingsCta")}
-                  </Link>
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild>
+                    <Link href={routes.profileBookings()}>
+                      {t("myBookingsCta")}
+                    </Link>
+                  </Button>
+                  <Button asChild variant="outline">
+                    <Link
+                      href={routes.profileMessageCompose({
+                        campgroundId,
+                        bookingId: hold.id,
+                      })}
+                    >
+                      {t("messageBookingCta")}
+                    </Link>
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           ) : null}
