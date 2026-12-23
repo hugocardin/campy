@@ -120,7 +120,7 @@ describe("country config SQL (issue 194 slice 1)", () => {
 
 describe("search country filter SQL (issue 194 slice 2)", () => {
   const migration = readFileSync(
-    join(root, "supabase/migrations/20261224030000_search_filter_country.sql"),
+    join(root, "supabase/migrations/20261224040000_search_filter_country.sql"),
     "utf8",
   );
   const getCampgrounds = readFileSync(
@@ -134,7 +134,7 @@ describe("search country filter SQL (issue 194 slice 2)", () => {
     assert.match(migration, /c\.country = o\.country_norm/);
     assert.match(
       migration,
-      /20261224030000_search_filter_country|filter_country/,
+      /20261224040000_search_filter_country|filter_country/,
     );
     assert.equal(
       migration.split("filter_country text DEFAULT NULL::text").length - 1,
