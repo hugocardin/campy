@@ -56,5 +56,6 @@
   "AUTH_CAPTCHA_FAILED": "La vérification CAPTCHA a échoué. Réessayez le défi.",
   "AUTH_CAPTCHA_NOT_CONFIGURED": "La connexion, l'inscription et la réinitialisation du mot de passe par courriel sont indisponibles, car le CAPTCHA n'est pas configuré. Réessayez plus tard.",
   "AUTH_PASSWORD_MISMATCH": "Les mots de passe ne correspondent pas.",
+  "AUTH_SAME_PASSWORD": "Choisissez un nouveau mot de passe différent de votre mot de passe actuel.",
   "AUTH_RESET_SESSION_REQUIRED": "Ouvrez le lien de réinitialisation reçu par courriel avant de choisir un nouveau mot de passe."
 }

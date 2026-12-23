@@ -15,8 +15,8 @@ export default function AuthError({
     <RouteErrorPanel
       error={error}
       reset={reset}
-      title={t("somethingWentWrong")}
-      description={t("somethingWentWrong")}
+      title={t("authLoadErrorTitle")}
+      description={t("authLoadErrorDescription")}
     />
   );
 }

@@ -20,7 +20,18 @@ export function mapAuthError(error: AuthError): AuthErrorCodeType {
     return AuthErrorCode.AUTH_EMAIL_ALREADY_EXISTS;
   }
 
-  if (message.includes("password") && message.includes("weak")) {
+  if (
+    code === "same_password" ||
+    message.includes("different from the old password") ||
+    message.includes("should be different from the old password")
+  ) {
+    return AuthErrorCode.AUTH_SAME_PASSWORD;
+  }
+
+  if (
+    code === "weak_password" ||
+    (message.includes("password") && message.includes("weak"))
+  ) {
     return AuthErrorCode.AUTH_WEAK_PASSWORD;
   }
 
@@ -38,8 +49,26 @@ export function mapAuthError(error: AuthError): AuthErrorCodeType {
     return AuthErrorCode.AUTH_EMAIL_NOT_CONFIRMED;
   }
 
-  if (code === "too_many_requests" || message.includes("rate limit")) {
+  if (
+    code === "too_many_requests" ||
+    code === "over_email_send_rate_limit" ||
+    code === "over_request_rate_limit" ||
+    message.includes("rate limit") ||
+    message.includes("only request this after")
+  ) {
     return AuthErrorCode.AUTH_TOO_MANY_REQUESTS;
+  }
+
+  if (
+    code === "session_not_found" ||
+    code === "session_expired" ||
+    code === "refresh_token_not_found" ||
+    code === "bad_jwt" ||
+    message.includes("session not found") ||
+    message.includes("session expired") ||
+    message.includes("auth session missing")
+  ) {
+    return AuthErrorCode.AUTH_RESET_SESSION_REQUIRED;
   }
 
   if (

@@ -20,9 +20,6 @@ export default async function NotFoundPanel() {
         <Button asChild>
           <Link href={routes.home()}>{t("notFoundBackSearch")}</Link>
         </Button>
-        <Button variant="outline" asChild>
-          <Link href={routes.home()}>{t("notFoundBackHome")}</Link>
-        </Button>
       </div>
     </div>
   );

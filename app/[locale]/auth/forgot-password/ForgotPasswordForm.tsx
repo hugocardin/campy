@@ -175,12 +175,12 @@ export default function ForgotPasswordForm({
               )}
             </div>
 
-            {noticeReason === AUTH_REASON_ACCOUNT_DELETED && !error && (
+            {noticeReason === AUTH_REASON_ACCOUNT_DELETED && !error && !message && (
               <p className="text-sm text-destructive whitespace-pre-line">
                 {t_errors("DB_ACCOUNT_DELETED")}
               </p>
             )}
-            {noticeReason === AUTH_REASON_RESET_LINK_EXPIRED && !error && (
+            {noticeReason === AUTH_REASON_RESET_LINK_EXPIRED && !error && !message && (
               <p className="text-sm text-destructive whitespace-pre-line">
                 {t_auth("notices.resetLinkExpired")}
               </p>

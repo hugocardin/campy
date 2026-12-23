@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 const COPY = {
   en: {
@@ -18,18 +18,28 @@ const COPY = {
   },
 } as const;
 
-function readLocale(): "en" | "fr" {
-  if (typeof document === "undefined") return "en";
+function subscribeLocale() {
+  return () => {};
+}
+
+function readClientLocale(): "en" | "fr" {
+  const path = window.location.pathname;
+  if (path === "/fr" || path.startsWith("/fr/")) return "fr";
+
   const lang = document.documentElement.lang?.toLowerCase() ?? "";
   if (lang.startsWith("fr")) return "fr";
+
   const cookie = document.cookie
     .split(";")
     .map((part) => part.trim())
     .find((part) => part.startsWith("NEXT_LOCALE="));
   if (cookie?.slice("NEXT_LOCALE=".length) === "fr") return "fr";
-  if (typeof navigator !== "undefined" && navigator.language.startsWith("fr")) {
-    return "fr";
-  }
+
+  if (navigator.language.toLowerCase().startsWith("fr")) return "fr";
+  return "en";
+}
+
+function readServerLocale(): "en" | "fr" {
   return "en";
 }
 
@@ -40,7 +50,11 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const locale = readLocale();
+  const locale = useSyncExternalStore(
+    subscribeLocale,
+    readClientLocale,
+    readServerLocale,
+  );
   const t = COPY[locale];
 
   useEffect(() => {

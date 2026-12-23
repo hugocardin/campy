@@ -46,6 +46,29 @@ describe("issue 199 slice 1 surfaces", () => {
     assert.match(source, /authForgotPassword/);
   });
 
+  it("keeps one 404 home link and distinct auth error copy", () => {
+    const panel = readFileSync(
+      join(root, "components/status/NotFoundPanel.tsx"),
+      "utf8",
+    );
+    const rootNotFound = readFileSync(join(root, "app/not-found.tsx"), "utf8");
+    assert.equal(panel.includes("notFoundBackHome"), false);
+    assert.equal(rootNotFound.includes("notFoundBackHome"), false);
+    assert.match(panel, /notFoundBackSearch/);
+    assert.match(rootNotFound, /notFoundBackSearch/);
+
+    const authError = readFileSync(
+      join(root, "app/[locale]/auth/error.tsx"),
+      "utf8",
+    );
+    assert.match(authError, /authLoadErrorTitle/);
+    assert.match(authError, /authLoadErrorDescription/);
+    assert.doesNotMatch(
+      authError,
+      /title=\{t\("somethingWentWrong"\)\}[\s\S]*description=\{t\("somethingWentWrong"\)\}/,
+    );
+  });
+
   it("keeps forgot-password copy in en and fr", () => {
     const en = JSON.parse(
       readFileSync(join(root, "messages/en/auth.json"), "utf8"),

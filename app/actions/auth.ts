@@ -288,6 +288,11 @@ export async function requestPasswordResetAction(
   }
 
   const supabase = await createClient();
+  const trimmedEmail = email.trim();
+  if (!trimmedEmail) {
+    return resultError(AuthErrorCode.AUTH_INVALID_EMAIL);
+  }
+
   const safeRedirect = toSafeInternalHref(redirectTo);
   const locale = await getLocale();
   const resetRedirectTo = buildAuthCallbackRedirectTo({
@@ -300,10 +305,11 @@ export async function requestPasswordResetAction(
     console.error(
       "[requestPasswordResetAction] recovery redirectTo omitted — no usable NEXT_PUBLIC_SITE_URL",
     );
+    return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
   }
 
   const { error } = await supabase.auth.resetPasswordForEmail(
-    email,
+    trimmedEmail,
     buildResetPasswordAuthOptions({
       captchaToken: captcha.token,
       redirectTo: resetRedirectTo,
@@ -347,6 +353,19 @@ export async function updatePasswordAction(
 
   const supabase = await createClient();
   const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+  if (userError || !user) {
+    return resultError(AuthErrorCode.AUTH_RESET_SESSION_REQUIRED);
+  }
+
+  const live = await refuseSoftDeletedSession();
+  if (!live.success) {
+    return live;
+  }
+
+  const {
     data: { session },
   } = await supabase.auth.getSession();
   if (!session?.access_token) {
@@ -377,6 +396,9 @@ export async function updatePasswordAction(
     });
 
     if (!response.ok) {
+      if (response.status === 401) {
+        return resultError(AuthErrorCode.AUTH_RESET_SESSION_REQUIRED);
+      }
       let payload: { code?: string; error_code?: string; msg?: string; message?: string } =
         {};
       try {
@@ -399,11 +421,6 @@ export async function updatePasswordAction(
       message: err instanceof Error ? err.message : String(err),
     });
     return resultError(AuthErrorCode.AUTH_NETWORK_ERROR);
-  }
-
-  const live = await refuseSoftDeletedSession();
-  if (!live.success) {
-    return live;
   }
 
   return finishAuthenticatedRedirect(toSafeInternalHref(redirectTo));

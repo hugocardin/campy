@@ -71,18 +71,6 @@ export default async function RootNotFound() {
             >
               {t.notFoundBackSearch}
             </a>
-            <a
-              href={homeHref}
-              style={{
-                borderRadius: "0.5rem",
-                padding: "0.6rem 1rem",
-                border: "1px solid #d6d3d1",
-                color: "inherit",
-                textDecoration: "none",
-              }}
-            >
-              {t.notFoundBackHome}
-            </a>
           </div>
         </div>
       </body>
