@@ -110,7 +110,7 @@ export async function createBookingAction(input: {
   childAges?: number[] | null;
   /** Pets (#165). Separate from guests. Omitted or 0 keeps the prior total. */
   pets?: number | null;
-}): Promise<ActionResult<BookingRpcRow>> {
+}): Promise<ActionResult<{ booking: BookingRpcRow; serverNowMs: number }>> {
   try {
     if (!isSimulatedPaymentsEnabled()) {
       console.warn(
@@ -231,7 +231,7 @@ export async function createBookingAction(input: {
     }
 
     revalidateBookingPages(input.campgroundId, input.siteId);
-    return resultSuccess(row);
+    return resultSuccess({ booking: row, serverNowMs: Date.now() });
   } catch (err) {
     return handleUnexpectedError(err);
   }

@@ -9,6 +9,7 @@ import { getSiteOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { amenityCodeCanonicalKey } from "@/lib/guest-amenity-codes";
 import { DEFAULT_CAMPGROUND_PET_FEES } from "@/lib/pet-fees";
 import { parseBookStayQuery } from "@/lib/bookings/book-query";
+import { readServerNowMs } from "@/lib/bookings/server-now";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { resolveCampgroundPriceCurrency } from "@/lib/campground-price";
 import { isUuid } from "@/lib/is-uuid";
@@ -187,6 +188,7 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
         petFeeMode={petFees.petFeeMode}
         currency={currency}
         initialHold={initialHold}
+        serverNowMs={readServerNowMs()}
         initialStay={stayQuery}
         ageBands={ageBandsResult.success ? ageBandsResult.data : []}
         simulatedPaymentsEnabled={simulatedPaymentsEnabled}

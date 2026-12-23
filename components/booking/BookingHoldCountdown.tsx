@@ -23,7 +23,6 @@ export default function BookingHoldCountdown({
 
   const expired = remainingMs <= 0;
   const warning = !expired && remainingMs <= HOLD_COUNTDOWN_WARNING_MS;
-  const display = expired ? expiredLabel : remainingLabel;
 
   return (
     <div
@@ -38,7 +37,7 @@ export default function BookingHoldCountdown({
     >
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="font-mono text-lg font-semibold tabular-nums tracking-tight">
-        {expired ? display : formatHoldRemaining(remainingMs)}
+        {expired ? expiredLabel : formatHoldRemaining(remainingMs)}
       </p>
       {!expired ? (
         <p className="text-xs text-muted-foreground">{remainingLabel}</p>

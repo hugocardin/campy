@@ -112,6 +112,8 @@ type Props = {
   currency: GuestPriceCurrency;
   /** Resume pay step after refresh when a live pending hold exists. */
   initialHold?: BookingRpcRow | null;
+  /** Server clock at render, used to correct the hold countdown. */
+  serverNowMs: number;
   /** Stay nights restored from the book URL after auth (D6). */
   initialStay?: BookStayQuery;
   /** Live park age bands. Empty = every guest prices as an adult. */
@@ -152,6 +154,7 @@ export default function BookSiteClient({
   petFeeMode = "per_night",
   currency,
   initialHold = null,
+  serverNowMs,
   initialStay = {},
   ageBands = [],
   simulatedPaymentsEnabled,
@@ -240,7 +243,21 @@ export default function BookSiteClient({
     simulatedPaymentsEnabled ? initialHold : null,
   );
   const [nowMs, setNowMs] = useState<number | null>(null);
+  const [clockStep, setClockStep] = useState<Step>(
+    initialHold && simulatedPaymentsEnabled ? "pay" : "dates",
+  );
+  const clockAnchorRef = useRef<{ serverMs: number; clientMs: number } | null>(
+    null,
+  );
+  const anchoredServerNowRef = useRef<number | null>(null);
   const expiredHoldIdRef = useRef<string | null>(null);
+
+  if (step !== clockStep) {
+    setClockStep(step);
+    if (step !== "pay") {
+      setNowMs(null);
+    }
+  }
   // Price a live hold from its frozen snapshot, including an empty snapshot.
   // After Change dates, hold is null so the form uses the park's current bands.
   const activeBands =
@@ -455,14 +472,25 @@ export default function BookSiteClient({
   };
 
   useEffect(() => {
+    if (anchoredServerNowRef.current !== serverNowMs) {
+      anchoredServerNowRef.current = serverNowMs;
+      clockAnchorRef.current = { serverMs: serverNowMs, clientMs: Date.now() };
+    }
     if (step !== "pay" || !hold?.hold_expires_at) {
       return;
     }
-    const tick = () => setNowMs(Date.now());
+    const tick = () => {
+      const anchor = clockAnchorRef.current;
+      setNowMs(
+        anchor
+          ? anchor.serverMs + (Date.now() - anchor.clientMs)
+          : Date.now(),
+      );
+    };
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, [step, hold?.id, hold?.hold_expires_at]);
+  }, [serverNowMs, step, hold?.id, hold?.hold_expires_at]);
 
   const holdRemaining =
     step === "pay" && hold?.hold_expires_at && nowMs != null
@@ -567,7 +595,12 @@ export default function BookSiteClient({
         showActionError(result.errorCode, result.details);
         return;
       }
-      setHold(result.data);
+      clockAnchorRef.current = {
+        serverMs: result.data.serverNowMs,
+        clientMs: Date.now(),
+      };
+      setHold(result.data.booking);
+      setNowMs(result.data.serverNowMs);
       setStep("pay");
     });
   };
@@ -1131,7 +1164,9 @@ export default function BookSiteClient({
                   remainingLabel={t("holdCountdownRemaining")}
                   expiredLabel={t("holdCountdownExpired")}
                 />
-                {hold.hold_expires_at ? (
+                {nowMs != null &&
+                hold.hold_expires_at &&
+                Number.isFinite(Date.parse(hold.hold_expires_at)) ? (
                   <p className="text-xs text-muted-foreground">
                     {t("holdExpires", {
                       when: formatCanadianDateTime(
