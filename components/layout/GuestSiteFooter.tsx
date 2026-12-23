@@ -8,7 +8,12 @@ import { useTranslations } from "next-intl";
 const FOOTER_LINK_CLASS =
   "text-sm font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm";
 
-export default function GuestSiteFooter() {
+type GuestSiteFooterProps = {
+  /** UTC year from the server layout so SSR and the client agree. */
+  year: number;
+};
+
+export default function GuestSiteFooter({ year }: GuestSiteFooterProps) {
   const pathname = usePathname();
   const t = useTranslations("legal");
 
@@ -16,10 +21,8 @@ export default function GuestSiteFooter() {
     return null;
   }
 
-  const year = new Date().getFullYear();
-
   return (
-    <footer className="shrink-0 border-t border-border bg-background">
+    <footer className="mt-auto shrink-0 border-t border-border bg-background">
       <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6 sm:py-4 lg:px-8">
         <nav
           aria-label={t("footer.navLabel")}

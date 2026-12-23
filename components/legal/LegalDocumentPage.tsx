@@ -1,4 +1,4 @@
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getTranslations } from "next-intl/server";
 
 type LegalSection = {
@@ -23,7 +23,7 @@ export default async function LegalDocumentPage({
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-      <article id={documentId} className="space-y-6">
+      <article id={documentId} className="space-y-6 scroll-mt-6">
         <header className="space-y-3">
           <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
             {t("title")}
@@ -32,13 +32,17 @@ export default async function LegalDocumentPage({
         </header>
 
         <Alert className="border-warning/40 bg-warning/10">
-          <AlertTitle>{tDraft("title")}</AlertTitle>
+          <p className="mb-1 font-medium tracking-tight">{tDraft("title")}</p>
           <AlertDescription>{tDraft("body")}</AlertDescription>
         </Alert>
 
         <div className="space-y-8">
           {sections.map((section) => (
-            <section key={section.id} id={section.id} className="space-y-2">
+            <section
+              key={section.id}
+              id={section.id}
+              className="scroll-mt-6 space-y-2"
+            >
               <h2 className="text-xl font-semibold tracking-tight">
                 {t(section.titleKey)}
               </h2>
