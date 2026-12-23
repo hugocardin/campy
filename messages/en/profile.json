@@ -90,14 +90,54 @@
       "title": "No reservations yet",
       "description": "You do not have any bookings yet. Browse campgrounds to reserve a site."
     },
-    "comingSoon": {
-      "title": "Booking list coming soon",
-      "description": "You already have reservations — a full list view lands next. Browse campgrounds in the meantime."
-    },
     "unavailable": {
       "title": "Couldn't load your bookings",
       "description": "Something went wrong while loading reservations. Try again in a moment, or browse campgrounds in the meantime."
     },
+    "groups": {
+      "hold": {
+        "title": "Holds to complete",
+        "description": "These sites are reserved until the hold ends. Finish checkout before time runs out."
+      },
+      "upcoming": {
+        "title": "Upcoming stays",
+        "description": "Confirmed reservations that have not checked out yet."
+      },
+      "history": {
+        "title": "Past, cancelled, and expired",
+        "description": "Finished stays and holds that were cancelled or ran out of time."
+      }
+    },
+    "status": {
+      "pending": "Hold",
+      "confirmed": "Confirmed",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded",
+      "expired": "Expired",
+      "past": "Past"
+    },
+    "datesLabel": "Dates",
+    "datesValue": "{checkIn} → {lastNight} (checkout {checkOut})",
+    "nightsValue": "{count, plural, one {# night} other {# nights}}",
+    "partyLabel": "Party",
+    "partyAdultsChildren": "{adults, plural, one {# adult} other {# adults}}, {children, plural, one {# child} other {# children}}",
+    "partyWithAge": "{party} (age {age})",
+    "partyWithAges": "{party} (ages {ages})",
+    "partyGuests": "{count, plural, one {# guest} other {# guests}}",
+    "partyUnknown": "Party not recorded",
+    "petsNone": "No pets",
+    "petsUnknown": "Pets not recorded",
+    "petsCount": "{count, plural, one {# pet} other {# pets}}",
+    "petsWithFee": "{count, plural, one {# pet} other {# pets}} · pet fee {fee}",
+    "amountLabel": "Amount",
+    "amountUnknown": "Amount unavailable",
+    "parkUnavailable": "Park details unavailable",
+    "siteUnavailable": "Site details unavailable",
+    "viewParkCta": "View campground",
+    "checkoutCta": "Continue checkout",
+    "holdCountdownLabel": "Hold time left",
+    "holdCountdownRemaining": "Complete payment before the hold ends.",
+    "holdCountdownExpired": "This hold has expired.",
     "navLink": "My bookings"
   }
 }

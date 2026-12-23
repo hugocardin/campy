@@ -90,14 +90,54 @@
       "title": "Aucune réservation pour le moment",
       "description": "Vous n'avez encore aucune réservation. Parcourez les terrains de camping pour réserver un emplacement."
     },
-    "comingSoon": {
-      "title": "Liste des réservations bientôt disponible",
-      "description": "Vous avez déjà des réservations — la liste complète arrive ensuite. Parcourez les terrains de camping en attendant."
-    },
     "unavailable": {
       "title": "Impossible de charger vos réservations",
       "description": "Une erreur est survenue lors du chargement des réservations. Réessayez dans un moment, ou parcourez les terrains de camping en attendant."
     },
+    "groups": {
+      "hold": {
+        "title": "Réservations en attente",
+        "description": "Ces emplacements sont retenus jusqu’à la fin de la retenue. Terminez le paiement avant l’expiration."
+      },
+      "upcoming": {
+        "title": "Séjours à venir",
+        "description": "Réservations confirmées dont le départ n’a pas encore eu lieu."
+      },
+      "history": {
+        "title": "Passées, annulées et expirées",
+        "description": "Séjours terminés et retenues annulées ou arrivées à échéance."
+      }
+    },
+    "status": {
+      "pending": "En attente",
+      "confirmed": "Confirmée",
+      "cancelled": "Annulée",
+      "refunded": "Remboursée",
+      "expired": "Expirée",
+      "past": "Passée"
+    },
+    "datesLabel": "Dates du séjour",
+    "datesValue": "{checkIn} → {lastNight} (départ {checkOut})",
+    "nightsValue": "{count, plural, one {# nuit} many {# nuits} other {# nuits}}",
+    "partyLabel": "Groupe",
+    "partyAdultsChildren": "{adults, plural, one {# adulte} many {# adultes} other {# adultes}}, {children, plural, one {# enfant} many {# enfants} other {# enfants}}",
+    "partyWithAge": "{party} (âge {age})",
+    "partyWithAges": "{party} (âges {ages})",
+    "partyGuests": "{count, plural, one {# personne} many {# personnes} other {# personnes}}",
+    "partyUnknown": "Groupe non indiqué",
+    "petsNone": "Aucun animal",
+    "petsUnknown": "Animaux non indiqués",
+    "petsCount": "{count, plural, one {# animal} many {# animaux} other {# animaux}}",
+    "petsWithFee": "{count, plural, one {# animal} many {# animaux} other {# animaux}} · frais {fee}",
+    "amountLabel": "Montant",
+    "amountUnknown": "Montant indisponible",
+    "parkUnavailable": "Détails du camping indisponibles",
+    "siteUnavailable": "Détails de l’emplacement indisponibles",
+    "viewParkCta": "Voir le camping",
+    "checkoutCta": "Continuer le paiement",
+    "holdCountdownLabel": "Temps restant",
+    "holdCountdownRemaining": "Terminez le paiement avant la fin de la retenue.",
+    "holdCountdownExpired": "Cette retenue a expiré.",
     "navLink": "Mes réservations"
   }
 }
