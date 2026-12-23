@@ -116,6 +116,15 @@ export const routes = {
   profileBookings: () => "/profile/bookings",
   /** Guest saved campgrounds (B6 bookmarks). */
   profileBookmarks: () => "/profile/bookmarks",
+  /** Guest Terms of Service (draft until final legal copy; #197). */
+  terms: () => "/terms",
+  /** Guest Privacy Policy (draft until final legal copy; #197). */
+  privacy: () => "/privacy",
+  /**
+   * Guest Cancellation Policy (draft until final legal copy; #197).
+   * Checkout and F4 (#188) link here before payment.
+   */
+  cancellationPolicy: () => "/cancellation-policy",
   platformAdmin: {
     root: () => "/platformAdmin",
     amenities: () => "/platformAdmin/amenities",

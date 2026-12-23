@@ -4,7 +4,7 @@ import { routing } from "./i18n/routing";
 import { createServerClient } from "@supabase/ssr";
 import { getUserRoleName } from "@/data/users/get-user-role";
 import { authRedirectTarget } from "./lib/auth-redirect";
-import { isUuid } from "./lib/is-uuid";
+import { isPublicGuestPath } from "./lib/guest-public-paths";
 import { localizedPathname, stripLocalePrefix } from "./lib/locale-path";
 import { canAccessPlatformAdminPath } from "./lib/platform-admin-access";
 import { routes } from "./lib/routes";
@@ -12,27 +12,6 @@ import { routes } from "./lib/routes";
 /** Known static asset extensions — not a blanket "any path with a dot". */
 const STATIC_ASSET_EXT =
   /\.(?:png|jpe?g|gif|svg|ico|webp|css|js|mjs|map|txt|xml|woff2?|ttf|eot)$/i;
-
-/** Exact guest detail only — not `/campgrounds/<id>/book` etc. */
-function isPublicCampgroundDetailPath(pathnameWithoutLocale: string): boolean {
-  const prefix = `${routes.campgrounds()}/`;
-  if (!pathnameWithoutLocale.startsWith(prefix)) return false;
-  const rest = pathnameWithoutLocale.slice(prefix.length);
-  return !rest.includes("/") && isUuid(rest);
-}
-
-function isPublicPath(pathnameWithoutLocale: string): boolean {
-  if (pathnameWithoutLocale === routes.home()) return true;
-
-  if (
-    pathnameWithoutLocale === routes.auth() ||
-    pathnameWithoutLocale.startsWith(`${routes.auth()}/`)
-  ) {
-    return true;
-  }
-
-  return isPublicCampgroundDetailPath(pathnameWithoutLocale);
-}
 
 export default async function middleware(request: NextRequest) {
   const response = handleI18nRouting(request);
@@ -67,7 +46,7 @@ export default async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const isPublic =
-    isPublicPath(pathnameWithoutLocale) ||
+    isPublicGuestPath(pathnameWithoutLocale) ||
     pathname.startsWith("/_next") ||
     STATIC_ASSET_EXT.test(pathname);
 

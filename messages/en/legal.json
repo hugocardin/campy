@@ -1,0 +1,83 @@
+{
+  "footer": {
+    "navLabel": "Legal",
+    "terms": "Terms of Service",
+    "privacy": "Privacy Policy",
+    "cancellation": "Cancellation Policy",
+    "copyright": "© {year} Campy. Draft legal pages."
+  },
+  "draftBanner": {
+    "title": "Draft placeholder copy",
+    "body": "This page is clearly marked draft text for development. It is not the final legal policy. Approved copy will replace it before live payments."
+  },
+  "terms": {
+    "meta": {
+      "title": "Terms of Service | Campy",
+      "description": "Draft Terms of Service for Campy guests."
+    },
+    "title": "Terms of Service",
+    "intro": "Draft placeholder: these terms will explain how guests may use Campy to find campgrounds and request stays. Final wording is not yet approved.",
+    "sections": {
+      "usingCampy": {
+        "title": "Using Campy (draft)",
+        "body": "Draft placeholder: guests browse parks, compare sites, and start a booking in Campy. A later approved version will set acceptable use, account duties, and limits of the service."
+      },
+      "accounts": {
+        "title": "Accounts (draft)",
+        "body": "Draft placeholder: signed-in guests keep a profile, saved parks, and bookings. The final terms will cover sign-in, account closure, and what Campy may do if an account is misused."
+      },
+      "bookings": {
+        "title": "Bookings (draft)",
+        "body": "Draft placeholder: a stay request may create a hold and later a confirmed booking. The approved terms will describe prices, availability, and when a booking is binding. See the Cancellation Policy for draft cancellation wording."
+      }
+    }
+  },
+  "privacy": {
+    "meta": {
+      "title": "Privacy Policy | Campy",
+      "description": "Draft Privacy Policy for Campy guests."
+    },
+    "title": "Privacy Policy",
+    "intro": "Draft placeholder: this page will explain what personal information Campy collects and why. Final wording is not yet approved.",
+    "sections": {
+      "whatWeCollect": {
+        "title": "What we collect (draft)",
+        "body": "Draft placeholder: Campy may collect account details, booking information, saved parks, and technical data needed to run the site. The approved policy will list each category and the source."
+      },
+      "howWeUse": {
+        "title": "How we use information (draft)",
+        "body": "Draft placeholder: information is used to show parks, complete bookings, send confirmation mail, and operate park tools. The final policy will name processors and retention in approved language."
+      },
+      "yourChoices": {
+        "title": "Your choices (draft)",
+        "body": "Draft placeholder: guests can edit profile details and notification preferences. The approved policy will describe access, correction, deletion, and how to contact Campy about privacy."
+      }
+    }
+  },
+  "cancellation": {
+    "meta": {
+      "title": "Cancellation Policy | Campy",
+      "description": "Draft Cancellation Policy for Campy bookings."
+    },
+    "title": "Cancellation Policy",
+    "intro": "Draft placeholder: read this page before paying. Checkout will link here. Final cancellation and refund rules are not yet approved.",
+    "sections": {
+      "overview": {
+        "title": "Overview (draft)",
+        "body": "Draft placeholder: this policy will state when a guest or park may cancel a stay and what refund, if any, applies. Windows, fees, and park-specific rules are still open."
+      },
+      "pendingHolds": {
+        "title": "Pending holds (draft)",
+        "body": "Draft placeholder: a checkout hold can expire or be cancelled before payment completes. The approved policy will describe hold length and what happens to the site dates."
+      },
+      "confirmedBookings": {
+        "title": "Confirmed bookings (draft)",
+        "body": "Draft placeholder: after a booking is confirmed, cancellation may depend on timing and who cancels. The final rules for guests and park operators will replace this section."
+      },
+      "refunds": {
+        "title": "Refunds (draft)",
+        "body": "Draft placeholder: refunds, if any, will follow the approved cancellation windows. This draft does not promise a refund amount or timeline."
+      }
+    }
+  }
+}

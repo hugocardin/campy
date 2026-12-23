@@ -1,0 +1,83 @@
+{
+  "footer": {
+    "navLabel": "Mentions légales",
+    "terms": "Conditions d'utilisation",
+    "privacy": "Politique de confidentialité",
+    "cancellation": "Politique d'annulation",
+    "copyright": "© {year} Campy. Pages légales provisoires."
+  },
+  "draftBanner": {
+    "title": "Texte provisoire de brouillon",
+    "body": "Cette page affiche un texte de brouillon clairement indiqué pour le développement. Ce n'est pas la politique juridique finale. Le texte approuvé la remplacera avant les paiements en production."
+  },
+  "terms": {
+    "meta": {
+      "title": "Conditions d'utilisation | Campy",
+      "description": "Conditions d'utilisation provisoires pour les campeurs Campy."
+    },
+    "title": "Conditions d'utilisation",
+    "intro": "Brouillon\u00A0: ces conditions expliqueront comment les campeurs peuvent utiliser Campy pour trouver un terrain et demander un séjour. Le libellé final n'est pas encore approuvé.",
+    "sections": {
+      "usingCampy": {
+        "title": "Utiliser Campy (brouillon)",
+        "body": "Brouillon\u00A0: les campeurs parcourent les terrains, comparent les emplacements et commencent une réservation dans Campy. Une version approuvée précisera l'usage acceptable, les devoirs du compte et les limites du service."
+      },
+      "accounts": {
+        "title": "Comptes (brouillon)",
+        "body": "Brouillon\u00A0: les campeurs connectés conservent un profil, des favoris et des réservations. Les conditions finales couvriront la connexion, la fermeture du compte et les mesures en cas d'usage abusif."
+      },
+      "bookings": {
+        "title": "Réservations (brouillon)",
+        "body": "Brouillon\u00A0: une demande de séjour peut créer une retenue, puis une réservation confirmée. Les conditions approuvées décriront les prix, la disponibilité et le moment où une réservation devient ferme. Voir la Politique d'annulation pour le texte provisoire d'annulation."
+      }
+    }
+  },
+  "privacy": {
+    "meta": {
+      "title": "Politique de confidentialité | Campy",
+      "description": "Politique de confidentialité provisoire pour les campeurs Campy."
+    },
+    "title": "Politique de confidentialité",
+    "intro": "Brouillon\u00A0: cette page expliquera quels renseignements personnels Campy recueille et pourquoi. Le libellé final n'est pas encore approuvé.",
+    "sections": {
+      "whatWeCollect": {
+        "title": "Ce que nous recueillons (brouillon)",
+        "body": "Brouillon\u00A0: Campy peut recueillir des détails de compte, des renseignements de réservation, des terrains favoris et des données techniques nécessaires au site. La politique approuvée listera chaque catégorie et sa source."
+      },
+      "howWeUse": {
+        "title": "Comment nous utilisons les renseignements (brouillon)",
+        "body": "Brouillon\u00A0: les renseignements servent à afficher les terrains, conclure les réservations, envoyer les courriels de confirmation et faire fonctionner les outils des parcs. La politique finale nommera les sous-traitants et la conservation dans un libellé approuvé."
+      },
+      "yourChoices": {
+        "title": "Vos choix (brouillon)",
+        "body": "Brouillon\u00A0: les campeurs peuvent modifier le profil et les préférences de notification. La politique approuvée décrira l'accès, la correction, la suppression et la façon de joindre Campy au sujet de la confidentialité."
+      }
+    }
+  },
+  "cancellation": {
+    "meta": {
+      "title": "Politique d'annulation | Campy",
+      "description": "Politique d'annulation provisoire pour les réservations Campy."
+    },
+    "title": "Politique d'annulation",
+    "intro": "Brouillon\u00A0: lisez cette page avant de payer. Le paiement y mènera. Les règles finales d'annulation et de remboursement ne sont pas encore approuvées.",
+    "sections": {
+      "overview": {
+        "title": "Aperçu (brouillon)",
+        "body": "Brouillon\u00A0: cette politique indiquera quand un campeur ou un parc peut annuler un séjour et quel remboursement, le cas échéant, s'applique. Les délais, les frais et les règles propres à un parc restent à décider."
+      },
+      "pendingHolds": {
+        "title": "Retenues en cours (brouillon)",
+        "body": "Brouillon\u00A0: une retenue de paiement peut expirer ou être annulée avant la fin du paiement. La politique approuvée décrira la durée de la retenue et le sort des dates de l'emplacement."
+      },
+      "confirmedBookings": {
+        "title": "Réservations confirmées (brouillon)",
+        "body": "Brouillon\u00A0: une fois la réservation confirmée, l'annulation peut dépendre du moment et de la personne qui annule. Les règles finales pour les campeurs et les exploitants remplaceront cette section."
+      },
+      "refunds": {
+        "title": "Remboursements (brouillon)",
+        "body": "Brouillon\u00A0: les remboursements, le cas échéant, suivront les délais d'annulation approuvés. Ce brouillon ne promet ni montant ni délai de remboursement."
+      }
+    }
+  }
+}

@@ -13,6 +13,7 @@ import "@fontsource/geist-sans/500.css";
 import "@fontsource/geist-sans/600.css";
 import "@fontsource/geist-sans/700.css";
 
+import GuestMainChrome from "@/components/layout/GuestMainChrome";
 import Header from "@/components/layout/header";
 import MainScrollReset from "@/components/layout/MainScrollReset";
 import { getMessages } from "next-intl/server";
@@ -40,6 +41,8 @@ export default async function LocaleLayout({
   }
 
   const messages = await getMessages();
+  // Pass a timezone-stable year so the client footer hydrates with the same value.
+  const copyrightYear = new Date().getUTCFullYear();
 
   return (
     <html
@@ -65,7 +68,7 @@ export default async function LocaleLayout({
               className="flex-1 flex flex-col min-h-0 overflow-y-auto"
             >
               <MainScrollReset />
-              {children}
+              <GuestMainChrome year={copyrightYear}>{children}</GuestMainChrome>
             </main>
 
             <Toaster
