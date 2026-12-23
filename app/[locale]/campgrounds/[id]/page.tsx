@@ -1,23 +1,18 @@
 import BookmarkToggle from "@/components/bookmarks/BookmarkToggle";
+import CampgroundHeroGallery from "@/components/campground/CampgroundHeroGallery";
+import CampgroundLocationMapDynamic from "@/components/campground/CampgroundLocationMapDynamic";
 import CampgroundReviewsClient from "@/components/campground/CampgroundReviewsClient";
+import CampgroundSiteCard from "@/components/campground/CampgroundSiteCard";
+import CampgroundStayPanel from "@/components/campground/CampgroundStayPanel";
 import RatingSummary from "@/components/campground/RatingSummary";
-import { BackHeader } from "@/components/layout/back-header";
-import FormattedRigLength from "@/components/rig-length/FormattedRigLength";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { isCampgroundBookmarked } from "@/data/bookmarks/is-campground-bookmarked";
 import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-amenities";
 import { getCampgroundById } from "@/data/campgrounds/get-campground";
 import { getCampgroundAgeBands } from "@/data/campgrounds/get-campground-age-bands";
+import { getCampgroundGalleryPhotos } from "@/data/campgrounds/get-campground-gallery-photos";
 import { getCampgroundPetFees } from "@/data/campgrounds/get-campground-pet-fees";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { canModerateCampgroundReviews } from "@/data/reviews/can-moderate-campground-reviews";
@@ -51,7 +46,10 @@ import { stayPartyCapacityCount } from "@/lib/age-band-pricing";
 import { bookingEarliestCheckInUtcDate } from "@/lib/bookings/create";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import { campgroundHeroPhotoUrls } from "@/lib/campground-hero-photos";
+import { hasValidCampgroundLocation } from "@/lib/campground-location";
 import { parseSearchStayDates } from "@/lib/campground-search";
+import { formatCanadianDateTime } from "@/lib/format-locale";
 import { formatCampgroundLocation } from "@/lib/format-campground-location";
 import { bilingualAlternates } from "@/lib/locale-alternates";
 import { isUuid } from "@/lib/is-uuid";
@@ -65,11 +63,10 @@ import {
   siteMatchesPetCount,
 } from "@/lib/pet-fees";
 import { siteEffectiveNightlyPrice } from "@/lib/site-effective-price";
-import { parseRigLengthUnit } from "@/lib/site-rig-length";
+import { formatRigLength, parseRigLengthUnit } from "@/lib/site-rig-length";
 import { translateCode } from "@/lib/translate-code";
-import { MapPin } from "lucide-react";
+import { ArrowLeft, MapPin } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import Image from "next/image";
 import { notFound } from "next/navigation";
 
 const PAGE_NAMESPACE = "campgrounds.CampgroundDetailsPage" as const;
@@ -224,6 +221,7 @@ export default async function CampgroundDetailsPage({
     authBundle,
     ageBandsResult,
     petFeesResult,
+    galleryResult,
   ] = await Promise.all([
     getCampgroundById(id),
     getSitesOfCampground(id),
@@ -233,6 +231,7 @@ export default async function CampgroundDetailsPage({
     reviewablePromise,
     getCampgroundAgeBands(id),
     getCampgroundPetFees(id),
+    getCampgroundGalleryPhotos(id),
   ]);
 
   if (!campgroundResult.success) {
@@ -289,7 +288,6 @@ export default async function CampgroundDetailsPage({
 
   const t = await getTranslations(PAGE_NAMESPACE);
   const tc = await getTranslations("common");
-  const tCampgrounds = await getTranslations("campgrounds");
   const tAmenities = await getTranslations("amenities");
   const tSites = await getTranslations("sites");
   const bookingEnabled = isSimulatedPaymentsEnabled();
@@ -330,6 +328,13 @@ export default async function CampgroundDetailsPage({
       "pet fees load failed",
       petFeesResult.errorCode,
       petFeesResult.details,
+    );
+  }
+  if (!galleryResult.success) {
+    console.error(
+      "gallery photos load failed",
+      galleryResult.errorCode,
+      galleryResult.details,
     );
   }
 
@@ -404,152 +409,178 @@ export default async function CampgroundDetailsPage({
     campground.province,
     campground.country,
   );
+  const galleryPhotos = galleryResult.success ? galleryResult.data : [];
+  const heroPhotos = campgroundHeroPhotoUrls(
+    campground.coverPhoto,
+    galleryPhotos,
+  );
+  const tUnits = await getTranslations("common.units");
+
+  const siteNightlyPrice = (site: NonNullable<typeof sites>[number]) => {
+    const nightly =
+      siteEffectiveNightlyPrice(
+        Number(site.price_per_night),
+        site.pricing_rules ?? {},
+        stay?.checkIn ?? null,
+        stay?.checkOut ?? null,
+        stayQuery.guests,
+        partyPriceContext,
+      ) ?? Number(site.price_per_night);
+    return petFeesKnown
+      ? nightlyPriceWithPetFee(nightly, petsFilter, petFees, stay?.nights)
+      : nightly;
+  };
+
+  const finiteSitePrices =
+    sites?.map((site) => siteNightlyPrice(site)).filter(Number.isFinite) ?? [];
+  const startingNightly =
+    finiteSitePrices.length > 0 ? Math.min(...finiteSitePrices) : null;
+  const stayPanelNoPriceLabel =
+    sites == null
+      ? t("stayPanelSitesUnavailable")
+      : sites.length === 0
+        ? t("stayPanelNoMatchingSites")
+        : t("stayPanelNoPrice");
+  const startingPriceLabel = formatCampgroundPricePerNight(
+    startingNightly,
+    locale,
+    campground.priceCurrency,
+    { fractionDigits: 2 },
+  );
+
+  const formatStayNight = (iso: string) =>
+    formatCanadianDateTime(locale, new Date(`${iso}T00:00:00Z`), {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    });
+
+  const stayLines: { label: string; value: string }[] = [];
+  if (stay) {
+    stayLines.push({
+      label: t("stayPanelDates"),
+      value: `${formatStayNight(stay.checkIn)} – ${formatStayNight(stay.lastNight)}`,
+    });
+  }
+  if (stayQuery.adults != null) {
+    stayLines.push({
+      label: t("stayPanelAdults"),
+      value: t("stayPanelAdultsValue", { count: stayQuery.adults }),
+    });
+  }
+  if (stayQuery.childAges != null && stayQuery.childAges.length > 0) {
+    stayLines.push({
+      label: t("stayPanelChildren"),
+      value: t("stayPanelChildrenValue", { count: stayQuery.childAges.length }),
+    });
+  }
+  if (stayQuery.guests != null && stayQuery.adults == null) {
+    stayLines.push({
+      label: t("stayPanelGuests"),
+      value: t("stayPanelGuestsValue", { count: stayQuery.guests }),
+    });
+  }
+  if (stayQuery.pets != null && stayQuery.pets > 0) {
+    stayLines.push({
+      label: t("stayPanelPets"),
+      value: t("stayPanelPetsValue", { count: stayQuery.pets }),
+    });
+  }
+
+  const mapCampground = {
+    ...campground,
+    // Gallery-only parks have no cover; reuse the hero photo on the map card.
+    coverPhoto: heroPhotos.usedPlaceholder ? null : heroPhotos.urls[0],
+    minPricePerNight: startingNightly ?? campground.minPricePerNight,
+    averageRating: reviewStats?.averageRating ?? campground.averageRating,
+    reviewCount: reviewStats?.reviewCount ?? campground.reviewCount,
+  };
 
   return (
-    <div className="h-full overflow-auto">
-      <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
-        <BackHeader
-          title={campground.name}
-          description={locationLine}
-          backTo={routes.home()}
-          leftContent={
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                <MapPin className="h-4 w-4 shrink-0" />
-                <span>
-                  {campground.address
-                    ? `${campground.address}, ${locationLine}`
-                    : locationLine}
-                </span>
-              </div>
-              {statsResult.success ? (
-                <RatingSummary
-                  averageRating={reviewStats?.averageRating ?? null}
-                  reviewCount={reviewStats?.reviewCount ?? 0}
-                  showNone
-                  size="md"
-                />
-              ) : null}
-            </div>
-          }
-          rightContent={
-            <BookmarkToggle
-              campgroundId={campground.id}
-              initialBookmarked={user ? bookmarked : null}
-              stateUnknown={user != null && bookmarked == null}
-              returnTo={detailReturnTo}
+    <div className="container mx-auto px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mb-4">
+        <Button variant="ghost" size="sm" asChild>
+          <Link href={routes.home()}>
+            <ArrowLeft className="h-4 w-4" />
+            {t("backToSearch")}
+          </Link>
+        </Button>
+      </div>
+
+      <CampgroundHeroGallery
+        name={campground.name}
+        urls={heroPhotos.urls}
+        usedPlaceholder={heroPhotos.usedPlaceholder}
+      />
+
+      <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-1.5">
+          <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
+            {campground.name}
+          </h1>
+          <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <MapPin className="h-4 w-4 shrink-0" />
+            <span>
+              {campground.address
+                ? `${campground.address}, ${locationLine}`
+                : locationLine}
+            </span>
+          </div>
+          {statsResult.success ? (
+            <RatingSummary
+              averageRating={reviewStats?.averageRating ?? null}
+              reviewCount={reviewStats?.reviewCount ?? 0}
+              showNone
+              size="md"
             />
-          }
-        />
-
-        <div className="space-y-10">
-          {campground.coverPhoto ? (
-            <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-muted">
-              <Image
-                src={campground.coverPhoto}
-                alt={campground.name}
-                fill
-                className="object-cover"
-                sizes="(max-width: 1280px) 100vw, 1280px"
-                priority
-              />
-            </div>
           ) : null}
+        </div>
+        <BookmarkToggle
+          campgroundId={campground.id}
+          initialBookmarked={user ? bookmarked : null}
+          stateUnknown={user != null && bookmarked == null}
+          returnTo={detailReturnTo}
+        />
+      </div>
 
+      <div className="mt-8 grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+        <div className="order-2 min-w-0 space-y-8 lg:order-1">
           <Card>
-            <CardHeader>
+            <CardHeader className="pb-3">
               <CardTitle>{tc("details")}</CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-10">
-                <div className="space-y-6">
-                  <div>
-                    <h3 className="text-sm font-medium text-muted-foreground mb-1">
-                      {tCampgrounds("form.descriptionLabel")}
-                    </h3>
-                    <p className="whitespace-pre-wrap leading-relaxed">
-                      {campground.description || t("noDescription")}
-                    </p>
-                  </div>
-
-                  {safeWebsite ? (
-                    <div>
-                      <h3 className="text-sm font-medium text-muted-foreground mb-1">
-                        {tCampgrounds("form.websiteLabel")}
-                      </h3>
-                      <a
-                        href={safeWebsite}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary hover:underline break-all"
-                      >
-                        {websiteLabel}
-                      </a>
-                    </div>
-                  ) : null}
-
-                  {campground.phone ? (
-                    <div>
-                      <h3 className="text-sm font-medium text-muted-foreground mb-1">
-                        {tCampgrounds("form.phoneLabel")}
-                      </h3>
-                      <p>{campground.phone}</p>
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="space-y-6">
-                  <div>
-                    <h3 className="text-sm font-medium text-muted-foreground mb-1">
-                      {tCampgrounds("form.addressLabel")}
-                    </h3>
-                    <p>{campground.address}</p>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-6">
-                    <div>
-                      <h3 className="text-sm font-medium text-muted-foreground mb-1">
-                        {tCampgrounds("form.cityLabel")}
-                      </h3>
-                      <p>{campground.city}</p>
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-medium text-muted-foreground mb-1">
-                        {tCampgrounds("form.provinceLabel")}
-                      </h3>
-                      <p>{campground.province}</p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="text-sm font-medium text-muted-foreground mb-1">
-                      {tCampgrounds("form.countryLabel")}
-                    </h3>
-                    <p>{campground.country}</p>
-                  </div>
-
-                  {sites != null ? (
-                    <div>
-                      <h3 className="text-sm font-medium text-muted-foreground mb-1">
-                        {tSites("electricityAmps.summaryLabel")}
-                      </h3>
-                      <p>
-                        {campgroundAmpsList != null
-                          ? campgroundAmpsList
-                          : tSites("electricityAmps.none")}
-                      </p>
-                    </div>
-                  ) : null}
-                </div>
+            <CardContent className="space-y-4">
+              <p className="whitespace-pre-wrap leading-relaxed">
+                {campground.description || t("noDescription")}
+              </p>
+              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                {safeWebsite ? (
+                  <a
+                    href={safeWebsite}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-link hover:underline break-all"
+                  >
+                    {websiteLabel}
+                  </a>
+                ) : null}
+                {campground.phone ? <p>{campground.phone}</p> : null}
+                {sites != null ? (
+                  <p className="text-muted-foreground">
+                    {tSites("electricityAmps.summaryLabel")}:{" "}
+                    {campgroundAmpsList != null
+                      ? campgroundAmpsList
+                      : tSites("electricityAmps.none")}
+                  </p>
+                ) : null}
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="pb-3">
               <CardTitle>{tAmenities("plural")}</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-8 pt-2">
+            <CardContent>
               {amenities == null ? (
                 <p className="text-sm text-destructive">{t("amenitiesLoadError")}</p>
               ) : amenities.length === 0 ? (
@@ -557,13 +588,13 @@ export default async function CampgroundDetailsPage({
                   {tAmenities("noResult")}
                 </p>
               ) : (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   {groupedAmenities.map(({ category, categoryLabel, items }) => (
-                    <div key={category} className="pb-2">
-                      <h4 className="font-medium text-base mb-2.5 border-b pb-1 border-muted">
+                    <div key={category}>
+                      <h4 className="mb-2 text-sm font-medium text-muted-foreground">
                         {categoryLabel}
                       </h4>
-                      <div className="flex flex-wrap gap-2.5">
+                      <div className="flex flex-wrap gap-2">
                         {items.map((amenity) => (
                           <Badge
                             key={amenity.id}
@@ -580,6 +611,157 @@ export default async function CampgroundDetailsPage({
               )}
             </CardContent>
           </Card>
+
+          {hasValidCampgroundLocation(campground.location) ? (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle>{t("mapHeading")}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <CampgroundLocationMapDynamic campground={mapCampground} />
+              </CardContent>
+            </Card>
+          ) : null}
+
+          <section
+            id="sites"
+            tabIndex={-1}
+            className="scroll-mt-4 space-y-4 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <h2 className="text-xl font-semibold tracking-tight">
+              {t("sitesHeading")}
+            </h2>
+            {petsFilterActive && !petEligibilityKnown ? (
+              <p className="text-sm text-destructive">{t("amenitiesLoadError")}</p>
+            ) : null}
+            {sites == null ? (
+              <p className="text-sm text-destructive">{t("sitesLoadError")}</p>
+            ) : sites.length === 0 &&
+              allSites != null &&
+              allSites.length > 0 &&
+              (guestsFilterActive ||
+                (petsFilterActive && petEligibilityKnown)) ? (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  {guestsFilterActive && petsFilterActive && petEligibilityKnown
+                    ? t("sitesFilteredEmptyBoth", {
+                        guests: guestsFilter,
+                        pets: petsFilter,
+                      })
+                    : petsFilterActive && petEligibilityKnown
+                      ? t("sitesFilteredEmptyPets", { pets: petsFilter })
+                      : t("sitesFilteredEmpty", { guests: guestsFilter ?? 0 })}
+                </p>
+                <Button asChild size="sm" variant="outline">
+                  <Link
+                    href={routes.campgroundDetail(campground.id, {
+                      checkIn: stayQuery.checkIn,
+                      lastNight: stayQuery.lastNight,
+                      rigUnit: primaryRigUnit,
+                    })}
+                  >
+                    {guestsFilterActive && petsFilterActive
+                      ? t("sitesFilteredEmptyClearBoth")
+                      : petsFilterActive
+                        ? t("sitesFilteredEmptyClearPets")
+                        : t("sitesFilteredEmptyClear")}
+                  </Link>
+                </Button>
+              </div>
+            ) : sites.length === 0 ? (
+              <p className="text-sm text-muted-foreground italic">
+                {tSites("noResult")}
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {petsFilterActive && !petFeesKnown ? (
+                  <p className="text-sm text-destructive">{t("petFeesLoadError")}</p>
+                ) : null}
+                {sitesCapacityFiltered &&
+                guestsFilterActive &&
+                petsFilterActive &&
+                petEligibilityKnown ? (
+                  <p className="text-sm text-muted-foreground">
+                    {t("sitesFilteredShowingBoth", {
+                      shown: sites.length,
+                      total: allSites!.length,
+                      guests: guestsFilter,
+                      pets: petsFilter,
+                    })}
+                  </p>
+                ) : sitesCapacityFiltered && guestsFilterActive ? (
+                  <p className="text-sm text-muted-foreground">
+                    {t("sitesFilteredShowing", {
+                      shown: sites.length,
+                      total: allSites!.length,
+                      guests: guestsFilter,
+                    })}
+                  </p>
+                ) : sitesCapacityFiltered &&
+                  petsFilterActive &&
+                  petEligibilityKnown ? (
+                  <p className="text-sm text-muted-foreground">
+                    {t("sitesFilteredShowingPets", {
+                      shown: sites.length,
+                      total: allSites!.length,
+                      pets: petsFilter,
+                    })}
+                  </p>
+                ) : null}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {sites.map((site) => {
+                    const guestPhotos = normalizeSitePhotoUrls(site.photos);
+                    const chips = [
+                      translateCode(tSites, "types", site.site_type_code),
+                    ];
+                    const amps = formatElectricityAmpsWithLabels(
+                      site.electricity_amps,
+                      electricityAmpLabel,
+                    );
+                    if (amps != null) chips.push(amps);
+                    const rigDisplay = formatRigLength(site.max_rig_length, {
+                      labels: { ft: tUnits("ft"), m: tUnits("m") },
+                      locale,
+                      primaryUnit: primaryRigUnit,
+                    });
+                    if (rigDisplay) chips.push(rigDisplay);
+                    chips.push(
+                      t("siteGuestsChip", { count: site.max_guests }),
+                    );
+                    return (
+                      <CampgroundSiteCard
+                        key={site.id}
+                        name={site.name}
+                        description={site.description || null}
+                        photoUrl={guestPhotos[0] ?? null}
+                        photoAlt={t("sitePhotoAlt", { name: site.name })}
+                        noPhotoLabel={t("siteNoPhoto")}
+                        chips={chips}
+                        priceLabel={formatCampgroundPricePerNight(
+                          siteNightlyPrice(site),
+                          locale,
+                          campground.priceCurrency,
+                          { fractionDigits: 2 },
+                        )}
+                        priceCaption={t("sitePriceCaption")}
+                        minStayLabel={t("siteMinStay", {
+                          count: site.min_stay_nights,
+                        })}
+                        bookHref={routes.campgroundSiteBook(
+                          campground.id,
+                          site.id,
+                          stayQuery,
+                        )}
+                        bookLabel={t("bookSite")}
+                        bookingEnabled={bookingEnabled}
+                        unavailableLabel={t("bookSiteUnavailable")}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
 
           <Card>
             <CardHeader>
@@ -602,241 +784,25 @@ export default async function CampgroundDetailsPage({
               />
             </CardContent>
           </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("sitesHeading")}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {petsFilterActive && !petEligibilityKnown ? (
-                <p className="mb-3 text-sm text-destructive">
-                  {t("amenitiesLoadError")}
-                </p>
-              ) : null}
-              {sites == null ? (
-                <p className="text-sm text-destructive">{t("sitesLoadError")}</p>
-              ) : sites.length === 0 &&
-                allSites != null &&
-                allSites.length > 0 &&
-                (guestsFilterActive ||
-                  (petsFilterActive && petEligibilityKnown)) ? (
-                <div className="space-y-3">
-                  <p className="text-sm text-muted-foreground">
-                    {guestsFilterActive && petsFilterActive && petEligibilityKnown
-                      ? t("sitesFilteredEmptyBoth", {
-                          guests: guestsFilter,
-                          pets: petsFilter,
-                        })
-                      : petsFilterActive && petEligibilityKnown
-                        ? t("sitesFilteredEmptyPets", { pets: petsFilter })
-                        : t("sitesFilteredEmpty", { guests: guestsFilter ?? 0 })}
-                  </p>
-                  <Button asChild size="sm" variant="outline">
-                    <Link
-                      href={routes.campgroundDetail(campground.id, {
-                        checkIn: stayQuery.checkIn,
-                        lastNight: stayQuery.lastNight,
-                        rigUnit: primaryRigUnit,
-                      })}
-                    >
-                      {guestsFilterActive && petsFilterActive
-                        ? t("sitesFilteredEmptyClearBoth")
-                        : petsFilterActive
-                          ? t("sitesFilteredEmptyClearPets")
-                          : t("sitesFilteredEmptyClear")}
-                    </Link>
-                  </Button>
-                </div>
-              ) : sites.length === 0 ? (
-                <p className="text-sm text-muted-foreground italic">
-                  {tSites("noResult")}
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {petsFilterActive && !petFeesKnown ? (
-                    <p className="text-sm text-destructive">
-                      {t("petFeesLoadError")}
-                    </p>
-                  ) : null}
-                  {sitesCapacityFiltered &&
-                  guestsFilterActive &&
-                  petsFilterActive &&
-                  petEligibilityKnown ? (
-                    <p className="text-sm text-muted-foreground">
-                      {t("sitesFilteredShowingBoth", {
-                        shown: sites.length,
-                        total: allSites!.length,
-                        guests: guestsFilter,
-                        pets: petsFilter,
-                      })}
-                    </p>
-                  ) : sitesCapacityFiltered && guestsFilterActive ? (
-                    <p className="text-sm text-muted-foreground">
-                      {t("sitesFilteredShowing", {
-                        shown: sites.length,
-                        total: allSites!.length,
-                        guests: guestsFilter,
-                      })}
-                    </p>
-                  ) : sitesCapacityFiltered &&
-                    petsFilterActive &&
-                    petEligibilityKnown ? (
-                    <p className="text-sm text-muted-foreground">
-                      {t("sitesFilteredShowingPets", {
-                        shown: sites.length,
-                        total: allSites!.length,
-                        pets: petsFilter,
-                      })}
-                    </p>
-                  ) : null}
-                <div className="rounded-md border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>{tSites("form.nameLabel")}</TableHead>
-                        <TableHead>
-                          {tSites("form.descriptionLabel")}
-                        </TableHead>
-                        <TableHead>{tSites("form.siteTypeLabel")}</TableHead>
-                        <TableHead>
-                          {tSites("form.electricityAmpsLabel")}
-                        </TableHead>
-                        <TableHead>
-                          {tSites("form.maxRigLengthLabel")}
-                        </TableHead>
-                        <TableHead>
-                          {tSites("form.pricePerNightLabel")}
-                        </TableHead>
-                        <TableHead>
-                          {tSites("form.minStayNightLabel")}
-                        </TableHead>
-                        <TableHead>
-                          {tSites("form.maxGuestsLabel")}
-                        </TableHead>
-                        <TableHead className="w-[1%] whitespace-nowrap">
-                          <span className="sr-only">{t("bookSite")}</span>
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {sites.map((site) => {
-                        const guestPhotos = normalizeSitePhotoUrls(site.photos);
-                        return (
-                        <TableRow key={site.id}>
-                          <TableCell className="font-medium">
-                            <div className="space-y-2">
-                              <span>{site.name}</span>
-                              {guestPhotos.length > 0 ? (
-                                <div className="flex flex-wrap gap-1.5">
-                                  {guestPhotos.slice(0, 4).map((url) => (
-                                    <div
-                                      key={url}
-                                      className="relative h-12 w-16 overflow-hidden rounded bg-muted"
-                                    >
-                                      <Image
-                                        src={url}
-                                        alt={t("sitePhotoAlt", {
-                                          name: site.name,
-                                        })}
-                                        fill
-                                        className="object-cover"
-                                        sizes="64px"
-                                      />
-                                    </div>
-                                  ))}
-                                </div>
-                              ) : null}
-                            </div>
-                          </TableCell>
-                          <TableCell>{site.description}</TableCell>
-                          <TableCell>
-                            {translateCode(
-                              tSites,
-                              "types",
-                              site.site_type_code,
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            {(() => {
-                              const amps = formatElectricityAmpsWithLabels(
-                                site.electricity_amps,
-                                electricityAmpLabel,
-                              );
-                              return amps != null
-                                ? amps
-                                : tSites("electricityAmps.none");
-                            })()}
-                          </TableCell>
-                          <TableCell>
-                            <FormattedRigLength
-                              feet={site.max_rig_length}
-                              primaryUnit={primaryRigUnit}
-                            />
-                          </TableCell>
-                          <TableCell>
-                            {formatCampgroundPricePerNight(
-                              petFeesKnown
-                                ? nightlyPriceWithPetFee(
-                                    siteEffectiveNightlyPrice(
-                                      Number(site.price_per_night),
-                                      site.pricing_rules ?? {},
-                                      stay?.checkIn ?? null,
-                                      stay?.checkOut ?? null,
-                                      stayQuery.guests,
-                                      partyPriceContext,
-                                    ) ?? Number(site.price_per_night),
-                                    petsFilter,
-                                    petFees,
-                                    stay?.nights,
-                                  )
-                                : (siteEffectiveNightlyPrice(
-                                    Number(site.price_per_night),
-                                    site.pricing_rules ?? {},
-                                    stay?.checkIn ?? null,
-                                    stay?.checkOut ?? null,
-                                    stayQuery.guests,
-                                    partyPriceContext,
-                                  ) ?? Number(site.price_per_night)),
-                              locale,
-                              campground.priceCurrency,
-                              { fractionDigits: 2 },
-                            )}
-                          </TableCell>
-                          <TableCell>{site.min_stay_nights}</TableCell>
-                          <TableCell>{site.max_guests}</TableCell>
-                          <TableCell>
-                            {bookingEnabled ? (
-                              <Button asChild size="sm" variant="outline">
-                                <Link
-                                  href={routes.campgroundSiteBook(
-                                    campground.id,
-                                    site.id,
-                                    stayQuery,
-                                  )}
-                                >
-                                  {t("bookSite")}
-                                </Link>
-                              </Button>
-                            ) : (
-                              <span
-                                className="text-xs text-muted-foreground"
-                                title={t("bookSiteUnavailable")}
-                              >
-                                {t("bookSiteUnavailable")}
-                              </span>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
         </div>
+
+        <aside className="order-1 min-w-0 lg:order-2 lg:sticky lg:top-4">
+          <CampgroundStayPanel
+            title={t("stayPanelTitle")}
+            lines={stayLines}
+            emptyStay={t("stayPanelEmpty")}
+            startingLabel={
+              startingPriceLabel ? t("stayPanelStarting") : null
+            }
+            startingValue={startingPriceLabel}
+            startingCaption={
+              startingPriceLabel ? t("sitePriceCaption") : null
+            }
+            noPriceLabel={stayPanelNoPriceLabel}
+            ctaLabel={t("stayPanelSeeSites")}
+            ctaHref="#sites"
+          />
+        </aside>
       </div>
     </div>
   );

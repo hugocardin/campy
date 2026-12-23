@@ -17,11 +17,14 @@ import { useLocale, useTranslations } from "next-intl";
 type Props = {
   campground: Campground;
   detailQuery?: CampgroundDetailQuery;
+  /** Detail page already shows this park; hide the search-card jump link. */
+  showViewLink?: boolean;
 };
 
 export default function CampgroundMapPreview({
   campground,
   detailQuery,
+  showViewLink = true,
 }: Props) {
   const t = useTranslations("search.controls");
   const locale = useLocale();
@@ -66,12 +69,14 @@ export default function CampgroundMapPreview({
           </p>
         ) : null}
       </div>
-      <Link
-        href={detailHref}
-        className="self-center text-xs font-medium text-link hover:underline"
-      >
-        {t("viewCampgroundShort")}
-      </Link>
+      {showViewLink ? (
+        <Link
+          href={detailHref}
+          className="self-center text-xs font-medium text-link hover:underline"
+        >
+          {t("viewCampgroundShort")}
+        </Link>
+      ) : null}
     </div>
   );
 }
