@@ -13,6 +13,7 @@ import "@fontsource/geist-sans/500.css";
 import "@fontsource/geist-sans/600.css";
 import "@fontsource/geist-sans/700.css";
 
+import GuestSiteFooter from "@/components/layout/GuestSiteFooter";
 import Header from "@/components/layout/header";
 import MainScrollReset from "@/components/layout/MainScrollReset";
 import { getMessages } from "next-intl/server";
@@ -67,6 +68,8 @@ export default async function LocaleLayout({
               <MainScrollReset />
               {children}
             </main>
+
+            <GuestSiteFooter />
 
             <Toaster
               richColors
