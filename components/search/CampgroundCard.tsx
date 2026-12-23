@@ -15,7 +15,7 @@ import {
   roundAverageRating,
   shouldShowReviewSummary,
 } from "@/lib/campground-reviews";
-import { formatCampgroundLocation } from "@/lib/format-campground-location";
+import { formatListingCampgroundLocation } from "@/lib/format-campground-location";
 import { resolveCampgroundCoverSrc } from "@/lib/park-media";
 import { routes, type CampgroundDetailQuery } from "@/lib/routes";
 import { scrollChildIntoContainer } from "@/lib/search-hover-sync";
@@ -174,7 +174,14 @@ function CampgroundCard({
         </div>
 
         <p className="text-sm text-muted-foreground">
-          {formatCampgroundLocation(campground.city, campground.province)}
+          {formatListingCampgroundLocation(
+            {
+              city: campground.city,
+              province: campground.province,
+              country: campground.country,
+            },
+            locale,
+          )}
         </p>
         {campground.description ? (
           <p className="text-sm text-muted-foreground line-clamp-2">

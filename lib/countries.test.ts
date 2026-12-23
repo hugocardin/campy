@@ -6,13 +6,17 @@ import {
   DEFAULT_COUNTRY_CODE,
   assertCountryConfigIntegrity,
   countryDefaultCurrency,
+  countryForRegionCode,
+  countryNameLocaleFromUi,
   getCountryConfig,
   isValidPostalCode,
   isValidRegion,
   listCountrySubdivisions,
+  listingMapView,
   normalizePostalCode,
   parseCountryCode,
   postalLabel,
+  regionDisplayName,
   regionLabel,
   resolveRegionCode,
 } from "./countries";
@@ -157,6 +161,30 @@ describe("postal-code validation", () => {
     assert.equal(normalizePostalCode("MX", "foo06000bar"), null);
     assert.equal(isValidPostalCode("MX", "foo06000bar"), false);
     assert.equal(normalizePostalCode("CA", "V6B-1A1"), "V6B 1A1");
+  });
+});
+
+describe("UI locale and region display helpers", () => {
+  it("maps UI locales and formats region names from config", () => {
+    assert.equal(countryNameLocaleFromUi("fr-CA"), "fr");
+    assert.equal(countryNameLocaleFromUi("en"), "en");
+    assert.equal(countryForRegionCode("WA"), "US");
+    assert.equal(countryForRegionCode("BCS"), "MX");
+    assert.equal(countryForRegionCode("BC"), "CA");
+    assert.equal(regionDisplayName("US", "WA", "fr"), "Washington");
+    assert.equal(regionDisplayName("CA", "BC", "fr"), "Colombie-Britannique");
+    assert.equal(regionDisplayName("MX", "CMX", "fr"), "Ville de Mexico");
+  });
+});
+
+describe("listing map view", () => {
+  it("uses a country map default and a multi-country center otherwise", () => {
+    assert.deepEqual(listingMapView("US"), COUNTRIES.US.map);
+    assert.deepEqual(listingMapView("MX"), COUNTRIES.MX.map);
+    const all = listingMapView();
+    assert.equal(all.zoom, 3);
+    assert.notEqual(all.center.lat, COUNTRIES.CA.map.center.lat);
+    assert.notEqual(all.center.lng, COUNTRIES.CA.map.center.lng);
   });
 });
 

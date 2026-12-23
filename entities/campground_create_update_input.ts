@@ -9,6 +9,8 @@ export interface CampgroundCreateUpdateInput {
   city: string;
   province: string;
   country: string;
+  /** Optional postal/ZIP; validated against the listing country when present. */
+  postal: string;
   /** Listing currency for site base prices (CAD / USD / MXN). */
   currency: GuestPriceCurrency;
   website: string;

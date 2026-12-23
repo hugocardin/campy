@@ -4,12 +4,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { getMyBookmarkedCampgrounds } from "@/data/bookmarks/get-my-bookmarks";
 import { requireCurrentProfile } from "@/data/profile/require-current-profile";
 import { Link } from "@/i18n/navigation";
-import { formatCampgroundLocation } from "@/lib/format-campground-location";
+import { formatListingCampgroundLocation } from "@/lib/format-campground-location";
 import { resolveCampgroundCoverSrc } from "@/lib/park-media";
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/page-metadata";
 import { Bookmark } from "lucide-react";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import Image from "next/image";
 
 const PAGE_NAMESPACE = "profile.BookmarksPage" as const;
@@ -45,6 +45,7 @@ function BookmarksEmptyState({
 
 export default async function ProfileBookmarksPage() {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const locale = await getLocale();
   const { user } = await requireCurrentProfile();
   const result = await getMyBookmarkedCampgrounds(user.id);
 
@@ -74,10 +75,13 @@ export default async function ProfileBookmarksPage() {
       ) : (
         <ul className="space-y-4">
           {campgrounds.map((campground) => {
-            const location = formatCampgroundLocation(
-              campground.city,
-              campground.province,
-              campground.country,
+            const location = formatListingCampgroundLocation(
+              {
+                city: campground.city,
+                province: campground.province,
+                country: campground.country,
+              },
+              locale,
             );
             return (
               <li key={campground.id}>

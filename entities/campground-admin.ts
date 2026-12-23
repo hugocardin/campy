@@ -11,6 +11,8 @@ export interface CampgroundAdmin {
   city: string;
   province: string;
   country: string;
+  /** Canonical postal / ZIP, or empty when unset. */
+  postalCode: string;
   /** Listing currency for site base prices (CAD / USD / MXN). */
   currency: GuestPriceCurrency;
   location: {

@@ -1,6 +1,10 @@
 "use client";
 
-import { provinceFilterKey } from "@/lib/canadian-provinces";
+import { countryForRegionCode, parseCountryCode } from "@/lib/countries";
+import {
+  listingRegionFilterKey,
+  resolveListingRegionCode,
+} from "@/lib/listing-regions";
 import {
   CampgroundRadiusKm,
   type CampgroundSiteFilters,
@@ -281,9 +285,18 @@ export default function CampgroundListControls({
   const [geoError, setGeoError] = useState<string | null>(null);
 
   const qParam = searchParams.get("q") ?? "";
+  const countryParam =
+    parseCountryCode(searchParams.get("country") ?? "") ?? "";
   const provinceParamRaw = searchParams.get("province") ?? "";
   // Unknown / malicious ?province= → treat as All (do not surface as an option).
-  const provinceParam = provinceFilterKey(provinceParamRaw) ?? "";
+  const provinceKey = listingRegionFilterKey(provinceParamRaw) ?? "";
+  const provinceRegion = resolveListingRegionCode(provinceKey);
+  const provinceParam =
+    countryParam &&
+    provinceRegion &&
+    countryForRegionCode(provinceRegion) !== countryParam
+      ? ""
+      : provinceKey;
   const geo = parseCampgroundGeo({
     lat: searchParams.get("lat") ?? undefined,
     lng: searchParams.get("lng") ?? undefined,
@@ -436,6 +449,7 @@ export default function CampgroundListControls({
   const [drawerDraft, setDrawerDraft] = useState<AdvancedFiltersDraft>(() =>
     draftFromApplied({
       province: provinceParam,
+      country: countryParam,
       filters: urlFilters,
       siteBuckets: urlBaseSearch.siteBuckets,
       rigDraft: formatRigLengthForDisplay(
@@ -480,6 +494,7 @@ export default function CampgroundListControls({
         q: placeLabel ? "" : search,
         sort: sortParam,
         province: provinceParam,
+        country: countryParam,
         lat: geo?.lat,
         lng: geo?.lng,
         radiusKm: geo?.radiusKm ?? preferredRadius,
@@ -743,6 +758,7 @@ export default function CampgroundListControls({
         q: committedQ,
         sort: sortParam,
         province: provinceParam,
+        country: countryParam,
         lat: geo?.lat,
         lng: geo?.lng,
         radiusKm: geo?.radiusKm ?? preferredRadius,
@@ -764,6 +780,7 @@ export default function CampgroundListControls({
     placeLabel,
     sortParam,
     provinceParam,
+    countryParam,
     geo?.lat,
     geo?.lng,
     geo?.radiusKm,
@@ -1400,6 +1417,7 @@ export default function CampgroundListControls({
   function appliedDrawerDraft(): AdvancedFiltersDraft {
     return draftFromApplied({
       province: provinceParam,
+      country: countryParam,
       filters: localFilters,
       siteBuckets: siteBucketsDraft,
       rigDraft,
@@ -1429,6 +1447,7 @@ export default function CampgroundListControls({
     setDrawerDraft(
       draftFromApplied({
         province: "",
+        country: "",
         filters: {
           amps: [],
           water: false,
@@ -1467,6 +1486,7 @@ export default function CampgroundListControls({
           q: latest.place ? "" : latest.q,
           sort: latest.sort,
           province: drawerDraft.province,
+          country: drawerDraft.country,
           stayKind: drawerDraft.stayKind,
           siteBuckets: drawerDraft.siteBuckets,
           siteBucketsActive: true,
@@ -1605,6 +1625,7 @@ export default function CampgroundListControls({
       localFilters={localFilters}
       advancedCount={advancedFilterCount({
         province: provinceParam,
+        country: countryParam,
         filters: localFilters,
       })}
       drawerOpen={drawerOpen}

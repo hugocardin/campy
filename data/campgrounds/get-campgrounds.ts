@@ -1,10 +1,11 @@
 import { Campground } from "@/entities/campground";
+import { countryForRegionCode, parseCountryCode } from "@/lib/countries";
 import {
-  distinctProvinceRaws,
-  provinceMatchValues,
-  resolveProvinceCode,
-  uniqueProvinceFilterKeys,
-} from "@/lib/canadian-provinces";
+  distinctListingRegionRaws,
+  listingRegionMatchValues,
+  resolveListingRegionCode,
+  uniqueListingRegionFilterKeys,
+} from "@/lib/listing-regions";
 import {
   CampgroundSiteFilters,
   CampgroundSort,
@@ -102,7 +103,7 @@ const fetchCampgroundProvinceRawsCached = unstable_cache(
       }
       return null;
     });
-    return distinctProvinceRaws(values);
+    return distinctListingRegionRaws(values);
   },
   ["campground-province-raws"],
   { revalidate: 3600, tags: [CAMPGROUND_PROVINCES_CACHE_TAG] },
@@ -128,8 +129,8 @@ const getCampgroundProvinceRaws = cache(
 );
 
 /**
- * Distinct province filter keys (canonical codes when known). Labels are
- * locale-aware in the UI; matching expands aliases — see canadian-provinces.
+ * Distinct region filter keys (canonical codes when known). Labels are
+ * locale-aware in the UI; matching expands aliases — see listing-regions.
  */
 export const getCampgroundProvinces = cache(
   async (): Promise<ActionResult<string[]>> => {
@@ -140,9 +141,22 @@ export const getCampgroundProvinces = cache(
       );
       return raws;
     }
-    return resultSuccess(uniqueProvinceFilterKeys(raws.data));
+    return resultSuccess(uniqueListingRegionFilterKeys(raws.data));
   },
 );
+
+/**
+ * Country is filtered in SQL before ORDER BY and LIMIT. Keep the same check
+ * on returned rows so a mismatched country cannot appear if an older RPC
+ * ignored the argument.
+ */
+function filterCampgroundsByCountry(
+  rows: Campground[],
+  countryCode: ReturnType<typeof parseCountryCode>,
+): Campground[] {
+  if (!countryCode) return rows;
+  return rows.filter((row) => parseCountryCode(row.country) === countryCode);
+}
 
 function siteFilterRpcArgs(
   filters: CampgroundSiteFilters,
@@ -281,6 +295,7 @@ export const getCampgrounds = cache(
     lng?: number,
     radiusKm?: number,
     siteFiltersKey = "",
+    country?: string,
   ): Promise<ActionResult<CampgroundSearchPayload>> => {
     try {
       const supabase = await createClient();
@@ -289,8 +304,17 @@ export const getCampgrounds = cache(
         geoActive: Boolean(geo),
       });
       const term = q ? sanitizeCampgroundSearchTerm(q) : "";
+      // Unknown / malicious ?country= is ignored (All countries).
+      const countryCode = parseCountryCode(country);
       // Unknown / malicious ?province= is ignored (All provinces).
-      const provinceCode = resolveProvinceCode(province);
+      // A region from another country is ignored when a country filter is set.
+      const resolvedProvince = resolveListingRegionCode(province);
+      const provinceCode =
+        resolvedProvince &&
+        countryCode &&
+        countryForRegionCode(resolvedProvince) !== countryCode
+          ? null
+          : resolvedProvince;
       const siteFilters = parseSiteFiltersCacheKey(siteFiltersKey);
 
       let provinceAliases: string[] = [];
@@ -306,7 +330,7 @@ export const getCampgrounds = cache(
           );
         }
         const rawDb = raws.success ? raws.data : [];
-        provinceAliases = provinceMatchValues(provinceCode, rawDb);
+        provinceAliases = listingRegionMatchValues(provinceCode, rawDb);
       }
 
       if (geo) {
@@ -326,6 +350,7 @@ export const getCampgrounds = cache(
             ...siteFilterRpcArgs(siteFilters, resolvedSort),
             sort_key: resolvedSort,
             result_limit: SEARCH_CAMPGROUNDS_LIMIT + 1,
+            filter_country: countryCode,
           }),
         );
 
@@ -333,7 +358,10 @@ export const getCampgrounds = cache(
           return result;
         }
 
-        let rows = (result.data as CampgroundRow[]).map(toCampgroundDomain);
+        let rows = filterCampgroundsByCountry(
+          (result.data as CampgroundRow[]).map(toCampgroundDomain),
+          countryCode,
+        );
         const truncated = rows.length > SEARCH_CAMPGROUNDS_LIMIT;
         if (truncated) {
           rows = rows.slice(0, SEARCH_CAMPGROUNDS_LIMIT);
@@ -357,6 +385,7 @@ export const getCampgrounds = cache(
           ...siteFilterRpcArgs(siteFilters, nonGeoSort),
           sort_key: nonGeoSort,
           result_limit: SEARCH_CAMPGROUNDS_LIMIT + 1,
+          filter_country: countryCode,
         }),
       );
 
@@ -364,7 +393,10 @@ export const getCampgrounds = cache(
         return result;
       }
 
-      const mapped = (result.data as CampgroundRow[]).map(toCampgroundDomain);
+      const mapped = filterCampgroundsByCountry(
+        (result.data as CampgroundRow[]).map(toCampgroundDomain),
+        countryCode,
+      );
       const truncated = mapped.length > SEARCH_CAMPGROUNDS_LIMIT;
       const campgrounds = truncated
         ? mapped.slice(0, SEARCH_CAMPGROUNDS_LIMIT)

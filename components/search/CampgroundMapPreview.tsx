@@ -9,7 +9,7 @@ import {
   roundAverageRating,
   shouldShowReviewSummary,
 } from "@/lib/campground-reviews";
-import { formatCampgroundLocation } from "@/lib/format-campground-location";
+import { formatListingCampgroundLocation } from "@/lib/format-campground-location";
 import { resolveCampgroundCoverSrc } from "@/lib/park-media";
 import { routes, type CampgroundDetailQuery } from "@/lib/routes";
 import { useLocale, useTranslations } from "next-intl";
@@ -55,7 +55,14 @@ export default function CampgroundMapPreview({
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold">{campground.name}</p>
         <p className="truncate text-xs text-muted-foreground">
-          {formatCampgroundLocation(campground.city, campground.province)}
+          {formatListingCampgroundLocation(
+            {
+              city: campground.city,
+              province: campground.province,
+              country: campground.country,
+            },
+            locale,
+          )}
           {showRating && roundedRating != null
             ? ` · ${formatAverageRating(locale, roundedRating)}`
             : ""}

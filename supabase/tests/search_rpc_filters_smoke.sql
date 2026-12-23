@@ -21,6 +21,7 @@ DECLARE
   v_park_tent uuid := 'a1670003-0000-4000-8000-000000000011';
   v_park_cabin uuid := 'a1670003-0000-4000-8000-000000000012';
   v_park_mix uuid := 'a1670003-0000-4000-8000-000000000013';
+  v_park_us uuid := 'a1670003-0000-4000-8000-000000000014';
   v_site_rv uuid := 'a1670003-0000-4000-8000-000000000021';
   v_site_tent uuid := 'a1670003-0000-4000-8000-000000000022';
   v_site_cabin uuid := 'a1670003-0000-4000-8000-000000000023';
@@ -110,9 +111,16 @@ BEGIN
       v_park_mix, v_owner, 'Filter Mix Park', 'Squamish', 'BC', 'CA',
       public.ST_SetSRID(public.ST_MakePoint(-123.21, 49.76), 4326)::public.geography,
       true, 'CAD', 1, 0
+    ),
+    (
+      v_park_us, v_owner, 'Filter US Park', 'Ashford', 'WA', 'US',
+      public.ST_SetSRID(public.ST_MakePoint(-121.79, 46.77), 4326)::public.geography,
+      true, 'USD', 1, 0
     )
   ON CONFLICT (id) DO UPDATE
     SET owner_id = EXCLUDED.owner_id,
+        country = EXCLUDED.country,
+        province = EXCLUDED.province,
         active = true;
 
   INSERT INTO public.sites (
@@ -420,8 +428,55 @@ BEGIN
     RAISE EXCEPTION 'near booked date range must hide the occupied RV park, got %', v_n;
   END IF;
 
+  -- Country filter runs in SQL before LIMIT. A US park must survive a low
+  -- result_limit even when Canadian parks sort ahead of it by name.
+  SELECT count(*) INTO v_n
+  FROM public.search_campgrounds(
+    result_limit := 1,
+    sort_key := 'name',
+    filter_country := 'US'
+  ) AS s
+  WHERE s.id = v_park_us;
+  IF v_n IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'list country filter must return the US park before LIMIT, got %', v_n;
+  END IF;
+
+  SELECT count(*) INTO v_n
+  FROM public.search_campgrounds(
+    result_limit := 20,
+    filter_country := 'Canada'
+  ) AS s
+  WHERE s.id IN (v_park_rv, v_park_us);
+  IF v_n IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'list country alias Canada must keep the CA park only, got %', v_n;
+  END IF;
+
+  SELECT count(*) INTO v_n
+  FROM public.search_campgrounds(
+    result_limit := 20,
+    filter_country := 'ZZ'
+  ) AS s
+  WHERE s.id IN (v_park_rv, v_park_tent, v_park_cabin, v_park_mix, v_park_us);
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'unknown list country must match no parks, got %', v_n;
+  END IF;
+
+  SELECT count(*) INTO v_n
+  FROM public.search_campgrounds_near(
+    lat := near_lat,
+    lng := near_lng,
+    radius_m := 1000000,
+    result_limit := 1,
+    sort_key := 'name',
+    filter_country := 'US'
+  ) AS s
+  WHERE s.id = v_park_us;
+  IF v_n IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'near country filter must return the US park before LIMIT, got %', v_n;
+  END IF;
+
   RAISE NOTICE
-    'search RPC filters smoke passed (helpers, buckets, dates, sort fallback, near origin)';
+    'search RPC filters smoke passed (helpers, buckets, dates, sort fallback, near origin, country)';
 END;
 $smoke$;
 

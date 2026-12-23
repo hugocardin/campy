@@ -161,10 +161,10 @@ BEGIN
   END IF;
 
   IF pg_get_functiondef(
-       'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer)'::regprocedure
+       'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)'::regprocedure
      ) ILIKE '%campground_text_matches%'
      OR pg_get_functiondef(
-       'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer)'::regprocedure
+       'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)'::regprocedure
      ) ILIKE '%campground_text_matches%'
      OR pg_get_functiondef('public.suggest_campgrounds(text,integer)'::regprocedure)
           ILIKE '%campground_text_matches%' THEN
@@ -173,7 +173,7 @@ BEGIN
 
   SELECT p.proconfig INTO v_cfg
   FROM pg_proc AS p
-  WHERE p.oid = 'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer)'::regprocedure;
+  WHERE p.oid = 'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)'::regprocedure;
   IF v_cfg IS NULL OR NOT EXISTS (
     SELECT 1 FROM unnest(v_cfg) AS cfg WHERE cfg IN ('search_path=', 'search_path=""')
   ) THEN
@@ -181,7 +181,7 @@ BEGIN
   END IF;
   SELECT p.proconfig INTO v_cfg
   FROM pg_proc AS p
-  WHERE p.oid = 'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer)'::regprocedure;
+  WHERE p.oid = 'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)'::regprocedure;
   IF v_cfg IS NULL OR NOT EXISTS (
     SELECT 1 FROM unnest(v_cfg) AS cfg WHERE cfg IN ('search_path=', 'search_path=""')
   ) THEN

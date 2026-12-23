@@ -3,7 +3,8 @@
  * Admin may still store free-text aliases; filter matching expands to aliases.
  *
  * Subdivision codes and aliases come from the central country config
- * (`lib/countries.ts`, #194). Slice 2 will generalize search beyond CA.
+ * (`lib/countries.ts`, #194). Guest search uses `lib/listing-regions.ts`
+ * so CA / US / MX regions share one filter path.
  */
 
 import {

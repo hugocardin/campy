@@ -50,7 +50,7 @@ import { campgroundHeroPhotoUrls } from "@/lib/campground-hero-photos";
 import { hasValidCampgroundLocation } from "@/lib/campground-location";
 import { parseSearchStayDates } from "@/lib/campground-search";
 import { formatCanadianDateTime } from "@/lib/format-locale";
-import { formatCampgroundLocation } from "@/lib/format-campground-location";
+import { formatListingCampgroundLocation } from "@/lib/format-campground-location";
 import { bilingualAlternates } from "@/lib/locale-alternates";
 import { isUuid } from "@/lib/is-uuid";
 import { normalizeSitePhotoUrls } from "@/lib/park-media";
@@ -404,10 +404,13 @@ export default async function CampgroundDetailsPage({
         )
       : null;
 
-  const locationLine = formatCampgroundLocation(
-    campground.city,
-    campground.province,
-    campground.country,
+  const locationLine = formatListingCampgroundLocation(
+    {
+      city: campground.city,
+      province: campground.province,
+      country: campground.country,
+    },
+    locale,
   );
   const galleryPhotos = galleryResult.success ? galleryResult.data : [];
   const heroPhotos = campgroundHeroPhotoUrls(

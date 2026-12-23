@@ -6,7 +6,7 @@
     },
     "meta": {
       "title": "Campy – Trouvez et réservez des campings",
-      "description": "Trouvez et réservez vos voyages au Canada. Commencez votre aventure dès aujourd'hui."
+      "description": "Trouvez et réservez des campings au Canada, aux États-Unis et au Mexique."
     }
   },
   "controls": {
@@ -49,11 +49,13 @@
     "sortPriceDesc": "Prix (décroissant)",
     "sortRating": "Mieux notés",
     "sortCity": "Ville (A à Z)",
-    "sortProvince": "Province (A à Z)",
+    "sortProvince": "Région (A à Z)",
     "distanceKm": "À {km} km",
     "fromPrice": "À partir de {price} {currency} / nuit",
-    "provinceLabel": "Filtrer par province",
-    "provinceAll": "Toutes les provinces",
+    "countryLabel": "Filtrer par pays",
+    "countryAll": "Tous les pays",
+    "provinceLabel": "Filtrer par province ou État",
+    "provinceAll": "Toutes les régions",
     "stayKindLabel": "Type de séjour",
     "stayKindAny": "Tous les séjours",
     "stayKindCamping": "Camping / VR",

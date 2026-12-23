@@ -11,7 +11,8 @@ import {
   parseSearchStayDates,
   validateCampgroundGeo,
 } from "@/lib/campground-search";
-import { provinceFilterKey } from "@/lib/canadian-provinces";
+import { parseCountryCode } from "@/lib/countries";
+import { listingRegionFilterKey } from "@/lib/listing-regions";
 import {
   GUEST_PRICE_CURRENCY,
   formatGuestMaxPriceParam,
@@ -71,6 +72,8 @@ export type CampgroundQueryState = {
   q: string;
   sort: CampgroundSort;
   province: string;
+  /** Listing country filter (URL `country`). Empty = all countries. */
+  country: string;
   lat?: number;
   lng?: number;
   radiusKm?: CampgroundRadiusKm;
@@ -201,6 +204,10 @@ export function withLatestCampgroundFilters(
     q: patch.q,
     sort: patch.sort,
     province: patch.province ?? latest.province,
+    country:
+      "country" in patch
+        ? (parseCountryCode(patch.country) ?? "")
+        : (latest.country ?? ""),
     lat: "lat" in patch ? patch.lat : latest.lat,
     lng: "lng" in patch ? patch.lng : latest.lng,
     radiusKm: "radiusKm" in patch ? patch.radiusKm : latest.radiusKm,
@@ -379,7 +386,14 @@ export function buildCampgroundSearchParams(
     params.set("sort", sortQuery);
   }
   if (next.province) {
-    params.set("province", provinceFilterKey(next.province) ?? next.province);
+    params.set(
+      "province",
+      listingRegionFilterKey(next.province) ?? next.province,
+    );
+  }
+  const countryParam = parseCountryCode(next.country);
+  if (countryParam) {
+    params.set("country", countryParam);
   }
   if (geo) {
     params.set("lat", String(geo.lat));
@@ -498,6 +512,7 @@ export function clearedCampgroundQueryState(): CampgroundQueryState {
     q: "",
     sort: "name",
     province: "",
+    country: "",
     place: undefined,
     amps: [],
     water: false,
@@ -523,6 +538,7 @@ export function clearedCampgroundQueryState(): CampgroundQueryState {
 export function campgroundSearchKey(filters: {
   q?: string;
   province?: string;
+  country?: string;
   lat?: number;
   lng?: number;
   radiusKm?: number;
@@ -535,6 +551,7 @@ export function campgroundSearchKey(filters: {
   return [
     filters.q ?? "",
     filters.province ?? "",
+    filters.country ?? "",
     geo,
     filters.siteFiltersKey ?? "",
   ].join("|");

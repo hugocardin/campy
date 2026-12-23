@@ -22,6 +22,7 @@ type Props = {
   radiusKm?: number;
   searchKey: string;
   searchQuery?: string;
+  mapCountry?: string;
   detailQuery?: CampgroundDetailQuery;
   bookmarkStateUnknown?: boolean;
   emptyMessage: string;
@@ -37,6 +38,7 @@ export default function SearchResultsPanel({
   radiusKm,
   searchKey,
   searchQuery,
+  mapCountry,
   detailQuery,
   bookmarkStateUnknown = false,
   emptyMessage,
@@ -126,6 +128,7 @@ export default function SearchResultsPanel({
               radiusKm={radiusKm}
               searchKey={searchKey}
               searchQuery={searchQuery}
+              mapCountry={mapCountry}
               highlightedId={highlightedId}
               onHoverCampground={hoverFromMap}
               onSelectCampground={selectCampground}

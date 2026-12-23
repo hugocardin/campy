@@ -6,6 +6,7 @@ import type { CampgroundOccupancySummary } from "@/data/campgrounds/get-campgrou
 import { CampgroundAdmin } from "@/entities/campground-admin";
 import { Link } from "@/i18n/navigation";
 import { formatOccupancyPercent } from "@/lib/campground-occupancy";
+import { formatListingCampgroundLocation } from "@/lib/format-campground-location";
 import { formatCanadianDateTime } from "@/lib/format-locale";
 import {
   formatOccupancyMoney,
@@ -149,7 +150,15 @@ export default async function CampgroundOverview({
               <div>
                 <dt className="text-muted-foreground">{t("location")}</dt>
                 <dd className="font-medium">
-                  {campground.city}, {campground.province}
+                  {formatListingCampgroundLocation(
+                    {
+                      city: campground.city,
+                      province: campground.province,
+                      country: campground.country,
+                      postalCode: campground.postalCode,
+                    },
+                    locale,
+                  )}
                 </dd>
               </div>
               <div>

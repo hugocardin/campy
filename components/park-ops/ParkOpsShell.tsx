@@ -2,9 +2,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CampgroundAdmin } from "@/entities/campground-admin";
 import { Link } from "@/i18n/navigation";
+import { formatListingCampgroundLocation } from "@/lib/format-campground-location";
 import { routes } from "@/lib/routes";
 import { ArrowLeft } from "lucide-react";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import ParkOpsNav from "./ParkOpsNav";
 
@@ -16,6 +17,7 @@ type Props = {
 export default async function ParkOpsShell({ campground, children }: Props) {
   const t = await getTranslations("campgrounds.parkOps");
   const tCampgrounds = await getTranslations("campgrounds");
+  const locale = await getLocale();
 
   return (
     <div className="container mx-auto space-y-6 px-4 py-6 sm:px-6 md:py-8 lg:px-8">
@@ -50,7 +52,15 @@ export default async function ParkOpsShell({ campground, children }: Props) {
               )}
             </div>
             <p className="text-sm text-muted-foreground">
-              {campground.city}, {campground.province}
+              {formatListingCampgroundLocation(
+                {
+                  city: campground.city,
+                  province: campground.province,
+                  country: campground.country,
+                  postalCode: campground.postalCode,
+                },
+                locale,
+              )}
             </p>
           </div>
         </div>

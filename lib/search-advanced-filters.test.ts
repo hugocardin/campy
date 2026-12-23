@@ -48,6 +48,7 @@ describe("advancedFilterCount", () => {
     assert.equal(
       advancedFilterCount({
         province: "BC",
+        country: "CA",
         filters: {
           ...emptyFilters,
           stayKind: "camping",
@@ -58,7 +59,7 @@ describe("advancedFilterCount", () => {
           amenityCodes: ["WIFI", "PET_FRIENDLY"],
         },
       }),
-      6,
+      7,
     );
   });
 
@@ -76,6 +77,7 @@ describe("advancedFilterCount", () => {
 describe("advancedFiltersDraftEqual", () => {
   const draft = {
     province: "BC",
+    country: "",
     stayKind: "camping" as const,
     siteBuckets: ["rv" as const],
     amps: [30 as const],

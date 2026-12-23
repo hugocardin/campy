@@ -5,6 +5,11 @@ import {
   type GuestPriceCurrency,
 } from "@/lib/campground-price";
 import {
+  countryDefaultCurrency,
+  parseCountryCode,
+  resolveRegionCode,
+} from "@/lib/countries";
+import {
   DEFAULT_CAMPGROUND_PET_FEES,
   type CampgroundPetFees,
   type PetFeeMode,
@@ -19,6 +24,7 @@ export type CampgroundFormData = {
   city: string;
   province: string;
   country: string;
+  postal: string;
   currency: GuestPriceCurrency;
   website: string;
   phone: string;
@@ -54,6 +60,7 @@ export function toCampgroundFormData(
     city: campground.city ?? "",
     province: campground.province ?? "",
     country: campground.country ?? "",
+    postal: campground.postalCode ?? "",
     currency: resolveCampgroundPriceCurrency(
       campground.currency ?? GUEST_PRICE_CURRENCY,
     ),
@@ -73,5 +80,42 @@ export function toCampgroundFormData(
         : "",
     pet_fee_amount: String(petFees.petFeeAmount),
     pet_fee_mode: petFees.petFeeMode,
+  };
+}
+
+/**
+ * Apply a country change using `lib/countries.ts`: drop a region that no longer
+ * matches, clear postal whenever the country changes, and set the country
+ * default currency unless it is locked.
+ */
+export function applyListingCountryChange<
+  T extends {
+    country: string;
+    province: string;
+    postal: string;
+    currency: GuestPriceCurrency;
+  },
+>(
+  form: T,
+  nextCountryRaw: string,
+  options: { currencyLocked: boolean },
+): T {
+  const nextCountry = parseCountryCode(nextCountryRaw);
+  if (!nextCountry) {
+    return { ...form, country: nextCountryRaw };
+  }
+  const regionStillValid = Boolean(
+    resolveRegionCode(nextCountry, form.province),
+  );
+  const countryChanged = parseCountryCode(form.country) !== nextCountry;
+  const nextCurrency = options.currencyLocked
+    ? form.currency
+    : (countryDefaultCurrency(nextCountry) ?? form.currency);
+  return {
+    ...form,
+    country: nextCountry,
+    province: regionStillValid ? form.province : "",
+    postal: countryChanged ? "" : form.postal,
+    currency: nextCurrency,
   };
 }

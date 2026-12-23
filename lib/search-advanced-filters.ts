@@ -9,6 +9,7 @@ import type { StayKind } from "@/lib/stay-kind";
 /** Drawer fields used to decide whether Show should keep the applied count. */
 export type AdvancedFiltersDraftSnapshot = {
   province: string;
+  country: string;
   stayKind?: StayKind;
   siteBuckets: readonly SearchSiteBucket[];
   amps: readonly ElectricityAmpFilterOption[];
@@ -38,6 +39,7 @@ export function advancedFiltersDraftEqual(
 ): boolean {
   return (
     a.province === b.province &&
+    a.country === b.country &&
     (a.stayKind ?? "") === (b.stayKind ?? "") &&
     a.siteBuckets.join(",") === b.siteBuckets.join(",") &&
     a.amps.join(",") === b.amps.join(",") &&
@@ -94,10 +96,12 @@ export function amenityCodesPreservingPets(
  */
 export function advancedFilterCount(options: {
   province: string;
+  country?: string;
   filters: CampgroundSiteFilters;
 }): number {
-  const { province, filters } = options;
+  const { province, country, filters } = options;
   let count = 0;
+  if (country) count += 1;
   if (province) count += 1;
   if (filters.stayKind) count += 1;
   if (

@@ -23,6 +23,7 @@ type CampgroundAdminRow = {
   city: string;
   province: string;
   country: string;
+  postal_code?: string | null;
   currency: string | null;
   latitude: number;
   longitude: number;
@@ -58,6 +59,7 @@ function toDomain(row: CampgroundAdminRow): CampgroundAdmin {
     city: row.city,
     province: row.province,
     country: row.country,
+    postalCode: row.postal_code?.trim() ?? "",
     currency: resolveCampgroundPriceCurrency(
       row.currency ?? GUEST_PRICE_CURRENCY,
     ),
