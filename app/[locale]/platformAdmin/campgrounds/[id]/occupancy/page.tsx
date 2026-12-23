@@ -77,11 +77,11 @@ export default async function CampgroundOccupancyPage({
   if (!rangeResult.ok) {
     const errorKey = OCCUPANCY_PARSE_REASON_MESSAGE_KEY[rangeResult.reason];
     return (
-      <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-6">
+      <div className="space-y-6">
         <BackHeader
+          heading="h2"
           title={t("pageHeader.title", { name: campground.name })}
           description={pageDescription}
-          backTo={routes.platformAdmin.campgroundView(params.id)}
         />
         <p className="text-destructive">{to(`errors.${errorKey}`)}</p>
         <OccupancyRangeForm
@@ -108,11 +108,11 @@ export default async function CampgroundOccupancyPage({
 
   if (!occupancyResult.success) {
     return (
-      <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-6">
+      <div className="space-y-6">
         <BackHeader
+          heading="h2"
           title={t("pageHeader.title", { name: campground.name })}
           description={pageDescription}
-          backTo={routes.platformAdmin.campgroundView(params.id)}
         />
         <p className="text-destructive">{to("loadError")}</p>
         <Link
@@ -128,11 +128,11 @@ export default async function CampgroundOccupancyPage({
   const { summary, sites, range } = occupancyResult.data;
 
   return (
-    <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-8">
+    <div className="space-y-8">
       <BackHeader
+        heading="h2"
         title={t("pageHeader.title", { name: campground.name })}
         description={pageDescription}
-        backTo={routes.platformAdmin.campgroundView(params.id)}
       />
 
       <OccupancyRangeForm from={range.from} lastNight={range.lastNight} />

@@ -54,8 +54,9 @@ export default async function SiteAmenitiesPage({
   const allAmenities = allAmenitiesResult.data!;
 
   return (
-    <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
+    <div className="space-y-6">
       <BackHeader
+        heading="h2"
         title={t("pageHeader.title", { name: site.name })}
         description={t("pageHeader.description", {
           description: site.description,

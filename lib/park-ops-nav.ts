@@ -1,0 +1,59 @@
+/**
+ * Park-ops sub-navigation matching for `/platformAdmin/campgrounds/[id]/...`.
+ * Age Bands and Pet Fees stay out of the live tab list so those config UIs
+ * can land later in the reserved slots.
+ */
+
+export const PARK_OPS_TABS = [
+  "overview",
+  "sites",
+  "availability",
+  "occupancy",
+  "amenities",
+  "edit",
+] as const;
+
+export type ParkOpsTab = (typeof PARK_OPS_TABS)[number];
+
+export function parkOpsCampgroundBase(campgroundId: string): string {
+  return `/platformAdmin/campgrounds/${campgroundId}`;
+}
+
+/**
+ * Resolve the active park-ops tab from a locale-stripped pathname.
+ * Site subpages keep the Sites tab selected. A trailing slash on the park
+ * base still means Overview. Unmapped subroutes, including age-band config,
+ * select no tab.
+ */
+export function parkOpsActiveTab(
+  pathname: string,
+  campgroundId: string,
+): ParkOpsTab | null {
+  const base = parkOpsCampgroundBase(campgroundId);
+  if (pathname === base || pathname === `${base}/`) return "overview";
+  if (pathname === `${base}/edit` || pathname.startsWith(`${base}/edit/`)) {
+    return "edit";
+  }
+  if (
+    pathname === `${base}/amenities` ||
+    pathname.startsWith(`${base}/amenities/`)
+  ) {
+    return "amenities";
+  }
+  if (
+    pathname === `${base}/occupancy` ||
+    pathname.startsWith(`${base}/occupancy/`)
+  ) {
+    return "occupancy";
+  }
+  if (
+    pathname === `${base}/availability` ||
+    pathname.startsWith(`${base}/availability/`)
+  ) {
+    return "availability";
+  }
+  if (pathname === `${base}/sites` || pathname.startsWith(`${base}/sites/`)) {
+    return "sites";
+  }
+  return null;
+}

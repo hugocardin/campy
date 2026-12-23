@@ -13,6 +13,8 @@ type BackHeaderProps = {
   className?: string;
   leftContent?: ReactNode;
   rightContent?: ReactNode;
+  /** Park shell already owns the page h1. */
+  heading?: "h1" | "h2";
 };
 
 export function BackHeader({
@@ -22,8 +24,10 @@ export function BackHeader({
   className,
   leftContent,
   rightContent,
+  heading = "h1",
 }: BackHeaderProps) {
   const router = useRouter();
+  const Heading = heading;
 
   return (
     <div className={cn("mb-8 space-y-4 md:space-y-6", className)}>
@@ -44,9 +48,15 @@ export function BackHeader({
           )}
 
           <div className="space-y-1">
-            <h1 className="text-3xl md:text-4xl font-bold tracking-tight">
+            <Heading
+              className={
+                heading === "h2"
+                  ? "text-2xl font-semibold tracking-tight"
+                  : "text-3xl font-bold tracking-tight md:text-4xl"
+              }
+            >
               {title}
-            </h1>
+            </Heading>
             {description && (
               <p className="text-muted-foreground">{description}</p>
             )}

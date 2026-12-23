@@ -23,7 +23,10 @@ export default function OccupancyRangeForm({ from, lastNight }: Props) {
   const [fromValue, setFromValue] = useState(from);
 
   return (
-    <form method="get" className="flex flex-col gap-4 sm:flex-row sm:items-end">
+    <form
+      method="get"
+      className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:flex-row sm:items-end"
+    >
       <div className="space-y-2">
         <Label htmlFor="occupancy-from">{t("fromLabel")}</Label>
         <Input

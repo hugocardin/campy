@@ -1,6 +1,13 @@
 "use client";
 
 import {
+  parkOpsCardClass,
+  parkOpsCardListClass,
+  parkOpsEmptyClass,
+  parkOpsTableWrapClass,
+} from "@/components/park-ops/park-ops-list";
+import { Badge } from "@/components/ui/badge";
+import {
   Table,
   TableBody,
   TableCell,
@@ -9,7 +16,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CampgroundAdmin } from "@/entities/campground-admin";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
@@ -19,31 +26,81 @@ type Props = {
 };
 
 export default function CampgroundsClient({ campgrounds }: Props) {
-  const t_campgrounds = useTranslations("campgrounds");
-
+  const t = useTranslations("campgrounds");
+  const tOps = useTranslations("campgrounds.parkOps");
   const router = useRouter();
 
+  if (campgrounds.length === 0) {
+    return <p className={parkOpsEmptyClass}>{t("noResult")}</p>;
+  }
+
   return (
-    <div className="space-y-8">
-      <div className="rounded-md border">
+    <div className="space-y-4">
+      <ul className={parkOpsCardListClass}>
+        {campgrounds.map((campground) => (
+          <li key={campground.id}>
+            <Link
+              href={routes.platformAdmin.campgroundView(campground.id)}
+              className={parkOpsCardClass}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <p
+                  className={cn(
+                    "font-medium",
+                    !campground.active && "text-muted-foreground italic",
+                  )}
+                >
+                  {campground.name}
+                </p>
+                <Badge
+                  variant="outline"
+                  className={
+                    campground.active
+                      ? "border-primary-border bg-primary-soft text-primary"
+                      : "border-warning/40 bg-warning/15 text-warning"
+                  }
+                >
+                  {campground.active ? t("form.active") : t("form.inactive")}
+                </Badge>
+              </div>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {campground.city}, {campground.province}
+              </p>
+              <p className="mt-1 text-sm">
+                {campground.owner_full_name
+                  ? `${campground.owner_full_name} (${campground.owner_email})`
+                  : campground.owner_email}
+              </p>
+              {campground.phone ? (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {campground.phone}
+                </p>
+              ) : null}
+            </Link>
+          </li>
+        ))}
+      </ul>
+
+      <div className={parkOpsTableWrapClass}>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t_campgrounds("form.nameLabel")}</TableHead>
-              <TableHead>{t_campgrounds("form.locationLabel")}</TableHead>
-              <TableHead>{t_campgrounds("form.ownerLabel")}</TableHead>
-              <TableHead>{t_campgrounds("form.phoneLabel")}</TableHead>
+              <TableHead>{t("form.nameLabel")}</TableHead>
+              <TableHead>{t("form.locationLabel")}</TableHead>
+              <TableHead>{t("form.ownerLabel")}</TableHead>
+              <TableHead>{t("form.phoneLabel")}</TableHead>
+              <TableHead>{tOps("statusLabel")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {campgrounds.map((campground) => (
               <TableRow
                 key={campground.id}
+                className="cursor-pointer"
                 onClick={() => {
-                  const url = routes.platformAdmin.campgroundView(
-                    campground.id,
+                  router.push(
+                    routes.platformAdmin.campgroundView(campground.id),
                   );
-                  router.push(url);
                 }}
               >
                 <TableCell
@@ -54,18 +111,18 @@ export default function CampgroundsClient({ campgrounds }: Props) {
                 >
                   {campground.name}
                 </TableCell>
-
                 <TableCell>
-                  {campground.city}, {campground.province},
+                  {campground.city}, {campground.province}
                 </TableCell>
-
                 <TableCell>
                   {campground.owner_full_name
                     ? `${campground.owner_full_name} (${campground.owner_email})`
                     : campground.owner_email}
                 </TableCell>
-
                 <TableCell>{campground.phone}</TableCell>
+                <TableCell>
+                  {campground.active ? t("form.active") : t("form.inactive")}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
