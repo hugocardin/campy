@@ -7,7 +7,7 @@ import {
 } from "@/lib/bookings/create";
 import { mapCreateBookingRpcError } from "@/lib/bookings/create-rpc-error";
 import { normalizeBookingConfirmationLocale } from "@/lib/bookings/confirmation-email";
-import { requestBookingConfirmationEmail } from "@/lib/bookings/request-confirmation-email";
+import { notifyConfirmedBooking } from "@/lib/bookings/notify-confirmed-booking";
 import { parseBookingRpcRow, type BookingRpcRow } from "@/lib/bookings/rpc-row";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import {
@@ -322,13 +322,15 @@ export async function simulateBookingPaymentAction(input: {
         ? normalizeBookingConfirmationLocale(rawLocale)
         : null;
       after(async () => {
-        // Fill only if create-time stamp missed (do not overwrite / guess).
-        if (locale) {
-          await stampConfirmationLocaleIfNull(row.id, locale);
-        }
-        await requestBookingConfirmationEmail({
+        // Guest confirmation + owner/admin notify. Mail errors never fail confirm.
+        await notifyConfirmedBooking({
           bookingId: row.id,
           locale,
+          deps: {
+            stampLocale: locale
+              ? () => stampConfirmationLocaleIfNull(row.id, locale)
+              : undefined,
+          },
         });
       });
       return resultSuccess(row);

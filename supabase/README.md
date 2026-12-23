@@ -10,6 +10,8 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 
 **Confirmation-email retry (#93):** `/api/cron/booking-confirmation-email-sweep` re-invokes `send-booking-confirmation` for confirmed rows with `confirmation_email_sent_at IS NULL` (recency + attempt cap). Soft-fails without Resend (D9). See `probes/booking-confirmation-email-retry-93.md`.
 
+**Park-ops booking notifications (#196 slice 2):** On confirm, `send-park-ops-email` emails the park owner and campground admins (`en`/`fr` by `notification_preferences` locale if set). Daily `/api/cron/arrivals-digest` lists that day's confirmed arrivals and skips parks with none. Mail errors never block confirmation. Guest confirmation mail and its retry cron are unchanged. See `probes/park-ops-booking-notifications-196.md`.
+
 ## Auth redirect allow-list (D6.1 sign-up `emailRedirectTo`)
 
 When **Confirm email** is enabled, `authAction` sign-up passes
@@ -170,7 +172,7 @@ callback rejects other OTP types (`recovery`, `magiclink`, …).
 | `migrations/` | Ordered SQL migrations (apply in filename order) |
 | `probes/` | Manual verification notes / SQL checklists |
 | `tests/` | DB smoke scripts + local PostGIS fixtures (see `probes/search-rpc-sort-smoke-107.md`) |
-| `functions/` | Edge Functions (D7 `send-booking-confirmation` + Resend) |
+| `functions/` | Edge Functions (D7 `send-booking-confirmation` + #196 `send-park-ops-email`) |
 
 There is no full CLI project yet (`config.toml` optional). Prefer **one** apply path per migration to avoid history drift.
 
