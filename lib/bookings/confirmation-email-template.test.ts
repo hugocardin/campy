@@ -52,7 +52,6 @@ function baseInput(
       pet_fee_mode: "per_night",
       pet_fee_total: 0,
     },
-    priceBaseSnapshot: 28,
     ...overrides,
   };
 }
@@ -165,6 +164,36 @@ describe("confirmationFeeBreakdown", () => {
     assert.equal(fees.childFees, 0);
     assert.equal(fees.lodging, 76);
     assert.equal(fees.petFees, 0);
+  });
+
+  it("keeps the charged total and drops split lines when fees exceed it", () => {
+    const fees = confirmationFeeBreakdown(
+      baseInput({
+        childAges: [8],
+        guestCount: 3,
+        totalPrice: 10,
+      }),
+    );
+    assert.deepEqual(fees, {
+      lodging: null,
+      childFees: null,
+      petFees: null,
+      total: 10,
+    });
+  });
+
+  it("returns unavailable fee lines when the total cannot be parsed", () => {
+    const fees = confirmationFeeBreakdown(
+      baseInput({
+        totalPrice: "n/a",
+      }),
+    );
+    assert.deepEqual(fees, {
+      lodging: null,
+      childFees: null,
+      petFees: null,
+      total: null,
+    });
   });
 });
 
@@ -280,5 +309,89 @@ describe("buildBookingConfirmationEmail", () => {
     );
     assert.match(email.html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
     assert.doesNotMatch(email.html, /<script>alert\(1\)<\/script>/);
+  });
+
+  it("keeps park and site names that match section labels as data rows", () => {
+    const email = buildBookingConfirmationEmail(
+      baseInput({
+        parkName: "Park",
+        siteName: "Site",
+      }),
+    );
+    assert.match(email.text, /^Park: Park$/m);
+    assert.match(email.text, /^Site: Site$/m);
+    assert.match(email.text, /^Party$/m);
+    assert.doesNotMatch(email.text, /^Park$/m);
+    assert.doesNotMatch(email.text, /^Site$/m);
+    assert.match(email.html, />Park<\/td><td[^>]*>Park</);
+    assert.match(email.html, />Site<\/td><td[^>]*>Site</);
+  });
+
+  it("keeps French park and site names that match section labels as data rows", () => {
+    const email = buildBookingConfirmationEmail(
+      baseInput({
+        locale: "fr",
+        parkName: "Camping",
+        siteName: "Emplacement",
+      }),
+    );
+    assert.match(email.text, /^Camping: Camping$/m);
+    assert.match(email.text, /^Emplacement: Emplacement$/m);
+    assert.match(email.text, /^Groupe$/m);
+  });
+
+  it("renders unavailable fee lines without inventing zeros", () => {
+    const email = buildBookingConfirmationEmail(
+      baseInput({
+        totalPrice: "n/a",
+      }),
+    );
+    assert.match(email.text, /Base lodging: —/);
+    assert.match(email.text, /Child-age fees: —/);
+    assert.match(email.text, /Pet fees: —/);
+    assert.match(email.text, /Total: n\/a/);
+  });
+
+  it("renders a one-year age band as a single age", () => {
+    const email = buildBookingConfirmationEmail(
+      baseInput({
+        childAges: [5],
+        guestCount: 3,
+        totalPrice: 72,
+        ageBandsSnapshot: [
+          {
+            code: "five",
+            age_min: 5,
+            age_max: 6,
+            nightly_amount: 8,
+            counts_toward_capacity: true,
+            counts_toward_included: true,
+          },
+        ],
+      }),
+    );
+    assert.match(email.text, /Children: 5 years \(age 5\)/);
+    assert.doesNotMatch(email.text, /ages 5–5/);
+
+    const french = buildBookingConfirmationEmail(
+      baseInput({
+        locale: "fr",
+        childAges: [5],
+        guestCount: 3,
+        totalPrice: 72,
+        ageBandsSnapshot: [
+          {
+            code: "five",
+            age_min: 5,
+            age_max: 6,
+            nightly_amount: 8,
+            counts_toward_capacity: true,
+            counts_toward_included: true,
+          },
+        ],
+      }),
+    );
+    assert.match(french.text, /Enfants: 5 ans \(âge 5\)/);
+    assert.doesNotMatch(french.text, /âges 5–5/);
   });
 });

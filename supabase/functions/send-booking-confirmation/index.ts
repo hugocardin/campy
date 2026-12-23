@@ -32,7 +32,6 @@ type BookingRow = {
   age_bands_snapshot: unknown;
   pet_count: number | string | null;
   pet_fee_snapshot: unknown;
-  price_base_snapshot: number | string | null;
   pricing_rules_snapshot: unknown;
   confirmation_email_sent_at: string | null;
   confirmation_email_claimed_at: string | null;
@@ -181,7 +180,6 @@ const BOOKING_SELECT = `
   age_bands_snapshot,
   pet_count,
   pet_fee_snapshot,
-  price_base_snapshot,
   pricing_rules_snapshot,
   confirmation_email_sent_at,
   confirmation_email_claimed_at,
@@ -412,7 +410,6 @@ Deno.serve(async (req) => {
     ageBandsSnapshot: row.age_bands_snapshot,
     pricingRulesSnapshot: row.pricing_rules_snapshot,
     petFeeSnapshot: row.pet_fee_snapshot,
-    priceBaseSnapshot: row.price_base_snapshot,
   });
 
   let resendRes: Response;

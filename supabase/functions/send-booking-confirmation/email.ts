@@ -7,8 +7,11 @@
 
 export type EmailLocale = "en" | "fr";
 
-const GUEST_MAX_PRICE_CAP = 100_000;
 const BOOKING_MAX_NIGHTS = 90;
+
+type EmailLine =
+  | { kind: "section"; label: string }
+  | { kind: "row"; label: string; value: string };
 
 export type ConfirmationAgeBand = {
   code: string;
@@ -51,7 +54,6 @@ export type BookingConfirmationEmailInput = {
   ageBandsSnapshot: unknown;
   pricingRulesSnapshot: unknown;
   petFeeSnapshot: unknown;
-  priceBaseSnapshot: unknown;
 };
 
 function asFiniteNumber(value: unknown): number | undefined {
@@ -71,10 +73,6 @@ function asInt(value: unknown): number | undefined {
 
 function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
-}
-
-function roundToCents(value: number): number {
-  return Math.round(value);
 }
 
 function intlLocale(locale: EmailLocale): "en-CA" | "fr-CA" {
@@ -244,146 +242,6 @@ function parsePetFeeTotal(raw: unknown): number {
   return roundMoney(total);
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value != null && typeof value === "object" && !Array.isArray(value);
-}
-
-function pricingRulePositiveFinite(value: unknown): number | undefined {
-  const n = asFiniteNumber(value);
-  if (n == null || !(n > 0)) return undefined;
-  return n;
-}
-
-function parseMmDd(value: unknown): number | null {
-  if (typeof value !== "string") return null;
-  const match = /^(\d{2})-(\d{2})$/.exec(value.trim());
-  if (!match) return null;
-  const month = Number(match[1]);
-  const day = Number(match[2]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  return month * 100 + day;
-}
-
-function isoDowUtc(isoDate: string): number {
-  const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  return new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7;
-}
-
-function nightMmDd(isoDate: string): number {
-  return Number(isoDate.slice(5, 7)) * 100 + Number(isoDate.slice(8, 10));
-}
-
-function mmDdInRange(md: number, start: number, end: number): boolean {
-  if (start <= end) return md >= start && md <= end;
-  return md >= start || md <= end;
-}
-
-function applyAmountOrMultiplier(
-  current: number,
-  rule: { amount?: number; multiplier?: number },
-): number | null {
-  let nextCents: number;
-  if (rule.amount != null) {
-    nextCents = roundToCents(rule.amount * 100);
-  } else if (rule.multiplier != null) {
-    nextCents = roundToCents(roundToCents(current * 100) * rule.multiplier);
-  } else {
-    return null;
-  }
-  const next = nextCents / 100;
-  if (!(next > 0) || next > GUEST_MAX_PRICE_CAP) return null;
-  return next;
-}
-
-function lodgingNightly(
-  base: number,
-  pricingRules: unknown,
-  nightIso: string,
-): number {
-  let price = roundMoney(base);
-  if (!isPlainObject(pricingRules) || Object.keys(pricingRules).length === 0) {
-    return price;
-  }
-
-  const seasonsRaw =
-    pricingRules.seasons !== undefined && pricingRules.seasons !== null
-      ? pricingRules.seasons
-      : pricingRules.season;
-  const seasons = Array.isArray(seasonsRaw)
-    ? seasonsRaw
-    : seasonsRaw != null
-      ? [seasonsRaw]
-      : [];
-  const md = nightMmDd(nightIso);
-  for (const item of seasons) {
-    if (!isPlainObject(item)) continue;
-    const start = parseMmDd(item.start);
-    const end = parseMmDd(item.end);
-    if (start == null || end == null) continue;
-    if (!mmDdInRange(md, start, end)) continue;
-    const amount = pricingRulePositiveFinite(item.amount);
-    const multiplier = pricingRulePositiveFinite(item.multiplier);
-    const applied = applyAmountOrMultiplier(price, {
-      ...(amount != null ? { amount } : {}),
-      ...(multiplier != null ? { multiplier } : {}),
-    });
-    if (applied != null) {
-      price = applied;
-      break;
-    }
-  }
-
-  if (isPlainObject(pricingRules.weekend)) {
-    const weekend = pricingRules.weekend;
-    const amount = pricingRulePositiveFinite(weekend.amount);
-    const multiplier = pricingRulePositiveFinite(weekend.multiplier);
-    if (
-      (amount != null || multiplier != null) &&
-      (isoDowUtc(nightIso) === 5 || isoDowUtc(nightIso) === 6)
-    ) {
-      const applied = applyAmountOrMultiplier(price, {
-        ...(amount != null ? { amount } : {}),
-        ...(multiplier != null ? { multiplier } : {}),
-      });
-      if (applied != null) price = applied;
-    }
-  }
-
-  return price;
-}
-
-function addUtcDays(isoDate: string, days: number): string {
-  const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  const dt = new Date(Date.UTC(y, m - 1, d + days));
-  const yyyy = dt.getUTCFullYear();
-  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(dt.getUTCDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function lodgingStayTotal(
-  base: number,
-  pricingRules: unknown,
-  checkIn: string,
-  nights: number,
-): number {
-  let totalCents = 0;
-  let cursor = checkIn.slice(0, 10);
-  for (let i = 0; i < nights; i += 1) {
-    totalCents += roundToCents(lodgingNightly(base, pricingRules, cursor) * 100);
-    cursor = addUtcDays(cursor, 1);
-  }
-  return totalCents / 100;
-}
-
 export function resolveConfirmationParty(input: {
   adultCount: unknown;
   childAges: unknown;
@@ -430,7 +288,6 @@ export function confirmationChildLines(
  */
 export function confirmationFeeBreakdown(input: {
   nights: number;
-  checkIn: string;
   totalPrice: unknown;
   adultCount: unknown;
   childAges: unknown;
@@ -438,7 +295,6 @@ export function confirmationFeeBreakdown(input: {
   ageBandsSnapshot: unknown;
   pricingRulesSnapshot: unknown;
   petFeeSnapshot: unknown;
-  priceBaseSnapshot: unknown;
 }): ConfirmationFeeLine {
   const totalRaw = asFiniteNumber(input.totalPrice);
   const total = totalRaw != null && totalRaw >= 0 ? roundMoney(totalRaw) : null;
@@ -472,8 +328,8 @@ export function confirmationFeeBreakdown(input: {
   if (total == null) {
     return {
       lodging: null,
-      childFees: childFees > 0 ? childFees : party.childAges.length > 0 ? 0 : null,
-      petFees: petFees > 0 ? petFees : null,
+      childFees: null,
+      petFees: null,
       total: null,
     };
   }
@@ -483,23 +339,9 @@ export function confirmationFeeBreakdown(input: {
     return { lodging: remainder, childFees, petFees, total };
   }
 
-  const base = asFiniteNumber(input.priceBaseSnapshot);
-  if (base != null && base >= 0 && nights > 0) {
-    const siteLodging = lodgingStayTotal(
-      base,
-      input.pricingRulesSnapshot,
-      input.checkIn,
-      nights,
-    );
-    return {
-      lodging: roundMoney(Math.max(0, siteLodging)),
-      childFees,
-      petFees,
-      total,
-    };
-  }
-
-  return { lodging: total, childFees: 0, petFees: 0, total };
+  // Snapshot fees that exceed the charged total cannot be itemized without
+  // breaking lodging + child + pet = total. Keep the charged total only.
+  return { lodging: null, childFees: null, petFees: null, total };
 }
 
 function formatChildAge(age: number, locale: EmailLocale): string {
@@ -519,9 +361,14 @@ function formatChildrenValue(
     .map((line) => {
       const age = formatChildAge(line.age, locale);
       if (line.bandMin == null || line.bandMaxInclusive == null) return age;
-      const band = fr
-        ? `âges ${line.bandMin}–${line.bandMaxInclusive}`
-        : `ages ${line.bandMin}–${line.bandMaxInclusive}`;
+      const band =
+        line.bandMin === line.bandMaxInclusive
+          ? fr
+            ? `âge ${line.bandMin}`
+            : `age ${line.bandMin}`
+          : fr
+            ? `âges ${line.bandMin}–${line.bandMaxInclusive}`
+            : `ages ${line.bandMin}–${line.bandMaxInclusive}`;
       return `${age} (${band})`;
     })
     .join(", ");
@@ -622,7 +469,6 @@ export function buildBookingConfirmationEmail(
   const childLines = confirmationChildLines(party.childAges, bands);
   const fees = confirmationFeeBreakdown({
     nights: input.nights,
-    checkIn: input.checkIn,
     totalPrice: input.totalPrice,
     adultCount: input.adultCount,
     childAges: input.childAges,
@@ -630,7 +476,6 @@ export function buildBookingConfirmationEmail(
     ageBandsSnapshot: input.ageBandsSnapshot,
     pricingRulesSnapshot: input.pricingRulesSnapshot,
     petFeeSnapshot: input.petFeeSnapshot,
-    priceBaseSnapshot: input.priceBaseSnapshot,
   });
   const currency = input.currency;
   const totalLabel =
@@ -638,36 +483,72 @@ export function buildBookingConfirmationEmail(
       ? formatConfirmationMoney(fees.total, currency, input.locale)
       : String(input.totalPrice);
 
-  const rows: Array<[string, string]> = [
-    [labels.park, input.parkName],
-    [labels.site, input.siteName],
+  const rows: EmailLine[] = [
+    { kind: "row", label: labels.park, value: input.parkName },
+    { kind: "row", label: labels.site, value: input.siteName },
   ];
   if (input.locationLine) {
-    rows.push([labels.location, input.locationLine]);
+    rows.push({ kind: "row", label: labels.location, value: input.locationLine });
   }
   rows.push(
-    [labels.checkIn, formatDay(input.checkIn, input.locale)],
-    [labels.lastNight, formatDay(input.lastNight, input.locale)],
-    [labels.checkOut, formatDay(input.checkOut, input.locale)],
-    [labels.nights, String(input.nights)],
-    [labels.party, labels.party],
-    [labels.adults, formatAdultsValue(party.adults, input.locale)],
-    [labels.children, formatChildrenValue(childLines, input.locale)],
-    [labels.pets, formatPetsValue(party.pets, input.locale)],
-    [labels.fees, labels.fees],
-    [labels.lodging, moneyOrDash(fees.lodging, currency, input.locale)],
-    [labels.childFees, moneyOrDash(fees.childFees ?? 0, currency, input.locale)],
-    [labels.petFees, moneyOrDash(fees.petFees ?? 0, currency, input.locale)],
-    [labels.total, totalLabel],
-    [labels.ref, input.bookingId],
+    {
+      kind: "row",
+      label: labels.checkIn,
+      value: formatDay(input.checkIn, input.locale),
+    },
+    {
+      kind: "row",
+      label: labels.lastNight,
+      value: formatDay(input.lastNight, input.locale),
+    },
+    {
+      kind: "row",
+      label: labels.checkOut,
+      value: formatDay(input.checkOut, input.locale),
+    },
+    { kind: "row", label: labels.nights, value: String(input.nights) },
+    { kind: "section", label: labels.party },
+    {
+      kind: "row",
+      label: labels.adults,
+      value: formatAdultsValue(party.adults, input.locale),
+    },
+    {
+      kind: "row",
+      label: labels.children,
+      value: formatChildrenValue(childLines, input.locale),
+    },
+    {
+      kind: "row",
+      label: labels.pets,
+      value: formatPetsValue(party.pets, input.locale),
+    },
+    { kind: "section", label: labels.fees },
+    {
+      kind: "row",
+      label: labels.lodging,
+      value: moneyOrDash(fees.lodging, currency, input.locale),
+    },
+    {
+      kind: "row",
+      label: labels.childFees,
+      value: moneyOrDash(fees.childFees, currency, input.locale),
+    },
+    {
+      kind: "row",
+      label: labels.petFees,
+      value: moneyOrDash(fees.petFees, currency, input.locale),
+    },
+    { kind: "row", label: labels.total, value: totalLabel },
+    { kind: "row", label: labels.ref, value: input.bookingId },
   );
 
   const htmlRows = rows
-    .map(([k, v]) => {
-      if (k === labels.party || k === labels.fees) {
-        return `<tr><td colspan="2" style="padding:12px 0 4px;font-weight:700">${escapeHtml(k)}</td></tr>`;
+    .map((line) => {
+      if (line.kind === "section") {
+        return `<tr><td colspan="2" style="padding:12px 0 4px;font-weight:700">${escapeHtml(line.label)}</td></tr>`;
       }
-      return `<tr><td style="padding:4px 12px 4px 0;color:#555;vertical-align:top">${escapeHtml(k)}</td><td style="padding:4px 0;font-weight:600">${escapeHtml(v)}</td></tr>`;
+      return `<tr><td style="padding:4px 12px 4px 0;color:#555;vertical-align:top">${escapeHtml(line.label)}</td><td style="padding:4px 0;font-weight:600">${escapeHtml(line.value)}</td></tr>`;
     })
     .join("");
 
@@ -686,7 +567,9 @@ export function buildBookingConfirmationEmail(
     "",
     intro,
     "",
-    ...rows.map(([k, v]) => (k === v ? k : `${k}: ${v}`)),
+    ...rows.map((line) =>
+      line.kind === "section" ? line.label : `${line.label}: ${line.value}`,
+    ),
     "",
     labels.footer,
   ].join("\n");
