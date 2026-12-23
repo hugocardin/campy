@@ -4,7 +4,7 @@ import {
   resolveCampgroundPriceCurrency,
 } from "@/lib/campground-price";
 import { ActionResult, DbErrorCode, resultError, resultSuccess } from "@/lib/errors";
-import { normalizeParkMediaUrl } from "@/lib/park-media";
+import { coerceSitePhotoEntries, normalizeParkMediaUrl } from "@/lib/park-media";
 import {
   handleDbResponse,
   handleUnexpectedError,
@@ -34,6 +34,7 @@ type CampgroundAdminRow = {
   /** From `v_campgrounds_admin` join on `commission_types`. */
   commission_type_name?: string | null;
   cover_photo?: string | null;
+  photos?: unknown;
 };
 
 function toDomain(row: CampgroundAdminRow): CampgroundAdmin {
@@ -72,6 +73,8 @@ function toDomain(row: CampgroundAdminRow): CampgroundAdmin {
       resolvedTypeId != null && rawTypeName !== "" ? rawTypeName : null,
     commission_value: Number.isFinite(valueNum) ? valueNum : 0,
     coverPhoto: normalizeParkMediaUrl(row.cover_photo),
+    // Preserve foreign/seed URLs for admin remove; display filters at render.
+    photos: coerceSitePhotoEntries(row.photos),
   };
 }
 

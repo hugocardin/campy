@@ -203,7 +203,17 @@
     "coverClear": "Remove cover",
     "coverClearConfirm": "Remove this cover photo? Guests will see the placeholder again.",
     "confirmUncertain": "Couldn't confirm the upload. Check below — it may already be saved.",
-    "fileConstraints": "Max {mb} MB. JPEG, PNG, or WebP only."
+    "fileConstraints": "Max {mb} MB. JPEG, PNG, or WebP only.",
+    "galleryTitle": "Gallery photos",
+    "galleryHint": "Extra park photos for the guest campground page. The cover photo stays separate. JPEG, PNG, or WebP.",
+    "galleryPhotoAlt": "Campground gallery photo",
+    "galleryEmpty": "No gallery photos yet.",
+    "galleryUpload": "Add gallery photo",
+    "galleryRemove": "Remove",
+    "galleryRemoveConfirm": "Remove this gallery photo?",
+    "galleryForeignPhoto": "External URL (not park-media). Remove to free a slot.",
+    "galleryCount": "{current} of {max}",
+    "galleryAtLimit": "This campground already has the maximum number of gallery photos."
   },
 
   "CampgroundDetailsPage": {

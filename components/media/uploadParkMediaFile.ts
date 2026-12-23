@@ -9,6 +9,7 @@ import {
   PARK_MEDIA_BUCKET,
   PARK_MEDIA_MAX_BYTES,
   campgroundCoverObjectPath,
+  campgroundGalleryObjectPath,
   parkMediaMaxMb,
   parkMediaObjectPathFromPublicUrl,
   parkMediaPublicUrl,
@@ -119,6 +120,22 @@ export async function uploadCampgroundCoverFile(
   if (!prepared.ok) return prepared;
 
   const objectPath = campgroundCoverObjectPath(
+    campgroundId,
+    crypto.randomUUID(),
+    prepared.mime,
+  );
+  return uploadPrepared(objectPath, prepared.bytes, prepared.mime);
+}
+
+/** Upload a campground gallery photo directly to Storage (browser session + RLS). */
+export async function uploadCampgroundGalleryPhotoFile(
+  campgroundId: string,
+  file: File,
+): Promise<ParkMediaClientUploadResult> {
+  const prepared = await prepareUpload(file);
+  if (!prepared.ok) return prepared;
+
+  const objectPath = campgroundGalleryObjectPath(
     campgroundId,
     crypto.randomUUID(),
     prepared.mime,

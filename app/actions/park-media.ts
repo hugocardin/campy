@@ -10,9 +10,12 @@ import {
 } from "@/lib/errors";
 import {
   campgroundCoverPathPrefix,
+  campgroundGalleryPathPrefix,
   coerceSitePhotoEntries,
+  isCampgroundGalleryPhotoUrl,
   normalizeParkMediaUrl,
   PARK_MEDIA_BUCKET,
+  PARK_MEDIA_MAX_CAMPGROUND_PHOTOS,
   PARK_MEDIA_MAX_SITE_PHOTOS,
   parkMediaObjectPathFromPublicUrl,
   parkMediaUrlMatchesPrefix,
@@ -33,6 +36,8 @@ import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
 import { createClient } from "@/lib/supabase/server";
 
 const SITE_PHOTO_CAP_MARKER = "park_media_site_photos_at_cap";
+const CAMPGROUND_PHOTO_CAP_MARKER = "park_media_campground_photos_at_cap";
+const CAMPGROUND_PHOTO_INVALID_MARKER = "park_media_campground_photo_invalid";
 
 /** True when supabase-js surfaced a Postgres/PostgREST SQLSTATE (not a transport drop). */
 function isPostgresRejection(error: {
@@ -497,6 +502,191 @@ export async function removeSitePhotoAction(
     await removeStorageObjectIfOurs(target, photoPrefix);
 
     safeRevalidateSiteMedia(campgroundId, siteId);
+    return resultSuccess({
+      photos: coerceSitePhotoEntries(data),
+    });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+/**
+ * Append a browser-uploaded campground gallery URL via atomic RPC.
+ * Soft cap uses the raw array length (including foreign entries).
+ * Once the URL is in `campgrounds.photos`, returns success even if revalidation throws.
+ */
+export async function appendCampgroundPhotoAction(
+  campgroundId: string,
+  publicUrl: string,
+): Promise<ActionResult<{ photos: string[] }>> {
+  if (!isUuid(campgroundId)) {
+    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+      field: "campgroundId",
+    });
+  }
+
+  const auth = await requireParkOps({ campgroundId });
+  if (!auth.success) return auth;
+
+  const photoPrefix = campgroundGalleryPathPrefix(campgroundId);
+  if (!isCampgroundGalleryPhotoUrl(publicUrl, campgroundId)) {
+    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+      field: "publicUrl",
+    });
+  }
+  const nextUrl = normalizeParkMediaUrl(publicUrl);
+  if (!nextUrl) {
+    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+      field: "publicUrl",
+    });
+  }
+
+  let committed = false;
+  let committedPhotos: string[] | null = null;
+  try {
+    const supabase = await createClient();
+
+    const existing = await handleDbSingle(
+      supabase
+        .from("campgrounds")
+        .select("id, photos")
+        .eq("id", campgroundId)
+        .single(),
+    );
+    if (!existing.success) return existing;
+
+    const currentRaw = coerceSitePhotoEntries(
+      (existing.data as { photos?: unknown }).photos,
+    );
+
+    if (currentRaw.includes(nextUrl)) {
+      committed = true;
+      committedPhotos = currentRaw;
+      safeRevalidateCampgroundMedia(campgroundId);
+      return resultSuccess({ photos: currentRaw });
+    }
+
+    if (currentRaw.length >= PARK_MEDIA_MAX_CAMPGROUND_PHOTOS) {
+      await removeStorageObjectIfOurs(nextUrl, photoPrefix);
+      return resultError(MediaErrorCode.MEDIA_LIMIT_REACHED);
+    }
+
+    const { data, error } = await supabase.rpc("append_campground_photo", {
+      p_campground_id: campgroundId,
+      p_photo_url: nextUrl,
+    });
+
+    if (error) {
+      if (
+        typeof error.message === "string" &&
+        error.message.includes(CAMPGROUND_PHOTO_CAP_MARKER)
+      ) {
+        await removeStorageObjectIfOurs(nextUrl, photoPrefix);
+        return resultError(MediaErrorCode.MEDIA_LIMIT_REACHED);
+      }
+      if (
+        typeof error.message === "string" &&
+        error.message.includes(CAMPGROUND_PHOTO_INVALID_MARKER)
+      ) {
+        await removeStorageObjectIfOurs(nextUrl, photoPrefix);
+        return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+          field: "publicUrl",
+        });
+      }
+      if (error.code === "P0002") {
+        await removeStorageObjectIfOurs(nextUrl, photoPrefix);
+        return resultError(DbErrorCode.DB_NOT_FOUND);
+      }
+      if (!isPostgresRejection(error)) {
+        const again = await handleDbSingle(
+          supabase
+            .from("campgrounds")
+            .select("id, photos")
+            .eq("id", campgroundId)
+            .single(),
+        );
+        if (again.success) {
+          const photos = coerceSitePhotoEntries(
+            (again.data as { photos?: unknown }).photos,
+          );
+          if (photos.includes(nextUrl)) {
+            committed = true;
+            committedPhotos = photos;
+            safeRevalidateCampgroundMedia(campgroundId);
+            return resultSuccess({ photos });
+          }
+        }
+        console.warn(
+          "[park-media] append_campground_photo transport error; skipping delete",
+          error.message,
+        );
+        return resultError(MediaErrorCode.MEDIA_COMMIT_UNCERTAIN);
+      }
+      await removeStorageObjectIfOurs(nextUrl, photoPrefix);
+      return mapPostgrestError(error);
+    }
+
+    committed = true;
+    committedPhotos = coerceSitePhotoEntries(data);
+    safeRevalidateCampgroundMedia(campgroundId);
+    return resultSuccess({ photos: committedPhotos });
+  } catch (err) {
+    if (committed) {
+      console.warn("[park-media] post-commit campground photo path threw", err);
+      safeRevalidateCampgroundMedia(campgroundId);
+      return resultSuccess({
+        photos: committedPhotos ?? [nextUrl],
+      });
+    }
+    await removeStorageObjectIfOurs(nextUrl, photoPrefix);
+    return handleUnexpectedError(err);
+  }
+}
+
+/**
+ * Remove one campground gallery URL (park-media or foreign) via atomic RPC.
+ * Storage delete only runs for this park's gallery prefix.
+ */
+export async function removeCampgroundPhotoAction(
+  campgroundId: string,
+  photoUrl: string,
+): Promise<ActionResult<{ photos: string[] }>> {
+  if (!isUuid(campgroundId)) {
+    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+      field: "campgroundId",
+    });
+  }
+
+  const auth = await requireParkOps({ campgroundId });
+  if (!auth.success) return auth;
+
+  const target = typeof photoUrl === "string" ? photoUrl.trim() : "";
+  if (!target) {
+    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+      field: "photoUrl",
+    });
+  }
+
+  const photoPrefix = campgroundGalleryPathPrefix(campgroundId);
+
+  try {
+    const supabase = await createClient();
+
+    const { data, error } = await supabase.rpc("remove_campground_photo", {
+      p_campground_id: campgroundId,
+      p_photo_url: target,
+    });
+
+    if (error) {
+      if (error.code === "P0002") {
+        return resultError(DbErrorCode.DB_NOT_FOUND, { field: "photoUrl" });
+      }
+      return mapPostgrestError(error);
+    }
+
+    await removeStorageObjectIfOurs(target, photoPrefix);
+
+    safeRevalidateCampgroundMedia(campgroundId);
     return resultSuccess({
       photos: coerceSitePhotoEntries(data),
     });

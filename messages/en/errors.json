@@ -7,7 +7,7 @@
 
   "MEDIA_FILE_TOO_LARGE": "That image is too large. Choose a file under 5 MB.",
   "MEDIA_UNSUPPORTED_TYPE": "Unsupported image type. Use JPEG, PNG, or WebP.",
-  "MEDIA_LIMIT_REACHED": "This site already has the maximum of 12 photos.",
+  "MEDIA_LIMIT_REACHED": "This gallery already has the maximum number of photos.",
   "MEDIA_STORAGE_FAILED": "We couldn't store that image. Please try again.",
   "MEDIA_COVER_CONFLICT": "The cover photo was changed elsewhere. Refresh the page and try again.",
   "MEDIA_COMMIT_UNCERTAIN": "Couldn't confirm the upload. Check below — it may already be saved.",

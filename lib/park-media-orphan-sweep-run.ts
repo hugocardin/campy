@@ -38,7 +38,7 @@ const REMOVED_PATH_SAMPLE = 5;
  * route. Uses service-role + `list_orphan_park_media` (same path as #65).
  *
  * Listing + orphan math run in SQL (`list_orphan_park_media` over
- * `storage.objects` anti-joined to cover/photos). Fail-closed: aborts (no
+ * `storage.objects` anti-joined to cover/gallery/site photos). Fail-closed: aborts (no
  * deletes) on missing project URL, unparseable media URLs, or RPC shape
  * errors. Skips objects younger than the grace window (upload→commit race;
  * assumes browser upload → Server Action commit finishes well within

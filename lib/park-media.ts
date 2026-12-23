@@ -2,8 +2,9 @@
  * Park media (Phase C): Supabase Storage bucket `park-media` + URL helpers.
  *
  * Paths:
- * - cover: `{campgroundId}/cover/{uuid}.{ext}`
- * - site:  `{campgroundId}/sites/{siteId}/{uuid}.{ext}`
+ * - cover:   `{campgroundId}/cover/{uuid}.{ext}`
+ * - gallery: `{campgroundId}/gallery/{uuid}.{ext}`
+ * - site:    `{campgroundId}/sites/{siteId}/{uuid}.{ext}`
  */
 
 export const PARK_MEDIA_BUCKET = "park-media" as const;
@@ -14,6 +15,8 @@ export const CAMPGROUND_COVER_PLACEHOLDER =
 
 export const PARK_MEDIA_MAX_BYTES = 5 * 1024 * 1024; // 5 MiB (matches bucket)
 export const PARK_MEDIA_MAX_SITE_PHOTOS = 12;
+/** Keep in sync with campgrounds_photos_cap_chk / append_campground_photo. */
+export const PARK_MEDIA_MAX_CAMPGROUND_PHOTOS = 12;
 
 export const PARK_MEDIA_ALLOWED_MIME = [
   "image/jpeg",
@@ -51,6 +54,15 @@ export function campgroundCoverObjectPath(
   return `${campgroundId}/cover/${objectId}.${extensionForParkMediaMime(mime)}`;
 }
 
+/** Object path for a new campground gallery upload. */
+export function campgroundGalleryObjectPath(
+  campgroundId: string,
+  objectId: string,
+  mime: ParkMediaMime,
+): string {
+  return `${campgroundId}/gallery/${objectId}.${extensionForParkMediaMime(mime)}`;
+}
+
 /** Object path for a new site photo upload. */
 export function sitePhotoObjectPath(
   campgroundId: string,
@@ -63,6 +75,10 @@ export function sitePhotoObjectPath(
 
 export function campgroundCoverPathPrefix(campgroundId: string): string {
   return `${campgroundId}/cover/`;
+}
+
+export function campgroundGalleryPathPrefix(campgroundId: string): string {
+  return `${campgroundId}/gallery/`;
 }
 
 /** Entire park tree: cover + all site folders (`{campgroundId}/`). */
@@ -195,7 +211,8 @@ export function parkMediaObjectPathFromPublicUrl(
 
 /**
  * True when a park-media public URL's object path starts with `expectedPrefix`
- * (e.g. `{campgroundId}/cover/` or `{campgroundId}/sites/{siteId}/`).
+ * (e.g. `{campgroundId}/cover/`, `{campgroundId}/gallery/`, or
+ * `{campgroundId}/sites/{siteId}/`).
  */
 export function parkMediaUrlMatchesPrefix(
   url: string | null | undefined,
@@ -231,7 +248,28 @@ export function resolveCampgroundCoverSrc(
   );
 }
 
-/** Filter a sites.photos array down to valid park-media URLs (order preserved). */
+/**
+ * True when `url` is a park-media public object URL for one gallery object
+ * under this park: `{campgroundId}/gallery/{filename}` with a non-empty
+ * filename and no nested path (no query/fragment).
+ */
+export function isCampgroundGalleryPhotoUrl(
+  url: string | null | undefined,
+  campgroundId: string,
+  supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
+): boolean {
+  if (!url || !campgroundId) return false;
+  const trimmed = url.trim();
+  if (!trimmed || /[?#]/.test(trimmed) || trimmed.includes("..")) return false;
+  const path = parkMediaObjectPathFromPublicUrl(trimmed, supabaseUrl);
+  if (!path) return false;
+  const prefix = campgroundGalleryPathPrefix(campgroundId);
+  if (!path.startsWith(prefix)) return false;
+  const filename = path.slice(prefix.length);
+  return filename.length > 0 && !filename.includes("/") && !/\s/.test(filename);
+}
+
+/** Filter a sites.photos / campgrounds.photos array down to valid park-media URLs. */
 export function normalizeSitePhotoUrls(
   photos: unknown,
   supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",

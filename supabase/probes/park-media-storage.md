@@ -2,6 +2,8 @@
 
 Migration: `20261125025950_park_media_storage.sql`
 
+Campground gallery (#163 slice 1): `20261223011500_campground_gallery_slice1.sql` adds `campgrounds.photos`, `append_campground_photo` / `remove_campground_photo`, and includes gallery URLs in `private.park_media_referenced_url_paths`. Apply after merge; do not apply from the agent. SQL checks: `supabase/tests/campground_gallery.sql` (local/disposable DB only).
+
 ## Before apply
 
 ```sql
