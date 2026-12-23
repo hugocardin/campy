@@ -8,6 +8,7 @@ import {
   parseMaxPetsWriteInput,
   parsePetFeeAmountInput,
   parsePetFeeModeInput,
+  resolvePetFeeAmountWrite,
   parsePetFeeSnapshot,
   parseSiteMaxPets,
   siteAllowsPets,
@@ -99,6 +100,27 @@ describe("park-ops pet fee writes", () => {
     assert.equal(parsePetFeeAmountInput("1.234"), undefined);
     assert.equal(parsePetFeeAmountInput("NaN"), undefined);
     assert.equal(parsePetFeeAmountInput("1000000"), undefined);
+  });
+
+  it("rejects a missing fee on update and defaults a missing fee on create", () => {
+    assert.equal(
+      resolvePetFeeAmountWrite(undefined, { defaultIfMissing: false }),
+      undefined,
+    );
+    assert.equal(
+      resolvePetFeeAmountWrite(null, { defaultIfMissing: false }),
+      undefined,
+    );
+    assert.equal(resolvePetFeeAmountWrite("", { defaultIfMissing: false }), 0);
+    assert.equal(
+      resolvePetFeeAmountWrite("7.50", { defaultIfMissing: false }),
+      7.5,
+    );
+    assert.equal(
+      resolvePetFeeAmountWrite(undefined, { defaultIfMissing: true }),
+      0,
+    );
+    assert.equal(resolvePetFeeAmountWrite(null, { defaultIfMissing: true }), 0);
   });
 
   it("accepts only per_night and per_stay", () => {

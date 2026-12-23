@@ -19,9 +19,10 @@ import {
 import { ActionResult, DbErrorCode, resultError, resultSuccess } from "@/lib/errors";
 import { CommonErrorCode } from "@/lib/errors/common";
 import { isUuid } from "@/lib/is-uuid";
+import { campgroundNumericOverflowField } from "@/lib/campground-write-overflow";
 import {
-  parsePetFeeAmountInput,
   parsePetFeeModeInput,
+  resolvePetFeeAmountWrite,
   type PetFeeMode,
 } from "@/lib/pet-fees";
 import { campgroundMediaPathPrefix } from "@/lib/park-media";
@@ -56,7 +57,10 @@ import { getLocale } from "next-intl/server";
  * fraction digits (`12.345` → `12.35`); the app rejects them in
  * normalizeCommissionInput.
  */
-function mapCampgroundWriteError(error: PostgrestError): ActionResult<never> {
+function mapCampgroundWriteError(
+  error: PostgrestError,
+  wrote: { petFeeAmount: boolean; commissionValue: boolean },
+): ActionResult<never> {
   if (error.code === "23514") {
     const lockReason = parseCampgroundCurrencyLockError({
       message: error.message,
@@ -92,18 +96,20 @@ function mapCampgroundWriteError(error: PostgrestError): ActionResult<never> {
   }
 
   // Postgres "numeric field overflow" (any numeric(p,s) overflow — not integer
-  // out of range). commission_value and pet_fee_amount are both numeric(8,2).
+  // out of range). The message does not name the column. commission_value and
+  // pet_fee_amount are both numeric(8,2), so attribute the error only when
+  // exactly one of those columns was in the write payload.
   if (
     error.code === "22003" &&
     /numeric field overflow/i.test(error.message)
   ) {
-    const field = /pet_fee_amount/i.test(error.message)
-      ? "campground.pet_fee_amount"
-      : "campground.commission_value";
-    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-      field,
-      reason: "value_out_of_range",
-    });
+    const field = campgroundNumericOverflowField(wrote);
+    if (field) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field,
+        reason: "value_out_of_range",
+      });
+    }
   }
 
   return mapPostgrestError(error);
@@ -152,12 +158,16 @@ function normalizeListingCurrencyInput(
 
 function normalizePetFeeWrite(
   input: Pick<CampgroundCreateUpdateInput, "pet_fee_amount" | "pet_fee_mode">,
+  options: { defaultIfMissing: boolean },
 ): ActionResult<{ pet_fee_amount: number; pet_fee_mode: PetFeeMode }> {
-  const amount = parsePetFeeAmountInput(input.pet_fee_amount);
+  const amount = resolvePetFeeAmountWrite(input.pet_fee_amount, options);
   if (amount == null) {
-    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-      field: "campground.pet_fee_amount",
-    });
+    return resultError(
+      input.pet_fee_amount == null && !options.defaultIfMissing
+        ? CommonErrorCode.COMMON_MISSING_FIELD
+        : CommonErrorCode.COMMON_INVALID_FIELD,
+      { field: "campground.pet_fee_amount" },
+    );
   }
   const mode = parsePetFeeModeInput(input.pet_fee_mode);
   if (mode == null) {
@@ -321,7 +331,9 @@ export async function updateCampgroundAction(
     if (!currencyResult.success) {
       return currencyResult;
     }
-    const petFeeResult = normalizePetFeeWrite(input);
+    const petFeeResult = normalizePetFeeWrite(input, {
+      defaultIfMissing: false,
+    });
     if (!petFeeResult.success) {
       return petFeeResult;
     }
@@ -376,7 +388,10 @@ export async function updateCampgroundAction(
       .single();
 
     if (updateError) {
-      return mapCampgroundWriteError(updateError);
+      return mapCampgroundWriteError(updateError, {
+        petFeeAmount: true,
+        commissionValue: auth.data.isPlatformAdmin,
+      });
     }
 
     if (!updated) {
@@ -416,7 +431,9 @@ export async function createCampgroundAction(
     if (!currencyResult.success) {
       return currencyResult;
     }
-    const petFeeResult = normalizePetFeeWrite(input);
+    const petFeeResult = normalizePetFeeWrite(input, {
+      defaultIfMissing: true,
+    });
     if (!petFeeResult.success) {
       return petFeeResult;
     }
@@ -454,7 +471,10 @@ export async function createCampgroundAction(
       .single();
 
     if (insertError) {
-      return mapCampgroundWriteError(insertError);
+      return mapCampgroundWriteError(insertError, {
+        petFeeAmount: true,
+        commissionValue: true,
+      });
     }
 
     if (!created) {

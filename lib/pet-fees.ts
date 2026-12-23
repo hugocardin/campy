@@ -61,6 +61,21 @@ export function parsePetFeeAmountInput(value: unknown): number | undefined {
   return Math.round(n * 100) / 100;
 }
 
+/**
+ * Resolve a pet fee write. Create may omit the amount and store 0.
+ * Update must reject null/undefined so a partial payload cannot wipe a fee.
+ * A blank string still saves as 0, matching the form.
+ */
+export function resolvePetFeeAmountWrite(
+  value: unknown,
+  options: { defaultIfMissing: boolean },
+): number | undefined {
+  if (value == null) {
+    return options.defaultIfMissing ? 0 : undefined;
+  }
+  return parsePetFeeAmountInput(value);
+}
+
 /** Strict write parser. Unknown modes are rejected (guest reads still default). */
 export function parsePetFeeModeInput(value: unknown): PetFeeMode | undefined {
   if (typeof value !== "string") return undefined;

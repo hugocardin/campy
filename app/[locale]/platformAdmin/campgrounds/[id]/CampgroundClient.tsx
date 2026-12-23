@@ -215,7 +215,11 @@ export default function CampgroundDetail({
                     {t_campgrounds("form.petFeeAmountLabel")}
                   </h3>
                   <p>
-                    {petFees.petFeeAmount} {campground.currency}
+                    {formatCommissionFixed(
+                      petFees.petFeeAmount,
+                      locale,
+                      campground.currency,
+                    )}
                   </p>
                 </div>
                 <div>
