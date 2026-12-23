@@ -20,6 +20,7 @@ import {
 } from "@/lib/errors";
 import { normalizeGuestCount } from "@/lib/guest-count";
 import { normalizeStayParty } from "@/lib/age-band-pricing";
+import { normalizePets } from "@/lib/search-party";
 import { isUuid } from "@/lib/is-uuid";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
@@ -107,6 +108,8 @@ export async function createBookingAction(input: {
   adults?: number | null;
   /** Child ages at check-in (#162). */
   childAges?: number[] | null;
+  /** Pets (#165). Separate from guests. Omitted or 0 keeps the prior total. */
+  pets?: number | null;
 }): Promise<ActionResult<BookingRpcRow>> {
   try {
     if (!isSimulatedPaymentsEnabled()) {
@@ -186,6 +189,18 @@ export async function createBookingAction(input: {
       guests = normalized;
     }
 
+    let pets: number | null = null;
+    if (input.pets != null) {
+      const normalizedPets = normalizePets(input.pets);
+      if (normalizedPets == null) {
+        return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+          field: "pets",
+          reason: "invalid_pets",
+        });
+      }
+      pets = normalizedPets;
+    }
+
     const { data, error } = await supabase.rpc("create_booking", {
       p_site_id: input.siteId,
       p_check_in: parsed.checkIn,
@@ -193,6 +208,7 @@ export async function createBookingAction(input: {
       p_guests: guests,
       p_adults: adults,
       p_child_ages: childAges,
+      p_pets: pets,
     });
 
     if (error) {

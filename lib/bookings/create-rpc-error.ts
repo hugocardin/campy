@@ -14,7 +14,10 @@ export type CreateBookingDetailReason =
   | "guests_required"
   | "over_capacity"
   | "invalid_guests"
-  | "invalid_party";
+  | "invalid_party"
+  | "invalid_pets"
+  | "pets_not_allowed"
+  | "over_pet_capacity";
 
 const CREATE_DETAIL_REASONS = new Set<CreateBookingDetailReason>([
   "invalid_check_in",
@@ -27,6 +30,9 @@ const CREATE_DETAIL_REASONS = new Set<CreateBookingDetailReason>([
   "over_capacity",
   "invalid_guests",
   "invalid_party",
+  "invalid_pets",
+  "pets_not_allowed",
+  "over_pet_capacity",
 ]);
 
 function detailReason(
@@ -80,6 +86,21 @@ export function mapCreateBookingRpcError(
           : undefined;
       return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
         field: "guests",
+        reason,
+        ...(max != null ? { max } : {}),
+      });
+    }
+    if (
+      reason === "invalid_pets" ||
+      reason === "pets_not_allowed" ||
+      reason === "over_pet_capacity"
+    ) {
+      const max =
+        reason === "over_pet_capacity"
+          ? parseOverCapacityMaxHint(error.hint)
+          : undefined;
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "pets",
         reason,
         ...(max != null ? { max } : {}),
       });

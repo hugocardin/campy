@@ -236,6 +236,12 @@ export type CampgroundSiteFilters = CampgroundHookupFilters & {
   adults?: number;
   /** Child ages in whole years at check-in (`0` = Under 1, max 17). */
   childAges?: number[];
+  /**
+   * Pets in the search party (#165). When > 0, search RPCs filter `max_pets`
+   * and add the park pet fee to card prices and price sort. Omitted or 0
+   * keeps prior search. Separate from {@link guests}.
+   */
+  pets?: number;
 };
 
 export type CampgroundListFilters = {

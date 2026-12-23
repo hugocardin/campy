@@ -49,6 +49,14 @@ import {
   SEARCH_CHILDREN_MAX,
   normalizeAdults,
 } from "@/lib/search-party";
+import {
+  bookingPetsMax,
+  clampBookingPets,
+  parsePetFeeSnapshot,
+  siteAllowsPets,
+  stayPetFeeTotal,
+  type PetFeeMode,
+} from "@/lib/pet-fees";
 import { routes } from "@/lib/routes";
 import {
   inclusiveLastNight,
@@ -85,6 +93,12 @@ type Props = {
   minStayNights: number;
   /** Site capacity (`sites.max_guests`); book rejects guests above this. */
   maxGuests: number;
+  /** Site pet cap (`sites.max_pets`). NULL = no site cap. 0 disallows pets. */
+  maxPets?: number | null;
+  /** Park has the pet-friendly amenity. */
+  petFriendly?: boolean;
+  petFeeAmount?: number;
+  petFeeMode?: PetFeeMode;
   currency: GuestPriceCurrency;
   /** Resume pay step after refresh when a live pending hold exists. */
   initialHold?: BookingRpcRow | null;
@@ -119,6 +133,10 @@ export default function BookSiteClient({
   pricingRules,
   minStayNights,
   maxGuests,
+  maxPets = null,
+  petFriendly = false,
+  petFeeAmount = 0,
+  petFeeMode = "per_night",
   currency,
   initialHold = null,
   initialStay = {},
@@ -154,6 +172,13 @@ export default function BookSiteClient({
       : initialHold?.guest_count != null
         ? []
         : (initialStay.childAges ?? []);
+  const petsAllowed = siteAllowsPets(petFriendly, maxPets);
+  const petsMax = bookingPetsMax(petFriendly, maxPets);
+  const seededPets = clampBookingPets(
+    initialHold?.pet_count ?? initialStay.pets ?? 0,
+    petFriendly,
+    maxPets,
+  );
   // Seed the ref from the *URL* stay (not hold) so a mismatched deep link is
   // rewritten to the held nights on mount; location.search makes a no-op when equal.
   const urlStay: BookStayQuery = {
@@ -168,6 +193,7 @@ export default function BookSiteClient({
     ...(initialStay.childAges != null
       ? { childAges: initialStay.childAges }
       : {}),
+    ...(initialStay.pets != null ? { pets: initialStay.pets } : {}),
   };
 
   const [checkIn, setCheckIn] = useState(seededCheckIn);
@@ -180,6 +206,9 @@ export default function BookSiteClient({
       (age) => Number.isInteger(age) && age >= 0 && age <= SEARCH_CHILD_AGE_MAX,
     ),
   );
+  const [pets, setPets] = useState(seededPets);
+  const petsDroppedFromUrl =
+    (initialStay.pets ?? 0) > 0 && !petsAllowed;
   const liveBands = ageBands;
   const guestsRequired =
     pricingRulesHavePerPerson(pricingRules ?? {}) ||
@@ -226,6 +255,7 @@ export default function BookSiteClient({
       ...(party != null
         ? { adults: party.adults, childAges: party.childAges }
         : {}),
+      ...(pets > 0 ? { pets } : {}),
     };
     const href = routes.campgroundSiteBook(campgroundId, siteId, nextStay);
     if (lastBookHrefRef.current === href) {
@@ -244,7 +274,7 @@ export default function BookSiteClient({
     lastBookHrefRef.current = href;
     const localizedPath = getPathname({ href, locale });
     window.history.replaceState(null, "", localizedPath);
-  }, [campgroundId, siteId, checkIn, lastNight, guests, party, locale]);
+  }, [campgroundId, siteId, checkIn, lastNight, guests, party, pets, locale]);
 
   const clearBanner = () => setBanner(null);
   const showError = (content: ReactNode) =>
@@ -290,6 +320,10 @@ export default function BookSiteClient({
     [checkIn, lastNight, minStayNights],
   );
 
+  const stayPetFee =
+    preview.ok
+      ? stayPetFeeTotal(pets, petFeeAmount, petFeeMode, preview.nights)
+      : 0;
   const estimate =
     preview.ok
       ? estimateStayTotal(
@@ -299,7 +333,7 @@ export default function BookSiteClient({
           preview.checkOut,
           guests,
           partyContext,
-        )
+        ) + stayPetFee
       : null;
 
   const averageNightly =
@@ -355,6 +389,22 @@ export default function BookSiteClient({
           ? details.max
           : maxGuests;
       showError(t("errors.overCapacity", { max: liveMax }));
+      return;
+    }
+    if (details?.reason === "invalid_pets") {
+      showError(t("errors.invalidPets"));
+      return;
+    }
+    if (details?.reason === "pets_not_allowed") {
+      showError(t("errors.petsNotAllowed"));
+      return;
+    }
+    if (details?.reason === "over_pet_capacity") {
+      const liveMax =
+        typeof details.max === "number" && Number.isInteger(details.max)
+          ? details.max
+          : petsMax;
+      showError(t("errors.overPetCapacity", { max: liveMax }));
       return;
     }
     if (details && isParseReason(details.reason)) {
@@ -421,6 +471,7 @@ export default function BookSiteClient({
         guests,
         adults: party?.adults ?? null,
         childAges: party?.childAges ?? null,
+        pets,
       });
       if (!result.success) {
         showActionError(result.errorCode, result.details);
@@ -589,6 +640,40 @@ export default function BookSiteClient({
               ) : null}
             </div>
           ) : null}
+          {pets > 0 ? (
+            <div className="space-y-1 border-t border-border pt-2">
+              {party == null ? (
+                <p className="font-medium">{t("breakdownTitle")}</p>
+              ) : null}
+              <p>
+                {(() => {
+                  const snapshot =
+                    hold != null
+                      ? parsePetFeeSnapshot(hold.pet_fee_snapshot)
+                      : null;
+                  const feeTotal =
+                    snapshot?.petFeeTotal ??
+                    (preview.ok
+                      ? stayPetFee
+                      : stayPetFeeTotal(pets, petFeeAmount, petFeeMode, 1));
+                  const feeAmount = snapshot?.petFeeAmount ?? petFeeAmount;
+                  const feeMode = snapshot?.petFeeMode ?? petFeeMode;
+                  if (feeTotal <= 0) {
+                    return t("breakdownPetsFree", { count: pets });
+                  }
+                  return t("breakdownPets", {
+                    count: pets,
+                    amount: formatMoney(feeAmount),
+                    mode:
+                      feeMode === "per_stay"
+                        ? t("breakdownPetsPerStay")
+                        : t("breakdownPetsPerNight"),
+                    total: formatMoney(feeTotal),
+                  });
+                })()}
+              </p>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -743,6 +828,44 @@ export default function BookSiteClient({
                       ))}
                     </div>
                   </div>
+                ) : null}
+                {petsAllowed ? (
+                  <div className="space-y-2">
+                    <Label htmlFor="pets">{t("petsLabel")}</Label>
+                    <Input
+                      id="pets"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={petsMax}
+                      step={1}
+                      className="w-28"
+                      value={String(pets)}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw.trim() === "") {
+                          setPets(0);
+                          return;
+                        }
+                        if (!/^\d+$/.test(raw.trim())) return;
+                        setPets(
+                          clampBookingPets(Number(raw.trim()), petFriendly, maxPets),
+                        );
+                      }}
+                      disabled={isPending || !simulatedPaymentsEnabled}
+                      autoComplete="off"
+                      {...PASSWORD_MANAGER_IGNORE_PROPS}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {maxPets == null
+                        ? t("petsHintUnlimited")
+                        : t("petsHint", { max: petsMax })}
+                    </p>
+                  </div>
+                ) : petsDroppedFromUrl ? (
+                  <p className="text-sm text-muted-foreground">
+                    {t("petsNotAllowed")}
+                  </p>
                 ) : null}
                 <p className="text-xs text-muted-foreground">
                   {t(guestsRequired ? "partyHintRequired" : "partyHint", {

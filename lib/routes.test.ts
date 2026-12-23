@@ -69,6 +69,25 @@ describe("routes.campgroundDetail", () => {
       `/campgrounds/${campgroundId}?guests=3`,
     );
   });
+
+  it("carries pets for book links", () => {
+    assert.equal(
+      routes.campgroundDetail(campgroundId, {
+        guests: 2,
+        adults: 2,
+        pets: 1,
+      }),
+      `/campgrounds/${campgroundId}?guests=2&adults=2&pets=1`,
+    );
+    assert.equal(
+      routes.campgroundSiteBook(campgroundId, "22222222-2222-4222-8222-222222222222", {
+        guests: 2,
+        adults: 2,
+        pets: 1,
+      }),
+      `/campgrounds/${campgroundId}/sites/22222222-2222-4222-8222-222222222222/book?adults=2&guests=2&pets=1`,
+    );
+  });
 });
 
 describe("routes.auth", () => {

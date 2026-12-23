@@ -1147,6 +1147,7 @@ export default function CampgroundListControls({
             ? {
                 adults: latest.party.adults,
                 childAges: latest.party.childAges,
+                ...(latest.party.pets > 0 ? { pets: latest.party.pets } : {}),
               }
             : {}),
         }),

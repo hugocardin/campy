@@ -211,6 +211,8 @@
     "sitesFilteredEmpty": "No site fits {guests, plural, one {# guest} other {# guests}}. Clear the guest filter to see all sites.",
     "sitesFilteredEmptyClear": "Clear guest filter",
     "sitesFilteredShowing": "Showing {shown} of {total} {total, plural, one {site} other {sites}} (filtered for {guests, plural, one {# guest} other {# guests}}).",
+    "sitesFilteredEmptyPets": "No site allows {pets, plural, one {# pet} other {# pets}}. Clear the pet filter to see all sites.",
+    "sitesFilteredShowingPets": "Showing {shown} of {total} {total, plural, one {site} other {sites}} (filtered for {pets, plural, one {# pet} other {# pets}}).",
     "amenitiesLoadError": "We couldn't load amenities for this campground. Please try again.",
     "reviewsLoadError": "We couldn't load reviews for this campground. Please try again.",
     "reviewsHeading": "Reviews",
@@ -319,6 +321,14 @@
     "adultsLabelRequired": "Adults (required)",
     "adultsPlaceholder": "e.g. 2",
     "childrenLabel": "Children",
+    "petsLabel": "Pets",
+    "petsHint": "This site allows up to {max, plural, one {# pet} other {# pets}}.",
+    "petsHintUnlimited": "Pets are welcome. The park charges per pet.",
+    "petsNotAllowed": "This site does not allow pets.",
+    "breakdownPets": "Pets: {count, plural, one {# pet} other {# pets}} × {amount} {mode} = {total}",
+    "breakdownPetsPerNight": "per night",
+    "breakdownPetsPerStay": "per stay",
+    "breakdownPetsFree": "Pets: {count, plural, one {# pet} other {# pets}}, no fee",
     "childAgesLabel": "Age of each child at check-in",
     "childAgesHint": "Enter each child's age in whole years on the check-in date. Under 1 is age 0. Ages 0–17.",
     "childAgeLabel": "Child {n}",
@@ -358,7 +368,10 @@
       "guestsRequired": "Enter the adults and any children staying. This site needs a party to price the stay.",
       "invalidParty": "Enter at least 1 adult, up to {maxChildren} children aged 0–17, and at most {maxGuests} guests.",
       "invalidGuests": "Enter a valid party.",
-      "overCapacity": "This site holds at most {max, plural, one {# guest} other {# guests}}."
+      "overCapacity": "This site holds at most {max, plural, one {# guest} other {# guests}}.",
+      "invalidPets": "Enter a valid pet count.",
+      "petsNotAllowed": "This site does not allow pets.",
+      "overPetCapacity": "This site allows at most {max, plural, one {# pet} other {# pets}}."
     }
   }
 }

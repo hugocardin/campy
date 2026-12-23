@@ -76,6 +76,7 @@ describe("applyBaseSearchToSiteFilters", () => {
     assert.equal(parsed.filters.adults, 2);
     assert.deepEqual(parsed.filters.childAges, []);
     assert.deepEqual(parsed.filters.amenityCodes, ["PET_FRIENDLY"]);
+    assert.equal(parsed.filters.pets, 1);
     assert.equal(parsed.base.partyExplicit, true);
   });
 

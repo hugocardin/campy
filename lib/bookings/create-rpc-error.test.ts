@@ -104,4 +104,20 @@ describe("mapCreateBookingRpcError", () => {
     assert.equal(result.details?.field, "guests");
     assert.equal(result.details?.reason, "guests_required");
   });
+
+  it("maps over_pet_capacity to pets field and HINT max", () => {
+    const result = mapCreateBookingRpcError(
+      pgError({
+        code: "22023",
+        message: "create_booking: exceeds site max pets",
+        details: "over_pet_capacity",
+        hint: "2",
+      }),
+    );
+    assert.equal(result.success, false);
+    if (result.success) return;
+    assert.equal(result.details?.field, "pets");
+    assert.equal(result.details?.reason, "over_pet_capacity");
+    assert.equal(result.details?.max, 2);
+  });
 });

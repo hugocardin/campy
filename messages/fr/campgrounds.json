@@ -211,6 +211,8 @@
     "sitesFilteredEmpty": "Aucun emplacement n’accueille {guests, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}. Effacez le filtre voyageurs pour tout afficher.",
     "sitesFilteredEmptyClear": "Effacer le filtre voyageurs",
     "sitesFilteredShowing": "Affichage de {shown} sur {total} {total, plural, one {emplacement} many {emplacements} other {emplacements}} (filtrés pour {guests, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}).",
+    "sitesFilteredEmptyPets": "Aucun emplacement n’accepte {pets, plural, one {# animal} many {# animaux} other {# animaux}}. Effacez le filtre animaux pour voir tous les emplacements.",
+    "sitesFilteredShowingPets": "Affichage de {shown} sur {total} {total, plural, one {emplacement} many {emplacements} other {emplacements}} (filtrés pour {pets, plural, one {# animal} many {# animaux} other {# animaux}}).",
     "amenitiesLoadError": "Impossible de charger les commodités de ce camping. Veuillez réessayer.",
     "reviewsLoadError": "Impossible de charger les avis pour ce camping. Veuillez réessayer.",
     "reviewsHeading": "Avis",
@@ -319,6 +321,14 @@
     "adultsLabelRequired": "Adultes (obligatoire)",
     "adultsPlaceholder": "ex. 2",
     "childrenLabel": "Enfants",
+    "petsLabel": "Animaux",
+    "petsHint": "Cet emplacement accepte jusqu’à {max, plural, one {# animal} many {# animaux} other {# animaux}}.",
+    "petsHintUnlimited": "Les animaux sont acceptés. Le camping facture par animal.",
+    "petsNotAllowed": "Cet emplacement n’accepte pas les animaux.",
+    "breakdownPets": "Animaux : {count, plural, one {# animal} many {# animaux} other {# animaux}} × {amount} {mode} = {total}",
+    "breakdownPetsPerNight": "par nuit",
+    "breakdownPetsPerStay": "par séjour",
+    "breakdownPetsFree": "Animaux : {count, plural, one {# animal} many {# animaux} other {# animaux}}, sans frais",
     "childAgesLabel": "Âge de chaque enfant à l’arrivée",
     "childAgesHint": "Indiquez l’âge de chaque enfant en années révolues à la date d’arrivée. Moins de 1 an = 0. Âges de 0 à 17.",
     "childAgeLabel": "Enfant {n}",
@@ -358,7 +368,10 @@
       "guestsRequired": "Indiquez les adultes et les enfants. Cet emplacement a besoin du groupe pour calculer le prix.",
       "invalidParty": "Indiquez au moins 1 adulte, jusqu’à {maxChildren} enfants de 0 à 17 ans, et au plus {maxGuests} voyageurs.",
       "invalidGuests": "Indiquez un groupe valide.",
-      "overCapacity": "Cet emplacement accueille au plus {max, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}."
+      "overCapacity": "Cet emplacement accueille au plus {max, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}.",
+      "invalidPets": "Indiquez un nombre d’animaux valide.",
+      "petsNotAllowed": "Cet emplacement n’accepte pas les animaux.",
+      "overPetCapacity": "Cet emplacement accepte au plus {max, plural, one {# animal} many {# animaux} other {# animaux}}."
     }
   }
 }

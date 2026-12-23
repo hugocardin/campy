@@ -35,7 +35,9 @@ import {
   SEARCH_QUERY_ADULTS,
   SEARCH_QUERY_CHILD_AGES,
   formatChildAgesParam,
+  SEARCH_QUERY_PETS,
   normalizeAdults,
+  normalizePets,
   parseChildAges,
 } from "@/lib/search-party";
 import { formatGuestSiteTypesParam } from "@/lib/guest-site-types";
@@ -183,6 +185,9 @@ function siteFilterRpcArgs(
     p_adults: filters.adults ?? null,
     p_child_ages:
       filters.adults != null ? (filters.childAges ?? []) : null,
+    // #165: pets stay separate from guest_count. Omitted when unset so SQL
+    // keeps prior card prices; > 0 filters max_pets and adds pet fees.
+    p_pets: filters.pets != null && filters.pets > 0 ? filters.pets : null,
   };
 }
 
@@ -226,6 +231,9 @@ export function buildCampgroundSiteFiltersCacheKey(
     const ages = formatChildAgesParam(filters.childAges);
     if (ages) params.set(SEARCH_QUERY_CHILD_AGES, ages);
   }
+  if (filters.pets != null && filters.pets > 0) {
+    params.set(SEARCH_QUERY_PETS, String(filters.pets));
+  }
   return params.toString();
 }
 
@@ -248,12 +256,15 @@ function parseSiteFiltersCacheKey(key: string): CampgroundSiteFilters {
     lastNight: params.get(SEARCH_QUERY_LAST_NIGHT) ?? undefined,
     guests: params.get(SEARCH_QUERY_GUESTS) ?? undefined,
   });
+  const pets = normalizePets(params.get(SEARCH_QUERY_PETS));
+  const withPets =
+    pets != null && pets > 0 ? { ...filters, pets } : filters;
   const adults = normalizeAdults(params.get(SEARCH_QUERY_ADULTS));
-  if (adults == null) return filters;
+  if (adults == null) return withPets;
   const childAges = params.has(SEARCH_QUERY_CHILD_AGES)
     ? (parseChildAges(params.get(SEARCH_QUERY_CHILD_AGES)) ?? [])
     : [];
-  return { ...filters, adults, childAges };
+  return { ...withPets, adults, childAges };
 }
 
 /**

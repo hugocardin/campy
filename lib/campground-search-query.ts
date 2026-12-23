@@ -301,6 +301,7 @@ export function siteFiltersFromQueryState(
       ? {
           adults: state.party.adults,
           childAges: [...state.party.childAges],
+          ...(state.party.pets > 0 ? { pets: state.party.pets } : {}),
         }
       : {}),
   };
@@ -342,6 +343,7 @@ export function siteFiltersKey(
     formatGuestCountParam(filters.guests) ?? "",
     filters.adults == null ? "" : String(filters.adults),
     filters.childAges == null ? "" : filters.childAges.join(","),
+    filters.pets == null || filters.pets <= 0 ? "" : String(filters.pets),
   ].join("|");
 }
 

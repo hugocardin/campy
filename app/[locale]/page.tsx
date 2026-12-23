@@ -173,6 +173,7 @@ export default async function Home({ searchParams }: PageProps) {
     guests: siteFilters.guests,
     adults: siteFilters.adults,
     childAges: siteFilters.childAges,
+    pets: siteFilters.pets,
   };
 
   if (!campgroundsResult.success) {

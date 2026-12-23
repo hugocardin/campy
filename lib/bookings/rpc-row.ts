@@ -29,6 +29,10 @@ export type BookingRpcRow = {
   child_ages?: number[] | null;
   /** Park age bands frozen at create (#162). */
   age_bands_snapshot?: unknown;
+  /** Pets persisted at create (#165). */
+  pet_count?: number | null;
+  /** Pet fee amount, mode, and total frozen at create (#165). */
+  pet_fee_snapshot?: unknown;
   created_at: string | null;
   updated_at: string | null;
   /** Present on simulate / cancel RPCs; absent on create_booking. */
@@ -168,6 +172,15 @@ export function parseBookingRpcRow(raw: unknown): BookingRpcRow | undefined {
         : {}),
     ...(r.age_bands_snapshot !== undefined
       ? { age_bands_snapshot: r.age_bands_snapshot }
+      : {}),
+    ...(r.pet_count !== undefined
+      ? {
+          pet_count:
+            r.pet_count == null ? null : (asNumber(r.pet_count) ?? null),
+        }
+      : {}),
+    ...(r.pet_fee_snapshot !== undefined
+      ? { pet_fee_snapshot: r.pet_fee_snapshot }
       : {}),
     ...(outcome != null ? { outcome } : {}),
   };

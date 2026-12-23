@@ -91,6 +91,7 @@ export function applyBaseSearchToSiteFilters(
       ? {
           adults: base.party.adults,
           childAges: [...base.party.childAges],
+          ...(base.party.pets > 0 ? { pets: base.party.pets } : {}),
         }
       : {}),
     amenityCodes,

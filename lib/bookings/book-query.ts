@@ -15,8 +15,10 @@ import {
 import {
   SEARCH_QUERY_ADULTS,
   SEARCH_QUERY_CHILD_AGES,
+  SEARCH_QUERY_PETS,
   formatChildAgesParam,
   normalizeAdults,
+  normalizePets,
   partyFromSearchParams,
   partyPeopleCount,
 } from "@/lib/search-party";
@@ -26,6 +28,7 @@ export const BOOK_QUERY_CHECK_IN = "checkIn";
 export const BOOK_QUERY_LAST_NIGHT = "lastNight";
 export const BOOK_QUERY_ADULTS = SEARCH_QUERY_ADULTS;
 export const BOOK_QUERY_CHILD_AGES = SEARCH_QUERY_CHILD_AGES;
+export const BOOK_QUERY_PETS = SEARCH_QUERY_PETS;
 export { BOOK_QUERY_GUESTS };
 
 export type BookStayQuery = {
@@ -39,6 +42,8 @@ export type BookStayQuery = {
   adults?: number;
   /** Child ages at check-in. Empty when every guest is an adult. */
   childAges?: number[];
+  /** Pets (#165). Separate from guests / child ages. Omitted when 0. */
+  pets?: number;
 };
 
 function singleSearchValue(
@@ -85,6 +90,7 @@ export function parseBookStayQuery(
   const guestsRaw = readSearchValue(search, BOOK_QUERY_GUESTS);
   const adultsRaw = readSearchValue(search, BOOK_QUERY_ADULTS);
   const childAgesRaw = readSearchValue(search, BOOK_QUERY_CHILD_AGES);
+  const petsRaw = readSearchValue(search, BOOK_QUERY_PETS);
   const out: BookStayQuery = {};
   if (isIsoDateString(checkInRaw)) {
     out.checkIn = checkInRaw;
@@ -106,6 +112,11 @@ export function parseBookStayQuery(
     if (guests != null) {
       out.guests = guests;
     }
+  }
+  // Pets are independent of the people party. A pets-only URL must not invent adults.
+  const pets = normalizePets(petsRaw);
+  if (pets != null && pets > 0) {
+    out.pets = pets;
   }
   return out;
 }
@@ -130,11 +141,15 @@ export function buildBookStaySearchParams(
       query?.guests ?? adults + (ages ? ages.split(",").length : 0),
     );
     if (guestsParam) params.set(BOOK_QUERY_GUESTS, guestsParam);
-    return params;
+  } else {
+    const guestsParam = formatGuestCountParam(query?.guests);
+    if (guestsParam) {
+      params.set(BOOK_QUERY_GUESTS, guestsParam);
+    }
   }
-  const guestsParam = formatGuestCountParam(query?.guests);
-  if (guestsParam) {
-    params.set(BOOK_QUERY_GUESTS, guestsParam);
+  const pets = normalizePets(query?.pets);
+  if (pets != null && pets > 0) {
+    params.set(BOOK_QUERY_PETS, String(pets));
   }
   return params;
 }
@@ -145,7 +160,8 @@ export function bookStayQueryEquals(a: BookStayQuery, b: BookStayQuery): boolean
     (a.lastNight ?? "") === (b.lastNight ?? "") &&
     (a.guests ?? null) === (b.guests ?? null) &&
     (a.adults ?? null) === (b.adults ?? null) &&
-    childAgesEqual(a.childAges, b.childAges)
+    childAgesEqual(a.childAges, b.childAges) &&
+    (a.pets ?? 0) === (b.pets ?? 0)
   );
 }
 
