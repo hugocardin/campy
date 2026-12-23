@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { MESSAGE_BODY_MAX } from "./messaging";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const migrationPath = join(
+  root,
+  "supabase/migrations/20261224020000_messaging_slice1.sql",
+);
+const smokePath = join(root, "supabase/tests/messaging_smoke.sql");
+
+describe("messaging SQL (issue 191 slice 1)", () => {
+  const sql = readFileSync(migrationPath, "utf8");
+  const smoke = readFileSync(smokePath, "utf8");
+
+  it("creates thread and message tables with RLS and SELECT-only grants", () => {
+    assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.message_threads/);
+    assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.messages/);
+    assert.match(sql, /ALTER TABLE public\.message_threads ENABLE ROW LEVEL SECURITY/);
+    assert.match(sql, /ALTER TABLE public\.messages ENABLE ROW LEVEL SECURITY/);
+    assert.match(sql, /GRANT SELECT ON TABLE public\.message_threads TO authenticated/);
+    assert.match(sql, /GRANT SELECT ON TABLE public\.messages TO authenticated/);
+    assert.doesNotMatch(sql, /GRANT INSERT ON TABLE public\.messages/);
+  });
+
+  it("scopes SELECT to the guest or park managers", () => {
+    assert.match(sql, /guest_user_id = \(SELECT auth\.uid\(\)\)/);
+    assert.match(sql, /can_manage_campground\(campground_id\)/);
+    assert.match(sql, /can_access_message_thread/);
+  });
+
+  it("caps message bodies at the TypeScript constant", () => {
+    assert.match(
+      sql,
+      new RegExp(`char_length\\(btrim\\(body\\)\\) BETWEEN 1 AND ${MESSAGE_BODY_MAX}`),
+    );
+  });
+
+  it("keeps a local smoke covering other-guest and other-park denial", () => {
+    assert.match(smoke, /other guest must not SELECT thread/);
+    assert.match(smoke, /other park owner must not SELECT thread/);
+    assert.match(smoke, /start_message_thread/);
+    assert.match(smoke, /ROLLBACK/);
+  });
+
+  it("uses a migration timestamp after park-ops booking notifications", () => {
+    assert.match(migrationPath, /20261224020000_messaging_slice1\.sql$/);
+  });
+});

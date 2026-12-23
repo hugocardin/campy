@@ -139,6 +139,18 @@ export const routes = {
    * Checkout and F4 (#188) link here before payment.
    */
   cancellationPolicy: () => "/cancellation-policy",
+  /** Guest ↔ park message inbox (#191). */
+  profileMessages: () => "/profile/messages",
+  profileMessageThread: (threadId: string) => `/profile/messages/${threadId}`,
+  profileMessageCompose: (query: {
+    campgroundId: string;
+    bookingId?: string | null;
+  }) => {
+    const params = new URLSearchParams();
+    params.set("campgroundId", query.campgroundId);
+    if (query.bookingId) params.set("bookingId", query.bookingId);
+    return `/profile/messages/new?${params.toString()}`;
+  },
   platformAdmin: {
     root: () => "/platformAdmin",
     amenities: () => "/platformAdmin/amenities",
@@ -177,5 +189,10 @@ export const routes = {
     /** Park-ops bookings and arrivals (#196). */
     campgroundBookings: (id: string) =>
       `/platformAdmin/campgrounds/${id}/bookings`,
+    /** Park-ops guest message inbox (#191). */
+    campgroundMessages: (id: string) =>
+      `/platformAdmin/campgrounds/${id}/messages`,
+    campgroundMessageThread: (id: string, threadId: string) =>
+      `/platformAdmin/campgrounds/${id}/messages/${threadId}`,
   },
 } as const;

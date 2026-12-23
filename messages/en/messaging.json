@@ -1,0 +1,86 @@
+{
+  "composerLabel": "Message",
+  "composerPlaceholder": "Write a message to the campground…",
+  "composerHint": "Up to {max, number} characters.",
+  "sendCta": "Send",
+  "startCta": "Start conversation",
+  "sending": "Sending…",
+  "sendFailed": "Couldn't send that message. Try again.",
+  "unread": "Unread",
+  "bookingLinked": "Booking",
+  "parkThread": "Campground",
+  "noPreview": "No messages yet",
+  "noMessages": "No messages in this thread yet.",
+  "deletedGuest": "Deleted guest",
+  "guestFallback": "Guest",
+  "threadWithGuest": "Conversation with {name}",
+  "threadWithPark": "Conversation with {name}",
+  "composeParkHint": "Send a message to {name}. The park team will reply here.",
+  "composeBookingHint": "Send a message to {name} about this booking.",
+  "composeBookingPicker": "Or message about a booking at this park",
+  "messageParkCta": "Message campground",
+  "messageBookingCta": "Message about this booking",
+
+  "GuestInboxPage": {
+    "pageHeader": {
+      "title": "Messages",
+      "description": "Conversations with campgrounds"
+    },
+    "meta": {
+      "title": "Messages | Campy",
+      "description": "Read and reply to campground messages on Campy."
+    },
+    "empty": {
+      "title": "No messages yet",
+      "description": "Start a conversation from a campground page or after you book a stay."
+    },
+    "browseCta": "Browse campgrounds",
+    "loadError": "Couldn't load your messages. Try again in a moment."
+  },
+
+  "GuestComposePage": {
+    "pageHeader": {
+      "title": "Message {name}",
+      "description": "The campground team can read and reply to this conversation."
+    },
+    "meta": {
+      "title": "New message | Campy",
+      "description": "Start a conversation with a campground on Campy."
+    }
+  },
+
+  "GuestThreadPage": {
+    "pageHeader": {
+      "title": "{name}",
+      "description": "New replies appear while this conversation is open."
+    },
+    "meta": {
+      "title": "Conversation | Campy",
+      "description": "Read and reply to a campground conversation on Campy."
+    }
+  },
+
+  "ParkInboxPage": {
+    "pageHeader": {
+      "title": "Messages · {name}",
+      "description": "Guest conversations for this campground."
+    },
+    "meta": {
+      "title": "Park messages | Campy",
+      "description": "Read and reply to guest messages for this campground."
+    },
+    "empty": "No guest messages for this campground yet.",
+    "loadError": "Couldn't load messages for this campground."
+  },
+
+  "ParkThreadPage": {
+    "pageHeader": {
+      "title": "{name}",
+      "description": "Reply to this guest at {park}."
+    },
+    "meta": {
+      "title": "Guest conversation | Campy",
+      "description": "Reply to a guest conversation for this campground."
+    }
+  }
+}

@@ -7,6 +7,7 @@ import { routes } from "@/lib/routes";
 import { ArrowLeft } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
+import { countUnreadCampgroundMessageThreads } from "@/data/messages/list-campground-message-threads";
 import ParkOpsNav from "./ParkOpsNav";
 
 type Props = {
@@ -18,6 +19,9 @@ export default async function ParkOpsShell({ campground, children }: Props) {
   const t = await getTranslations("campgrounds.parkOps");
   const tCampgrounds = await getTranslations("campgrounds");
   const locale = await getLocale();
+  const unreadMessages = await countUnreadCampgroundMessageThreads(
+    campground.id,
+  );
 
   return (
     <div className="container mx-auto space-y-6 px-4 py-6 sm:px-6 md:py-8 lg:px-8">
@@ -66,7 +70,10 @@ export default async function ParkOpsShell({ campground, children }: Props) {
         </div>
       </div>
 
-      <ParkOpsNav campgroundId={campground.id} />
+      <ParkOpsNav
+        campgroundId={campground.id}
+        unreadMessages={unreadMessages}
+      />
 
       <div data-slot="park-ops-body">{children}</div>
     </div>

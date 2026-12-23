@@ -141,5 +141,9 @@
     "holdCountdownRemaining": "Complete payment before the hold ends.",
     "holdCountdownExpired": "This hold has expired.",
     "navLink": "My bookings"
+  },
+
+  "MessagesPage": {
+    "navLink": "Messages"
   }
 }

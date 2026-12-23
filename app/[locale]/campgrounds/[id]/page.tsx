@@ -1,4 +1,5 @@
 import BookmarkToggle from "@/components/bookmarks/BookmarkToggle";
+import MessageParkButton from "@/components/messaging/MessageParkButton";
 import CampgroundHeroGallery from "@/components/campground/CampgroundHeroGallery";
 import CampgroundLocationMapDynamic from "@/components/campground/CampgroundLocationMapDynamic";
 import CampgroundReviewsClient from "@/components/campground/CampgroundReviewsClient";
@@ -537,12 +538,28 @@ export default async function CampgroundDetailsPage({
             />
           ) : null}
         </div>
-        <BookmarkToggle
-          campgroundId={campground.id}
-          initialBookmarked={user ? bookmarked : null}
-          stateUnknown={user != null && bookmarked == null}
-          returnTo={detailReturnTo}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {!canModerate ? (
+            <MessageParkButton
+              href={routes.profileMessageCompose({
+                campgroundId: campground.id,
+              })}
+              label={t("messageParkCta")}
+              signedIn={user != null}
+              signInHref={routes.auth({
+                redirect: routes.profileMessageCompose({
+                  campgroundId: campground.id,
+                }),
+              })}
+            />
+          ) : null}
+          <BookmarkToggle
+            campgroundId={campground.id}
+            initialBookmarked={user ? bookmarked : null}
+            stateUnknown={user != null && bookmarked == null}
+            returnTo={detailReturnTo}
+          />
+        </div>
       </div>
 
       <div className="mt-8 grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">

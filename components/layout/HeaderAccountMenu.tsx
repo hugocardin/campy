@@ -98,6 +98,10 @@ export default function HeaderAccountMenu({
         </DropdownMenuItem>
 
         <DropdownMenuItem asChild>
+          <Link href={routes.profileMessages()}>{tc("header.messages")}</Link>
+        </DropdownMenuItem>
+
+        <DropdownMenuItem asChild>
           <Link href={routes.profileBookmarks()}>
             {tc("header.savedCampgrounds")}
           </Link>

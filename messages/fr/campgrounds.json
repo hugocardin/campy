@@ -129,6 +129,7 @@
     "availability": "Disponibilité",
     "occupancy": "Occupation",
     "bookings": "Réservations",
+    "messages": "Messagerie",
     "amenities": "Commodités",
     "edit": "Modifier",
     "ageBands": "Tranches d’âge",
@@ -258,6 +259,7 @@
     "siteMinStay": "Séjour min. : {count, plural, one {# nuit} many {# nuits} other {# nuits}}",
     "sitePriceCaption": "par nuit",
     "bookSite": "Réserver",
+    "messageParkCta": "Écrire au camping",
     "galleryLabel": "Photos du camping",
     "galleryPhotoAlt": "Photo de {name}",
     "gallerySelectPhoto": "Afficher la photo {index} sur {total}",
@@ -460,6 +462,7 @@
     "confirmedDescription": "Votre paiement simulé a réussi et le séjour est confirmé.",
     "confirmedTotal": "Total : {total}",
     "myBookingsCta": "Mes réservations",
+    "messageBookingCta": "Écrire au sujet de cette réservation",
     "errors": {
       "invalidCheckIn": "Entrez une date d'arrivée valide.",
       "invalidLastNight": "Entrez une dernière nuit valide.",

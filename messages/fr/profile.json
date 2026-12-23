@@ -141,5 +141,9 @@
     "holdCountdownRemaining": "Terminez le paiement avant la fin de la retenue.",
     "holdCountdownExpired": "Cette retenue a expiré.",
     "navLink": "Mes réservations"
+  },
+
+  "MessagesPage": {
+    "navLink": "Messagerie"
   }
 }

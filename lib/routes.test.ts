@@ -186,3 +186,32 @@ describe("routes.platformAdmin.campgroundBookings", () => {
     );
   });
 });
+
+describe("routes messaging (#191)", () => {
+  const campgroundId = "11111111-1111-4111-8111-111111111111";
+  const threadId = "22222222-2222-4222-8222-222222222222";
+  const bookingId = "33333333-3333-4333-8333-333333333333";
+
+  it("builds guest inbox, thread, and compose paths", () => {
+    assert.equal(routes.profileMessages(), "/profile/messages");
+    assert.equal(
+      routes.profileMessageThread(threadId),
+      `/profile/messages/${threadId}`,
+    );
+    assert.equal(
+      routes.profileMessageCompose({ campgroundId, bookingId }),
+      `/profile/messages/new?campgroundId=${campgroundId}&bookingId=${bookingId}`,
+    );
+  });
+
+  it("builds park-ops message paths", () => {
+    assert.equal(
+      routes.platformAdmin.campgroundMessages(campgroundId),
+      `/platformAdmin/campgrounds/${campgroundId}/messages`,
+    );
+    assert.equal(
+      routes.platformAdmin.campgroundMessageThread(campgroundId, threadId),
+      `/platformAdmin/campgrounds/${campgroundId}/messages/${threadId}`,
+    );
+  });
+});
