@@ -51,3 +51,7 @@ Run:
 The occupancy RPC smoke (`scripts/occupancy-rpc-smoke.sh`, #143) reuses this
 same schema fixture + watermark; it seeds park_ops rows inside its SQL
 transaction and does not need a separate dump set.
+
+`scripts/sql-smoke.sh` (#167) boots this fixture once and runs every
+`supabase/tests/*_smoke.sql` suite sequentially, including
+`age_bands_smoke.sql`.

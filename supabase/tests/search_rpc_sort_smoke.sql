@@ -50,7 +50,8 @@ DECLARE
   fixture_seeded boolean;
   origin_lat double precision;
   origin_lng double precision;
-  -- Match search_campgrounds_near clamp: least(greatest(radius_raw, 0), 200000).
+  -- search_campgrounds_near clamps radius to least(greatest(radius_raw, 0), 1000000).
+  -- 200000 m still covers both seeded parks and stays inside that clamp.
   radius_m double precision := 200000;
   smoke_check_in date := (CURRENT_DATE + 7);
   smoke_check_out date := (CURRENT_DATE + 9);
