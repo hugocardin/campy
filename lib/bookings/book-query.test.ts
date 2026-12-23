@@ -44,6 +44,24 @@ describe("parseBookStayQuery", () => {
       { checkIn: "2026-08-10", lastNight: "2026-08-12" },
     );
   });
+
+  it("drops invalid party, pets, and date query params", () => {
+    assert.deepEqual(
+      parseBookStayQuery({
+        checkIn: "2026-13-40",
+        lastNight: "yesterday",
+        guests: "0",
+        adults: "0",
+        childAges: "nope",
+        pets: "-1",
+      }),
+      {},
+    );
+    assert.deepEqual(parseBookStayQuery({ guests: "21" }), {});
+    assert.deepEqual(parseBookStayQuery({ guests: "abc" }), {});
+    assert.deepEqual(parseBookStayQuery({ adults: "21", childAges: "8" }), {});
+    assert.deepEqual(parseBookStayQuery({ pets: "21" }), {});
+  });
 });
 
 describe("buildBookStaySearchParams", () => {

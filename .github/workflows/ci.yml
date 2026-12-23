@@ -122,7 +122,8 @@ jobs:
         run: ./scripts/occupancy-rpc-smoke.sh --local
 
   # #167: boot the shared PostGIS fixture once and run every
-  # supabase/tests/*_smoke.sql suite sequentially (search, occupancy, age bands).
+  # supabase/tests/*_smoke.sql suite sequentially (search, occupancy, age bands,
+  # bookings and holds).
   # search-rpc-smoke and occupancy-rpc-smoke stay as separate jobs so those
   # existing check names are unchanged.
   sql-smoke:

@@ -30,6 +30,33 @@ describe("parseCreateBookingStay", () => {
     assert.deepEqual(result, { ok: false, reason: "in_past" });
   });
 
+  it("rejects malformed check-in and last night", () => {
+    assert.deepEqual(
+      parseCreateBookingStay(
+        { checkIn: "06/01/2030", lastNight: "2030-06-03" },
+        { earliestCheckInUtc: "2030-01-01" },
+      ),
+      { ok: false, reason: "invalid_check_in" },
+    );
+    assert.deepEqual(
+      parseCreateBookingStay(
+        { checkIn: "2030-06-01", lastNight: "not-a-date" },
+        { earliestCheckInUtc: "2030-01-01" },
+      ),
+      { ok: false, reason: "invalid_last_night" },
+    );
+  });
+
+  it("rejects last night before check-in", () => {
+    assert.deepEqual(
+      parseCreateBookingStay(
+        { checkIn: "2030-06-03", lastNight: "2030-06-01" },
+        { earliestCheckInUtc: "2030-01-01" },
+      ),
+      { ok: false, reason: "range" },
+    );
+  });
+
   it("allows UTC yesterday (Americas evening floor)", () => {
     const result = parseCreateBookingStay(
       { checkIn: "2030-01-01", lastNight: "2030-01-02" },

@@ -33,6 +33,13 @@ describe("isHoldExpired", () => {
     assert.equal(isHoldExpired("2030-01-01T00:00:01.000Z", now), false);
     assert.equal(isHoldExpired(null, now), false);
   });
+
+  it("does not treat a missing or invalid expiry as expired", () => {
+    const now = Date.parse("2030-01-01T00:00:00.000Z");
+    assert.equal(isHoldExpired(undefined, now), false);
+    assert.equal(isHoldExpired("not-a-date", now), false);
+    assert.equal(isHoldExpired("2030-01-01T00:00:00.000Z", Number.NaN), false);
+  });
 });
 
 describe("formatHoldRemaining", () => {

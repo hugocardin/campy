@@ -54,4 +54,4 @@ transaction and does not need a separate dump set.
 
 `scripts/sql-smoke.sh` (#167) boots this fixture once and runs every
 `supabase/tests/*_smoke.sql` suite sequentially, including
-`age_bands_smoke.sql`.
+`age_bands_smoke.sql` and `bookings_and_holds_smoke.sql`.
