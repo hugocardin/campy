@@ -46,6 +46,9 @@ DECLARE
   v_check_out date;
   v_guest_norm integer;
   v_price numeric;
+  v_driveway text;
+  v_min_rig numeric;
+  v_stay_kind text;
   near_lat double precision;
   near_lng double precision;
   err_state text;
@@ -218,14 +221,20 @@ BEGIN
     RAISE EXCEPTION 'guest_count 0 must be ignored, got %', v_guest_norm;
   END IF;
 
-  SELECT n.max_price_norm
-  INTO v_price
+  SELECT n.driveway_filter, n.min_rig, n.stay_kind_norm, n.max_price_norm, n.has_site_filters
+  INTO v_driveway, v_min_rig, v_stay_kind, v_price, v_has_filters
   FROM public.normalize_campground_site_filter_params(
     NULL, false, false, 'SIDEWAYS', -4, 'glamping',
     NULL, 0, NULL, NULL, NULL
   ) AS n;
-  IF v_price IS NOT NULL THEN
-    RAISE EXCEPTION 'non-positive max_price must be ignored, got %', v_price;
+  IF v_driveway IS NOT NULL
+     OR v_min_rig IS NOT NULL
+     OR v_stay_kind IS NOT NULL
+     OR v_price IS NOT NULL
+     OR v_has_filters IS NOT FALSE THEN
+    RAISE EXCEPTION
+      'invalid driveway, rig, stay kind, and max_price must be ignored, got % / % / % / % / %',
+      v_driveway, v_min_rig, v_stay_kind, v_price, v_has_filters;
   END IF;
   RAISE NOTICE 'ok helper empty/invalid filters and date sentinels';
 

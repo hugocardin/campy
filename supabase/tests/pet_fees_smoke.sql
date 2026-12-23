@@ -1,9 +1,9 @@
 -- Pet-fee SQL smoke (#167 slice 3).
 --
 -- Happy and bad paths for pet helpers, combined child-age + pet-fee stay
--- estimates, max_pets = 0 rejections, and create_booking pet snapshots.
--- Search omitted/zero pets and occupancy pet snapshots stay in their
--- existing domain smokes.
+-- estimates, max_pets = 0 rejections, and create_booking pet snapshots
+-- (per_night and per_stay). Booking calls run as the guest; search calls
+-- run as anon. Search omitted/zero pets stay in search_rpc_sort_smoke.sql.
 --
 -- Seeds park_ops rows inside one transaction, then ROLLBACKs.
 --
@@ -30,6 +30,9 @@ DECLARE
   v_pending_id integer;
   v_category_id integer;
   v_amenity_id uuid;
+
+  guest_jwt text;
+  anon_jwt text := json_build_object('role', 'anon')::text;
 
   v_in date;
   v_out date;
@@ -211,6 +214,16 @@ BEGIN
      ) IS NOT NULL THEN
     RAISE EXCEPTION 'inverted stay dates must not price a combined estimate';
   END IF;
+  -- 2 nights * (50 base + 8 child + 4 teen) + one $15 per_stay pet fee = 139.
+  -- The same pets billed per night would be 124 + 30 = 154.
+  IF public.site_stay_total_price(
+       50, '{}'::jsonb, v_in, v_out,
+       NULL, 1, ARRAY[3, 8, 16]::smallint[],
+       public.campground_age_bands_snapshot(v_park),
+       1, 15.00, 'per_stay'
+     ) IS DISTINCT FROM 139.00 THEN
+    RAISE EXCEPTION 'combined mixed-age + per_stay pet fee want 139';
+  END IF;
   RAISE NOTICE 'ok pet helpers and combined child-age estimate';
 
   -- -------------------------------------------------------------------------
@@ -257,13 +270,16 @@ BEGIN
   END;
   RAISE NOTICE 'ok pet fee and max_pets constraints';
 
+  guest_jwt := json_build_object('sub', v_guest::text, 'role', 'authenticated')::text;
   v_in := (timezone('utc', now()))::date + 21;
   v_out := v_in + 2;
 
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
   SELECT c.id, c.total_price
   INTO v_booking, v_total
   FROM public.create_booking(
-    v_site, v_in, v_out, v_guest, NULL, 1, ARRAY[3, 8, 16]::smallint[], 1
+    v_site, v_in, v_out, NULL, NULL, 1, ARRAY[3, 8, 16]::smallint[], 1
   ) AS c;
   IF v_booking IS NULL THEN
     RAISE EXCEPTION 'combined child-age + pet booking returned no row';
@@ -275,32 +291,41 @@ BEGIN
   IF v_pet_count IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'combined booking pet_count want 1, got %', v_pet_count;
   END IF;
-  IF (v_snap ->> 'pet_fee_total')::numeric IS DISTINCT FROM 10.00 THEN
-    RAISE EXCEPTION 'combined booking pet_fee_total want 10, got %', v_snap;
+  IF v_snap ->> 'pet_fee_mode' IS DISTINCT FROM 'per_night'
+     OR (v_snap ->> 'pet_fee_total')::numeric IS DISTINCT FROM 10.00 THEN
+    RAISE EXCEPTION 'combined booking pet_fee_total want 10 per_night, got %', v_snap;
   END IF;
   IF v_total IS DISTINCT FROM 134.00 THEN
     RAISE EXCEPTION 'combined booking total want 134, got %', v_total;
   END IF;
 
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
   UPDATE public.bookings
   SET status_id = v_cancelled_id, hold_expires_at = NULL
   WHERE id = v_booking;
 
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
   SELECT c.id, c.total_price
   INTO v_booking, v_total
   FROM public.create_booking(
-    v_site_zero, v_in, v_out, v_guest, 2, NULL, NULL, 0
+    v_site_zero, v_in, v_out, NULL, 2, NULL, NULL, 0
   ) AS c;
   IF v_total IS DISTINCT FROM 100.00 THEN
     RAISE EXCEPTION 'max_pets=0 must still accept a no-pet stay, got %', v_total;
   END IF;
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
   UPDATE public.bookings
   SET status_id = v_cancelled_id, hold_expires_at = NULL
   WHERE id = v_booking;
 
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
   BEGIN
     PERFORM public.create_booking(
-      v_site_zero, v_in, v_out, v_guest, 2, NULL, NULL, 1
+      v_site_zero, v_in, v_out, NULL, 2, NULL, NULL, 1
     );
     RAISE EXCEPTION 'max_pets=0 must reject p_pets > 0';
   EXCEPTION
@@ -316,7 +341,7 @@ BEGIN
 
   BEGIN
     PERFORM public.create_booking(
-      v_site, v_in, v_out, v_guest, 2, NULL, NULL, 3
+      v_site, v_in, v_out, NULL, 2, NULL, NULL, 3
     );
     RAISE EXCEPTION 'pets above max_pets must be rejected';
   EXCEPTION
@@ -329,7 +354,7 @@ BEGIN
 
   BEGIN
     PERFORM public.create_booking(
-      v_site, v_in, v_out, v_guest, 2, NULL, NULL, -1
+      v_site, v_in, v_out, NULL, 2, NULL, NULL, -1
     );
     RAISE EXCEPTION 'negative pet count must be rejected';
   EXCEPTION
@@ -342,7 +367,7 @@ BEGIN
 
   BEGIN
     PERFORM public.create_booking(
-      v_site, v_in, v_out, v_guest, 2, NULL, NULL, 21
+      v_site, v_in, v_out, NULL, 2, NULL, NULL, 21
     );
     RAISE EXCEPTION 'pet count 21 must be rejected';
   EXCEPTION
@@ -355,7 +380,7 @@ BEGIN
 
   BEGIN
     PERFORM public.create_booking(
-      v_site_closed, v_in, v_out, v_guest, 2, NULL, NULL, 1
+      v_site_closed, v_in, v_out, NULL, 2, NULL, NULL, 1
     );
     RAISE EXCEPTION 'pets on a park that is not pet-friendly must be rejected';
   EXCEPTION
@@ -367,13 +392,17 @@ BEGIN
   END;
   RAISE NOTICE 'ok create_booking pet rejections';
 
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
   UPDATE public.campgrounds
   SET pet_fee_amount = 0
   WHERE id = v_park;
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
   SELECT c.id, c.total_price
   INTO v_booking, v_total
   FROM public.create_booking(
-    v_site_free, v_in + 7, v_out + 7, v_guest, 2, NULL, NULL, 2
+    v_site_free, v_in + 7, v_out + 7, NULL, 2, NULL, NULL, 2
   ) AS c;
   SELECT b.pet_count, b.pet_fee_snapshot
   INTO v_pet_count, v_snap
@@ -390,6 +419,45 @@ BEGIN
     RAISE EXCEPTION 'zero-fee pets must keep the site stay total, got %', v_total;
   END IF;
 
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  UPDATE public.bookings
+  SET status_id = v_cancelled_id, hold_expires_at = NULL
+  WHERE id = v_booking;
+  UPDATE public.campgrounds
+  SET pet_fee_amount = 10.00, pet_fee_mode = 'per_stay'
+  WHERE id = v_park;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
+  SELECT c.id, c.total_price
+  INTO v_booking, v_total
+  FROM public.create_booking(
+    v_site, v_in + 14, v_out + 14, NULL, 2, NULL, NULL, 2
+  ) AS c;
+  SELECT b.pet_count, b.pet_fee_snapshot, b.total_price
+  INTO v_pet_count, v_snap, v_total
+  FROM public.bookings AS b
+  WHERE b.id = v_booking;
+  IF v_pet_count IS DISTINCT FROM 2 THEN
+    RAISE EXCEPTION 'per_stay booking pet_count want 2, got %', v_pet_count;
+  END IF;
+  IF v_snap ->> 'pet_fee_mode' IS DISTINCT FROM 'per_stay'
+     OR (v_snap ->> 'pet_fee_amount')::numeric IS DISTINCT FROM 10.00
+     OR (v_snap ->> 'pet_fee_total')::numeric IS DISTINCT FROM 20.00 THEN
+    RAISE EXCEPTION 'per_stay snapshot want mode per_stay amount 10 total 20, got %',
+      v_snap;
+  END IF;
+  -- 2 nights * $50 + one $10 * 2 pets stay fee. per_night would add $40.
+  IF v_total IS DISTINCT FROM 120.00 THEN
+    RAISE EXCEPTION 'per_stay booking must charge the pet fee once, got %', v_total;
+  END IF;
+  RAISE NOTICE 'ok create_booking per_stay snapshot total=%', v_total;
+
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  EXECUTE 'SET LOCAL ROLE anon';
+  PERFORM set_config('request.jwt.claims', anon_jwt, true);
   SELECT count(*) INTO v_n
   FROM public.search_campgrounds(result_limit := 20, p_pets := 1) AS s
   WHERE s.id = v_park;
@@ -398,7 +466,11 @@ BEGIN
     RAISE EXCEPTION 'pet search must still return the pet-friendly park, got %', v_n;
   END IF;
 
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
   UPDATE public.sites SET max_pets = 0 WHERE campground_id = v_park;
+  EXECUTE 'SET LOCAL ROLE anon';
+  PERFORM set_config('request.jwt.claims', anon_jwt, true);
   SELECT count(*) INTO v_n
   FROM public.search_campgrounds(result_limit := 20, p_pets := 1) AS s
   WHERE s.id = v_park;
