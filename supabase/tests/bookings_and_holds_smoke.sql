@@ -5,6 +5,8 @@
 -- booking, invalid or inactive site/campground rejected, listing-currency
 -- changes rejected after amounts exist, unauthorized guest/other-park access
 -- blocked by RLS, and park owner / support admin can list that park (#196).
+-- Park-ops list and support-admin SELECT need
+-- 20261223230000_park_ops_bookings_rls.sql.
 -- create_booking has no currency argument; amounts follow the
 -- park listing currency, and the listing-currency lock is the mismatch guard.
 -- Seeds park rows inside one transaction, then ROLLBACKs.
