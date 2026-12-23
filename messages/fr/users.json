@@ -1,0 +1,42 @@
+{
+  "singular": "Utilisateur",
+  "plural": "Utilisateurs",
+  "noResult": "Aucun utilisateur",
+
+  "roles": {
+    "user": "Utilisateur",
+    "owner": "Propriétaire",
+    "admin": "Administrateur",
+    "platform_admin": "Administrateur de la plateforme"
+  },
+
+  "table": {
+    "name": "Nom",
+    "email": "Courriel",
+    "role": "Rôle actuel",
+    "assign": "Attribuer un rôle",
+    "unnamed": "Sans nom"
+  },
+
+  "filterPlaceholder": "Filtrer par nom ou courriel",
+  "lastPlatformAdminHint": "C'est le dernier administrateur de la plateforme. Nommez un autre administrateur de la plateforme avant de rétrograder ce compte.",
+  "saveUnchanged": "Choisissez un rôle différent pour enregistrer.",
+
+  "actions": {
+    "saveRole": "Enregistrer le rôle",
+    "confirmTitle": "Changer le rôle de cet utilisateur?",
+    "confirm": "Passer {email} de {fromRole} à {toRole}?"
+  },
+
+  "AdminUsersPage": {
+    "pageHeader": {
+      "title": "Utilisateurs et rôles",
+      "description": "Voir les comptes actifs et attribuer les rôles. Seul un administrateur de la plateforme peut ouvrir cet écran."
+    },
+    "meta": {
+      "title": "Utilisateurs | Administration | Campy",
+      "description": "Voir les utilisateurs et attribuer les rôles Campy."
+    },
+    "loadError": "Impossible de charger les utilisateurs."
+  }
+}

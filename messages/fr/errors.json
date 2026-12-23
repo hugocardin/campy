@@ -18,6 +18,7 @@
   "DB_NOT_NULL_VIOLATION": "Ce champ est requis et ne peut pas être vide.",
   "DB_CHECK_VIOLATION": "La valeur saisie ne respecte pas les conditions requises.",
   "DB_NOT_FOUND": "L'élément demandé est introuvable.",
+  "DB_LAST_PLATFORM_ADMIN": "Le dernier administrateur de la plateforme ne peut pas être rétrogradé. Nommez d'abord un autre administrateur de la plateforme.",
   "DB_PERMISSION_DENIED": "Vous n'avez pas la permission d'effectuer cette action.",
   "DB_SESSION_EXPIRED": "Votre session a expiré. Veuillez vous reconnecter.",
   "DB_RESOURCE_IN_USE": "Cet élément est encore utilisé et ne peut pas être supprimé.",

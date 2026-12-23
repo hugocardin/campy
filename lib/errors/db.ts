@@ -9,6 +9,8 @@ export const DbErrorCode = {
   // Auth / permission related
   DB_PERMISSION_DENIED: "DB_PERMISSION_DENIED",
   DB_SESSION_EXPIRED: "DB_SESSION_EXPIRED", // JWT expired etc.
+  /** set_user_role / last-admin trigger refused demoting the last platform_admin (P0001). */
+  DB_LAST_PLATFORM_ADMIN: "DB_LAST_PLATFORM_ADMIN",
   DB_RESOURCE_IN_USE: "DB_RESOURCE_IN_USE",
   /** Overlapping pending/confirmed booking (EXCLUDE 23P01). */
   DB_DATES_UNAVAILABLE: "DB_DATES_UNAVAILABLE",

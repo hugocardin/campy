@@ -20,6 +20,7 @@
   "DB_NOT_FOUND": "The requested item was not found.",
   "DB_PERMISSION_DENIED": "You don't have permission to perform this action.",
   "DB_SESSION_EXPIRED": "Your session has expired. Please log in again.",
+  "DB_LAST_PLATFORM_ADMIN": "The last platform admin cannot be demoted. Assign another platform admin first.",
   "DB_RESOURCE_IN_USE": "This item is still in use and can't be deleted.",
   "DB_DATES_UNAVAILABLE": "Those dates are no longer available. Please choose different dates.",
   "DB_AVAILABILITY_BLOCK_OVERLAP": "That block overlaps an existing blocked range on this site. Adjust the dates and try again.",
