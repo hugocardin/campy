@@ -101,6 +101,36 @@ describe("buildBookStaySearchParams", () => {
     assert.equal(invalid.get("childAges"), null);
     assert.equal(invalid.get("guests"), "3");
   });
+
+  it("carries pets separately from guests and child ages", () => {
+    assert.deepEqual(
+      parseBookStayQuery({
+        adults: "2",
+        childAges: "8",
+        guests: "3",
+        pets: "2",
+      }),
+      { adults: 2, childAges: [8], guests: 3, pets: 2 },
+    );
+    assert.deepEqual(parseBookStayQuery({ pets: "1" }), { pets: 1 });
+    assert.deepEqual(parseBookStayQuery({ pets: "0" }), {});
+    assert.deepEqual(parseBookStayQuery({ pets: "21" }), {});
+    const params = buildBookStaySearchParams({
+      adults: 2,
+      guests: 2,
+      pets: 1,
+    });
+    assert.equal(params.get("pets"), "1");
+    assert.equal(params.get("guests"), "2");
+    assert.equal(
+      bookStayQueryEquals({ pets: 1 }, { pets: 1 }),
+      true,
+    );
+    assert.equal(
+      bookStayQueryEquals({ pets: 1 }, {}),
+      false,
+    );
+  });
 });
 
 describe("bookStayQueryEquals", () => {

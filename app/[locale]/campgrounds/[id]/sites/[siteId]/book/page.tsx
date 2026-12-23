@@ -1,9 +1,13 @@
 import BookSiteClient from "@/components/booking/BookSiteClient";
 import { BackHeader } from "@/components/layout/back-header";
 import { getMyLivePendingHoldForSite } from "@/data/bookings/get-my-live-pending-hold";
+import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-amenities";
 import { getCampgroundAgeBands } from "@/data/campgrounds/get-campground-age-bands";
 import { getCampgroundById } from "@/data/campgrounds/get-campground";
+import { getCampgroundPetFees } from "@/data/campgrounds/get-campground-pet-fees";
 import { getSiteOfCampground } from "@/data/campgrounds/get-campground-sites";
+import { amenityCodeCanonicalKey } from "@/lib/guest-amenity-codes";
+import { DEFAULT_CAMPGROUND_PET_FEES } from "@/lib/pet-fees";
 import { parseBookStayQuery } from "@/lib/bookings/book-query";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { resolveCampgroundPriceCurrency } from "@/lib/campground-price";
@@ -85,11 +89,14 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
     });
   }
 
-  const [campgroundResult, siteResult, ageBandsResult] = await Promise.all([
-    getCampgroundById(campgroundId),
-    getSiteOfCampground(siteId),
-    getCampgroundAgeBands(campgroundId),
-  ]);
+  const [campgroundResult, siteResult, ageBandsResult, petFeesResult, amenitiesResult] =
+    await Promise.all([
+      getCampgroundById(campgroundId),
+      getSiteOfCampground(siteId),
+      getCampgroundAgeBands(campgroundId),
+      getCampgroundPetFees(campgroundId),
+      getAmenitiesForCampground(campgroundId),
+    ]);
 
   if (!campgroundResult.success || !siteResult.success) {
     notFound();
@@ -110,7 +117,41 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
     notFound();
   }
 
+  if (!ageBandsResult.success) {
+    console.error(
+      "age bands load failed",
+      ageBandsResult.errorCode,
+      ageBandsResult.details,
+    );
+  }
+  if (!petFeesResult.success) {
+    console.error(
+      "pet fees load failed",
+      petFeesResult.errorCode,
+      petFeesResult.details,
+    );
+  }
+  if (!amenitiesResult.success) {
+    console.error(
+      "amenities load failed",
+      amenitiesResult.errorCode,
+      amenitiesResult.details,
+    );
+  }
+
   const currency = resolveCampgroundPriceCurrency(campground.priceCurrency);
+  const petFeesKnown = petFeesResult.success;
+  const petFees = petFeesKnown
+    ? petFeesResult.data
+    : DEFAULT_CAMPGROUND_PET_FEES;
+  // max_pets = 0 is known from the site row even if amenities failed.
+  const petRulesUnavailable =
+    !amenitiesResult.success && site.max_pets !== 0;
+  const petFriendly =
+    amenitiesResult.success &&
+    amenitiesResult.data.some(
+      (amenity) => amenityCodeCanonicalKey(amenity.code) === "PET_FRIENDLY",
+    );
 
   const simulatedPaymentsEnabled = isSimulatedPaymentsEnabled();
   const pendingHold = await getMyLivePendingHoldForSite(user.id, siteId);
@@ -136,6 +177,12 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
         pricingRules={site.pricing_rules}
         minStayNights={site.min_stay_nights}
         maxGuests={site.max_guests}
+        maxPets={site.max_pets ?? null}
+        petFriendly={petFriendly}
+        petRulesUnavailable={petRulesUnavailable}
+        petFeesLoadFailed={!petFeesKnown}
+        petFeeAmount={petFees.petFeeAmount}
+        petFeeMode={petFees.petFeeMode}
         currency={currency}
         initialHold={initialHold}
         initialStay={stayQuery}

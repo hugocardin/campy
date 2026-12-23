@@ -13,7 +13,9 @@ import {
   SEARCH_QUERY_ADULTS,
   SEARCH_QUERY_CHILD_AGES,
   formatChildAgesParam,
+  SEARCH_QUERY_PETS,
   normalizeAdults,
+  normalizePets,
 } from "@/lib/search-party";
 import { isIsoDateString } from "@/lib/site-availability-blocks";
 import {
@@ -37,6 +39,8 @@ export type CampgroundDetailQuery = {
   adults?: number;
   /** Child ages at check-in (#162). */
   childAges?: number[];
+  /** Pets for site eligibility and checkout (#165). */
+  pets?: number;
 };
 
 export type CampgroundSiteBookQuery = BookStayQuery;
@@ -71,6 +75,10 @@ export const routes = {
       params.set(SEARCH_QUERY_ADULTS, String(adults));
       const ages = formatChildAgesParam(query?.childAges);
       if (ages) params.set(SEARCH_QUERY_CHILD_AGES, ages);
+    }
+    const pets = normalizePets(query?.pets);
+    if (pets != null && pets > 0) {
+      params.set(SEARCH_QUERY_PETS, String(pets));
     }
     const qs = params.toString();
     return qs ? `/campgrounds/${id}?${qs}` : `/campgrounds/${id}`;

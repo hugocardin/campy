@@ -32,6 +32,12 @@ export interface Site {
    * capacity; `create_booking` rejects counts above this.
    */
   max_guests: number;
+  /**
+   * Per-site pet cap (`sites.max_pets`, 0..10). `null` = no site cap when the
+   * park is pet-friendly. `0` disallows pets. Omitted when the loader did not
+   * select the column.
+   */
+  max_pets?: number | null;
   /** Available pedestal amps; empty = no electricity. */
   electricity_amps: ElectricityAmp[];
   /** Pull-through / back-in; null = unknown. */

@@ -1,5 +1,6 @@
 import { Site } from "@/entities/sites";
 import { parseDrivewayType } from "@/lib/driveway-type";
+import { parseSiteMaxPets } from "@/lib/pet-fees";
 import { normalizeElectricityAmps } from "@/lib/electricity-amps";
 import { ActionResult, resultSuccess } from "@/lib/errors";
 import { coerceSitePhotoEntries } from "@/lib/park-media";
@@ -21,6 +22,7 @@ type SiteListRow = {
   price_per_night_base: number;
   min_stay_nights: number;
   max_guests: number;
+  max_pets?: number | null;
   electricity_amps: number[] | null;
   driveway_type: string | null;
   photos?: unknown;
@@ -49,6 +51,7 @@ function toDomainList(row: SiteListRow): Site {
     price_per_night: row.price_per_night_base,
     min_stay_nights: row.min_stay_nights,
     max_guests: row.max_guests,
+    max_pets: parseSiteMaxPets(row.max_pets),
     electricity_amps: normalizeElectricityAmps(row.electricity_amps ?? []),
     driveway_type: driveway === undefined ? null : driveway,
     // Preserve foreign/seed URLs for admin edit/remove; guests filter at render.
@@ -84,6 +87,7 @@ export const getSitesOfCampground = cache(
             pricing_rules,
             min_stay_nights,
             max_guests,
+            max_pets,
             electricity_amps,
             driveway_type,
             description,
@@ -127,6 +131,7 @@ export const getSiteOfCampground = cache(
             pricing_rules,
             min_stay_nights,
             max_guests,
+            max_pets,
             electricity_amps,
             driveway_type,
             description,
