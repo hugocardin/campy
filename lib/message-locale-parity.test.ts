@@ -38,6 +38,8 @@ const IDENTICAL_VALUE_ALLOWLIST = new Set([
   "sites.electricityAmps.amp50",
   // SI metre abbreviation is identical in en / fr
   "common.units.m",
+  // Stepper label is the same loanword in en / fr
+  "campgrounds.BookSitePage.stepDates",
 
   // Official names identical in en / fr
   "search.provinces.AB",

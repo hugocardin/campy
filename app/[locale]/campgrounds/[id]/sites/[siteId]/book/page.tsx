@@ -9,10 +9,12 @@ import { getSiteOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { amenityCodeCanonicalKey } from "@/lib/guest-amenity-codes";
 import { DEFAULT_CAMPGROUND_PET_FEES } from "@/lib/pet-fees";
 import { parseBookStayQuery } from "@/lib/bookings/book-query";
+import { readServerNowMs } from "@/lib/bookings/server-now";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
 import { resolveCampgroundPriceCurrency } from "@/lib/campground-price";
 import { isUuid } from "@/lib/is-uuid";
 import { bilingualAlternates } from "@/lib/locale-alternates";
+import { normalizeSitePhotoUrls } from "@/lib/park-media";
 import { routes } from "@/lib/routes";
 import { createClient } from "@/lib/supabase/server";
 import { getTranslations } from "next-intl/server";
@@ -173,6 +175,7 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
         campgroundName={campground.name}
         siteId={siteId}
         siteName={site.name}
+        sitePhotoUrl={normalizeSitePhotoUrls(site.photos)[0] ?? null}
         pricePerNight={Number(site.price_per_night)}
         pricingRules={site.pricing_rules}
         minStayNights={site.min_stay_nights}
@@ -185,6 +188,7 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
         petFeeMode={petFees.petFeeMode}
         currency={currency}
         initialHold={initialHold}
+        serverNowMs={readServerNowMs()}
         initialStay={stayQuery}
         ageBands={ageBandsResult.success ? ageBandsResult.data : []}
         simulatedPaymentsEnabled={simulatedPaymentsEnabled}
