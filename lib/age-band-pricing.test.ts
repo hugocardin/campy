@@ -156,6 +156,49 @@ describe("age band pricing", () => {
     assert.equal(breakdown.nightlySurcharge, 8);
   });
 
+  it("falls through a zero or non-positive alias to a later usable key", () => {
+    assert.deepEqual(
+      parseBandPerPersonRule({
+        perPerson: { amount: 0, included: 1 },
+        per_person: { amount: 10, included: 1 },
+      }),
+      { amount: 10, included: 1 },
+    );
+    assert.deepEqual(
+      parseBandPerPersonRule({
+        perPerson: { amount: -3, included: 4 },
+        "per-person": { amount: 4, included: 1 },
+      }),
+      { amount: 4, included: 1 },
+    );
+    assert.deepEqual(
+      parseBandPerPersonRule({
+        perPerson: { amount: Number.NaN, included: 2 },
+        per_person: { amount: 8, included: 0 },
+      }),
+      { amount: 8, included: 0 },
+    );
+    const banded = partyNightlyBreakdown(
+      {
+        perPerson: { amount: 0, included: 1 },
+        per_person: { amount: 10, included: 1 },
+      },
+      { adults: 2, childAges: [] },
+      aliceBands,
+    );
+    assert.equal(banded.paidAdults, 1);
+    assert.equal(banded.nightlySurcharge, 10);
+    const legacy = partyNightlyBreakdown(
+      {
+        perPerson: { amount: 0, included: 1 },
+        per_person: { amount: 10, included: 1 },
+      },
+      { adults: 2, childAges: [] },
+      [],
+    );
+    assert.equal(legacy.nightlySurcharge, 10);
+  });
+
   it("rejects invalid stay parties", () => {
     assert.equal(normalizeStayParty(0, []), null);
     assert.equal(normalizeStayParty(2, [8, 8, 8, 8, 8, 8, 8, 8, 8]), null);

@@ -160,7 +160,8 @@ export function stayPartyCapacityCount(
 
 /**
  * Per-person rule used with age bands. Unlike the legacy parser, a missing or
- * zero adult amount still keeps `included` slots (SQL parity).
+ * zero adult amount still keeps `included` slots (SQL parity). A zero,
+ * non-positive, or non-finite alias does not hide a later usable alias.
  */
 export function parseBandPerPersonRule(rules: unknown): {
   amount: number;
@@ -170,6 +171,7 @@ export function parseBandPerPersonRule(rules: unknown): {
     return { amount: 0, included: 0 };
   }
   const obj = rules as Record<string, unknown>;
+  let fallbackIncluded: number | null = null;
   for (const key of ["perPerson", "per_person", "per-person"] as const) {
     if (!(key in obj)) continue;
     const raw = obj[key];
@@ -178,8 +180,6 @@ export function parseBandPerPersonRule(rules: unknown): {
     }
     const rule = raw as Record<string, unknown>;
     const amountRaw = asFiniteNumber(rule.amount);
-    const amount =
-      amountRaw != null && amountRaw > 0 ? amountRaw : 0;
     const includedRaw = asFiniteNumber(rule.included);
     let included = 0;
     if (
@@ -189,9 +189,14 @@ export function parseBandPerPersonRule(rules: unknown): {
     ) {
       included = Math.min(GUEST_COUNT_MAX, Math.floor(includedRaw));
     }
-    return { amount, included };
+    if (amountRaw != null && amountRaw > 0) {
+      return { amount: amountRaw, included };
+    }
+    if (fallbackIncluded == null) {
+      fallbackIncluded = included;
+    }
   }
-  return { amount: 0, included: 0 };
+  return { amount: 0, included: fallbackIncluded ?? 0 };
 }
 
 function roundMoney(value: number): number {
