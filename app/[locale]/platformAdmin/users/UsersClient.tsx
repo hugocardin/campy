@@ -78,20 +78,16 @@ export default function UsersClient({
   const [appliedUsersKey, setAppliedUsersKey] = useState(usersKey);
   const [filter, setFilter] = useState("");
   const [submittingId, setSubmittingId] = useState<string | null>(null);
-  const [awaitingRefresh, setAwaitingRefresh] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<UserWithRole | null>(null);
 
   if (usersKey !== appliedUsersKey) {
     setAppliedUsersKey(usersKey);
     setDrafts(draftsFromUsers(initialUsers));
-    if (awaitingRefresh) {
-      setAwaitingRefresh(false);
-    }
   }
 
-  const controlsLocked =
-    submittingId !== null || isRefreshPending || awaitingRefresh;
+  // Keep Save disabled against the stale role until refresh settles or fails.
+  const controlsLocked = submittingId !== null || isRefreshPending;
 
   const visibleUsers = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -153,7 +149,6 @@ export default function UsersClient({
         return;
       }
 
-      setAwaitingRefresh(true);
       startRefresh(() => {
         router.refresh();
       });
