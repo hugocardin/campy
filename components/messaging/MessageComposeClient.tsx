@@ -18,6 +18,8 @@ type Props = {
   campgroundName: string;
   bookingId: string | null;
   bookings: BookingOption[];
+  /** False when the park is not on the public guest catalog. */
+  parkPublic: boolean;
 };
 
 export default function MessageComposeClient({
@@ -25,6 +27,7 @@ export default function MessageComposeClient({
   campgroundName,
   bookingId,
   bookings,
+  parkPublic,
 }: Props) {
   const t = useTranslations("messaging");
   const tErrors = useTranslations("errors");
@@ -38,7 +41,7 @@ export default function MessageComposeClient({
           : t("composeParkHint", { name: campgroundName })}
       </p>
 
-      {bookingId ? (
+      {bookingId && parkPublic ? (
         <p>
           <Link
             href={routes.profileMessageCompose({ campgroundId })}

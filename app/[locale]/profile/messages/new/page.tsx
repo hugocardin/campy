@@ -89,6 +89,7 @@ export default async function ProfileMessageComposePage({
         bookings={bookingOptions.filter(
           (row) => row.campgroundId === resolvedCampgroundId,
         )}
+        parkPublic={campground.success}
       />
     </div>
   );
