@@ -81,7 +81,19 @@ export default async function UsersAdminPage() {
           }
         >
           <UsersClient
-            initialUsers={usersResult.success ? usersResult.data : []}
+            currentUserId={auth.data.userId}
+            initialUsers={usersResult.success ? usersResult.data.users : []}
+            livePlatformAdminCount={
+              usersResult.success
+                ? usersResult.data.livePlatformAdminCount
+                : 0
+            }
+            totalCount={
+              usersResult.success ? usersResult.data.totalCount : 0
+            }
+            truncated={
+              usersResult.success ? usersResult.data.truncated : false
+            }
           />
         </Suspense>
       )}

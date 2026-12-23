@@ -36,29 +36,40 @@ import {
   withErrorReference,
 } from "@/lib/errors";
 import {
-  countLivePlatformAdmins,
   isUserRoleCode,
   USER_ROLE_CODES,
+  userRoleConfirmLabel,
   type UserRoleCode,
   type UserWithRole,
 } from "@/lib/user-roles";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 
 type Props = {
+  currentUserId: string;
   initialUsers: UserWithRole[];
+  livePlatformAdminCount: number;
+  totalCount: number;
+  truncated: boolean;
 };
 
 function draftsFromUsers(users: UserWithRole[]): Record<string, UserRoleCode> {
   return Object.fromEntries(users.map((user) => [user.id, user.role_name]));
 }
 
-export default function UsersClient({ initialUsers }: Props) {
+export default function UsersClient({
+  currentUserId,
+  initialUsers,
+  livePlatformAdminCount,
+  totalCount,
+  truncated,
+}: Props) {
   const tc = useTranslations("common");
   const t = useTranslations("users");
   const t_errors = useTranslations("errors");
   const router = useRouter();
+  const [isRefreshPending, startRefresh] = useTransition();
 
   const usersKey = initialUsers
     .map((user) => `${user.id}:${user.role_name}`)
@@ -67,15 +78,20 @@ export default function UsersClient({ initialUsers }: Props) {
   const [appliedUsersKey, setAppliedUsersKey] = useState(usersKey);
   const [filter, setFilter] = useState("");
   const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [awaitingRefresh, setAwaitingRefresh] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<UserWithRole | null>(null);
 
   if (usersKey !== appliedUsersKey) {
     setAppliedUsersKey(usersKey);
     setDrafts(draftsFromUsers(initialUsers));
+    if (awaitingRefresh) {
+      setAwaitingRefresh(false);
+    }
   }
 
-  const platformAdminCount = countLivePlatformAdmins(initialUsers);
+  const controlsLocked =
+    submittingId !== null || isRefreshPending || awaitingRefresh;
 
   const visibleUsers = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -90,6 +106,15 @@ export default function UsersClient({ initialUsers }: Props) {
 
   const roleLabel = (code: UserRoleCode) => t(`roles.${code}`);
 
+  const pendingNextRole = pending
+    ? (drafts[pending.id] ?? pending.role_name)
+    : null;
+  const isSelfDemotion =
+    pending !== null &&
+    pending.id === currentUserId &&
+    pending.role_name === USER_ROLE_PLATEFORMADMIN &&
+    pendingNextRole !== USER_ROLE_PLATEFORMADMIN;
+
   const handleConfirm = async () => {
     if (!pending) return;
     const nextRole = drafts[pending.id];
@@ -98,48 +123,67 @@ export default function UsersClient({ initialUsers }: Props) {
       return;
     }
 
-    setSubmittingId(pending.id);
+    const target = pending;
+    setSubmittingId(target.id);
     setError(null);
 
-    const result = await setUserRoleAction({
-      userId: pending.id,
-      roleCode: nextRole,
-    });
+    try {
+      const result = await setUserRoleAction({
+        userId: target.id,
+        roleCode: nextRole,
+      });
 
-    if (!result.success) {
-      setError(
-        withErrorReference(
-          translateErrorCode(
-            result.errorCode,
-            t_errors,
-            tc("error"),
+      if (!result.success) {
+        setError(
+          withErrorReference(
+            translateErrorCode(
+              result.errorCode,
+              t_errors,
+              tc("error"),
+              result.details,
+            ),
             result.details,
+            (errorId) => tc("errorReference", { errorId }),
           ),
-          result.details,
-          (errorId) => tc("errorReference", { errorId }),
-        ),
-      );
-      setDrafts((current) => ({
-        ...current,
-        [pending.id]: pending.role_name,
-      }));
-    } else {
-      router.refresh();
-    }
+        );
+        setDrafts((current) => ({
+          ...current,
+          [target.id]: target.role_name,
+        }));
+        return;
+      }
 
-    setSubmittingId(null);
-    setPending(null);
+      setAwaitingRefresh(true);
+      startRefresh(() => {
+        router.refresh();
+      });
+    } catch {
+      setError(tc("error"));
+    } finally {
+      setSubmittingId(null);
+      setPending(null);
+    }
   };
 
   return (
     <div className="space-y-6">
       <ErrorAlert errorMsg={error} />
 
+      {truncated ? (
+        <p className="text-sm text-muted-foreground">
+          {t("listTruncated", {
+            shown: initialUsers.length,
+            total: totalCount,
+          })}
+        </p>
+      ) : null}
+
       <div className="max-w-md space-y-2">
         <Label htmlFor="user-filter">{t("filterPlaceholder")}</Label>
         <Input
           id="user-filter"
           value={filter}
+          disabled={controlsLocked}
           onChange={(event) => setFilter(event.target.value)}
           placeholder={t("filterPlaceholder")}
         />
@@ -168,21 +212,27 @@ export default function UsersClient({ initialUsers }: Props) {
                 const draft = drafts[user.id] ?? user.role_name;
                 const isLastPlatformAdmin =
                   user.role_name === USER_ROLE_PLATEFORMADMIN &&
-                  platformAdminCount === 1;
+                  livePlatformAdminCount === 1;
                 const unchanged = draft === user.role_name;
                 const busy = submittingId === user.id;
+                const isCurrentUser = user.id === currentUserId;
 
                 return (
                   <TableRow key={user.id}>
                     <TableCell className="font-medium">
                       {user.full_name || t("table.unnamed")}
+                      {isCurrentUser ? (
+                        <span className="ml-2 text-xs font-normal text-muted-foreground">
+                          {t("table.you")}
+                        </span>
+                      ) : null}
                     </TableCell>
                     <TableCell>{user.email}</TableCell>
                     <TableCell>{roleLabel(user.role_name)}</TableCell>
                     <TableCell>
                       <Select
                         value={draft}
-                        disabled={busy || submittingId !== null}
+                        disabled={controlsLocked}
                         onValueChange={(value) => {
                           if (isUserRoleCode(value)) {
                             setDrafts((current) => ({
@@ -193,7 +243,7 @@ export default function UsersClient({ initialUsers }: Props) {
                         }}
                       >
                         <SelectTrigger
-                          className="w-[220px]"
+                          className="w-[260px]"
                           aria-label={t("table.assign")}
                         >
                           <SelectValue />
@@ -223,9 +273,7 @@ export default function UsersClient({ initialUsers }: Props) {
                       <Button
                         type="button"
                         size="sm"
-                        disabled={
-                          unchanged || busy || submittingId !== null
-                        }
+                        disabled={unchanged || controlsLocked}
                         title={unchanged ? t("saveUnchanged") : undefined}
                         onClick={() => setPending(user)}
                       >
@@ -243,27 +291,55 @@ export default function UsersClient({ initialUsers }: Props) {
       <AlertDialog
         open={pending !== null}
         onOpenChange={(open) => {
-          if (!open) setPending(null);
+          if (!open && !controlsLocked) {
+            if (pending) {
+              setDrafts((current) => ({
+                ...current,
+                [pending.id]: pending.role_name,
+              }));
+            }
+            setPending(null);
+          }
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("actions.confirmTitle")}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {isSelfDemotion
+                ? t("actions.confirmSelfTitle")
+                : t("actions.confirmTitle")}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {pending
-                ? t("actions.confirm", {
-                    email: pending.email,
-                    fromRole: roleLabel(pending.role_name),
-                    toRole: roleLabel(
-                      drafts[pending.id] ?? pending.role_name,
-                    ),
-                  })
+                ? t(
+                    isSelfDemotion
+                      ? "actions.confirmSelf"
+                      : "actions.confirm",
+                    {
+                      label: userRoleConfirmLabel(pending),
+                      fromRole: roleLabel(pending.role_name),
+                      toRole: roleLabel(pendingNextRole ?? pending.role_name),
+                    },
+                  )
                 : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {isSelfDemotion ? (
+            <p className="text-sm text-destructive">
+              {t("selfDemotionWarning")}
+            </p>
+          ) : null}
           <AlertDialogFooter>
-            <AlertDialogCancel>{tc("cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirm}>
+            <AlertDialogCancel disabled={controlsLocked}>
+              {tc("cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={controlsLocked}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleConfirm();
+              }}
+            >
               {tc("confirm")}
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -8,9 +8,11 @@ import {
 } from "@/lib/constants";
 import {
   countLivePlatformAdmins,
+  isLastLivePlatformAdminDemotion,
   isUserRoleCode,
   mapUserWithRoleRow,
   roleCodeFromJoin,
+  userRoleConfirmLabel,
 } from "./user-roles";
 
 describe("isUserRoleCode", () => {
@@ -105,6 +107,72 @@ describe("countLivePlatformAdmins", () => {
         },
       ]),
       2,
+    );
+  });
+});
+
+describe("userRoleConfirmLabel", () => {
+  it("prefers email, then name, then id", () => {
+    assert.equal(
+      userRoleConfirmLabel({
+        id: "id-1",
+        email: "ada@example.com",
+        full_name: "Ada",
+      }),
+      "ada@example.com",
+    );
+    assert.equal(
+      userRoleConfirmLabel({
+        id: "id-1",
+        email: "  ",
+        full_name: "Ada",
+      }),
+      "Ada",
+    );
+    assert.equal(
+      userRoleConfirmLabel({
+        id: "id-1",
+        email: "",
+        full_name: "",
+      }),
+      "id-1",
+    );
+  });
+});
+
+describe("isLastLivePlatformAdminDemotion", () => {
+  it("blocks demoting the last live platform admin", () => {
+    assert.equal(
+      isLastLivePlatformAdminDemotion(
+        USER_ROLE_PLATEFORMADMIN,
+        USER_ROLE_USER,
+        1,
+      ),
+      true,
+    );
+    assert.equal(
+      isLastLivePlatformAdminDemotion(
+        USER_ROLE_PLATEFORMADMIN,
+        USER_ROLE_USER,
+        2,
+      ),
+      false,
+    );
+    assert.equal(
+      isLastLivePlatformAdminDemotion(
+        USER_ROLE_ADMIN,
+        USER_ROLE_USER,
+        1,
+      ),
+      false,
+    );
+    assert.equal(
+      isLastLivePlatformAdminDemotion(
+        USER_ROLE_PLATEFORMADMIN,
+        USER_ROLE_PLATEFORMADMIN,
+        1,
+      ),
+      false,
     );
   });
 });

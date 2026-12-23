@@ -73,3 +73,30 @@ export function countLivePlatformAdmins(users: readonly UserWithRole[]): number 
   return users.filter((user) => user.role_name === USER_ROLE_PLATEFORMADMIN)
     .length;
 }
+
+/** Confirmation label when email may be blank. */
+export function userRoleConfirmLabel(
+  user: Pick<UserWithRole, "email" | "full_name" | "id">,
+): string {
+  const email = user.email.trim();
+  if (email) return email;
+  const name = user.full_name.trim();
+  if (name) return name;
+  return user.id;
+}
+
+/**
+ * True when demoting this live platform admin would leave zero live
+ * platform admins, using an exact live count rather than a page of rows.
+ */
+export function isLastLivePlatformAdminDemotion(
+  currentRole: UserRoleCode | null,
+  nextRole: UserRoleCode,
+  livePlatformAdminCount: number,
+): boolean {
+  return (
+    currentRole === USER_ROLE_PLATEFORMADMIN &&
+    nextRole !== USER_ROLE_PLATEFORMADMIN &&
+    livePlatformAdminCount <= 1
+  );
+}
