@@ -1,3 +1,5 @@
+import { COUNTRY_CODES, type CountryCode } from "@/lib/countries";
+
 /** Place suggestion from the geocoding provider (Photon). */
 export type GeocodedPlace = {
   /** Stable id for list keys (provider + osm ids). */
@@ -23,8 +25,8 @@ export type SearchSuggestion =
   | ({ kind: "place" } & GeocodedPlace)
   | ({ kind: "campground" } & CampgroundSuggestion);
 
-export const GEOCODE_COUNTRY_ALLOWLIST = ["CA", "US", "MX"] as const;
-export type GeocodeCountryCode = (typeof GEOCODE_COUNTRY_ALLOWLIST)[number];
+export const GEOCODE_COUNTRY_ALLOWLIST = COUNTRY_CODES;
+export type GeocodeCountryCode = CountryCode;
 
 export const SUGGEST_MIN_CHARS = 3;
 export const SUGGEST_DEBOUNCE_MS = 250;

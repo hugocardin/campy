@@ -12,6 +12,16 @@ import {
   resolveProvinceCode,
   uniqueProvinceFilterKeys,
 } from "./canadian-provinces";
+import { COUNTRIES } from "./countries";
+
+describe("Canadian province codes", () => {
+  it("matches CA subdivisions in the central country config", () => {
+    assert.deepEqual(
+      [...CANADIAN_PROVINCE_CODES],
+      COUNTRIES.CA.subdivisions.map((sub) => sub.code),
+    );
+  });
+});
 
 describe("resolveProvinceCode", () => {
   it("maps codes and aliases including accents", () => {
