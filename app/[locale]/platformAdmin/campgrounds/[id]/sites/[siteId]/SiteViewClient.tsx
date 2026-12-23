@@ -126,6 +126,16 @@ export default function SiteViewClient({
                   </h3>
                   <p>{site.max_guests}</p>
                 </div>
+                <div>
+                  <h3 className="text-sm font-medium text-muted-foreground mb-1">
+                    {t_sites("form.maxPetsLabel")}
+                  </h3>
+                  <p>
+                    {site.max_pets == null
+                      ? t_sites("form.maxPetsUnset")
+                      : site.max_pets}
+                  </p>
+                </div>
               </div>
 
               {!site.site_type_is_lodging ? (

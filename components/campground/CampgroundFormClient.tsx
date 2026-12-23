@@ -33,6 +33,13 @@ import {
   parseGuestPriceCurrency,
 } from "@/lib/campground-price";
 import {
+  PET_FEE_AMOUNT_MAX,
+  PET_FEE_MODES,
+  isPetFeeMode,
+  parsePetFeeAmountInput,
+  parsePetFeeModeInput,
+} from "@/lib/pet-fees";
+import {
   ActionResult,
   translateErrorCode,
   withErrorReference,
@@ -117,6 +124,8 @@ export default function CampgroundFormClient({
     },
     commission_type_id: initialData?.commission_type_id ?? "",
     commission_value: initialData?.commission_value ?? "",
+    pet_fee_amount: initialData?.pet_fee_amount ?? "0",
+    pet_fee_mode: initialData?.pet_fee_mode ?? "per_night",
   }));
 
   const isFormValid = Boolean(
@@ -148,6 +157,18 @@ export default function CampgroundFormClient({
       return setError(t_campgrounds("errors.websiteInvalid"));
     if (!parseGuestPriceCurrency(form.currency))
       return setError(t_campgrounds("errors.currencyInvalid"));
+    const petFeeAmount = parsePetFeeAmountInput(form.pet_fee_amount);
+    if (petFeeAmount == null) {
+      return setError(
+        t_campgrounds("errors.petFeeAmountInvalid", {
+          max: PET_FEE_AMOUNT_MAX,
+        }),
+      );
+    }
+    const petFeeMode = parsePetFeeModeInput(form.pet_fee_mode);
+    if (petFeeMode == null) {
+      return setError(t_campgrounds("errors.petFeeModeInvalid"));
+    }
 
     let commissionTypeId: number | null = null;
     let commissionValue: number | null = null;
@@ -245,6 +266,8 @@ export default function CampgroundFormClient({
       },
       commission_type_id: commissionTypeId,
       commission_value: commissionValue,
+      pet_fee_amount: petFeeAmount,
+      pet_fee_mode: petFeeMode,
     };
 
     startTransition(async () => {
@@ -276,6 +299,13 @@ export default function CampgroundFormClient({
                         ? t_campgrounds("errors.commissionValuePercentRange")
                         : t_campgrounds("errors.commissionValueFixedRange")
                       : t_campgrounds("errors.commissionValueInvalid"),
+                  "campground.pet_fee_amount": t_campgrounds(
+                    "errors.petFeeAmountInvalid",
+                    { max: PET_FEE_AMOUNT_MAX },
+                  ),
+                  "campground.pet_fee_mode": t_campgrounds(
+                    "errors.petFeeModeInvalid",
+                  ),
                   [CAMPGROUND_CURRENCY_LOCKED_FIELD]:
                     result.details?.reason === "currency_locked_bookings"
                       ? t_campgrounds("errors.currencyLockedBookings")
@@ -588,6 +618,69 @@ export default function CampgroundFormClient({
                 />
                 <p className="mt-1 text-xs text-muted-foreground">
                   {t_campgrounds("form.longitudeRange")}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="pet_fee_amount">
+                  {t_campgrounds("form.petFeeAmountLabel")} ({form.currency})
+                </Label>
+                <Input
+                  id="pet_fee_amount"
+                  name="pet_fee_amount"
+                  type="text"
+                  inputMode="decimal"
+                  value={form.pet_fee_amount}
+                  onChange={handleChange}
+                  className="mt-1.5"
+                  placeholder={t_campgrounds("form.petFeeAmountPlaceholder")}
+                  aria-describedby="pet-fee-amount-hint"
+                />
+                <p
+                  id="pet-fee-amount-hint"
+                  className="mt-1 text-xs text-muted-foreground"
+                >
+                  {t_campgrounds("form.petFeeAmountHint", {
+                    currency: form.currency,
+                  })}
+                </p>
+              </div>
+              <div>
+                <Label htmlFor="pet_fee_mode">
+                  {t_campgrounds("form.petFeeModeLabel")}
+                </Label>
+                <Select
+                  value={form.pet_fee_mode}
+                  onValueChange={(value) => {
+                    if (!isPetFeeMode(value)) return;
+                    setForm((prev) => ({ ...prev, pet_fee_mode: value }));
+                    setError(null);
+                  }}
+                >
+                  <SelectTrigger
+                    id="pet_fee_mode"
+                    className="mt-1.5"
+                    aria-describedby="pet-fee-mode-hint"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PET_FEE_MODES.map((mode) => (
+                      <SelectItem key={mode} value={mode}>
+                        {mode === "per_stay"
+                          ? t_campgrounds("form.petFeeModePerStay")
+                          : t_campgrounds("form.petFeeModePerNight")}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p
+                  id="pet-fee-mode-hint"
+                  className="mt-1 text-xs text-muted-foreground"
+                >
+                  {t_campgrounds("form.petFeeModeHint")}
                 </p>
               </div>
             </div>

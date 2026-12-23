@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Amenity } from "@/entities/amenity";
 import { CampgroundAdmin } from "@/entities/campground-admin";
+import type { CampgroundPetFees } from "@/lib/pet-fees";
 import {
   formatCommissionFixed,
   formatCommissionPercent,
@@ -17,6 +18,7 @@ import { useLocale, useTranslations } from "next-intl";
 type Props = {
   campground: CampgroundAdmin;
   amenities: Amenity[];
+  petFees: CampgroundPetFees;
   /**
    * Commission terms: platform_admin only. Owner/admin see "Managed by Campy"
    * (Hugo E1 — never show masked NULL as "None").
@@ -27,6 +29,7 @@ type Props = {
 export default function CampgroundDetail({
   campground,
   amenities,
+  petFees,
   showCommission = false,
 }: Props) {
   const tc = useTranslations("common");
@@ -202,6 +205,31 @@ export default function CampgroundDetail({
                     {campground.location?.lng != null
                       ? campground.location.lng.toFixed(6)
                       : ""}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-6">
+                <div>
+                  <h3 className="text-sm font-medium text-muted-foreground mb-1">
+                    {t_campgrounds("form.petFeeAmountLabel")}
+                  </h3>
+                  <p>
+                    {formatCommissionFixed(
+                      petFees.petFeeAmount,
+                      locale,
+                      campground.currency,
+                    )}
+                  </p>
+                </div>
+                <div>
+                  <h3 className="text-sm font-medium text-muted-foreground mb-1">
+                    {t_campgrounds("form.petFeeModeLabel")}
+                  </h3>
+                  <p>
+                    {petFees.petFeeMode === "per_stay"
+                      ? t_campgrounds("form.petFeeModePerStay")
+                      : t_campgrounds("form.petFeeModePerNight")}
                   </p>
                 </div>
               </div>

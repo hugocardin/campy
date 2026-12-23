@@ -1,5 +1,6 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-amenities";
+import { getCampgroundPetFeesForParkOps } from "@/data/campgrounds/get-campground-pet-fees";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { DbErrorCode } from "@/lib/errors";
 import { routes } from "@/lib/routes";
@@ -41,12 +42,17 @@ export default async function CampgroundDetailPage({
     });
   }
 
-  const [campgroundResult, amenitiesResult] = await Promise.all([
+  const [campgroundResult, amenitiesResult, petFeesResult] = await Promise.all([
     getCampgroundAdminById(params.id),
     getAmenitiesForCampground(params.id),
+    getCampgroundPetFeesForParkOps(params.id),
   ]);
 
-  if (!campgroundResult.success || !amenitiesResult.success) {
+  if (
+    !campgroundResult.success ||
+    !amenitiesResult.success ||
+    !petFeesResult.success
+  ) {
     return redirect({
       href: routes.platformAdmin.campgrounds(),
       locale,
@@ -79,6 +85,7 @@ export default async function CampgroundDetailPage({
         <CampgroundClient
           campground={campground}
           amenities={amenities}
+          petFees={petFeesResult.data}
           showCommission={isPlatformAdmin}
         />
       </Suspense>

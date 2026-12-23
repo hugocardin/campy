@@ -19,6 +19,12 @@ import {
 import { ActionResult, DbErrorCode, resultError, resultSuccess } from "@/lib/errors";
 import { CommonErrorCode } from "@/lib/errors/common";
 import { isUuid } from "@/lib/is-uuid";
+import { campgroundNumericOverflowField } from "@/lib/campground-write-overflow";
+import {
+  parsePetFeeModeInput,
+  resolvePetFeeAmountWrite,
+  type PetFeeMode,
+} from "@/lib/pet-fees";
 import { campgroundMediaPathPrefix } from "@/lib/park-media";
 import { removeParkMediaByPrefix } from "@/lib/park-media-storage";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
@@ -51,7 +57,10 @@ import { getLocale } from "next-intl/server";
  * fraction digits (`12.345` → `12.35`); the app rejects them in
  * normalizeCommissionInput.
  */
-function mapCampgroundWriteError(error: PostgrestError): ActionResult<never> {
+function mapCampgroundWriteError(
+  error: PostgrestError,
+  wrote: { petFeeAmount: boolean; commissionValue: boolean },
+): ActionResult<never> {
   if (error.code === "23514") {
     const lockReason = parseCampgroundCurrencyLockError({
       message: error.message,
@@ -61,6 +70,16 @@ function mapCampgroundWriteError(error: PostgrestError): ActionResult<never> {
       return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
         field: CAMPGROUND_CURRENCY_LOCKED_FIELD,
         reason: `currency_locked_${lockReason}`,
+      });
+    }
+    if (/campgrounds_pet_fee_amount_chk/i.test(error.message)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "campground.pet_fee_amount",
+      });
+    }
+    if (/campgrounds_pet_fee_mode_chk/i.test(error.message)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "campground.pet_fee_mode",
       });
     }
   }
@@ -77,16 +96,20 @@ function mapCampgroundWriteError(error: PostgrestError): ActionResult<never> {
   }
 
   // Postgres "numeric field overflow" (any numeric(p,s) overflow — not integer
-  // out of range). Assumes commission_value is the only numeric(p,s) column in
-  // campground writes; revisit if another is added.
+  // out of range). The message does not name the column. commission_value and
+  // pet_fee_amount are both numeric(8,2), so attribute the error only when
+  // exactly one of those columns was in the write payload.
   if (
     error.code === "22003" &&
     /numeric field overflow/i.test(error.message)
   ) {
-    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
-      field: "campground.commission_value",
-      reason: "value_out_of_range",
-    });
+    const field = campgroundNumericOverflowField(wrote);
+    if (field) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field,
+        reason: "value_out_of_range",
+      });
+    }
   }
 
   return mapPostgrestError(error);
@@ -131,6 +154,28 @@ function normalizeListingCurrencyInput(
     });
   }
   return resultSuccess(parsed);
+}
+
+function normalizePetFeeWrite(
+  input: Pick<CampgroundCreateUpdateInput, "pet_fee_amount" | "pet_fee_mode">,
+  options: { defaultIfMissing: boolean },
+): ActionResult<{ pet_fee_amount: number; pet_fee_mode: PetFeeMode }> {
+  const amount = resolvePetFeeAmountWrite(input.pet_fee_amount, options);
+  if (amount == null) {
+    return resultError(
+      input.pet_fee_amount == null && !options.defaultIfMissing
+        ? CommonErrorCode.COMMON_MISSING_FIELD
+        : CommonErrorCode.COMMON_INVALID_FIELD,
+      { field: "campground.pet_fee_amount" },
+    );
+  }
+  const mode = parsePetFeeModeInput(input.pet_fee_mode);
+  if (mode == null) {
+    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+      field: "campground.pet_fee_mode",
+    });
+  }
+  return resultSuccess({ pet_fee_amount: amount, pet_fee_mode: mode });
 }
 
 function revalidateCampgroundPublicAndAdmin(id: string) {
@@ -286,6 +331,12 @@ export async function updateCampgroundAction(
     if (!currencyResult.success) {
       return currencyResult;
     }
+    const petFeeResult = normalizePetFeeWrite(input, {
+      defaultIfMissing: false,
+    });
+    if (!petFeeResult.success) {
+      return petFeeResult;
+    }
 
     const supabase = await createClient();
 
@@ -309,6 +360,8 @@ export async function updateCampgroundAction(
       currency: currencyResult.data,
       website: websiteResult.data,
       phone: input.phone || null,
+      pet_fee_amount: petFeeResult.data.pet_fee_amount,
+      pet_fee_mode: petFeeResult.data.pet_fee_mode,
       updated_at: new Date().toISOString(),
 
       // This is the important part: convert to geography type
@@ -335,7 +388,10 @@ export async function updateCampgroundAction(
       .single();
 
     if (updateError) {
-      return mapCampgroundWriteError(updateError);
+      return mapCampgroundWriteError(updateError, {
+        petFeeAmount: true,
+        commissionValue: auth.data.isPlatformAdmin,
+      });
     }
 
     if (!updated) {
@@ -375,6 +431,12 @@ export async function createCampgroundAction(
     if (!currencyResult.success) {
       return currencyResult;
     }
+    const petFeeResult = normalizePetFeeWrite(input, {
+      defaultIfMissing: true,
+    });
+    if (!petFeeResult.success) {
+      return petFeeResult;
+    }
 
     const locationWKT = `POINT(${input.location.lng} ${input.location.lat})`;
     const supabase = await createClient();
@@ -399,6 +461,8 @@ export async function createCampgroundAction(
         phone: input.phone?.trim() || null,
         commission_type_id: commissionResult.data.commission_type_id,
         commission_value: commissionResult.data.commission_value,
+        pet_fee_amount: petFeeResult.data.pet_fee_amount,
+        pet_fee_mode: petFeeResult.data.pet_fee_mode,
         location: `SRID=4326;${locationWKT}`,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -407,7 +471,10 @@ export async function createCampgroundAction(
       .single();
 
     if (insertError) {
-      return mapCampgroundWriteError(insertError);
+      return mapCampgroundWriteError(insertError, {
+        petFeeAmount: true,
+        commissionValue: true,
+      });
     }
 
     if (!created) {

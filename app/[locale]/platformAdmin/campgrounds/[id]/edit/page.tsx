@@ -4,6 +4,7 @@ import CampgroundFormClient from "@/components/campground/CampgroundFormClient";
 import { BackHeader } from "@/components/layout/back-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCampgroundCurrencyLockReason } from "@/data/campgrounds/get-campground-currency-lock";
+import { getCampgroundPetFeesForParkOps } from "@/data/campgrounds/get-campground-pet-fees";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { getAllCommissionTypes } from "@/data/commission-types/get-commission-types";
 import { getOwners } from "@/data/profile/get-owners";
@@ -58,17 +59,23 @@ export default async function CampgroundEditPage({
   const campground = campgroundresult.data!;
   const allowPlatformFields = auth.data.isPlatformAdmin;
 
-  const [ownersResult, lockResult, commissionTypesResult] = await Promise.all([
-    allowPlatformFields
-      ? getOwners()
-      : Promise.resolve({ success: true as const, data: [] }),
-    getCampgroundCurrencyLockReason(params.id),
-    allowPlatformFields
-      ? getAllCommissionTypes()
-      : Promise.resolve({ success: true as const, data: [] }),
-  ]);
+  const [ownersResult, lockResult, commissionTypesResult, petFeesResult] =
+    await Promise.all([
+      allowPlatformFields
+        ? getOwners()
+        : Promise.resolve({ success: true as const, data: [] }),
+      getCampgroundCurrencyLockReason(params.id),
+      allowPlatformFields
+        ? getAllCommissionTypes()
+        : Promise.resolve({ success: true as const, data: [] }),
+      getCampgroundPetFeesForParkOps(params.id),
+    ]);
 
-  if (!ownersResult.success || !commissionTypesResult.success) {
+  if (
+    !ownersResult.success ||
+    !commissionTypesResult.success ||
+    !petFeesResult.success
+  ) {
     return redirect({
       href: routes.platformAdmin.campgrounds(),
       locale,
@@ -108,7 +115,7 @@ export default async function CampgroundEditPage({
           owners={owners}
           commissionTypes={commissionTypes}
           onSubmit={updateCampgroundAction}
-          initialData={toCampgroundFormData(campground)}
+          initialData={toCampgroundFormData(campground, petFeesResult.data)}
           currencyLockReason={currencyLockReason}
           allowPlatformFields={allowPlatformFields}
         />

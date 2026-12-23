@@ -52,6 +52,13 @@
     "commissionValueFixedHint": "Montant fixe dans la devise des tarifs (0–999\u00A0999,99).",
     "commissionValueUnset": "—",
     "commissionManagedByPlatform": "Géré par Campy",
+    "petFeeAmountLabel": "Frais par animal",
+    "petFeeAmountPlaceholder": "ex. 5,00",
+    "petFeeAmountHint": "Facturé par animal en {currency}. 0 signifie aucun frais. Les animaux sont distincts du nombre de voyageurs.",
+    "petFeeModeLabel": "Facturation des frais pour animaux",
+    "petFeeModePerNight": "Par nuit",
+    "petFeeModePerStay": "Par séjour",
+    "petFeeModeHint": "Par nuit multiplie par le nombre de nuits. Par séjour facture une fois pour la réservation.",
     "active": "Actif",
     "inactive": "Inactif"
   },
@@ -75,7 +82,9 @@
     "commissionTypeInvalid": "Choisissez un type de commission valide, ou aucun.",
     "commissionValueInvalid": "Entrez une valeur de commission valide (jusqu’à 2 décimales, sans séparateurs de milliers).",
     "commissionValuePercentRange": "Le pourcentage de commission doit être entre 0 et 100.",
-    "commissionValueFixedRange": "La commission fixe doit être entre 0 et 999\u00A0999,99."
+    "commissionValueFixedRange": "La commission fixe doit être entre 0 et 999\u00A0999,99.",
+    "petFeeAmountInvalid": "Entrez des frais pour animaux de 0 à {max, number} avec au plus 2 décimales.",
+    "petFeeModeInvalid": "Choisissez par nuit ou par séjour pour les frais pour animaux."
   },
 
   "actions": {

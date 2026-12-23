@@ -21,4 +21,8 @@ export interface CampgroundCreateUpdateInput {
   commission_type_id: number | null;
   /** Commission amount (percent 0–100 or fixed ≥0). */
   commission_value: number | null;
+  /** Per-pet fee in listing currency (`>= 0`). */
+  pet_fee_amount: number;
+  /** `per_night` or `per_stay`. */
+  pet_fee_mode: "per_night" | "per_stay";
 }
