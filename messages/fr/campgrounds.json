@@ -124,6 +124,7 @@
     "sites": "Emplacements",
     "availability": "Disponibilité",
     "occupancy": "Occupation",
+    "bookings": "Réservations",
     "amenities": "Commodités",
     "edit": "Modifier",
     "ageBands": "Tranches d’âge",
@@ -470,5 +471,88 @@
       "petsNotAllowed": "Cet emplacement n’accepte pas les animaux.",
       "overPetCapacity": "Cet emplacement accepte au plus {max, plural, one {# animal} many {# animaux} other {# animaux}}."
     }
+  },
+
+  "AdminCampgroundBookingsPage": {
+    "pageHeader": {
+      "title": "Réservations — {name}",
+      "description": "Arrivées, séjours en cours, options et réservations passées. Les dates suivent {timeZone} tant que chaque camping n’a pas son propre fuseau horaire."
+    },
+    "meta": {
+      "title": "Réservations du camping | Administration | Campy",
+      "description": "Réservations et arrivées d’un camping"
+    },
+    "loadError": "Impossible de charger les réservations. Réessayez dans un moment.",
+    "loadErrorBack": "Retour à l’aperçu du camping",
+    "arrivalsTitle": "Arrivées",
+    "sectionsTitle": "Sections des réservations",
+    "filterAll": "Toutes les réservations",
+    "arrivals": {
+      "today": "Arrivées aujourd’hui",
+      "week": "Arrivées cette semaine"
+    },
+    "arrivalsHint": {
+      "today": "Séjours confirmés et options encore valides dont l’arrivée est aujourd’hui.",
+      "week": "Séjours confirmés et options encore valides dont l’arrivée est cette semaine (lundi–dimanche)."
+    },
+    "sections": {
+      "upcoming": {
+        "title": "Arrivées à venir",
+        "description": "Séjours confirmés qui n’ont pas encore commencé."
+      },
+      "staying": {
+        "title": "Séjours en cours",
+        "description": "Séjours confirmés en cours aujourd’hui."
+      },
+      "hold": {
+        "title": "Options en attente",
+        "description": "Options non payées qui occupent encore un emplacement jusqu’à la fin du délai."
+      },
+      "past": {
+        "title": "Séjours passés",
+        "description": "Séjours confirmés dont le départ a déjà eu lieu."
+      },
+      "cancelled": {
+        "title": "Annulées et expirées",
+        "description": "Réservations annulées, remboursées et options expirées."
+      }
+    },
+    "emptyPark": "Ce camping n’a pas encore de réservations.",
+    "emptySection": "Aucune réservation dans cette vue.",
+    "siteLabel": "Emplacement",
+    "siteUnavailable": "Détails de l’emplacement indisponibles",
+    "datesLabel": "Dates du séjour",
+    "datesValue": "{checkIn} → {lastNight} (départ {checkOut})",
+    "datesValueOneNight": "{checkIn} (départ {checkOut})",
+    "nightsValue": "{count, plural, one {# nuit} many {# nuits} other {# nuits}}",
+    "guestLabel": "Voyageur",
+    "guestNameUnknown": "Nom non indiqué",
+    "guestDeleted": "Voyageur supprimé",
+    "partyLabel": "Groupe",
+    "partyAdultsChildren": "{adults, plural, one {# adulte} many {# adultes} other {# adultes}}, {children, plural, one {# enfant} many {# enfants} other {# enfants}}",
+    "partyWithAge": "{party} (âge {age})",
+    "partyWithAges": "{party} (âges {ages})",
+    "partyGuests": "{count, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}",
+    "partyUnknown": "Groupe non enregistré",
+    "petsNone": "Aucun animal",
+    "petsUnknown": "Animaux non enregistrés",
+    "petsCount": "{count, plural, one {# animal} many {# animaux} other {# animaux}}",
+    "petsWithFee": "{count, plural, one {# animal} many {# animaux} other {# animaux}} · frais d’animaux {fee}",
+    "statusLabel": "État",
+    "status": {
+      "pending": "Option",
+      "confirmed": "Confirmée",
+      "staying": "En cours",
+      "cancelled": "Annulée",
+      "refunded": "Remboursée",
+      "expired": "Expirée",
+      "past": "Passée"
+    },
+    "amountLabel": "Montant",
+    "amountUnknown": "Montant indisponible",
+    "childFeeAmount": "frais enfants {amount}",
+    "petFeeAmount": "frais d’animaux {amount}",
+    "createdLabel": "Créée",
+    "createdUnknown": "Heure de création indisponible"
   }
 }

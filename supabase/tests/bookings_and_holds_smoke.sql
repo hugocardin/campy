@@ -3,8 +3,9 @@
 -- create_booking happy and bad paths: overlapping confirmed / live-hold dates
 -- rejected, half-open adjacent stays allowed, expired holds do not block a new
 -- booking, invalid or inactive site/campground rejected, listing-currency
--- changes rejected after amounts exist, and unauthorized guest/manager access
--- blocked by RLS. create_booking has no currency argument; amounts follow the
+-- changes rejected after amounts exist, unauthorized guest/other-park access
+-- blocked by RLS, and park owner / support admin can list that park (#196).
+-- create_booking has no currency argument; amounts follow the
 -- park listing currency, and the listing-currency lock is the mismatch guard.
 -- Seeds park rows inside one transaction, then ROLLBACKs.
 --
@@ -426,8 +427,8 @@ BEGIN
   RAISE NOTICE 'ok unauthorized create_booking callers denied';
 
   -- -------------------------------------------------------------------------
-  -- RLS: guest sees own row; other guest / other-park manager / support admin
-  -- who does not own the park cannot read it; client writes are denied.
+  -- RLS: guest sees own row; other guest / other-park manager cannot read it;
+  -- park owner and support admin can SELECT; client writes are denied.
   -- -------------------------------------------------------------------------
   EXECUTE 'RESET ROLE';
   PERFORM set_config('request.jwt.claims', '', true);
@@ -444,6 +445,19 @@ BEGIN
   IF v_n IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'guest must SELECT own booking, got %', v_n;
   END IF;
+
+  BEGIN
+    PERFORM * FROM public.list_campground_bookings_for_ops(v_park);
+    RAISE EXCEPTION 'booking guest park-ops booking list must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'booking guest park-ops list want 42501, got % / %', err_state, err_msg;
+      END IF;
+  END;
 
   BEGIN
     INSERT INTO public.bookings (
@@ -483,12 +497,34 @@ BEGIN
     RAISE EXCEPTION 'other guest must not SELECT another guest booking, got %', v_n;
   END IF;
 
+  BEGIN
+    PERFORM * FROM public.list_campground_bookings_for_ops(v_park);
+    RAISE EXCEPTION 'guest park-ops booking list must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'guest park-ops list want 42501, got % / %', err_state, err_msg;
+      END IF;
+  END;
+
   EXECUTE 'RESET ROLE';
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', owner_jwt, true);
   SELECT count(*) INTO v_n FROM public.bookings WHERE id = v_booking;
   IF v_n IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'park owner must SELECT booking on owned site, got %', v_n;
+  END IF;
+
+  SELECT count(*) INTO v_n
+  FROM public.list_campground_bookings_for_ops(v_park) AS ops
+  WHERE ops.id = v_booking
+    AND ops.guest_email = 'bookings-smoke-guest@example.com'
+    AND ops.guest_full_name = 'Bookings Smoke Guest';
+  IF v_n IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'park owner list must include guest name and email, got %', v_n;
   END IF;
 
   BEGIN
@@ -525,13 +561,40 @@ BEGIN
     RAISE EXCEPTION 'other-park manager must not SELECT booking, got %', v_n;
   END IF;
 
+  BEGIN
+    PERFORM * FROM public.list_campground_bookings_for_ops(v_park);
+    RAISE EXCEPTION 'other-park manager park-ops booking list must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'other-park manager park-ops list want 42501, got % / %', err_state, err_msg;
+      END IF;
+  END;
+
   EXECUTE 'RESET ROLE';
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', admin_jwt, true);
   SELECT count(*) INTO v_n FROM public.bookings WHERE id = v_booking;
-  IF v_n IS DISTINCT FROM 0 THEN
-    RAISE EXCEPTION 'support admin without platform_admin must not SELECT booking, got %', v_n;
+  IF v_n IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'support admin must SELECT park booking, got %', v_n;
   END IF;
+
+  BEGIN
+    PERFORM * FROM public.list_campground_bookings_for_ops(v_park);
+    SELECT count(*) INTO v_n
+    FROM public.list_campground_bookings_for_ops(v_park) AS ops
+    WHERE ops.id = v_booking;
+    IF v_n IS DISTINCT FROM 1 THEN
+      RAISE EXCEPTION 'support admin park-ops list must include booking, got %', v_n;
+    END IF;
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      RAISE EXCEPTION 'support admin park-ops list failed % / %', err_state, err_msg;
+  END;
 
   BEGIN
     DELETE FROM public.bookings WHERE id = v_booking;
@@ -559,6 +622,19 @@ BEGIN
       GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
       IF err_state IS DISTINCT FROM '42501' THEN
         RAISE EXCEPTION 'anon SELECT want 42501, got % / %', err_state, err_msg;
+      END IF;
+  END;
+
+  BEGIN
+    PERFORM * FROM public.list_campground_bookings_for_ops(v_park);
+    RAISE EXCEPTION 'anon park-ops booking list must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'anon park-ops list want 42501, got % / %', err_state, err_msg;
       END IF;
   END;
   RAISE NOTICE 'ok unauthorized guest/manager RLS access blocked';

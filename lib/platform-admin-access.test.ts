@@ -23,6 +23,9 @@ describe("canAccessPlatformAdminPath", () => {
     "11111111-1111-1111-1111-111111111111",
     "22222222-2222-2222-2222-222222222222",
   );
+  const parkBookings = routes.platformAdmin.campgroundBookings(
+    "11111111-1111-1111-1111-111111111111",
+  );
 
   it("allows platform_admin on catalog, campgrounds, and flagged-reviews", () => {
     assert.equal(
@@ -63,6 +66,7 @@ describe("canAccessPlatformAdminPath", () => {
     );
     assert.equal(canAccessPlatformAdminPath(parkView, USER_ROLE_ADMIN), true);
     assert.equal(canAccessPlatformAdminPath(siteAvail, USER_ROLE_ADMIN), true);
+    assert.equal(canAccessPlatformAdminPath(parkBookings, USER_ROLE_ADMIN), true);
     assert.equal(canAccessPlatformAdminPath(create, USER_ROLE_ADMIN), false);
     assert.equal(canAccessPlatformAdminPath(root, USER_ROLE_ADMIN), false);
     assert.equal(canAccessPlatformAdminPath(amenities, USER_ROLE_ADMIN), false);
@@ -76,6 +80,7 @@ describe("canAccessPlatformAdminPath", () => {
     );
     assert.equal(canAccessPlatformAdminPath(parkView, USER_ROLE_OWNER), true);
     assert.equal(canAccessPlatformAdminPath(siteAvail, USER_ROLE_OWNER), true);
+    assert.equal(canAccessPlatformAdminPath(parkBookings, USER_ROLE_OWNER), true);
     assert.equal(canAccessPlatformAdminPath(create, USER_ROLE_OWNER), false);
     assert.equal(canAccessPlatformAdminPath(flagged, USER_ROLE_OWNER), false);
     assert.equal(canAccessPlatformAdminPath(root, USER_ROLE_OWNER), false);
@@ -86,6 +91,7 @@ describe("canAccessPlatformAdminPath", () => {
   it("rejects guest and empty", () => {
     assert.equal(canAccessPlatformAdminPath(flagged, USER_ROLE_USER), false);
     assert.equal(canAccessPlatformAdminPath(campgrounds, USER_ROLE_USER), false);
+    assert.equal(canAccessPlatformAdminPath(parkBookings, USER_ROLE_USER), false);
     assert.equal(canAccessPlatformAdminPath(users, USER_ROLE_USER), false);
     assert.equal(canAccessPlatformAdminPath(flagged, null), false);
     assert.equal(canAccessPlatformAdminPath(root, undefined), false);

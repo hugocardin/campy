@@ -151,5 +151,8 @@ export const routes = {
     /** Park occupancy analytics stub (E3). */
     campgroundOccupancy: (id: string) =>
       `/platformAdmin/campgrounds/${id}/occupancy`,
+    /** Park-ops bookings and arrivals (#196). */
+    campgroundBookings: (id: string) =>
+      `/platformAdmin/campgrounds/${id}/bookings`,
   },
 } as const;

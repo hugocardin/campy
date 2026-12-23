@@ -124,6 +124,7 @@
     "sites": "Sites",
     "availability": "Availability",
     "occupancy": "Occupancy",
+    "bookings": "Bookings",
     "amenities": "Amenities",
     "edit": "Edit",
     "ageBands": "Age bands",
@@ -470,5 +471,88 @@
       "petsNotAllowed": "This site does not allow pets.",
       "overPetCapacity": "This site allows at most {max, plural, one {# pet} other {# pets}}."
     }
+  },
+
+  "AdminCampgroundBookingsPage": {
+    "pageHeader": {
+      "title": "Bookings — {name}",
+      "description": "Arrivals, current stays, holds, and past reservations. Dates use {timeZone} until each park has its own timezone."
+    },
+    "meta": {
+      "title": "Park bookings | Admin | Campy",
+      "description": "Bookings and arrivals for a campground"
+    },
+    "loadError": "Bookings could not be loaded. Try again in a moment.",
+    "loadErrorBack": "Back to park overview",
+    "arrivalsTitle": "Arrivals",
+    "sectionsTitle": "Booking sections",
+    "filterAll": "All bookings",
+    "arrivals": {
+      "today": "Arrivals today",
+      "week": "Arrivals this week"
+    },
+    "arrivalsHint": {
+      "today": "Confirmed stays and live holds checking in today.",
+      "week": "Confirmed stays and live holds checking in this week (Monday–Sunday)."
+    },
+    "sections": {
+      "upcoming": {
+        "title": "Upcoming arrivals",
+        "description": "Confirmed stays that have not started yet."
+      },
+      "staying": {
+        "title": "Currently staying",
+        "description": "Confirmed stays in progress today."
+      },
+      "hold": {
+        "title": "Active pending holds",
+        "description": "Unpaid holds that still occupy a site until the timer ends."
+      },
+      "past": {
+        "title": "Past stays",
+        "description": "Confirmed stays that have already checked out."
+      },
+      "cancelled": {
+        "title": "Cancelled and expired",
+        "description": "Cancelled, refunded, and expired holds."
+      }
+    },
+    "emptyPark": "This park has no bookings yet.",
+    "emptySection": "No bookings in this view.",
+    "siteLabel": "Site",
+    "siteUnavailable": "Site details unavailable",
+    "datesLabel": "Dates",
+    "datesValue": "{checkIn} → {lastNight} (checkout {checkOut})",
+    "datesValueOneNight": "{checkIn} (checkout {checkOut})",
+    "nightsValue": "{count, plural, one {# night} other {# nights}}",
+    "guestLabel": "Guest",
+    "guestNameUnknown": "Name not set",
+    "guestDeleted": "Deleted guest",
+    "partyLabel": "Party",
+    "partyAdultsChildren": "{adults, plural, one {# adult} other {# adults}}, {children, plural, one {# child} other {# children}}",
+    "partyWithAge": "{party} (age {age})",
+    "partyWithAges": "{party} (ages {ages})",
+    "partyGuests": "{count, plural, one {# guest} other {# guests}}",
+    "partyUnknown": "Party not recorded",
+    "petsNone": "No pets",
+    "petsUnknown": "Pets not recorded",
+    "petsCount": "{count, plural, one {# pet} other {# pets}}",
+    "petsWithFee": "{count, plural, one {# pet} other {# pets}} · pet fee {fee}",
+    "statusLabel": "Status",
+    "status": {
+      "pending": "Hold",
+      "confirmed": "Confirmed",
+      "staying": "Staying",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded",
+      "expired": "Expired",
+      "past": "Past"
+    },
+    "amountLabel": "Amount",
+    "amountUnknown": "Amount unavailable",
+    "childFeeAmount": "child fees {amount}",
+    "petFeeAmount": "pet fees {amount}",
+    "createdLabel": "Created",
+    "createdUnknown": "Created time unavailable"
   }
 }
