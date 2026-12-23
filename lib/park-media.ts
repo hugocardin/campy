@@ -249,8 +249,9 @@ export function resolveCampgroundCoverSrc(
 }
 
 /**
- * True when `url` is a park-media public object URL under this park's
- * `{campgroundId}/gallery/` prefix (no query/fragment).
+ * True when `url` is a park-media public object URL for one gallery object
+ * under this park: `{campgroundId}/gallery/{filename}` with a non-empty
+ * filename and no nested path (no query/fragment).
  */
 export function isCampgroundGalleryPhotoUrl(
   url: string | null | undefined,
@@ -260,11 +261,12 @@ export function isCampgroundGalleryPhotoUrl(
   if (!url || !campgroundId) return false;
   const trimmed = url.trim();
   if (!trimmed || /[?#]/.test(trimmed) || trimmed.includes("..")) return false;
-  return parkMediaUrlMatchesPrefix(
-    trimmed,
-    campgroundGalleryPathPrefix(campgroundId),
-    supabaseUrl,
-  );
+  const path = parkMediaObjectPathFromPublicUrl(trimmed, supabaseUrl);
+  if (!path) return false;
+  const prefix = campgroundGalleryPathPrefix(campgroundId);
+  if (!path.startsWith(prefix)) return false;
+  const filename = path.slice(prefix.length);
+  return filename.length > 0 && !filename.includes("/") && !/\s/.test(filename);
 }
 
 /** Filter a sites.photos / campgrounds.photos array down to valid park-media URLs. */

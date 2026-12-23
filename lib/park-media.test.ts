@@ -186,6 +186,30 @@ describe("park-media helpers", () => {
       false,
     );
     assert.equal(isCampgroundGalleryPhotoUrl(good, "", PROJECT), false);
+    assert.equal(
+      isCampgroundGalleryPhotoUrl(
+        `${PROJECT}/storage/v1/object/public/park-media/${cg}/gallery/`,
+        cg,
+        PROJECT,
+      ),
+      false,
+    );
+    assert.equal(
+      isCampgroundGalleryPhotoUrl(
+        parkMediaPublicUrl(`${cg}/gallery/sub/a.jpg`, PROJECT),
+        cg,
+        PROJECT,
+      ),
+      false,
+    );
+    assert.equal(
+      isCampgroundGalleryPhotoUrl(
+        `${PROJECT}/storage/v1/object/public/park-media/${cg}/gallery/%2e%2e`,
+        cg,
+        PROJECT,
+      ),
+      false,
+    );
   });
 
 });

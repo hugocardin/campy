@@ -145,12 +145,15 @@ BEGIN
       END IF;
     END IF;
 
-    -- photos: each entry must be this park's park-media gallery prefix.
+    -- photos: reject nulls. Keep entries already stored (including foreign/seed
+    -- URLs) so park-ops can remove one foreign URL while another remains.
+    -- Newly added entries must be this park's gallery object: one non-empty
+    -- filename, no nested path, no literal or percent-encoded traversal.
     IF NEW.photos IS DISTINCT FROM OLD.photos THEN
       v_gallery_re :=
         '^https?://[^/?#]+/storage/v1/object/public/park-media/'
         || NEW.id::text
-        || '/gallery/[^/?#]+$';
+        || '/gallery/[^/?#%[:space:]]+$';
       FOREACH v_photo IN ARRAY coalesce(NEW.photos, '{}'::text[])
       LOOP
         IF v_photo IS NULL OR btrim(v_photo) = '' THEN
@@ -158,8 +161,14 @@ BEGIN
             USING ERRCODE = '23514',
               DETAIL = 'photos_invalid';
         END IF;
+        IF v_photo = ANY (coalesce(OLD.photos, '{}'::text[])) THEN
+          CONTINUE;
+        END IF;
         v_photo := btrim(v_photo);
-        IF v_photo ~ '\.\.' OR v_photo !~ v_gallery_re THEN
+        IF v_photo ~ '\.\.'
+          OR v_photo ~* '%2e|%2f|%5c'
+          OR v_photo !~ v_gallery_re
+        THEN
           RAISE EXCEPTION 'campgrounds photos must be park-media gallery for this park'
             USING ERRCODE = '23514',
               DETAIL = 'photos_invalid';
@@ -195,7 +204,12 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  IF public.current_user_role_code() IS DISTINCT FROM 'platform_admin' THEN
+  -- Trusted writers (service_role / SQL editor) have a NULL role code.
+  -- `!=` used to treat that NULL as unknown and skip the check; keep that
+  -- path by allowing _campy_is_trusted_profile_writer() explicitly.
+  IF NOT public._campy_is_trusted_profile_writer()
+    AND public.current_user_role_code() IS DISTINCT FROM 'platform_admin'
+  THEN
     IF NEW.owner_id IS DISTINCT FROM OLD.owner_id
       OR NEW.commission_type_id IS DISTINCT FROM OLD.commission_type_id
       OR NEW.commission_value IS DISTINCT FROM OLD.commission_value
@@ -210,7 +224,8 @@ $$;
 
 COMMENT ON FUNCTION public.restrict_campground_updates() IS
   'BEFORE UPDATE: non-platform_admin cannot change owner_id, commission, or '
-  'active. search_path pinned so park-media RPCs with search_path = '''' work.';
+  'active. Trusted writers (service_role / SQL editor) may still change those '
+  'fields. search_path pinned so park-media RPCs with search_path = '''' work.';
 
 -- ---------------------------------------------------------------------------
 -- Atomic append / remove (sites.photos pattern)
@@ -236,22 +251,31 @@ BEGIN
 
   v_url := btrim(p_photo_url);
   IF v_url ~ '\.\.'
+    OR v_url ~* '%2e|%2f|%5c'
     OR v_url !~ (
       '^https?://[^/?#]+/storage/v1/object/public/park-media/'
       || p_campground_id::text
-      || '/gallery/[^/?#]+$'
+      || '/gallery/[^/?#%[:space:]]+$'
     )
   THEN
     RAISE EXCEPTION 'park_media_campground_photo_invalid'
       USING ERRCODE = '23514';
   END IF;
 
+  -- Idempotent: a URL already stored is left in place and does not consume
+  -- another cap slot, including when the gallery is already at the cap.
   UPDATE public.campgrounds AS c
   SET
-    photos = coalesce(c.photos, '{}'::text[]) || ARRAY[v_url],
+    photos = CASE
+      WHEN v_url = ANY (coalesce(c.photos, '{}'::text[])) THEN c.photos
+      ELSE coalesce(c.photos, '{}'::text[]) || ARRAY[v_url]
+    END,
     updated_at = now()
   WHERE c.id = p_campground_id
-    AND cardinality(coalesce(c.photos, '{}'::text[])) < c_max
+    AND (
+      v_url = ANY (coalesce(c.photos, '{}'::text[]))
+      OR cardinality(coalesce(c.photos, '{}'::text[])) < c_max
+    )
   RETURNING c.photos INTO v_photos;
 
   IF NOT FOUND THEN
@@ -272,7 +296,8 @@ $$;
 
 COMMENT ON FUNCTION public.append_campground_photo(uuid, text) IS
   'Atomically append one park-media gallery URL to campgrounds.photos when '
-  'under the fixed 12-photo cap (park-ops RLS).';
+  'under the fixed 12-photo cap (park-ops RLS). Re-appending a URL already '
+  'stored returns the current array and does not consume another slot.';
 
 REVOKE ALL ON FUNCTION public.append_campground_photo(uuid, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.append_campground_photo(uuid, text) FROM anon;

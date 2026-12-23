@@ -37,9 +37,11 @@ describe("campground gallery SQL (issue 163 slice 1)", () => {
 
   it("validates park-scoped gallery URLs for non-platform updates", () => {
     assert.match(sql, /DETAIL = 'photos_invalid'/);
-    assert.match(sql, /\/gallery\/\[\^\/\?#\]\+\$/);
+    assert.match(sql, /\/gallery\/\[\^\/\?#%\[:space:\]\]\+\$/);
     assert.match(sql, /NEW\.photos IS DISTINCT FROM OLD\.photos/);
     assert.match(sql, /NOT \(v_trusted OR v_platform\)/);
+    assert.match(sql, /v_photo = ANY \(coalesce\(OLD\.photos, '\{\}'::text\[\]\)\)/);
+    assert.match(sql, /%2e\|%2f\|%5c/);
   });
 
   it("adds atomic append/remove RPCs with a cap marker", () => {
@@ -47,6 +49,11 @@ describe("campground gallery SQL (issue 163 slice 1)", () => {
     assert.match(sql, /CREATE OR REPLACE FUNCTION public\.remove_campground_photo/);
     assert.match(sql, /park_media_campground_photos_at_cap/);
     assert.match(sql, /restrict_campground_updates/);
+    assert.match(
+      sql,
+      /NOT public\._campy_is_trusted_profile_writer\(\)/,
+    );
+    assert.match(sql, /v_url = ANY \(coalesce\(c\.photos, '\{\}'::text\[\]\)\)/);
     assert.match(sql, /park_media_campground_photo_invalid/);
     assert.match(
       sql,
@@ -71,5 +78,11 @@ describe("campground gallery SQL (issue 163 slice 1)", () => {
     assert.match(fixture, /park_media_campground_photos_at_cap/);
     assert.match(fixture, /park_media_referenced_url_paths/);
     assert.match(fixture, /campgrounds\.photos/);
+    assert.match(fixture, /SESSION AUTHORIZATION authenticated/);
+    assert.match(fixture, /photos_invalid/);
+    assert.match(fixture, /gallery-foreign-a/);
+    assert.match(fixture, /SET active = NOT v_active/);
+    assert.match(fixture, /%2e%2e/);
+    assert.match(fixture, /duplicated an already stored URL/);
   });
 });
