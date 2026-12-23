@@ -8,7 +8,7 @@
  *
  * Supabase CAPTCHA applies to sign-up, password sign-in, and password reset
  * together. Password auth therefore sends a Turnstile token. OAuth stays
- * token-free. Campy has no password-reset request form today.
+ * token-free.
  *
  * Site key is public (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`). The matching secret
  * lives in Supabase Auth Attack Protection.
@@ -67,11 +67,47 @@ export function parseCaptchaToken(raw: unknown): string | null {
 }
 
 /**
- * Password sign-in and sign-up both send a Turnstile token. OAuth does not.
- * Password reset would too, but Campy has no reset form.
+ * Password sign-in, sign-up, reset request, and new-password submit send a
+ * Turnstile token. OAuth does not.
  */
 export function authModeRequiresCaptcha(mode: string): boolean {
-  return mode === "signup" || mode === "signin";
+  return (
+    mode === "signup" ||
+    mode === "signin" ||
+    mode === "reset" ||
+    mode === "update-password"
+  );
+}
+
+export type ResetPasswordAuthOptions = {
+  captchaToken: string;
+  redirectTo?: string;
+};
+
+export function buildResetPasswordAuthOptions(input: {
+  captchaToken: string;
+  redirectTo?: string | null;
+}): ResetPasswordAuthOptions {
+  return {
+    captchaToken: input.captchaToken,
+    ...(input.redirectTo ? { redirectTo: input.redirectTo } : {}),
+  };
+}
+
+export type UpdatePasswordAuthBody = {
+  password: string;
+  gotrue_meta_security: { captcha_token: string };
+};
+
+/** PUT `/auth/v1/user` body: password plus the unused Turnstile token for GoTrue. */
+export function buildUpdatePasswordAuthBody(input: {
+  password: string;
+  captchaToken: string;
+}): UpdatePasswordAuthBody {
+  return {
+    password: input.password,
+    gotrue_meta_security: { captcha_token: input.captchaToken },
+  };
 }
 
 export function buildSignUpAuthOptions(input: {

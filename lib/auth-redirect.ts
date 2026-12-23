@@ -45,15 +45,17 @@ export type BuildSignUpEmailRedirectToInput = {
   siteUrlCandidates?: Array<string | null | undefined>;
   /**
    * When `oauth`, the callback uses OAuth failure copy instead of email-confirm
-   * copy. Omitted for email confirmation links.
+   * copy. When `recovery`, a successful session lands on the new-password page.
+   * Omitted for email confirmation links.
    */
-  flow?: "oauth";
+  flow?: "oauth" | "recovery";
 };
 
 /**
  * Absolute URL for `/auth/callback` with sanitized `redirect` + `locale`.
  *
- * Used by sign-up `emailRedirectTo` (D6.1) and OAuth `redirectTo` (B7).
+ * Used by sign-up `emailRedirectTo` (D6.1), OAuth `redirectTo` (B7), and
+ * password-reset `redirectTo`.
  *
  * Returns `null` when no usable origin can be resolved (malformed env) so
  * callers can omit the URL instead of throwing during sign-up / OAuth start.
@@ -80,8 +82,8 @@ export function buildAuthCallbackRedirectTo(
     const url = new URL(`${origin}${routes.authCallback()}`);
     url.searchParams.set("redirect", safe);
     url.searchParams.set("locale", input.locale);
-    if (input.flow === "oauth") {
-      url.searchParams.set("flow", "oauth");
+    if (input.flow === "oauth" || input.flow === "recovery") {
+      url.searchParams.set("flow", input.flow);
     }
     return url.toString();
   } catch {

@@ -2,14 +2,19 @@ import { resolveAuthCallbackRedirectOrigin } from "@/lib/auth-callback-origin";
 import {
   authCallbackFailureReason,
   buildAuthCallbackFallbackHref,
+  buildForgotPasswordFallbackHref,
   buildLocalizedAuthTarget,
+  buildLocalizedResetPasswordTarget,
+  isRecoveryCallbackFlow,
   parseEmailConfirmOtpType,
+  parseRecoveryOtpType,
   resolveAuthCallbackLocale,
 } from "@/lib/auth-callback";
 import {
   AUTH_REASON_ACCOUNT_DELETED,
   AUTH_REASON_EMAIL_CONFIRM_FAILED,
   AUTH_REASON_OAUTH_FAILED,
+  AUTH_REASON_RESET_LINK_EXPIRED,
 } from "@/lib/auth-reason";
 import {
   signedInProfileLiveStatus,
@@ -32,25 +37,31 @@ function redirectWithLocale(url: string | URL, locale: string) {
 }
 
 /**
- * Email-confirm / OAuth PKCE landing (D6.1 / B7).
+ * Email-confirm / OAuth PKCE / password-recovery landing (D6.1 / B7).
  *
  * Handles:
- * - `?code=` → `exchangeCodeForSession` (ConfirmationURL, OAuth, emailRedirectTo)
+ * - `?code=` → `exchangeCodeForSession` (ConfirmationURL, OAuth, emailRedirectTo, recovery)
  * - `?token_hash=&type=email|signup` → `verifyOtp` (SSR cross-device; see README)
+ * - `?token_hash=&type=recovery` → `verifyOtp` then the new-password page
  *
- * On failure, redirects to `/auth` with an allow-listed `reason` and preserves
- * the sanitized `redirect` criteria. Soft-deleted profiles are signed out.
+ * On failure, redirects to `/auth` or `/auth/forgot-password` with an
+ * allow-listed `reason` and preserves the sanitized `redirect` criteria.
+ * Soft-deleted profiles are signed out.
  */
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
   const tokenHash = requestUrl.searchParams.get("token_hash");
-  const otpType = parseEmailConfirmOtpType(requestUrl.searchParams.get("type"));
+  const otpTypeRaw = requestUrl.searchParams.get("type");
+  const confirmOtpType = parseEmailConfirmOtpType(otpTypeRaw);
+  const recoveryOtpType = parseRecoveryOtpType(otpTypeRaw);
   const redirectCandidate = requestUrl.searchParams.get("redirect");
   const goTrueErrorCode = requestUrl.searchParams.get("error_code");
   const goTrueError = requestUrl.searchParams.get("error");
   const flow = requestUrl.searchParams.get("flow");
   const flowId = requestUrl.searchParams.get("sb_flow_id");
+  const recoveryFlow =
+    isRecoveryCallbackFlow(flow) || recoveryOtpType === "recovery";
 
   const locale = resolveAuthCallbackLocale({
     queryLocale: requestUrl.searchParams.get("locale"),
@@ -62,35 +73,51 @@ export async function GET(request: NextRequest) {
     forwardedHost: request.headers.get("x-forwarded-host"),
     requestOrigin: requestUrl.origin,
   });
-  const successPath = buildLocalizedAuthTarget(locale, redirectCandidate);
+  const successPath = recoveryFlow
+    ? buildLocalizedResetPasswordTarget(locale, redirectCandidate)
+    : buildLocalizedAuthTarget(locale, redirectCandidate);
 
   const supabase = await createClient();
+
+  function failureHref(reason: Parameters<typeof buildAuthCallbackFallbackHref>[0]["reason"]) {
+    if (recoveryFlow) {
+      return buildForgotPasswordFallbackHref({
+        origin,
+        locale,
+        redirectCandidate,
+        reason:
+          reason === AUTH_REASON_ACCOUNT_DELETED
+            ? AUTH_REASON_ACCOUNT_DELETED
+            : AUTH_REASON_RESET_LINK_EXPIRED,
+      });
+    }
+    return buildAuthCallbackFallbackHref({
+      origin,
+      locale,
+      redirectCandidate,
+      reason,
+    });
+  }
 
   async function finishAuthenticatedSession() {
     const liveStatus = await signedInProfileLiveStatus(supabase);
     if (liveStatus === "deleted") {
       await signOutSoftDeletedSession(supabase);
       return redirectWithLocale(
-        buildAuthCallbackFallbackHref({
-          origin,
-          locale,
-          redirectCandidate,
-          reason: AUTH_REASON_ACCOUNT_DELETED,
-        }),
+        failureHref(AUTH_REASON_ACCOUNT_DELETED),
         locale,
       );
     }
     if (liveStatus === "error") {
       await signOutSoftDeletedSession(supabase);
       return redirectWithLocale(
-        buildAuthCallbackFallbackHref({
-          origin,
-          locale,
-          redirectCandidate,
-          reason: isOAuthCallbackFlow(flow)
-            ? AUTH_REASON_OAUTH_FAILED
-            : AUTH_REASON_EMAIL_CONFIRM_FAILED,
-        }),
+        failureHref(
+          recoveryFlow
+            ? AUTH_REASON_RESET_LINK_EXPIRED
+            : isOAuthCallbackFlow(flow)
+              ? AUTH_REASON_OAUTH_FAILED
+              : AUTH_REASON_EMAIL_CONFIRM_FAILED,
+        ),
         locale,
       );
     }
@@ -100,9 +127,24 @@ export async function GET(request: NextRequest) {
   let sessionErrorCode: string | null = null;
   let sessionError: string | null = null;
 
-  if (tokenHash && otpType) {
+  if (tokenHash && recoveryOtpType) {
     const { error } = await supabase.auth.verifyOtp({
-      type: otpType,
+      type: recoveryOtpType,
+      token_hash: tokenHash,
+    });
+    if (!error) {
+      return finishAuthenticatedSession();
+    }
+    sessionErrorCode = error.code ?? null;
+    sessionError = error.message ?? null;
+    console.error("[auth/callback] recovery verifyOtp failed", {
+      message: error.message,
+      status: error.status,
+      code: error.code,
+    });
+  } else if (tokenHash && confirmOtpType) {
+    const { error } = await supabase.auth.verifyOtp({
+      type: confirmOtpType,
       token_hash: tokenHash,
     });
     if (!error) {
@@ -115,9 +157,9 @@ export async function GET(request: NextRequest) {
       status: error.status,
       code: error.code,
     });
-  } else if (tokenHash && !otpType) {
+  } else if (tokenHash && !confirmOtpType && !recoveryOtpType) {
     console.error("[auth/callback] rejected token_hash OTP type", {
-      type: requestUrl.searchParams.get("type"),
+      type: otpTypeRaw,
     });
   } else if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(
@@ -147,15 +189,7 @@ export async function GET(request: NextRequest) {
   const reason = authCallbackFailureReason({
     errorCode: goTrueErrorCode ?? sessionErrorCode,
     error: goTrueError ?? sessionError,
-    flow,
+    flow: recoveryFlow ? "recovery" : flow,
   });
-  return redirectWithLocale(
-    buildAuthCallbackFallbackHref({
-      origin,
-      locale,
-      redirectCandidate,
-      reason,
-    }),
-    locale,
-  );
+  return redirectWithLocale(failureHref(reason), locale);
 }

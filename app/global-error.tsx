@@ -1,0 +1,107 @@
+"use client";
+
+import { useEffect } from "react";
+
+const COPY = {
+  en: {
+    title: "Something went wrong",
+    description: "Campy hit an unexpected error. Try again, or go back to search.",
+    retry: "Try again",
+    home: "Back to search",
+  },
+  fr: {
+    title: "Une erreur s'est produite",
+    description:
+      "Campy a rencontré une erreur inattendue. Réessayez, ou revenez à la recherche.",
+    retry: "Réessayer",
+    home: "Retour à la recherche",
+  },
+} as const;
+
+function readLocale(): "en" | "fr" {
+  if (typeof document === "undefined") return "en";
+  const lang = document.documentElement.lang?.toLowerCase() ?? "";
+  if (lang.startsWith("fr")) return "fr";
+  const cookie = document.cookie
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("NEXT_LOCALE="));
+  if (cookie?.slice("NEXT_LOCALE=".length) === "fr") return "fr";
+  if (typeof navigator !== "undefined" && navigator.language.startsWith("fr")) {
+    return "fr";
+  }
+  return "en";
+}
+
+export default function GlobalError({
+  error,
+  reset,
+}: {
+  error: Error & { digest?: string };
+  reset: () => void;
+}) {
+  const locale = readLocale();
+  const t = COPY[locale];
+
+  useEffect(() => {
+    console.error(error);
+  }, [error]);
+
+  return (
+    <html lang={locale}>
+      <body
+        style={{
+          margin: 0,
+          minHeight: "100vh",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontFamily: "system-ui, sans-serif",
+          background: "#f7f4ee",
+          color: "#1c1917",
+          padding: "1.5rem",
+        }}
+      >
+        <div style={{ maxWidth: "28rem", textAlign: "center" }}>
+          <h1 style={{ fontSize: "1.875rem", marginBottom: "1rem" }}>{t.title}</h1>
+          <p style={{ marginBottom: "1.5rem", lineHeight: 1.5 }}>{t.description}</p>
+          <div
+            style={{
+              display: "flex",
+              gap: "0.75rem",
+              justifyContent: "center",
+              flexWrap: "wrap",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => reset()}
+              style={{
+                border: 0,
+                borderRadius: "0.5rem",
+                padding: "0.6rem 1rem",
+                background: "#3f6212",
+                color: "white",
+                cursor: "pointer",
+              }}
+            >
+              {t.retry}
+            </button>
+            <a
+              href={locale === "fr" ? "/fr" : "/"}
+              style={{
+                borderRadius: "0.5rem",
+                padding: "0.6rem 1rem",
+                border: "1px solid #d6d3d1",
+                color: "inherit",
+                textDecoration: "none",
+              }}
+            >
+              {t.home}
+            </a>
+          </div>
+        </div>
+      </body>
+    </html>
+  );
+}

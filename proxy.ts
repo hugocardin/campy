@@ -21,6 +21,31 @@ function isPublicCampgroundDetailPath(pathnameWithoutLocale: string): boolean {
   return !rest.includes("/") && isUuid(rest);
 }
 
+function isProtectedAppPath(pathnameWithoutLocale: string): boolean {
+  if (
+    pathnameWithoutLocale === routes.profile() ||
+    pathnameWithoutLocale.startsWith(`${routes.profile()}/`)
+  ) {
+    return true;
+  }
+
+  if (
+    pathnameWithoutLocale === routes.platformAdmin.root() ||
+    pathnameWithoutLocale.startsWith(`${routes.platformAdmin.root()}/`)
+  ) {
+    return true;
+  }
+
+  const campPrefix = `${routes.campgrounds()}/`;
+  if (pathnameWithoutLocale.startsWith(campPrefix)) {
+    const rest = pathnameWithoutLocale.slice(campPrefix.length);
+    // Checkout and other nested site routes stay behind sign-in.
+    if (rest.includes("/")) return true;
+  }
+
+  return false;
+}
+
 function isPublicPath(pathnameWithoutLocale: string): boolean {
   if (pathnameWithoutLocale === routes.home()) return true;
 
@@ -31,7 +56,10 @@ function isPublicPath(pathnameWithoutLocale: string): boolean {
     return true;
   }
 
-  return isPublicCampgroundDetailPath(pathnameWithoutLocale);
+  if (isPublicCampgroundDetailPath(pathnameWithoutLocale)) return true;
+
+  // Unknown URLs should show the styled not-found page, not bounce to sign-in.
+  return !isProtectedAppPath(pathnameWithoutLocale);
 }
 
 export default async function middleware(request: NextRequest) {

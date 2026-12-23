@@ -97,30 +97,29 @@ and starting OAuth returns a provider error.
 
 ## CAPTCHA on password auth (B8 Cloudflare Turnstile)
 
-Password sign-up and sign-in show a Cloudflare Turnstile widget and pass the
-unused token to Supabase Auth as `options.captchaToken`. Google / Facebook
-OAuth does **not** render the widget and does **not** send a token. The app
-does **not** call Cloudflare `siteverify`; GoTrue is the sole verifier so the
-single-use token is not consumed twice.
+Password sign-up, sign-in, password-reset request, and new-password submit show
+a Cloudflare Turnstile widget and pass the unused token to Supabase Auth.
+Sign-up and sign-in send `options.captchaToken`. Reset request sends
+`captchaToken` on `resetPasswordForEmail`. New-password submit sends
+`gotrue_meta_security.captcha_token` with `PUT /auth/v1/user`. Google /
+Facebook OAuth does **not** render the widget and does **not** send a token.
+The app does **not** call Cloudflare `siteverify`; GoTrue is the sole verifier
+so the single-use token is not consumed twice.
 
-Missing site key or token blocks password sign-up and sign-in with a localized
+Missing site key or token blocks those password forms with a localized
 `en` / `fr` error. When Supabase Auth CAPTCHA is enabled, a failed token is
 rejected by GoTrue and mapped to the same localized failure. The sanitized
 post-auth `redirect` is unchanged.
 
 Sign-in uses Turnstile `appearance: "interaction-only"` so existing users stay
-low-friction unless Cloudflare asks for a challenge. Sign-up keeps the visible
-managed widget.
-
-Campy has **no password-reset request form**. Supabase CAPTCHA also applies to
-password reset; if a reset form is added later it must send a Turnstile token
-the same way, or reset will fail after Attack Protection is enabled.
+low-friction unless Cloudflare asks for a challenge. Sign-up, forgot-password,
+and reset-password keep the visible managed widget.
 
 **App env (required for password auth; never commit real secrets):**
 
 | Name | Where | Notes |
 | --- | --- | --- |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | App host (public) | Widget site key. Unset → password sign-up and sign-in fail closed with a clear error; the challenge is not skipped. |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | App host (public) | Widget site key. Unset → password sign-up, sign-in, and reset fail closed with a clear error; the challenge is not skipped. |
 
 The Turnstile **secret** is stored in Supabase Auth, not on the app host.
 
@@ -142,9 +141,9 @@ Attack Protection is enabled for local testing. See
 1. [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile): create a widget. Copy the site key into `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. Allow the production hostname and, for local real keys, `localhost`.
 2. [Authentication → Attack Protection](https://supabase.com/dashboard/project/_/auth/protection) (Bot and Abuse Protection): choose Cloudflare Turnstile, paste the widget secret, and **enable** CAPTCHA protection. Until that toggle is on, GoTrue ignores `captchaToken` and a direct `POST /auth/v1/signup` is not CAPTCHA-gated. Campy password forms still require a widget token.
 
-Until `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is set, password sign-up and sign-in
-show the not-configured error and those requests are refused. OAuth is
-unchanged.
+Until `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is set, password sign-up, sign-in, and
+password reset show the not-configured error and those requests are refused.
+OAuth is unchanged.
 
 **Optional cross-device (token hash):** keep the default ConfirmationURL (PKCE)
 unless you need phone/other-browser confirm. If you switch the Confirm signup
@@ -161,7 +160,9 @@ string (`…/auth/callback?redirect=…&locale=…`). Then:
 Do **not** append `&token_hash=…` when RedirectTo may be bare Site URL (allow-list
 miss or omitted `emailRedirectTo`) — that yields `https://host&token_hash=…` and
 breaks every confirmation. Prefer `type=email` over deprecated `signup`. The
-callback rejects other OTP types (`recovery`, `magiclink`, …).
+callback accepts `recovery` for password reset and still rejects `magiclink`
+and other unused OTP types. Recovery links land on `/auth/reset-password` with
+the sanitized `redirect` preserved.
 
 ## Layout
 

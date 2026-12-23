@@ -102,6 +102,22 @@ describe("routes.auth", () => {
   });
 });
 
+describe("routes.authForgotPassword", () => {
+  it("keeps the sanitized post-auth redirect on the reset request page", () => {
+    assert.equal(routes.authForgotPassword(), "/auth/forgot-password");
+    assert.equal(
+      routes.authForgotPassword({ redirect: "/profile/bookings" }),
+      `/auth/forgot-password?redirect=${encodeURIComponent("/profile/bookings")}`,
+    );
+  });
+});
+
+describe("routes.authResetPassword", () => {
+  it("is the new-password page after the recovery callback", () => {
+    assert.equal(routes.authResetPassword(), "/auth/reset-password");
+  });
+});
+
 describe("routes.authCallback", () => {
   it("is a stable non-localized path for Supabase emailRedirectTo", () => {
     assert.equal(routes.authCallback(), "/auth/callback");

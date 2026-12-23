@@ -54,5 +54,7 @@
   "AUTH_ACCOUNT_DELETED": "This account has been deleted.",
   "AUTH_CAPTCHA_REQUIRED": "Complete the CAPTCHA challenge before continuing.",
   "AUTH_CAPTCHA_FAILED": "CAPTCHA verification failed. Try the challenge again.",
-  "AUTH_CAPTCHA_NOT_CONFIGURED": "Email and password sign-in and sign-up are unavailable because CAPTCHA is not configured. Try again later."
+  "AUTH_CAPTCHA_NOT_CONFIGURED": "Email and password sign-in, sign-up, and password reset are unavailable because CAPTCHA is not configured. Try again later.",
+  "AUTH_PASSWORD_MISMATCH": "The passwords do not match.",
+  "AUTH_RESET_SESSION_REQUIRED": "Open the password reset link from your email before choosing a new password."
 }

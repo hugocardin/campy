@@ -155,6 +155,20 @@ describe("buildAuthCallbackRedirectTo", () => {
     assert.equal(parsed.searchParams.get("locale"), "fr");
     assert.equal(parsed.searchParams.get("flow"), "oauth");
   });
+
+  it("adds flow=recovery for password-reset return URLs", () => {
+    const recoveryRedirect = buildAuthCallbackRedirectTo({
+      safeRedirect: toSafeInternalHref("/profile/bookings"),
+      locale: "en",
+      flow: "recovery",
+      siteUrlCandidates: ["https://campy.example"],
+    });
+    assert.ok(recoveryRedirect);
+    const parsed = new URL(recoveryRedirect!);
+    assert.equal(parsed.pathname, routes.authCallback());
+    assert.equal(parsed.searchParams.get("redirect"), routes.profileBookings());
+    assert.equal(parsed.searchParams.get("flow"), "recovery");
+  });
 });
 
 describe("buildSignUpEmailRedirectTo unusable origin", () => {
