@@ -1,8 +1,27 @@
 "use server";
 
 import { redirect } from "@/i18n/navigation";
-import { buildSignUpEmailRedirectTo } from "@/lib/auth-redirect";
-import { ActionResult, resultError, resultSuccess } from "@/lib/errors";
+import {
+  signedInProfileLiveStatus,
+  signOutSoftDeletedSession,
+} from "@/lib/auth-live-session";
+import {
+  classifyOAuthProviderAvailability,
+  isSafeOAuthAuthorizeUrl,
+  parseOAuthProvider,
+  type OAuthProvider,
+} from "@/lib/auth-oauth";
+import {
+  buildAuthCallbackRedirectTo,
+  buildSignUpEmailRedirectTo,
+} from "@/lib/auth-redirect";
+import {
+  ActionResult,
+  AuthErrorCode,
+  DbErrorCode,
+  resultError,
+  resultSuccess,
+} from "@/lib/errors";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
 import { toSafeInternalHref } from "@/lib/safe-internal-href";
@@ -24,6 +43,52 @@ async function finishAuthenticatedRedirect(redirectTo: string): Promise<never> {
   });
 }
 
+async function refuseSoftDeletedSession(): Promise<ActionResult<void>> {
+  const supabase = await createClient();
+  const liveStatus = await signedInProfileLiveStatus(supabase);
+  if (liveStatus === "live") {
+    return resultSuccess();
+  }
+  await signOutSoftDeletedSession(supabase);
+  if (liveStatus === "deleted") {
+    return resultError(DbErrorCode.DB_ACCOUNT_DELETED);
+  }
+  return resultError(AuthErrorCode.AUTH_NETWORK_ERROR);
+}
+
+async function readOAuthProviderAvailability(
+  provider: OAuthProvider,
+): Promise<ReturnType<typeof classifyOAuthProviderAvailability>> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
+  if (!supabaseUrl || !anonKey) return "error";
+
+  try {
+    const settingsUrl = new URL("/auth/v1/settings", supabaseUrl);
+    const response = await fetch(settingsUrl, {
+      method: "GET",
+      headers: { apikey: anonKey },
+      cache: "no-store",
+    });
+    let external: Record<string, unknown> | null = null;
+    if (response.ok) {
+      const body = (await response.json()) as { external?: Record<string, unknown> };
+      external = body.external ?? null;
+    }
+    return classifyOAuthProviderAvailability({
+      ok: response.ok,
+      external,
+      provider,
+    });
+  } catch (err) {
+    console.error("[oauthSignInAction] settings lookup failed", {
+      provider,
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return "error";
+  }
+}
+
 export async function authAction(
   mode: AuthMode,
   email: string,
@@ -41,6 +106,11 @@ export async function authAction(
 
     if (!result.success) {
       return result;
+    }
+
+    const live = await refuseSoftDeletedSession();
+    if (!live.success) {
+      return live;
     }
 
     return finishAuthenticatedRedirect(safeRedirect);
@@ -76,11 +146,73 @@ export async function authAction(
 
   // Email confirmation disabled → immediate session; treat like sign-in.
   if (data.session) {
+    const live = await refuseSoftDeletedSession();
+    if (!live.success) {
+      return live;
+    }
     return finishAuthenticatedRedirect(safeRedirect);
   }
 
   // Confirmation required → stay on the form and show "check your email".
   return resultSuccess();
+}
+
+/**
+ * Start Google or Facebook OAuth (B7). PKCE verifier cookies are set on this
+ * response; the provider then returns to `/auth/callback` with the sanitized
+ * post-auth redirect. First-time users get a profile via `handle_new_user`.
+ */
+export async function oauthSignInAction(
+  providerRaw: string,
+  redirectTo: string = routes.profile(),
+): Promise<ActionResult<{ url: string }>> {
+  const provider = parseOAuthProvider(providerRaw);
+  if (!provider) {
+    return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
+  }
+
+  const supabase = await createClient();
+  const safeRedirect = toSafeInternalHref(redirectTo);
+  const locale = await getLocale();
+  const oauthRedirectTo = buildAuthCallbackRedirectTo({
+    safeRedirect,
+    locale,
+    flow: "oauth",
+  });
+
+  if (!oauthRedirectTo) {
+    console.error(
+      "[oauthSignInAction] OAuth redirectTo omitted — no usable NEXT_PUBLIC_SITE_URL",
+    );
+    return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
+  }
+
+  const availability = await readOAuthProviderAvailability(provider);
+  if (availability === "error") {
+    return resultError(AuthErrorCode.AUTH_NETWORK_ERROR);
+  }
+  if (availability === "disabled") {
+    console.error("[oauthSignInAction] provider is not enabled", { provider });
+    return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
+  }
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: {
+      redirectTo: oauthRedirectTo,
+      skipBrowserRedirect: true,
+    },
+  });
+
+  if (error) {
+    return resultError(mapAuthError(error));
+  }
+
+  if (!isSafeOAuthAuthorizeUrl(data.url)) {
+    return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
+  }
+
+  return resultSuccess({ url: data.url });
 }
 
 export async function signOutAction(): Promise<void> {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   authRedirectTarget,
+  buildAuthCallbackRedirectTo,
   buildSignInHref,
   buildSignUpEmailRedirectTo,
 } from "./auth-redirect";
@@ -127,6 +128,36 @@ describe("buildSignUpEmailRedirectTo", () => {
     assert.equal(parsed.searchParams.get("redirect"), routes.profile());
   });
 
+  it("keeps /profile/bookings as the post-auth redirect", () => {
+    const emailRedirect = buildSignUpEmailRedirectTo({
+      safeRedirect: toSafeInternalHref(routes.profileBookings()),
+      locale: "en",
+      siteUrlCandidates: ["https://campy.example"],
+    });
+    assert.ok(emailRedirect);
+    const parsed = new URL(emailRedirect!);
+    assert.equal(parsed.searchParams.get("redirect"), routes.profileBookings());
+  });
+});
+
+describe("buildAuthCallbackRedirectTo", () => {
+  it("adds flow=oauth for Google/Facebook return URLs", () => {
+    const oauthRedirect = buildAuthCallbackRedirectTo({
+      safeRedirect: toSafeInternalHref("/fr/profile/bookings"),
+      locale: "fr",
+      flow: "oauth",
+      siteUrlCandidates: ["https://campy.example"],
+    });
+    assert.ok(oauthRedirect);
+    const parsed = new URL(oauthRedirect!);
+    assert.equal(parsed.pathname, routes.authCallback());
+    assert.equal(parsed.searchParams.get("redirect"), routes.profileBookings());
+    assert.equal(parsed.searchParams.get("locale"), "fr");
+    assert.equal(parsed.searchParams.get("flow"), "oauth");
+  });
+});
+
+describe("buildSignUpEmailRedirectTo unusable origin", () => {
   it("never throws on unusable candidates", () => {
     assert.doesNotThrow(() => {
       buildSignUpEmailRedirectTo({

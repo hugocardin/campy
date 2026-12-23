@@ -43,26 +43,30 @@ export type BuildSignUpEmailRedirectToInput = {
   locale: string;
   /** Optional origin overrides for tests (then `NEXT_PUBLIC_SITE_URL`). */
   siteUrlCandidates?: Array<string | null | undefined>;
+  /**
+   * When `oauth`, the callback uses OAuth failure copy instead of email-confirm
+   * copy. Omitted for email confirmation links.
+   */
+  flow?: "oauth";
 };
 
 /**
- * Absolute URL for `signUp` `options.emailRedirectTo` (D6.1).
+ * Absolute URL for `/auth/callback` with sanitized `redirect` + `locale`.
  *
- * Points at the non-localized auth callback with sanitized `redirect` + `locale`
- * so email confirmation can return guests to their book/search criteria.
+ * Used by sign-up `emailRedirectTo` (D6.1) and OAuth `redirectTo` (B7).
  *
  * Returns `null` when no usable origin can be resolved (malformed env) so
- * callers can omit `emailRedirectTo` instead of throwing during sign-up.
+ * callers can omit the URL instead of throwing during sign-up / OAuth start.
  *
  * Origin is `NEXT_PUBLIC_SITE_URL` only (optional `siteUrlCandidates` for
  * tests). No localhost constant fallback and no request `Origin`/`Host` —
- * those are not trusted for confirmation emails.
+ * those are not trusted for confirmation emails or OAuth return URLs.
  *
  * Must be allow-listed under Supabase Dashboard → Authentication → URL
  * Configuration → Redirect URLs (e.g. `https://your.domain/auth/callback**`).
  * Site URL alone is not enough when confirmation is on.
  */
-export function buildSignUpEmailRedirectTo(
+export function buildAuthCallbackRedirectTo(
   input: BuildSignUpEmailRedirectToInput,
 ): string | null {
   const origin = resolvePublicOrigin([
@@ -76,8 +80,23 @@ export function buildSignUpEmailRedirectTo(
     const url = new URL(`${origin}${routes.authCallback()}`);
     url.searchParams.set("redirect", safe);
     url.searchParams.set("locale", input.locale);
+    if (input.flow === "oauth") {
+      url.searchParams.set("flow", "oauth");
+    }
     return url.toString();
   } catch {
     return null;
   }
+}
+
+/**
+ * Absolute URL for `signUp` `options.emailRedirectTo` (D6.1).
+ *
+ * Points at the non-localized auth callback with sanitized `redirect` + `locale`
+ * so email confirmation can return guests to their book/search criteria.
+ */
+export function buildSignUpEmailRedirectTo(
+  input: BuildSignUpEmailRedirectToInput,
+): string | null {
+  return buildAuthCallbackRedirectTo(input);
 }

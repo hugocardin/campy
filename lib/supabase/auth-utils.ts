@@ -32,6 +32,14 @@ export function mapAuthError(error: AuthError): AuthErrorCodeType {
     return AuthErrorCode.AUTH_TOO_MANY_REQUESTS;
   }
 
+  if (
+    code === "user_banned" ||
+    message.includes("banned") ||
+    message.includes("user is banned")
+  ) {
+    return AuthErrorCode.AUTH_ACCOUNT_DELETED;
+  }
+
   if (message.includes("email")) {
     return AuthErrorCode.AUTH_INVALID_EMAIL;
   }

@@ -4,6 +4,7 @@ import { AUTH_REASON_ACCOUNT_DELETED } from "@/lib/bookings/account-deleted-resu
 import {
   AUTH_REASON_EMAIL_CONFIRM_FAILED,
   AUTH_REASON_EMAIL_LINK_EXPIRED,
+  AUTH_REASON_OAUTH_FAILED,
   parseAuthReason,
 } from "./auth-reason";
 
@@ -20,6 +21,7 @@ describe("parseAuthReason", () => {
       parseAuthReason("email-link-expired"),
       AUTH_REASON_EMAIL_LINK_EXPIRED,
     );
+    assert.equal(parseAuthReason("oauth-failed"), AUTH_REASON_OAUTH_FAILED);
     assert.equal(parseAuthReason("hacked"), undefined);
     assert.equal(parseAuthReason(undefined), undefined);
   });

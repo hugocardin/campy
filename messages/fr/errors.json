@@ -49,5 +49,6 @@
   "AUTH_TOO_MANY_REQUESTS": "Trop de tentatives échouées. Attendez quelques minutes avant de réessayer.",
   "AUTH_INVALID_EMAIL": "Veuillez entrer une adresse courriel valide.",
   "AUTH_NETWORK_ERROR": "Erreur réseau. Vérifiez votre connexion et réessayez.",
-  "AUTH_UNKNOWN_AUTH_ERROR": "Une erreur d'authentification s'est produite. Veuillez réessayer."
+  "AUTH_UNKNOWN_AUTH_ERROR": "Une erreur d'authentification s'est produite. Veuillez réessayer.",
+  "AUTH_ACCOUNT_DELETED": "Ce compte a été supprimé."
 }

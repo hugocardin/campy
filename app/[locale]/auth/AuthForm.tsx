@@ -4,7 +4,7 @@ import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 
-import { authAction } from "@/app/actions/auth";
+import { authAction, oauthSignInAction } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -20,8 +20,14 @@ import {
   AUTH_REASON_ACCOUNT_DELETED,
   AUTH_REASON_EMAIL_CONFIRM_FAILED,
   AUTH_REASON_EMAIL_LINK_EXPIRED,
+  AUTH_REASON_OAUTH_FAILED,
   type AuthNoticeReason,
 } from "@/lib/auth-reason";
+import {
+  isSafeOAuthAuthorizeUrl,
+  OAUTH_PROVIDERS,
+  type OAuthProvider,
+} from "@/lib/auth-oauth";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { AUTH_MODES, AuthMode } from "@/lib/types/auth";
 
@@ -46,9 +52,13 @@ export default function AuthForm({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [pendingOAuthProvider, setPendingOAuthProvider] =
+    useState<OAuthProvider | null>(null);
+  const authBusy = isPending || pendingOAuthProvider !== null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authBusy) return;
     setError(null);
     setMessage(null);
 
@@ -74,6 +84,42 @@ export default function AuthForm({
         setMessage(t_auth("signupSuccess"));
       }
     });
+  };
+
+  const handleOAuth = (provider: OAuthProvider) => {
+    if (authBusy) return;
+    setError(null);
+    setMessage(null);
+    setPendingOAuthProvider(provider);
+    void oauthSignInAction(provider, redirectTo)
+      .then((result) => {
+        if (!result.success) {
+          setPendingOAuthProvider(null);
+          setError(
+            withErrorReference(
+              translateErrorCode(
+                result.errorCode,
+                t_errors,
+                tc("error"),
+                result.details,
+              ),
+              result.details,
+              (errorId) => tc("errorReference", { errorId }),
+            ),
+          );
+          return;
+        }
+        if (!isSafeOAuthAuthorizeUrl(result.data.url)) {
+          setPendingOAuthProvider(null);
+          setError(t_errors("AUTH_UNKNOWN_AUTH_ERROR"));
+          return;
+        }
+        window.location.assign(result.data.url);
+      })
+      .catch(() => {
+        setPendingOAuthProvider(null);
+        setError(t_errors("AUTH_UNKNOWN_AUTH_ERROR"));
+      });
   };
 
   const toggleMode = () => {
@@ -125,6 +171,7 @@ export default function AuthForm({
                 placeholder={t_auth("form.emailPlaceholder")}
                 required
                 autoComplete="email"
+                disabled={authBusy}
               />
             </div>
 
@@ -141,11 +188,13 @@ export default function AuthForm({
                   required
                   minLength={8}
                   autoComplete={isSignin ? "current-password" : "new-password"}
+                  disabled={authBusy}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  disabled={authBusy}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground disabled:opacity-50"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -167,6 +216,11 @@ export default function AuthForm({
                 {t_auth("notices.emailConfirmFailed")}
               </p>
             )}
+            {noticeReason === AUTH_REASON_OAUTH_FAILED && !error && (
+              <p className="text-sm text-destructive whitespace-pre-line">
+                {t_auth("notices.oauthFailed")}
+              </p>
+            )}
             {error && (
               <p className="text-sm text-destructive whitespace-pre-line">{error}</p>
             )}
@@ -176,7 +230,7 @@ export default function AuthForm({
               </p>
             )}
 
-            <Button type="submit" disabled={isPending} className="w-full">
+            <Button type="submit" disabled={authBusy} className="w-full">
               {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {isPending ? tc("processing") : submitText}
             </Button>
@@ -185,12 +239,46 @@ export default function AuthForm({
               <button
                 type="button"
                 onClick={toggleMode}
-                className="text-primary hover:underline font-medium"
+                disabled={authBusy}
+                className="text-primary hover:underline font-medium disabled:opacity-50"
               >
                 {switchText}
               </button>
             </div>
           </form>
+
+          <div className="relative my-6">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-card px-2 text-muted-foreground">
+                {t_auth("oauth.orContinueWith")}
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {OAUTH_PROVIDERS.map((provider) => (
+              <Button
+                key={provider}
+                type="button"
+                variant="outline"
+                disabled={authBusy}
+                className="w-full"
+                onClick={() => handleOAuth(provider)}
+              >
+                {pendingOAuthProvider === provider && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
+                {pendingOAuthProvider === provider
+                  ? tc("processing")
+                  : provider === "google"
+                    ? t_auth("oauth.continueGoogle")
+                    : t_auth("oauth.continueFacebook")}
+              </Button>
+            ))}
+          </div>
         </CardContent>
       </Card>
     </div>
