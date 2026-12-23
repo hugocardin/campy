@@ -51,7 +51,7 @@
   "AUTH_NETWORK_ERROR": "Erreur réseau. Vérifiez votre connexion et réessayez.",
   "AUTH_UNKNOWN_AUTH_ERROR": "Une erreur d'authentification s'est produite. Veuillez réessayer.",
   "AUTH_ACCOUNT_DELETED": "Ce compte a été supprimé.",
-  "AUTH_CAPTCHA_REQUIRED": "Terminez le défi CAPTCHA avant de créer un compte.",
+  "AUTH_CAPTCHA_REQUIRED": "Terminez le défi CAPTCHA avant de continuer.",
   "AUTH_CAPTCHA_FAILED": "La vérification CAPTCHA a échoué. Réessayez le défi.",
-  "AUTH_CAPTCHA_NOT_CONFIGURED": "L'inscription est indisponible, car le CAPTCHA n'est pas configuré. Réessayez plus tard."
+  "AUTH_CAPTCHA_NOT_CONFIGURED": "La connexion par courriel et mot de passe est indisponible, car le CAPTCHA n'est pas configuré. Réessayez plus tard."
 }

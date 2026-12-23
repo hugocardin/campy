@@ -29,11 +29,11 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://example.supabase.co' }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'ci-anon-key' }}
       SUPABASE_SERVICE_ROLE_KEY: ci-service-role-key # pragma: allowlist secret
-      # Cloudflare Turnstile dummy keys (public). Always-pass pair so CI never
-      # skips the sign-up challenge and never needs a real Turnstile secret.
+      # Cloudflare Turnstile dummy site key (public). Always-pass so CI never
+      # skips the sign-up challenge. The matching dummy secret belongs in
+      # Supabase Auth, not this workflow.
       # https://developers.cloudflare.com/turnstile/troubleshooting/testing/
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
-      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
 
     steps:
       - name: Checkout

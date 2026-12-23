@@ -16,9 +16,10 @@ import {
   buildSignUpEmailRedirectTo,
 } from "@/lib/auth-redirect";
 import {
+  buildSignInAuthOptions,
   buildSignUpAuthOptions,
-  verifySignUpCaptcha,
-  type SignUpCaptchaFailure,
+  prepareAuthCaptcha,
+  type AuthCaptchaFailure,
 } from "@/lib/auth-captcha";
 import {
   ActionResult,
@@ -94,15 +95,12 @@ async function readOAuthProviderAvailability(
   }
 }
 
-function captchaFailureError(reason: SignUpCaptchaFailure) {
+function captchaFailureError(reason: AuthCaptchaFailure) {
   if (reason === "not_configured") {
     return resultError(AuthErrorCode.AUTH_CAPTCHA_NOT_CONFIGURED);
   }
   if (reason === "missing") {
     return resultError(AuthErrorCode.AUTH_CAPTCHA_REQUIRED);
-  }
-  if (reason === "network") {
-    return resultError(AuthErrorCode.AUTH_NETWORK_ERROR);
   }
   return resultError(AuthErrorCode.AUTH_CAPTCHA_FAILED);
 }
@@ -119,8 +117,24 @@ export async function authAction(
   const safeRedirect = toSafeInternalHref(redirectTo);
 
   if (mode === AUTH_MODES.SIGNIN) {
+    // Password sign-in must send a token once Attack Protection is on.
+    // Do not siteverify here: GoTrue is the sole consumer of the single-use token.
+    const captcha = prepareAuthCaptcha({ token: captchaToken });
+    if (!captcha.ok) {
+      if (captcha.reason === "not_configured") {
+        console.error(
+          "[authAction] sign-in CAPTCHA is not configured — set NEXT_PUBLIC_TURNSTILE_SITE_KEY",
+        );
+      }
+      return captchaFailureError(captcha.reason);
+    }
+
     const result = await handleAuthResponse(() =>
-      supabase.auth.signInWithPassword({ email, password }),
+      supabase.auth.signInWithPassword({
+        email,
+        password,
+        options: buildSignInAuthOptions({ captchaToken: captcha.token }),
+      }),
     );
 
     if (!result.success) {
@@ -153,12 +167,14 @@ export async function authAction(
     );
   }
 
-  // Sign-up only (B8). Missing keys fail closed — never skip the challenge.
-  const captcha = await verifySignUpCaptcha({ token: captchaToken });
+  // Sign-up (B8). Missing site key fails closed — never skip the challenge.
+  // Do not siteverify here: Turnstile tokens are single-use, and GoTrue must
+  // be the verifier when Supabase Auth CAPTCHA is enabled.
+  const captcha = prepareAuthCaptcha({ token: captchaToken });
   if (!captcha.ok) {
     if (captcha.reason === "not_configured") {
       console.error(
-        "[authAction] signUp CAPTCHA is not configured — set NEXT_PUBLIC_TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY",
+        "[authAction] signUp CAPTCHA is not configured — set NEXT_PUBLIC_TURNSTILE_SITE_KEY",
       );
     }
     return captchaFailureError(captcha.reason);
