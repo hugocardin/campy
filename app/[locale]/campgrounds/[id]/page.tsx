@@ -325,26 +325,38 @@ export default async function CampgroundDetailsPage({
       ageBandsResult.details,
     );
   }
+  if (!petFeesResult.success) {
+    console.error(
+      "pet fees load failed",
+      petFeesResult.errorCode,
+      petFeesResult.details,
+    );
+  }
 
   const allSites = sitesResult.success ? sitesResult.data : null;
   const ageBands = ageBandsResult.success ? ageBandsResult.data : [];
-  const petFees = petFeesResult.success
+  const petFeesKnown = petFeesResult.success;
+  const petFees = petFeesKnown
     ? petFeesResult.data
     : DEFAULT_CAMPGROUND_PET_FEES;
   const stayParty = stayPartyFromBookQuery(stayQuery);
   const guestsFilter = stayQuery.guests;
   const petsFilter = stayQuery.pets ?? 0;
+  const guestsFilterActive = guestsFilter != null;
+  const petsFilterActive = petsFilter > 0;
   const capacityFilter =
     stayParty == null
       ? guestsFilter
       : stayPartyCapacityCount(stayParty, ageBands);
   const amenities = amenitiesResult.success ? amenitiesResult.data : null;
+  // Unknown amenities must not be treated as "not pet-friendly".
+  const petEligibilityKnown = amenities != null;
   const petFriendly =
     amenities?.some(
       (amenity) => amenityCodeCanonicalKey(amenity.code) === "PET_FRIENDLY",
     ) ?? false;
   // A25 / #162: when the party is set, hide sites below capacity (same as search RPC).
-  // #165: pets > 0 also hide sites that disallow that pet count.
+  // #165: pets > 0 also hide sites that disallow that pet count, once amenities loaded.
   const sites =
     allSites == null
       ? null
@@ -352,6 +364,7 @@ export default async function CampgroundDetailsPage({
           if (capacityFilter != null && site.max_guests < capacityFilter) {
             return false;
           }
+          if (!petEligibilityKnown) return true;
           return siteMatchesPetCount(petsFilter, petFriendly, site.max_pets);
         });
   const partyPriceContext =
@@ -360,7 +373,7 @@ export default async function CampgroundDetailsPage({
       : { party: stayParty, ageBands };
   const sitesCapacityFiltered =
     allSites != null &&
-    (guestsFilter != null || petsFilter > 0) &&
+    (guestsFilterActive || (petsFilterActive && petEligibilityKnown)) &&
     sites != null &&
     sites.length < allSites.length;
   const reviewStats = statsResult.success ? statsResult.data : null;
@@ -595,17 +608,28 @@ export default async function CampgroundDetailsPage({
               <CardTitle>{t("sitesHeading")}</CardTitle>
             </CardHeader>
             <CardContent>
+              {petsFilterActive && !petEligibilityKnown ? (
+                <p className="mb-3 text-sm text-destructive">
+                  {t("amenitiesLoadError")}
+                </p>
+              ) : null}
               {sites == null ? (
                 <p className="text-sm text-destructive">{t("sitesLoadError")}</p>
               ) : sites.length === 0 &&
                 allSites != null &&
                 allSites.length > 0 &&
-                (guestsFilter != null || petsFilter > 0) ? (
+                (guestsFilterActive ||
+                  (petsFilterActive && petEligibilityKnown)) ? (
                 <div className="space-y-3">
                   <p className="text-sm text-muted-foreground">
-                    {petsFilter > 0 && guestsFilter == null
-                      ? t("sitesFilteredEmptyPets", { pets: petsFilter })
-                      : t("sitesFilteredEmpty", { guests: guestsFilter ?? 0 })}
+                    {guestsFilterActive && petsFilterActive && petEligibilityKnown
+                      ? t("sitesFilteredEmptyBoth", {
+                          guests: guestsFilter,
+                          pets: petsFilter,
+                        })
+                      : petsFilterActive && petEligibilityKnown
+                        ? t("sitesFilteredEmptyPets", { pets: petsFilter })
+                        : t("sitesFilteredEmpty", { guests: guestsFilter ?? 0 })}
                   </p>
                   <Button asChild size="sm" variant="outline">
                     <Link
@@ -615,7 +639,11 @@ export default async function CampgroundDetailsPage({
                         rigUnit: primaryRigUnit,
                       })}
                     >
-                      {t("sitesFilteredEmptyClear")}
+                      {guestsFilterActive && petsFilterActive
+                        ? t("sitesFilteredEmptyClearBoth")
+                        : petsFilterActive
+                          ? t("sitesFilteredEmptyClearPets")
+                          : t("sitesFilteredEmptyClear")}
                     </Link>
                   </Button>
                 </div>
@@ -625,7 +653,24 @@ export default async function CampgroundDetailsPage({
                 </p>
               ) : (
                 <div className="space-y-3">
-                  {sitesCapacityFiltered && guestsFilter != null ? (
+                  {petsFilterActive && !petFeesKnown ? (
+                    <p className="text-sm text-destructive">
+                      {t("petFeesLoadError")}
+                    </p>
+                  ) : null}
+                  {sitesCapacityFiltered &&
+                  guestsFilterActive &&
+                  petsFilterActive &&
+                  petEligibilityKnown ? (
+                    <p className="text-sm text-muted-foreground">
+                      {t("sitesFilteredShowingBoth", {
+                        shown: sites.length,
+                        total: allSites!.length,
+                        guests: guestsFilter,
+                        pets: petsFilter,
+                      })}
+                    </p>
+                  ) : sitesCapacityFiltered && guestsFilterActive ? (
                     <p className="text-sm text-muted-foreground">
                       {t("sitesFilteredShowing", {
                         shown: sites.length,
@@ -633,7 +678,9 @@ export default async function CampgroundDetailsPage({
                         guests: guestsFilter,
                       })}
                     </p>
-                  ) : sitesCapacityFiltered && petsFilter > 0 ? (
+                  ) : sitesCapacityFiltered &&
+                    petsFilterActive &&
+                    petEligibilityKnown ? (
                     <p className="text-sm text-muted-foreground">
                       {t("sitesFilteredShowingPets", {
                         shown: sites.length,
@@ -728,19 +775,28 @@ export default async function CampgroundDetailsPage({
                           </TableCell>
                           <TableCell>
                             {formatCampgroundPricePerNight(
-                              nightlyPriceWithPetFee(
-                                siteEffectiveNightlyPrice(
-                                  Number(site.price_per_night),
-                                  site.pricing_rules ?? {},
-                                  stay?.checkIn ?? null,
-                                  stay?.checkOut ?? null,
-                                  stayQuery.guests,
-                                  partyPriceContext,
-                                ) ?? Number(site.price_per_night),
-                                petsFilter,
-                                petFees,
-                                stay?.nights,
-                              ),
+                              petFeesKnown
+                                ? nightlyPriceWithPetFee(
+                                    siteEffectiveNightlyPrice(
+                                      Number(site.price_per_night),
+                                      site.pricing_rules ?? {},
+                                      stay?.checkIn ?? null,
+                                      stay?.checkOut ?? null,
+                                      stayQuery.guests,
+                                      partyPriceContext,
+                                    ) ?? Number(site.price_per_night),
+                                    petsFilter,
+                                    petFees,
+                                    stay?.nights,
+                                  )
+                                : (siteEffectiveNightlyPrice(
+                                    Number(site.price_per_night),
+                                    site.pricing_rules ?? {},
+                                    stay?.checkIn ?? null,
+                                    stay?.checkOut ?? null,
+                                    stayQuery.guests,
+                                    partyPriceContext,
+                                  ) ?? Number(site.price_per_night)),
                               locale,
                               campground.priceCurrency,
                               { fractionDigits: 2 },

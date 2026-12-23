@@ -117,10 +117,36 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
     notFound();
   }
 
+  if (!ageBandsResult.success) {
+    console.error(
+      "age bands load failed",
+      ageBandsResult.errorCode,
+      ageBandsResult.details,
+    );
+  }
+  if (!petFeesResult.success) {
+    console.error(
+      "pet fees load failed",
+      petFeesResult.errorCode,
+      petFeesResult.details,
+    );
+  }
+  if (!amenitiesResult.success) {
+    console.error(
+      "amenities load failed",
+      amenitiesResult.errorCode,
+      amenitiesResult.details,
+    );
+  }
+
   const currency = resolveCampgroundPriceCurrency(campground.priceCurrency);
-  const petFees = petFeesResult.success
+  const petFeesKnown = petFeesResult.success;
+  const petFees = petFeesKnown
     ? petFeesResult.data
     : DEFAULT_CAMPGROUND_PET_FEES;
+  // max_pets = 0 is known from the site row even if amenities failed.
+  const petRulesUnavailable =
+    !amenitiesResult.success && site.max_pets !== 0;
   const petFriendly =
     amenitiesResult.success &&
     amenitiesResult.data.some(
@@ -153,6 +179,8 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
         maxGuests={site.max_guests}
         maxPets={site.max_pets ?? null}
         petFriendly={petFriendly}
+        petRulesUnavailable={petRulesUnavailable}
+        petFeesLoadFailed={!petFeesKnown}
         petFeeAmount={petFees.petFeeAmount}
         petFeeMode={petFees.petFeeMode}
         currency={currency}
