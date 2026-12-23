@@ -71,6 +71,7 @@ export default function CampgroundsClient({ campgrounds }: Props) {
                     city: campground.city,
                     province: campground.province,
                     country: campground.country,
+                    postalCode: campground.postalCode,
                   },
                   locale,
                 )}
@@ -126,6 +127,7 @@ export default function CampgroundsClient({ campgrounds }: Props) {
                     city: campground.city,
                     province: campground.province,
                     country: campground.country,
+                    postalCode: campground.postalCode,
                   },
                   locale,
                 )}

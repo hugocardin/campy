@@ -18,6 +18,8 @@ import {
   parseCampgroundSort,
 } from "@/lib/campground-search";
 import { campgroundSearchKey } from "@/lib/campground-search-query";
+import { countryForRegionCode, parseCountryCode } from "@/lib/countries";
+import { resolveListingRegionCode } from "@/lib/listing-regions";
 import { parseSiteFiltersWithBaseSearch } from "@/lib/search-base-query";
 import { parseSearchViewMode } from "@/lib/search-view-mode";
 import { getActionErrorId, translateErrorCode } from "@/lib/errors";
@@ -57,7 +59,15 @@ function firstParam(
 export default async function Home({ searchParams }: PageProps) {
   const params = await searchParams;
   const q = firstParam(params.q);
-  const province = firstParam(params.province);
+  const country = parseCountryCode(firstParam(params.country)) ?? "";
+  const provinceRaw = firstParam(params.province);
+  const provinceCode = resolveListingRegionCode(provinceRaw);
+  const province =
+    country &&
+    provinceCode &&
+    countryForRegionCode(provinceCode) !== country
+      ? undefined
+      : provinceRaw;
   const viewMode = parseSearchViewMode(firstParam(params.view));
   const geo = parseCampgroundGeo({
     lat: firstParam(params.lat),
@@ -158,6 +168,7 @@ export default async function Home({ searchParams }: PageProps) {
     geo?.lng,
     geo?.radiusKm,
     siteFiltersKey,
+    country,
   );
 
   // URL wins; else signed-in preference / default; else feet / no length.
@@ -236,6 +247,7 @@ export default async function Home({ searchParams }: PageProps) {
   const mapSearchKey = campgroundSearchKey({
     q,
     province,
+    country,
     lat: geo?.lat,
     lng: geo?.lng,
     radiusKm: geo?.radiusKm,
@@ -277,6 +289,7 @@ export default async function Home({ searchParams }: PageProps) {
             radiusKm={geo?.radiusKm}
             searchKey={mapSearchKey}
             searchQuery={q}
+            mapCountry={country}
             detailQuery={detailQuery}
             bookmarkStateUnknown={bookmarkStateUnknown}
             emptyMessage={(() => {

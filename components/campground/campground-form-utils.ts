@@ -6,7 +6,6 @@ import {
 } from "@/lib/campground-price";
 import {
   countryDefaultCurrency,
-  isValidPostalCode,
   parseCountryCode,
   resolveRegionCode,
 } from "@/lib/countries";
@@ -61,7 +60,7 @@ export function toCampgroundFormData(
     city: campground.city ?? "",
     province: campground.province ?? "",
     country: campground.country ?? "",
-    postal: "",
+    postal: campground.postalCode ?? "",
     currency: resolveCampgroundPriceCurrency(
       campground.currency ?? GUEST_PRICE_CURRENCY,
     ),
@@ -85,8 +84,9 @@ export function toCampgroundFormData(
 }
 
 /**
- * Apply a country change using `lib/countries.ts`: drop a region/postal that
- * no longer matches, and set the country default currency unless it is locked.
+ * Apply a country change using `lib/countries.ts`: drop a region that no longer
+ * matches, clear postal whenever the country changes, and set the country
+ * default currency unless it is locked.
  */
 export function applyListingCountryChange<
   T extends {
@@ -107,8 +107,7 @@ export function applyListingCountryChange<
   const regionStillValid = Boolean(
     resolveRegionCode(nextCountry, form.province),
   );
-  const postalStillValid =
-    !form.postal.trim() || isValidPostalCode(nextCountry, form.postal);
+  const countryChanged = parseCountryCode(form.country) !== nextCountry;
   const nextCurrency = options.currencyLocked
     ? form.currency
     : (countryDefaultCurrency(nextCountry) ?? form.currency);
@@ -116,7 +115,7 @@ export function applyListingCountryChange<
     ...form,
     country: nextCountry,
     province: regionStillValid ? form.province : "",
-    postal: postalStillValid ? form.postal : "",
+    postal: countryChanged ? "" : form.postal,
     currency: nextCurrency,
   };
 }

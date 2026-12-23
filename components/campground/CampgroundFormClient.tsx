@@ -396,7 +396,8 @@ export default function CampgroundFormClient({
     setError(null);
   };
 
-  const listingCountry = parseCountryCode(form.country) ?? DEFAULT_COUNTRY_CODE;
+  const selectedCountry = parseCountryCode(form.country);
+  const listingCountry = selectedCountry ?? DEFAULT_COUNTRY_CODE;
   const listingConfig = getCountryConfig(listingCountry);
   const countryOptions = listCountryOptions(nameLocale);
   const regionOptions = listCountrySubdivisions(listingCountry);
@@ -570,7 +571,7 @@ export default function CampgroundFormClient({
                 {t_campgrounds("form.countryLabel")}
               </Label>
               <Select
-                value={listingCountry}
+                value={selectedCountry ?? ""}
                 onValueChange={handleCountryChange}
               >
                 <SelectTrigger id="country" className="mt-1.5">
@@ -603,7 +604,7 @@ export default function CampgroundFormClient({
               <div>
                 <Label htmlFor="province">{regionFieldLabel}</Label>
                 <Select
-                  value={selectedRegionCode ?? orphanRegion ?? undefined}
+                  value={selectedRegionCode ?? orphanRegion ?? ""}
                   onValueChange={handleRegionChange}
                 >
                   <SelectTrigger id="province" className="mt-1.5">

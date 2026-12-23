@@ -10,6 +10,7 @@ type Props = {
   radiusKm?: number;
   searchKey?: string;
   searchQuery?: string;
+  mapCountry?: string;
   highlightedId?: string | null;
   onHoverCampground?: (id: string | null) => void;
   onSelectCampground?: (id: string) => void;
@@ -35,6 +36,7 @@ export default function CampgroundsMapDynamic({
   radiusKm,
   searchKey,
   searchQuery,
+  mapCountry,
   highlightedId,
   onHoverCampground,
   onSelectCampground,
@@ -46,6 +48,7 @@ export default function CampgroundsMapDynamic({
       radiusKm={radiusKm}
       searchKey={searchKey}
       searchQuery={searchQuery}
+      mapCountry={mapCountry}
       highlightedId={highlightedId}
       onHoverCampground={onHoverCampground}
       onSelectCampground={onSelectCampground}

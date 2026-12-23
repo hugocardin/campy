@@ -25,7 +25,8 @@ FROM public.campgrounds AS c
 WHERE c.name = 'Alice Lake Provincial Park'
   AND NOT EXISTS (
     SELECT 1 FROM public.campgrounds x WHERE x.name = 'Cougar Rock Campground'
-  );
+  )
+LIMIT 1;
 
 INSERT INTO public.campgrounds (
   owner_id, name, description, address, city, province, country, currency,
@@ -48,13 +49,15 @@ FROM public.campgrounds AS c
 WHERE c.name = 'Alice Lake Provincial Park'
   AND NOT EXISTS (
     SELECT 1 FROM public.campgrounds x WHERE x.name = 'Todos Santos Surf Camp'
-  );
+  )
+LIMIT 1;
 
 INSERT INTO public.sites (
   campground_id, name, site_type_id, price_per_night_base, max_guests
 )
-SELECT c.id, v.site, 1, v.price, 6
+SELECT c.id, v.site, st.id, v.price, 6
 FROM public.campgrounds AS c
+JOIN public.site_types AS st ON st.code = 'TENT'
 JOIN (
   VALUES
     ('Cougar Rock Campground', 'CR-1', 42.00),

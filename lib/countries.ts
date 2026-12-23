@@ -579,3 +579,23 @@ export function listCountryOptions(
     name: COUNTRIES[code].names[locale],
   }));
 }
+
+/**
+ * Empty-map view. A selected country uses that country's map defaults.
+ * With no country, center on the span of CA / US / MX instead of Canada alone.
+ */
+export function listingMapView(country?: string | null): {
+  center: { lat: number; lng: number };
+  zoom: number;
+} {
+  const code = parseCountryCode(country);
+  if (code) {
+    return COUNTRIES[code].map;
+  }
+  const centers = COUNTRY_CODES.map((item) => COUNTRIES[item].map.center);
+  const lat =
+    centers.reduce((sum, center) => sum + center.lat, 0) / centers.length;
+  const lng =
+    centers.reduce((sum, center) => sum + center.lng, 0) / centers.length;
+  return { center: { lat, lng }, zoom: 3 };
+}

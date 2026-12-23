@@ -52,6 +52,8 @@
     "sortProvince": "Region (A–Z)",
     "distanceKm": "{km} km away",
     "fromPrice": "From {price} {currency} / night",
+    "countryLabel": "Filter by country",
+    "countryAll": "All countries",
     "provinceLabel": "Filter by province or state",
     "provinceAll": "All regions",
     "stayKindLabel": "Stay type",

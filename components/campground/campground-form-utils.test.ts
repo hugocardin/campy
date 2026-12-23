@@ -30,4 +30,23 @@ describe("applyListingCountryChange", () => {
     assert.equal(next.postal, "V6B 1A1");
     assert.equal(next.currency, "CAD");
   });
+
+  it("clears a 5-digit postal when switching between US and MX", () => {
+    const us = {
+      country: "US",
+      province: "WA",
+      postal: "98304",
+      currency: "USD" as const,
+    };
+    const toMx = applyListingCountryChange(us, "MX", { currencyLocked: false });
+    assert.equal(toMx.country, "MX");
+    assert.equal(toMx.postal, "");
+    const backToUs = applyListingCountryChange(
+      { ...toMx, postal: "23450" },
+      "US",
+      { currencyLocked: false },
+    );
+    assert.equal(backToUs.country, "US");
+    assert.equal(backToUs.postal, "");
+  });
 });

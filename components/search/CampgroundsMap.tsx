@@ -8,6 +8,7 @@ import {
   roundCampgroundCoord,
 } from "@/lib/campground-search";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import { listingMapView } from "@/lib/countries";
 import { cn } from "@/lib/utils";
 import L, { type LatLngTuple } from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -46,6 +47,8 @@ type Props = {
   searchKey?: string;
   /** Free-text query for empty-state a11y copy. */
   searchQuery?: string;
+  /** Country filter for the empty-map center. Empty = CA / US / MX span. */
+  mapCountry?: string;
   /** Shared list ↔ map hover highlight (#24 §4). */
   highlightedId?: string | null;
   onHoverCampground?: (id: string | null) => void;
@@ -53,8 +56,6 @@ type Props = {
   className?: string;
 };
 
-const DEFAULT_CENTER: LatLngTuple = [56.1304, -106.3468]; // Canada
-const DEFAULT_ZOOM = 4;
 /** Stable empty array so FitMarkers' effect does not re-fire every render. */
 const NO_POSITIONS: LatLngTuple[] = [];
 
@@ -167,6 +168,8 @@ function FitMarkers({
   searchCenter,
   radiusKm,
   freezeView,
+  defaultCenter,
+  defaultZoom,
   suppressRef,
 }: {
   positions: LatLngTuple[];
@@ -174,6 +177,8 @@ function FitMarkers({
   radiusKm?: number;
   /** When true (empty non-geo search), leave the current map view alone. */
   freezeView?: boolean;
+  defaultCenter: LatLngTuple;
+  defaultZoom: number;
   suppressRef: MutableRefObject<boolean>;
 }) {
   const map = useMap();
@@ -238,7 +243,7 @@ function FitMarkers({
     const all = searchCenter ? [...positions, searchCenter] : positions;
     if (all.length === 0) {
       return runProgrammatic(() => {
-        map.setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+        map.setView(defaultCenter, defaultZoom);
       });
     }
     if (all.length === 1) {
@@ -249,7 +254,16 @@ function FitMarkers({
     return runProgrammatic(() => {
       map.fitBounds(all, { padding: [48, 48], maxZoom: 10 });
     });
-  }, [map, positions, searchCenter, radiusKm, freezeView, suppressRef]);
+  }, [
+    map,
+    positions,
+    searchCenter,
+    radiusKm,
+    freezeView,
+    defaultCenter,
+    defaultZoom,
+    suppressRef,
+  ]);
 
   return null;
 }
@@ -260,6 +274,7 @@ export default function CampgroundsMap({
   radiusKm,
   searchKey = "",
   searchQuery,
+  mapCountry,
   highlightedId = null,
   onHoverCampground,
   onSelectCampground,
@@ -285,6 +300,13 @@ export default function CampgroundsMap({
       displayedCampgrounds.map((c) => [c.location.lat, c.location.lng]),
     [displayedCampgrounds],
   );
+
+  const mapView = listingMapView(mapCountry);
+  const defaultCenter = useMemo<LatLngTuple>(
+    () => [mapView.center.lat, mapView.center.lng],
+    [mapView.center.lat, mapView.center.lng],
+  );
+  const defaultZoom = mapView.zoom;
 
   const centerLat = searchCenter?.lat;
   const centerLng = searchCenter?.lng;
@@ -345,6 +367,7 @@ export default function CampgroundsMap({
     next.delete("place");
     next.delete("q");
     next.delete("province");
+    next.delete("country");
     const qs = next.toString();
     startAreaTransition(() => {
       router.replace(qs ? `${pathname}?${qs}` : pathname);
@@ -357,8 +380,8 @@ export default function CampgroundsMap({
       className={cn("relative", className ?? "absolute inset-0 h-full w-full")}
     >
       <MapContainer
-        center={centerTuple ?? positions[0] ?? DEFAULT_CENTER}
-        zoom={positions.length === 1 && !centerTuple ? 9 : DEFAULT_ZOOM}
+        center={centerTuple ?? positions[0] ?? defaultCenter}
+        zoom={positions.length === 1 && !centerTuple ? 9 : defaultZoom}
         className="h-full w-full z-0 rounded-xl"
         scrollWheelZoom
       >
@@ -377,7 +400,9 @@ export default function CampgroundsMap({
           positions={isEmptySearch ? NO_POSITIONS : positions}
           searchCenter={centerTuple}
           radiusKm={radiusKm}
-          freezeView={isEmptySearch && !centerTuple}
+          freezeView={showingStalePins && !centerTuple}
+          defaultCenter={defaultCenter}
+          defaultZoom={defaultZoom}
           suppressRef={suppressUserMoveRef}
         />
         {centerTuple && radiusMeters != null ? (

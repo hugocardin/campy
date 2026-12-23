@@ -12,6 +12,7 @@ import {
   isValidPostalCode,
   isValidRegion,
   listCountrySubdivisions,
+  listingMapView,
   normalizePostalCode,
   parseCountryCode,
   postalLabel,
@@ -173,6 +174,17 @@ describe("UI locale and region display helpers", () => {
     assert.equal(regionDisplayName("US", "WA", "fr"), "Washington");
     assert.equal(regionDisplayName("CA", "BC", "fr"), "Colombie-Britannique");
     assert.equal(regionDisplayName("MX", "CMX", "fr"), "Ville de Mexico");
+  });
+});
+
+describe("listing map view", () => {
+  it("uses a country map default and a multi-country center otherwise", () => {
+    assert.deepEqual(listingMapView("US"), COUNTRIES.US.map);
+    assert.deepEqual(listingMapView("MX"), COUNTRIES.MX.map);
+    const all = listingMapView();
+    assert.equal(all.zoom, 3);
+    assert.notEqual(all.center.lat, COUNTRIES.CA.map.center.lat);
+    assert.notEqual(all.center.lng, COUNTRIES.CA.map.center.lng);
   });
 });
 

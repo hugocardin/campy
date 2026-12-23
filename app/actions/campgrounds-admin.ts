@@ -19,7 +19,9 @@ import {
 import {
   DEFAULT_COUNTRY_CODE,
   parseCountryCode,
+  countryDefaultCurrency,
   isValidPostalCode,
+  normalizePostalCode,
   resolveRegionCode,
   type CountryCode,
 } from "@/lib/countries";
@@ -151,12 +153,13 @@ function normalizeListingPostalInput(
   if (!trimmed) {
     return { success: true, data: null };
   }
-  if (!isValidPostalCode(country, trimmed)) {
+  const normalized = normalizePostalCode(country, trimmed);
+  if (!normalized || !isValidPostalCode(country, normalized)) {
     return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
       field: "campground.postal",
     });
   }
-  return { success: true, data: trimmed };
+  return { success: true, data: normalized };
 }
 
 function normalizeListingRegionInput(
@@ -193,16 +196,20 @@ function normalizeWebsiteInput(
 }
 
 /**
- * Validate listing currency. Create may omit → CAD; update / explicit junk → error
+ * Validate listing currency. Create may omit → the listing country's default
+ * (CAD when country is omitted); update / explicit junk → error
  * (never silently rewrite an existing park to CAD — #51).
  */
 function normalizeListingCurrencyInput(
   currency: string | undefined | null,
-  options: { defaultIfMissing: boolean },
+  options: {
+    defaultIfMissing: boolean;
+    defaultCurrency?: GuestPriceCurrency;
+  },
 ): ActionResult<GuestPriceCurrency> {
   if (currency == null || String(currency).trim() === "") {
     if (options.defaultIfMissing) {
-      return resultSuccess(GUEST_PRICE_CURRENCY);
+      return resultSuccess(options.defaultCurrency ?? GUEST_PRICE_CURRENCY);
     }
     return resultError(CommonErrorCode.COMMON_MISSING_FIELD, {
       field: "campground.currency",
@@ -409,7 +416,6 @@ export async function updateCampgroundAction(
     const currencyResult = normalizeListingCurrencyInput(input.currency, {
       defaultIfMissing: false,
     });
-    void postalResult.data;
     if (!currencyResult.success) {
       return currencyResult;
     }
@@ -439,6 +445,7 @@ export async function updateCampgroundAction(
       city: input.city || null,
       province: regionResult.data,
       country: countryResult.data,
+      postal_code: postalResult.data,
       currency: currencyResult.data,
       website: websiteResult.data,
       phone: input.phone || null,
@@ -529,8 +536,9 @@ export async function createCampgroundAction(
     }
     const currencyResult = normalizeListingCurrencyInput(input.currency, {
       defaultIfMissing: true,
+      defaultCurrency:
+        countryDefaultCurrency(countryResult.data) ?? GUEST_PRICE_CURRENCY,
     });
-    void postalResult.data;
     if (!currencyResult.success) {
       return currencyResult;
     }
@@ -559,6 +567,7 @@ export async function createCampgroundAction(
         city: input.city?.trim() || null,
         province: regionResult.data,
         country: countryResult.data,
+        postal_code: postalResult.data,
         currency: currencyResult.data,
         website: websiteResult.data,
         phone: input.phone?.trim() || null,

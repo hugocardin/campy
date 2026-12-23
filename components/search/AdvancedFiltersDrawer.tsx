@@ -9,7 +9,9 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -19,8 +21,12 @@ import {
   GUEST_PRICE_CURRENCY,
 } from "@/lib/campground-price";
 import {
+  COUNTRY_CODES,
   countryForRegionCode,
+  countryName,
   countryNameLocaleFromUi,
+  listCountryOptions,
+  parseCountryCode,
   regionDisplayName,
 } from "@/lib/countries";
 import { isListingRegionCode } from "@/lib/listing-regions";
@@ -62,6 +68,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 
 const ALL_PROVINCES = "__all__";
+const ALL_COUNTRIES = "__all_countries__";
 const STAY_ANY = "__any__";
 const DRIVEWAY_ANY = "__any__";
 
@@ -86,6 +93,7 @@ const SITE_LABEL_KEY: Record<
 
 export type AdvancedFiltersDraft = {
   province: string;
+  country: string;
   stayKind?: StayKind;
   siteBuckets: SearchSiteBucket[];
   amps: ElectricityAmpFilterOption[];
@@ -220,25 +228,34 @@ export default function AdvancedFiltersDrawer({
 
   if (!open) return null;
 
+  const selectedCountry = parseCountryCode(draft.country);
   const provinceKeys =
     draft.province &&
     isListingRegionCode(draft.province) &&
     !provinces.includes(draft.province)
       ? [...provinces, draft.province]
       : provinces;
-  const provinceOptions = provinceKeys
-    .map((key) => ({
-      key,
-      label: (() => {
-        const country = countryForRegionCode(key);
-        return country
-          ? (regionDisplayName(country, key, nameLocale) ?? key)
-          : key;
-      })(),
+  const countryOptions = listCountryOptions(nameLocale);
+  const regionGroups = COUNTRY_CODES.filter(
+    (code) => !selectedCountry || code === selectedCountry,
+  )
+    .map((code) => ({
+      code,
+      label: countryName(code, nameLocale) ?? code,
+      options: provinceKeys
+        .filter((key) => countryForRegionCode(key) === code)
+        .map((key) => ({
+          key,
+          label: regionDisplayName(code, key, nameLocale) ?? key,
+        }))
+        .sort((a, b) =>
+          a.label.localeCompare(b.label, locale, { sensitivity: "base" }),
+        ),
     }))
-    .sort((a, b) =>
-      a.label.localeCompare(b.label, locale, { sensitivity: "base" }),
-    );
+    .filter((group) => group.options.length > 0);
+  const ungroupedRegions = provinceKeys
+    .filter((key) => !countryForRegionCode(key))
+    .map((key) => ({ key, label: key }));
   const showCampingSiteAttrs = campingSiteAttrsAllowed(
     draft.stayKind,
     expandSearchSiteBuckets(draft.siteBuckets),
@@ -310,13 +327,49 @@ export default function AdvancedFiltersDrawer({
         <div className="flex-1 space-y-6 overflow-y-auto px-4 py-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
+              <Label htmlFor="drawer-country">{t("countryLabel")}</Label>
+              <Select
+                value={selectedCountry ?? ALL_COUNTRIES}
+                disabled={disabled}
+                onValueChange={(value) => {
+                  const country = value === ALL_COUNTRIES ? "" : value;
+                  const regionCountry = countryForRegionCode(draft.province);
+                  patch({
+                    country,
+                    province:
+                      country && regionCountry && regionCountry !== country
+                        ? ""
+                        : draft.province,
+                  });
+                }}
+              >
+                <SelectTrigger id="drawer-country" className="mt-1.5">
+                  <SelectValue placeholder={t("countryLabel")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_COUNTRIES}>{t("countryAll")}</SelectItem>
+                  {countryOptions.map((option) => (
+                    <SelectItem key={option.code} value={option.code}>
+                      {option.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
               <Label htmlFor="drawer-province">{t("provinceLabel")}</Label>
               <Select
                 value={draft.province || ALL_PROVINCES}
                 disabled={disabled}
                 onValueChange={(value) => {
+                  if (value === ALL_PROVINCES) {
+                    patch({ province: "" });
+                    return;
+                  }
+                  const regionCountry = countryForRegionCode(value);
                   patch({
-                    province: value === ALL_PROVINCES ? "" : value,
+                    province: value,
+                    country: regionCountry ?? draft.country,
                   });
                 }}
               >
@@ -327,7 +380,19 @@ export default function AdvancedFiltersDrawer({
                   <SelectItem value={ALL_PROVINCES}>
                     {t("provinceAll")}
                   </SelectItem>
-                  {provinceOptions.map(({ key, label }) => (
+                  {regionGroups.map((group) => (
+                    <SelectGroup key={group.code}>
+                      <SelectLabel>{group.label}</SelectLabel>
+                      {group.options.map(({ key, label }) => (
+                        <SelectItem key={key} value={key}>
+                          {selectedCountry
+                            ? label
+                            : `${label} (${group.label})`}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  ))}
+                  {ungroupedRegions.map(({ key, label }) => (
                     <SelectItem key={key} value={key}>
                       {label}
                     </SelectItem>
@@ -665,6 +730,7 @@ export default function AdvancedFiltersDrawer({
 
 export function draftFromApplied(options: {
   province: string;
+  country: string;
   filters: CampgroundSiteFilters;
   siteBuckets: SearchSiteBucket[];
   rigDraft: string;
@@ -673,6 +739,7 @@ export function draftFromApplied(options: {
 }): AdvancedFiltersDraft {
   return {
     province: options.province,
+    country: options.country,
     stayKind: options.filters.stayKind,
     siteBuckets: [...options.siteBuckets],
     amps: [...options.filters.amps],

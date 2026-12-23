@@ -14,6 +14,7 @@ const base = {
   q: "lake",
   sort: "name" as const,
   province: "BC",
+  country: "",
   lat: 49.28,
   lng: -123.12,
   radiusKm: 50 as const,
@@ -181,6 +182,7 @@ describe("buildCampgroundSearchParams / clear", () => {
       q: "",
       sort: "price",
       province: "",
+      country: "",
       amps: [],
       water: false,
       sewer: false,
@@ -337,6 +339,25 @@ describe("buildCampgroundSearchParams / clear", () => {
     assert.equal(withoutGeo.get("place"), null);
   });
 
+  it("emits a country filter and omits an unknown country", () => {
+    const us = buildCampgroundSearchParams({
+      ...base,
+      country: "us",
+      lat: undefined,
+      lng: undefined,
+      radiusKm: undefined,
+    });
+    assert.equal(us.get("country"), "US");
+    const unknown = buildCampgroundSearchParams({
+      ...base,
+      country: "ZZ",
+      lat: undefined,
+      lng: undefined,
+      radiusKm: undefined,
+    });
+    assert.equal(unknown.get("country"), null);
+  });
+
   it("campgroundSearchParamsEqual ignores key order", () => {
     const a = new URLSearchParams("b=2&a=1");
     const b = new URLSearchParams("a=1&b=2");
@@ -357,7 +378,7 @@ describe("buildCampgroundSearchParams / clear", () => {
         radiusKm: 50,
         siteFiltersKey: "water=1",
       }),
-      "lake|BC|49.28,-123.12,50|water=1",
+      "lake|BC||49.28,-123.12,50|water=1",
     );
   });
 
