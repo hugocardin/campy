@@ -4,6 +4,7 @@
   "campgroundDescription": "Organize campgrounds",
   "siteTypesDescription": "Manage site type codes (TENT, RV, LODGING, etc.)",
   "flaggedReviewsDescription": "Review open guest and owner flags, then hide, unhide, or dismiss",
+  "usersDescription": "View accounts and assign user, owner, admin, or platform admin roles",
 
   "parkMediaSweep": {
     "title": "Park media cleanup",

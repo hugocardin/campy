@@ -4,6 +4,7 @@
   "campgroundDescription": "Organiser les campings",
   "siteTypesDescription": "Gérer les codes de type d'emplacement (TENT, RV, LODGING, etc.)",
   "flaggedReviewsDescription": "Examiner les signalements ouverts des clients et des propriétaires, puis masquer, réafficher ou rejeter",
+  "usersDescription": "Voir les comptes et attribuer les rôles utilisateur, propriétaire, administrateur ou administrateur de la plateforme",
 
   "parkMediaSweep": {
     "title": "Nettoyage des médias park-media",

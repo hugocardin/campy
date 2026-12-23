@@ -13,6 +13,7 @@ describe("canAccessPlatformAdminPath", () => {
   const flagged = routes.platformAdmin.flaggedReviews();
   const root = routes.platformAdmin.root();
   const amenities = routes.platformAdmin.amenities();
+  const users = routes.platformAdmin.users();
   const campgrounds = routes.platformAdmin.campgrounds();
   const create = routes.platformAdmin.campgroundCreate();
   const parkView = routes.platformAdmin.campgroundView(
@@ -30,6 +31,10 @@ describe("canAccessPlatformAdminPath", () => {
     );
     assert.equal(
       canAccessPlatformAdminPath(amenities, USER_ROLE_PLATEFORMADMIN),
+      true,
+    );
+    assert.equal(
+      canAccessPlatformAdminPath(users, USER_ROLE_PLATEFORMADMIN),
       true,
     );
     assert.equal(
@@ -61,6 +66,7 @@ describe("canAccessPlatformAdminPath", () => {
     assert.equal(canAccessPlatformAdminPath(create, USER_ROLE_ADMIN), false);
     assert.equal(canAccessPlatformAdminPath(root, USER_ROLE_ADMIN), false);
     assert.equal(canAccessPlatformAdminPath(amenities, USER_ROLE_ADMIN), false);
+    assert.equal(canAccessPlatformAdminPath(users, USER_ROLE_ADMIN), false);
   });
 
   it("allows owner on campgrounds (not create, not flagged, not catalog)", () => {
@@ -74,11 +80,13 @@ describe("canAccessPlatformAdminPath", () => {
     assert.equal(canAccessPlatformAdminPath(flagged, USER_ROLE_OWNER), false);
     assert.equal(canAccessPlatformAdminPath(root, USER_ROLE_OWNER), false);
     assert.equal(canAccessPlatformAdminPath(amenities, USER_ROLE_OWNER), false);
+    assert.equal(canAccessPlatformAdminPath(users, USER_ROLE_OWNER), false);
   });
 
   it("rejects guest and empty", () => {
     assert.equal(canAccessPlatformAdminPath(flagged, USER_ROLE_USER), false);
     assert.equal(canAccessPlatformAdminPath(campgrounds, USER_ROLE_USER), false);
+    assert.equal(canAccessPlatformAdminPath(users, USER_ROLE_USER), false);
     assert.equal(canAccessPlatformAdminPath(flagged, null), false);
     assert.equal(canAccessPlatformAdminPath(root, undefined), false);
   });

@@ -1,0 +1,47 @@
+{
+  "singular": "User",
+  "plural": "Users",
+  "noResult": "No users",
+
+  "roles": {
+    "user": "User",
+    "owner": "Owner",
+    "admin": "Admin",
+    "platform_admin": "Platform admin"
+  },
+
+  "table": {
+    "name": "Name",
+    "email": "Email",
+    "role": "Current role",
+    "assign": "Assign role",
+    "unnamed": "No name",
+    "you": "You"
+  },
+
+  "filterPlaceholder": "Filter by name or email",
+  "lastPlatformAdminHint": "This is the last platform admin. Assign another platform admin before demoting this account.",
+  "saveUnchanged": "Choose a different role to save.",
+  "listTruncated": "Showing {shown} of {total} live accounts. Some users are not listed.",
+  "selfDemotionWarning": "This is your account. Confirming removes your platform admin access, and this screen will no longer be available to you after the page refreshes.",
+
+  "actions": {
+    "saveRole": "Save role",
+    "confirmTitle": "Change this user's role?",
+    "confirmSelfTitle": "Change your own role?",
+    "confirm": "Set {label} from {fromRole} to {toRole}?",
+    "confirmSelf": "Set your role ({label}) from {fromRole} to {toRole}?"
+  },
+
+  "AdminUsersPage": {
+    "pageHeader": {
+      "title": "Users and roles",
+      "description": "View live accounts and assign roles. Only a platform admin can open this screen."
+    },
+    "meta": {
+      "title": "Users | Admin | Campy",
+      "description": "View users and assign Campy roles."
+    },
+    "loadError": "Could not load users."
+  }
+}

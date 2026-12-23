@@ -5,7 +5,7 @@ import { isSupportAdminRole } from "@/lib/support-admin-role";
 
 /**
  * Whether `roleName` may open this locale-stripped path under `/platformAdmin`.
- * - Lookups + root: platform_admin only
+ * - Lookups + root + users: platform_admin only
  * - flagged-reviews: admin | platform_admin (L2.4)
  * - campgrounds (except create): owner | admin | platform_admin (E1 park ops)
  * - campgrounds/create: platform_admin only
