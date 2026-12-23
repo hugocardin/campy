@@ -493,16 +493,16 @@
     },
     "arrivalsHint": {
       "today": "Séjours confirmés et options encore valides dont l’arrivée est aujourd’hui.",
-      "week": "Séjours confirmés et options encore valides dont l’arrivée est cette semaine (lundi–dimanche)."
+      "week": "Séjours confirmés et options encore valides dont l’arrivée est prévue dans les 7 prochains jours."
     },
     "sections": {
       "upcoming": {
         "title": "Arrivées à venir",
-        "description": "Séjours confirmés qui n’ont pas encore commencé."
+        "description": "Séjours confirmés qui commencent après aujourd’hui."
       },
       "staying": {
         "title": "Séjours en cours",
-        "description": "Séjours confirmés en cours aujourd’hui."
+        "description": "Séjours confirmés en cours ou dont l’arrivée est aujourd’hui."
       },
       "hold": {
         "title": "Options en attente",

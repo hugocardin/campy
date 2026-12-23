@@ -6,6 +6,7 @@ import {
   displayStatusForParkOpsBooking,
   filterParkOpsArrivals,
   groupParkOpsBookings,
+  isMissingParkOpsListRpc,
   isParkOpsArrivalInWeek,
   isParkOpsArrivalOnDate,
   parkOpsTodayIsoDate,
@@ -115,6 +116,14 @@ describe("classifyParkOpsBooking", () => {
     );
     assert.equal(
       classifyParkOpsBooking(
+        item({ checkIn: today, checkOut: "2026-12-25" }),
+        nowMs,
+        today,
+      ),
+      "staying",
+    );
+    assert.equal(
+      classifyParkOpsBooking(
         item({ checkIn: "2026-12-20", checkOut: "2026-12-23" }),
         nowMs,
         today,
@@ -146,6 +155,16 @@ describe("arrival filters", () => {
       checkIn: "2026-12-26",
       checkOut: "2026-12-28",
     });
+    const earlierThisWeek = item({
+      id: "abababab-abab-4aba-8aba-abababababab",
+      checkIn: "2026-12-21",
+      checkOut: "2026-12-23",
+    });
+    const afterWindow = item({
+      id: "cdcdcdcd-cdcd-4cdc-8cdc-cdcdcdcdcdcd",
+      checkIn: "2026-12-30",
+      checkOut: "2027-01-01",
+    });
     const liveHold = item({
       id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
       status: "pending",
@@ -162,11 +181,13 @@ describe("arrival filters", () => {
     assert.equal(isParkOpsArrivalOnDate(todayArrival, nowMs, today), true);
     assert.equal(isParkOpsArrivalOnDate(weekArrival, nowMs, today), false);
     assert.equal(isParkOpsArrivalInWeek(weekArrival, nowMs, today), true);
+    assert.equal(isParkOpsArrivalInWeek(earlierThisWeek, nowMs, today), false);
+    assert.equal(isParkOpsArrivalInWeek(afterWindow, nowMs, today), false);
     assert.equal(isParkOpsArrivalOnDate(liveHold, nowMs, today), true);
     assert.equal(isParkOpsArrivalOnDate(cancelled, nowMs, today), false);
 
     const filtered = filterParkOpsArrivals(
-      [todayArrival, weekArrival, liveHold, cancelled],
+      [todayArrival, weekArrival, liveHold, cancelled, earlierThisWeek, afterWindow],
       nowMs,
       today,
       "week",
@@ -317,6 +338,55 @@ describe("childFeeTotalFromSnapshots", () => {
         pricingRulesSnapshot: {},
       }),
       0,
+    );
+  });
+
+  it("returns null when children exist and the pricing snapshot is missing", () => {
+    assert.equal(
+      childFeeTotalFromSnapshots({
+        nights: 2,
+        adultCount: 2,
+        childAges: [4],
+        ageBandsSnapshot: [
+          {
+            code: "child",
+            age_min: 0,
+            age_max: 18,
+            nightly_amount: 8,
+            counts_toward_capacity: true,
+            counts_toward_included: true,
+          },
+        ],
+        pricingRulesSnapshot: null,
+      }),
+      null,
+    );
+  });
+});
+
+describe("isMissingParkOpsListRpc", () => {
+  it("falls back only when the list function is missing", () => {
+    assert.equal(isMissingParkOpsListRpc({ code: "PGRST202" }), true);
+    assert.equal(isMissingParkOpsListRpc({ code: "42883" }), true);
+    assert.equal(
+      isMissingParkOpsListRpc({
+        message:
+          "Could not find the function public.list_campground_bookings_for_ops",
+      }),
+      true,
+    );
+    assert.equal(
+      isMissingParkOpsListRpc({
+        code: "42501",
+        message: "permission denied for function list_campground_bookings_for_ops",
+      }),
+      false,
+    );
+    assert.equal(
+      isMissingParkOpsListRpc({
+        message: "park_ops required list_campground_bookings_for_ops",
+      }),
+      false,
     );
   });
 });

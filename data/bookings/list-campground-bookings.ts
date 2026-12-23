@@ -2,6 +2,7 @@ import "server-only";
 
 import { BOOKING_GUEST_SELECT } from "@/data/bookings/guest-columns";
 import {
+  isMissingParkOpsListRpc,
   parseParkOpsBookingRow,
   type ParkOpsBookingListItem,
 } from "@/lib/park-ops-bookings";
@@ -43,12 +44,6 @@ function unwrapEmbed<T>(value: T | T[] | null | undefined): T | null {
   if (value == null) return null;
   if (Array.isArray(value)) return value[0] ?? null;
   return value;
-}
-
-function isMissingParkOpsListRpc(error: { code?: string; message?: string }): boolean {
-  if (error.code === "PGRST202" || error.code === "42883") return true;
-  const message = error.message ?? "";
-  return message.includes("list_campground_bookings_for_ops");
 }
 
 function collectParsed(
@@ -116,17 +111,26 @@ async function listViaRls(
   const bookingRows: Record<string, unknown>[] = [];
   for (let i = 0; i < siteIds.length; i += SITE_ID_CHUNK) {
     const chunk = siteIds.slice(i, i + SITE_ID_CHUNK);
-    const bookingsResult = await handleDbResponse(
-      supabase
-        .from("bookings")
-        .select(PARK_OPS_BOOKINGS_SELECT)
-        .in("site_id", chunk)
-        .order("check_in", { ascending: false }),
-    );
-    if (!bookingsResult.success) return bookingsResult;
-    bookingRows.push(
-      ...(bookingsResult.data as unknown as Record<string, unknown>[]),
-    );
+    for (let page = 0; page < LIST_MAX_PAGES; page += 1) {
+      const from = page * LIST_PAGE_SIZE;
+      const to = from + LIST_PAGE_SIZE - 1;
+      const bookingsResult = await handleDbResponse(
+        supabase
+          .from("bookings")
+          .select(PARK_OPS_BOOKINGS_SELECT)
+          .in("site_id", chunk)
+          .order("check_in", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to),
+      );
+      if (!bookingsResult.success) return bookingsResult;
+      const pageRows = bookingsResult.data as unknown as Record<
+        string,
+        unknown
+      >[];
+      bookingRows.push(...pageRows);
+      if (pageRows.length < LIST_PAGE_SIZE) break;
+    }
   }
 
   const userIds = [
@@ -146,27 +150,33 @@ async function listViaRls(
   if (userIds.length > 0 || bookingIds.length > 0) {
     const admin = getSupabaseAdmin();
     if (userIds.length > 0) {
-      const profilesResult = await handleDbResponse(
-        admin
-          .from("profiles")
-          .select("id, full_name, email, deleted_at")
-          .in("id", userIds),
-      );
-      if (!profilesResult.success) return profilesResult;
-      for (const profile of profilesResult.data as ProfileContactRow[]) {
-        contacts.set(profile.id, profile);
+      for (let i = 0; i < userIds.length; i += SITE_ID_CHUNK) {
+        const chunk = userIds.slice(i, i + SITE_ID_CHUNK);
+        const profilesResult = await handleDbResponse(
+          admin
+            .from("profiles")
+            .select("id, full_name, email, deleted_at")
+            .in("id", chunk),
+        );
+        if (!profilesResult.success) return profilesResult;
+        for (const profile of profilesResult.data as ProfileContactRow[]) {
+          contacts.set(profile.id, profile);
+        }
       }
     }
     if (bookingIds.length > 0) {
-      const snapshotResult = await handleDbResponse(
-        admin
-          .from("bookings")
-          .select("id, pricing_rules_snapshot")
-          .in("id", bookingIds),
-      );
-      if (!snapshotResult.success) return snapshotResult;
-      for (const row of snapshotResult.data as PricingSnapshotRow[]) {
-        snapshots.set(row.id, row.pricing_rules_snapshot);
+      for (let i = 0; i < bookingIds.length; i += SITE_ID_CHUNK) {
+        const chunk = bookingIds.slice(i, i + SITE_ID_CHUNK);
+        const snapshotResult = await handleDbResponse(
+          admin
+            .from("bookings")
+            .select("id, pricing_rules_snapshot")
+            .in("id", chunk),
+        );
+        if (!snapshotResult.success) return snapshotResult;
+        for (const row of snapshotResult.data as PricingSnapshotRow[]) {
+          snapshots.set(row.id, row.pricing_rules_snapshot);
+        }
       }
     }
   }

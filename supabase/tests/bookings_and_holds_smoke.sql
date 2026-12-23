@@ -529,6 +529,26 @@ BEGIN
     RAISE EXCEPTION 'park owner list must include guest name and email, got %', v_n;
   END IF;
 
+  EXECUTE 'RESET ROLE';
+  UPDATE public.profiles
+  SET deleted_at = clock_timestamp()
+  WHERE id = v_guest;
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  SELECT count(*) INTO v_n
+  FROM public.list_campground_bookings_for_ops(v_park) AS ops
+  WHERE ops.id = v_booking
+    AND ops.guest_full_name IS NULL
+    AND ops.guest_email IS NULL
+    AND ops.guest_deleted IS TRUE;
+  IF v_n IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'soft-deleted guest must hide name and email on park-ops list, got %', v_n;
+  END IF;
+  EXECUTE 'RESET ROLE';
+  UPDATE public.profiles SET deleted_at = NULL WHERE id = v_guest;
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+
   BEGIN
     UPDATE public.bookings SET total_price = 1 WHERE id = v_booking;
     RAISE EXCEPTION 'park owner UPDATE on bookings must be denied';

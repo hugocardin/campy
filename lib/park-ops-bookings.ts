@@ -125,6 +125,11 @@ export function childFeeTotalFromSnapshots(input: {
   if (!Number.isFinite(input.nights) || input.nights < 1) return null;
   const bands = parseAgeBandsSnapshot(input.ageBandsSnapshot);
   if (bands.length === 0) return 0;
+  // A missing snapshot must not be treated as included: 0, which would
+  // charge every child who counts toward included slots.
+  if (input.pricingRulesSnapshot == null && input.childAges.length > 0) {
+    return null;
+  }
   const breakdown = partyNightlyBreakdown(
     input.pricingRulesSnapshot ?? {},
     { adults: input.adultCount, childAges: input.childAges },
@@ -232,6 +237,21 @@ export function parseParkOpsBookingRow(
     guestEmail,
     guestDeleted,
   };
+}
+
+/** True only when the park-ops list RPC is absent, not when it rejects the caller. */
+export function isMissingParkOpsListRpc(error: {
+  code?: string;
+  message?: string;
+}): boolean {
+  if (error.code === "42501") return false;
+  if (error.code === "PGRST202" || error.code === "42883") return true;
+  const message = error.message ?? "";
+  if (!message.includes("list_campground_bookings_for_ops")) return false;
+  return (
+    message.includes("does not exist") ||
+    message.includes("Could not find the function")
+  );
 }
 
 export function parkOpsTodayIsoDate(
@@ -367,9 +387,10 @@ export function isParkOpsArrivalInWeek(
   today: string,
 ): boolean {
   if (!isArrivalCandidate(booking, nowMs)) return false;
-  const start = parkOpsWeekStartIsoDate(today);
-  const end = parkOpsWeekEndIsoDate(today);
-  return booking.checkIn >= start && booking.checkIn <= end;
+  // Upcoming window: today through the next six days. Earlier check-ins
+  // this ISO week are already staying or checked out.
+  const end = addUtcDays(today, 6);
+  return booking.checkIn >= today && booking.checkIn <= end;
 }
 
 function compareIso(a: string, b: string): number {

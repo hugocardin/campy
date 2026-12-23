@@ -493,16 +493,16 @@
     },
     "arrivalsHint": {
       "today": "Confirmed stays and live holds checking in today.",
-      "week": "Confirmed stays and live holds checking in this week (Monday–Sunday)."
+      "week": "Confirmed stays and live holds checking in over the next 7 days."
     },
     "sections": {
       "upcoming": {
         "title": "Upcoming arrivals",
-        "description": "Confirmed stays that have not started yet."
+        "description": "Confirmed stays starting after today."
       },
       "staying": {
         "title": "Currently staying",
-        "description": "Confirmed stays in progress today."
+        "description": "Confirmed stays in progress or arriving today."
       },
       "hold": {
         "title": "Active pending holds",

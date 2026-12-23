@@ -88,6 +88,7 @@ export default async function CampgroundBookingsPage({
           bookings={bookingsResult.data}
           nowMs={nowMs}
           today={today}
+          timeZone={timeZone}
           section={filters.section}
           arrivals={filters.arrivals}
         />

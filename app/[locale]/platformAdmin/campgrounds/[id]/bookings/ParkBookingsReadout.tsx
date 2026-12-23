@@ -175,6 +175,7 @@ function createdLabel(
   t: Copy,
   locale: string,
   createdAt: string | null,
+  timeZone: string,
 ): string {
   if (!createdAt) return t("createdUnknown");
   const ms = Date.parse(createdAt);
@@ -182,7 +183,7 @@ function createdLabel(
   return formatCanadianDateTime(locale, new Date(ms), {
     dateStyle: "medium",
     timeStyle: "short",
-    timeZone: "UTC",
+    timeZone,
   });
 }
 
@@ -192,6 +193,7 @@ function BookingCards({
   currency,
   nowMs,
   today,
+  timeZone,
   t,
 }: {
   bookings: ParkOpsBookingListItem[];
@@ -199,6 +201,7 @@ function BookingCards({
   currency: string | null;
   nowMs: number;
   today: string;
+  timeZone: string;
   t: Copy;
 }) {
   if (bookings.length === 0) {
@@ -274,7 +277,7 @@ function BookingCards({
                 </div>
                 <div>
                   <dt className="text-muted-foreground">{t("createdLabel")}</dt>
-                  <dd>{createdLabel(t, locale, booking.createdAt)}</dd>
+                  <dd>{createdLabel(t, locale, booking.createdAt, timeZone)}</dd>
                 </div>
               </dl>
               {/* Reserved for owner-initiated cancellation (F4 / #188). */}
@@ -356,7 +359,7 @@ function BookingCards({
                     {amountLabel(t, booking, locale, currency)}
                   </TableCell>
                   <TableCell>
-                    {createdLabel(t, locale, booking.createdAt)}
+                    {createdLabel(t, locale, booking.createdAt, timeZone)}
                   </TableCell>
                 </TableRow>
               );
@@ -375,6 +378,7 @@ type Props = {
   bookings: ParkOpsBookingListItem[];
   nowMs: number;
   today: string;
+  timeZone: string;
   section: ParkOpsBookingSection | null;
   arrivals: ParkOpsArrivalFilter | null;
 };
@@ -386,6 +390,7 @@ export default async function ParkBookingsReadout({
   bookings,
   nowMs,
   today,
+  timeZone,
   section,
   arrivals,
 }: Props) {
@@ -466,6 +471,7 @@ export default async function ParkBookingsReadout({
             currency={currency}
             nowMs={nowMs}
             today={today}
+            timeZone={timeZone}
             t={t}
           />
         </section>
@@ -485,6 +491,7 @@ export default async function ParkBookingsReadout({
             currency={currency}
             nowMs={nowMs}
             today={today}
+            timeZone={timeZone}
             t={t}
           />
         </section>
@@ -505,6 +512,7 @@ export default async function ParkBookingsReadout({
               currency={currency}
               nowMs={nowMs}
               today={today}
+              timeZone={timeZone}
               t={t}
             />
           </section>
