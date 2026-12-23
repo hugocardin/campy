@@ -26,6 +26,7 @@ function item(
     siteId: SITE_ID,
     campgroundId: PARK_ID,
     campgroundName: "Pine Ridge",
+    campgroundPublic: true,
     siteName: "A1",
     currency: "CAD",
     checkIn: "2030-07-01",
@@ -88,6 +89,17 @@ describe("parseMyBookingListRow", () => {
       undefined,
     );
   });
+
+  it("rejects a checkout that is not after check-in", () => {
+    assert.equal(
+      parseMyBookingListRow({ ...baseRow, check_out: "2030-07-01" }),
+      undefined,
+    );
+    assert.equal(
+      parseMyBookingListRow({ ...baseRow, check_out: "2030-06-30" }),
+      undefined,
+    );
+  });
 });
 
 describe("classifyMyBooking", () => {
@@ -120,11 +132,21 @@ describe("classifyMyBooking", () => {
     assert.equal(displayStatusForMyBooking(booking, NOW, TODAY), "confirmed");
   });
 
-  it("puts confirmed stays after checkout in history as past", () => {
+  it("keeps a checkout-day stay upcoming after UTC midnight", () => {
+    const booking = item({
+      status: "confirmed",
+      checkIn: "2030-06-12",
+      checkOut: "2030-06-14",
+    });
+    assert.equal(classifyMyBooking(booking, NOW, TODAY), "upcoming");
+    assert.equal(displayStatusForMyBooking(booking, NOW, TODAY), "confirmed");
+  });
+
+  it("puts confirmed stays in history once checkout is before the UTC floor", () => {
     const booking = item({
       status: "confirmed",
       checkIn: "2030-06-01",
-      checkOut: "2030-06-14",
+      checkOut: "2030-06-13",
     });
     assert.equal(classifyMyBooking(booking, NOW, TODAY), "history");
     assert.equal(displayStatusForMyBooking(booking, NOW, TODAY), "past");
@@ -188,6 +210,29 @@ describe("groupMyBookings", () => {
       ["2030-05-01", "2030-04-01"],
     );
   });
+
+  it("orders holds by parsed expiry even when timestamp suffixes differ", () => {
+    const grouped = groupMyBookings(
+      [
+        item({
+          id: "55555555-5555-4555-8555-555555555555",
+          status: "pending",
+          holdExpiresAt: "2030-06-15T12:05:00Z",
+        }),
+        item({
+          id: "66666666-6666-4666-8666-666666666666",
+          status: "pending",
+          holdExpiresAt: "2030-06-15T12:05:00.500Z",
+        }),
+      ],
+      NOW,
+      TODAY,
+    );
+    assert.deepEqual(
+      grouped.hold.map((row) => row.holdExpiresAt),
+      ["2030-06-15T12:05:00Z", "2030-06-15T12:05:00.500Z"],
+    );
+  });
 });
 
 describe("bookStayQueryFromMyBooking", () => {
@@ -204,7 +249,7 @@ describe("bookStayQueryFromMyBooking", () => {
       {
         checkIn: "2030-07-01",
         lastNight: "2030-07-03",
-        guests: 3,
+        guests: 4,
         adults: 2,
         childAges: [4, 9],
         pets: 1,

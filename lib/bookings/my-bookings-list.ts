@@ -11,6 +11,7 @@ import type { BookStayQuery } from "@/lib/bookings/book-query";
 import { isUuid } from "@/lib/is-uuid";
 import { isChildAge } from "@/lib/search-party";
 import {
+  addUtcDays,
   inclusiveLastNight,
   isIsoDateString,
 } from "@/lib/site-availability-blocks";
@@ -35,6 +36,8 @@ export type MyBookingListItem = {
   siteId: string;
   campgroundId: string | null;
   campgroundName: string | null;
+  /** True only when the park is on the public guest catalog (`v_campgrounds`). */
+  campgroundPublic: boolean;
   siteName: string | null;
   currency: string | null;
   checkIn: string;
@@ -140,6 +143,7 @@ export function parseMyBookingListRow(raw: unknown): MyBookingListItem | undefin
     siteId == null ||
     checkIn == null ||
     checkOut == null ||
+    checkOut <= checkIn ||
     nights == null ||
     nights < 1 ||
     totalPrice == null ||
@@ -169,6 +173,7 @@ export function parseMyBookingListRow(raw: unknown): MyBookingListItem | undefin
     siteId,
     campgroundId,
     campgroundName: null,
+    campgroundPublic: false,
     siteName,
     currency: null,
     checkIn,
@@ -199,6 +204,16 @@ export function isLivePendingHold(
   return expiresMs > nowMs;
 }
 
+/**
+ * Inclusive UTC floor for “still upcoming” confirmed stays.
+ * `todayUtc - 1` matches `bookingEarliestCheckInUtcDate` until park-local
+ * timezones exist, so a checkout-day stay does not flip to Past when UTC
+ * midnight rolls over during a Canada/Americas evening.
+ */
+export function myBookingsUpcomingFloorUtcDate(todayUtc: string): string {
+  return addUtcDays(todayUtc, -1);
+}
+
 export function classifyMyBooking(
   booking: Pick<
     MyBookingListItem,
@@ -208,7 +223,10 @@ export function classifyMyBooking(
   todayUtc: string,
 ): MyBookingListGroup {
   if (isLivePendingHold(booking, nowMs)) return "hold";
-  if (booking.status === "confirmed" && booking.checkOut >= todayUtc) {
+  if (
+    booking.status === "confirmed" &&
+    booking.checkOut >= myBookingsUpcomingFloorUtcDate(todayUtc)
+  ) {
     return "upcoming";
   }
   return "history";
@@ -225,7 +243,10 @@ export function displayStatusForMyBooking(
   if (booking.status === "pending") {
     return isLivePendingHold(booking, nowMs) ? "pending" : "expired";
   }
-  if (booking.status === "confirmed" && booking.checkOut < todayUtc) {
+  if (
+    booking.status === "confirmed" &&
+    booking.checkOut < myBookingsUpcomingFloorUtcDate(todayUtc)
+  ) {
     return "past";
   }
   return booking.status;
@@ -233,6 +254,21 @@ export function displayStatusForMyBooking(
 
 function compareIso(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Compare timestamptz values by epoch ms. Missing/invalid sorts last when ascending. */
+function compareTimestamp(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): number {
+  const aMs = a ? Date.parse(a) : Number.NaN;
+  const bMs = b ? Date.parse(b) : Number.NaN;
+  const aOk = Number.isFinite(aMs);
+  const bOk = Number.isFinite(bMs);
+  if (!aOk && !bOk) return 0;
+  if (!aOk) return 1;
+  if (!bOk) return -1;
+  return aMs - bMs;
 }
 
 export function groupMyBookings(
@@ -252,15 +288,13 @@ export function groupMyBookings(
 
   grouped.upcoming.sort((a, b) => compareIso(a.checkIn, b.checkIn));
   grouped.hold.sort((a, b) => {
-    const aExp = a.holdExpiresAt ?? "";
-    const bExp = b.holdExpiresAt ?? "";
-    const byExpiry = compareIso(aExp, bExp);
+    const byExpiry = compareTimestamp(a.holdExpiresAt, b.holdExpiresAt);
     return byExpiry !== 0 ? byExpiry : compareIso(a.checkIn, b.checkIn);
   });
   grouped.history.sort((a, b) => {
     const byCheckIn = compareIso(b.checkIn, a.checkIn);
     if (byCheckIn !== 0) return byCheckIn;
-    return compareIso(b.createdAt ?? "", a.createdAt ?? "");
+    return compareTimestamp(b.createdAt, a.createdAt);
   });
 
   return grouped;
@@ -283,8 +317,9 @@ export function bookStayQueryFromMyBooking(
     checkIn: booking.checkIn,
     lastNight,
   };
-  if (booking.guestCount != null && booking.guestCount > 0) {
-    query.guests = booking.guestCount;
+  const people = partyPeopleCount(booking);
+  if (people != null && people > 0) {
+    query.guests = people;
   }
   if (booking.adultCount != null && booking.adultCount > 0) {
     query.adults = booking.adultCount;

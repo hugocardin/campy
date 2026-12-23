@@ -24,12 +24,24 @@ type ParkNameRow = {
   currency: string | null;
 };
 
+type ParkLookup = {
+  parks: Map<string, ParkNameRow>;
+  publicIds: Set<string>;
+};
+
+function bookingIdFromRaw(raw: unknown): string | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const id = (raw as { id?: unknown }).id;
+  return typeof id === "string" ? id : null;
+}
+
 async function loadParkNames(
   supabase: Awaited<ReturnType<typeof createClient>>,
   campgroundIds: string[],
-): Promise<Map<string, ParkNameRow>> {
+): Promise<ParkLookup> {
   const parks = new Map<string, ParkNameRow>();
-  if (campgroundIds.length === 0) return parks;
+  const publicIds = new Set<string>();
+  if (campgroundIds.length === 0) return { parks, publicIds };
 
   const guestParks = await handleDbResponse(
     supabase
@@ -40,13 +52,15 @@ async function loadParkNames(
   if (guestParks.success) {
     for (const row of guestParks.data as ParkNameRow[]) {
       parks.set(row.id, row);
+      publicIds.add(row.id);
     }
   }
 
   const missing = campgroundIds.filter((id) => !parks.has(id));
-  if (missing.length === 0) return parks;
+  if (missing.length === 0) return { parks, publicIds };
 
   // Inactive owned / support-visible parks are absent from v_campgrounds.
+  // Names may still render; guest detail/book routes 404 for inactive parks.
   const managed = await handleDbResponse(
     supabase.from("campgrounds").select("id, name, currency").in("id", missing),
   );
@@ -56,7 +70,7 @@ async function loadParkNames(
     }
   }
 
-  return parks;
+  return { parks, publicIds };
 }
 
 /**
@@ -80,14 +94,23 @@ export async function listMyBookings(
     }
 
     const parsed: MyBookingListItem[] = [];
+    const droppedIds: string[] = [];
     for (const raw of result.data) {
       const row = parseMyBookingListRow(raw);
-      if (row) parsed.push(row);
+      if (row) {
+        parsed.push(row);
+      } else {
+        droppedIds.push(bookingIdFromRaw(raw) ?? "unknown");
+      }
     }
 
-    if (result.data.length > 0 && parsed.length === 0) {
+    if (droppedIds.length > 0) {
+      console.error("listMyBookings: unparseable booking rows", {
+        dropped: droppedIds.length,
+        ids: droppedIds,
+      });
       return handleUnexpectedError(
-        new Error("listMyBookings: no rows parsed"),
+        new Error("listMyBookings: unparseable booking rows"),
       );
     }
 
@@ -98,7 +121,7 @@ export async function listMyBookings(
           .filter((id): id is string => id != null),
       ),
     ];
-    const parks = await loadParkNames(supabase, campgroundIds);
+    const { parks, publicIds } = await loadParkNames(supabase, campgroundIds);
 
     return resultSuccess(
       parsed.map((row) => {
@@ -109,6 +132,7 @@ export async function listMyBookings(
           ...row,
           campgroundName: park.name,
           currency: park.currency,
+          campgroundPublic: publicIds.has(row.campgroundId),
         };
       }),
     );

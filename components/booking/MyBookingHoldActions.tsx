@@ -2,7 +2,7 @@
 
 import BookingHoldCountdown from "@/components/booking/BookingHoldCountdown";
 import { Button } from "@/components/ui/button";
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import {
   holdRemainingMs,
   isHoldExpired,
@@ -28,23 +28,45 @@ export default function MyBookingHoldActions({
   expiredLabel,
   checkoutCta,
 }: Props) {
+  const router = useRouter();
   const [nowMs, setNowMs] = useState<number | null>(null);
   const clockAnchorRef = useRef<{ serverMs: number; clientMs: number } | null>(
     null,
   );
+  const refreshedRef = useRef(false);
 
   useEffect(() => {
     clockAnchorRef.current = { serverMs: serverNowMs, clientMs: Date.now() };
-    const tick = () => {
+    refreshedRef.current = false;
+    let timer: number | undefined;
+
+    const currentNow = () => {
       const anchor = clockAnchorRef.current;
-      setNowMs(
-        anchor ? anchor.serverMs + (Date.now() - anchor.clientMs) : Date.now(),
-      );
+      return anchor
+        ? anchor.serverMs + (Date.now() - anchor.clientMs)
+        : Date.now();
     };
+
+    const tick = () => {
+      const nextNow = currentNow();
+      setNowMs(nextNow);
+      if (holdRemainingMs(holdExpiresAt, nextNow) === 0) {
+        if (timer != null) window.clearInterval(timer);
+        if (!refreshedRef.current) {
+          refreshedRef.current = true;
+          router.refresh();
+        }
+      }
+    };
+
     tick();
-    const timer = window.setInterval(tick, 1000);
-    return () => window.clearInterval(timer);
-  }, [serverNowMs, holdExpiresAt]);
+    if (holdRemainingMs(holdExpiresAt, currentNow()) !== 0) {
+      timer = window.setInterval(tick, 1000);
+    }
+    return () => {
+      if (timer != null) window.clearInterval(timer);
+    };
+  }, [serverNowMs, holdExpiresAt, router]);
 
   const remaining = holdRemainingMs(
     holdExpiresAt,

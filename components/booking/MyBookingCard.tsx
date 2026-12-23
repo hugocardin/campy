@@ -3,8 +3,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Link } from "@/i18n/navigation";
-import { formatCampgroundPricePerNight } from "@/lib/campground-price";
-import { formatCanadianDateTime } from "@/lib/format-locale";
+import {
+  formatCampgroundPricePerNight,
+  parseGuestPriceCurrency,
+} from "@/lib/campground-price";
+import {
+  canadianIntlLocale,
+  formatCanadianDateTime,
+} from "@/lib/format-locale";
 import {
   bookStayQueryFromMyBooking,
   displayStatusForMyBooking,
@@ -46,6 +52,24 @@ function formatStayDate(locale: string, iso: string): string {
     : iso;
 }
 
+function formatBookingAmount(
+  amount: number,
+  locale: string,
+  currency: string | null,
+): string | null {
+  if (!Number.isFinite(amount)) return null;
+  const knownCurrency = parseGuestPriceCurrency(currency);
+  if (!knownCurrency) {
+    return new Intl.NumberFormat(canadianIntlLocale(locale), {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  }
+  return formatCampgroundPricePerNight(amount, locale, knownCurrency, {
+    fractionDigits: 2,
+  });
+}
+
 type Props = {
   booking: MyBookingListItem;
   locale: string;
@@ -63,17 +87,19 @@ export default async function MyBookingCard({
   const displayStatus = displayStatusForMyBooking(booking, nowMs, todayUtc);
   const people = partyPeopleCount(booking);
   const lastNight = inclusiveLastNight(booking.checkOut);
-  const amount = formatCampgroundPricePerNight(
+  const amount = formatBookingAmount(
     booking.totalPrice,
     locale,
-    booking.currency ?? undefined,
-    { fractionDigits: 2 },
+    booking.currency,
   );
-  const parkHref = booking.campgroundId
-    ? routes.campgroundDetail(booking.campgroundId)
-    : null;
+  const parkHref =
+    booking.campgroundPublic && booking.campgroundId
+      ? routes.campgroundDetail(booking.campgroundId)
+      : null;
   const checkoutHref =
-    booking.campgroundId && displayStatus === "pending"
+    booking.campgroundPublic &&
+    booking.campgroundId &&
+    displayStatus === "pending"
       ? routes.campgroundSiteBook(
           booking.campgroundId,
           booking.siteId,
@@ -113,15 +139,14 @@ export default async function MyBookingCard({
       ? t("petsUnknown")
       : booking.petCount <= 0
         ? t("petsNone")
-        : booking.petFeeTotal != null && booking.petFeeTotal > 0 && amount
+        : booking.petFeeTotal != null && booking.petFeeTotal > 0
           ? t("petsWithFee", {
               count: booking.petCount,
               fee:
-                formatCampgroundPricePerNight(
+                formatBookingAmount(
                   booking.petFeeTotal,
                   locale,
-                  booking.currency ?? undefined,
-                  { fractionDigits: 2 },
+                  booking.currency,
                 ) ?? "",
             })
           : t("petsCount", { count: booking.petCount });
@@ -160,11 +185,16 @@ export default async function MyBookingCard({
               {t("datesLabel")}
             </dt>
             <dd className="text-sm font-medium">
-              {t("datesValue", {
-                checkIn: formatStayDate(locale, booking.checkIn),
-                lastNight: formatStayDate(locale, lastNight),
-                checkOut: formatStayDate(locale, booking.checkOut),
-              })}
+              {booking.nights === 1
+                ? t("datesValueOneNight", {
+                    checkIn: formatStayDate(locale, booking.checkIn),
+                    checkOut: formatStayDate(locale, booking.checkOut),
+                  })
+                : t("datesValue", {
+                    checkIn: formatStayDate(locale, booking.checkIn),
+                    lastNight: formatStayDate(locale, lastNight),
+                    checkOut: formatStayDate(locale, booking.checkOut),
+                  })}
             </dd>
             <dd className="text-xs text-muted-foreground">
               {t("nightsValue", { count: booking.nights })}
@@ -182,7 +212,11 @@ export default async function MyBookingCard({
               {t("amountLabel")}
             </dt>
             <dd className="text-sm font-semibold tracking-tight">
-              {amount ?? t("amountUnknown")}
+              {amount
+                ? parseGuestPriceCurrency(booking.currency)
+                  ? amount
+                  : t("amountWithoutCurrency", { amount })
+                : t("amountUnknown")}
             </dd>
           </div>
         </dl>
