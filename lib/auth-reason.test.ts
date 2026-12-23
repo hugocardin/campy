@@ -5,6 +5,7 @@ import {
   AUTH_REASON_EMAIL_CONFIRM_FAILED,
   AUTH_REASON_EMAIL_LINK_EXPIRED,
   AUTH_REASON_OAUTH_FAILED,
+  AUTH_REASON_RESET_LINK_EXPIRED,
   parseAuthReason,
 } from "./auth-reason";
 
@@ -22,6 +23,10 @@ describe("parseAuthReason", () => {
       AUTH_REASON_EMAIL_LINK_EXPIRED,
     );
     assert.equal(parseAuthReason("oauth-failed"), AUTH_REASON_OAUTH_FAILED);
+    assert.equal(
+      parseAuthReason("reset-link-expired"),
+      AUTH_REASON_RESET_LINK_EXPIRED,
+    );
     assert.equal(parseAuthReason("hacked"), undefined);
     assert.equal(parseAuthReason(undefined), undefined);
   });

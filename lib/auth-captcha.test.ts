@@ -10,8 +10,10 @@ import {
   TURNSTILE_TEST_SITE_KEY_ALWAYS_FAIL,
   TURNSTILE_TEST_SITE_KEY_ALWAYS_PASS,
   authModeRequiresCaptcha,
+  buildResetPasswordAuthOptions,
   buildSignInAuthOptions,
   buildSignUpAuthOptions,
+  buildUpdatePasswordAuthBody,
   parseCaptchaToken,
   prepareAuthCaptcha,
   readTurnstileSiteKey,
@@ -73,9 +75,11 @@ describe("parseCaptchaToken", () => {
 });
 
 describe("authModeRequiresCaptcha", () => {
-  it("requires CAPTCHA on password sign-in and sign-up", () => {
+  it("requires CAPTCHA on password sign-in, sign-up, and reset", () => {
     assert.equal(authModeRequiresCaptcha("signup"), true);
     assert.equal(authModeRequiresCaptcha("signin"), true);
+    assert.equal(authModeRequiresCaptcha("reset"), true);
+    assert.equal(authModeRequiresCaptcha("update-password"), true);
     assert.equal(authModeRequiresCaptcha("oauth"), false);
   });
 });
@@ -110,6 +114,36 @@ describe("buildSignInAuthOptions", () => {
     assert.deepEqual(
       buildSignInAuthOptions({ captchaToken: TURNSTILE_TEST_DUMMY_TOKEN }),
       { captchaToken: TURNSTILE_TEST_DUMMY_TOKEN },
+    );
+  });
+});
+
+describe("buildResetPasswordAuthOptions", () => {
+  it("passes captchaToken to resetPasswordForEmail and keeps redirectTo", () => {
+    assert.deepEqual(
+      buildResetPasswordAuthOptions({
+        captchaToken: TURNSTILE_TEST_DUMMY_TOKEN,
+        redirectTo: "https://example.test/auth/callback?flow=recovery",
+      }),
+      {
+        captchaToken: TURNSTILE_TEST_DUMMY_TOKEN,
+        redirectTo: "https://example.test/auth/callback?flow=recovery",
+      },
+    );
+  });
+});
+
+describe("buildUpdatePasswordAuthBody", () => {
+  it("sends the unused Turnstile token with the new password", () => {
+    assert.deepEqual(
+      buildUpdatePasswordAuthBody({
+        password: "new-password-1",
+        captchaToken: TURNSTILE_TEST_DUMMY_TOKEN,
+      }),
+      {
+        password: "new-password-1",
+        gotrue_meta_security: { captcha_token: TURNSTILE_TEST_DUMMY_TOKEN },
+      },
     );
   });
 });
@@ -175,7 +209,9 @@ describe("local / CI Turnstile test-key documentation", () => {
     );
     assert.match(readme, /1x00000000000000000000AA/);
     assert.doesNotMatch(readme, /Leave CAPTCHA protection \*\*off\*\*/);
-    assert.match(readme, /no password-reset request form/i);
+    assert.match(readme, /resetPasswordForEmail/);
+    assert.match(readme, /gotrue_meta_security.captcha_token/);
+    assert.doesNotMatch(readme, /no password-reset request form/i);
   });
 
   it("sets the always-pass dummy site key in CI so the challenge is not skipped", () => {
@@ -209,7 +245,10 @@ describe("local / CI Turnstile test-key documentation", () => {
       assert.ok(fr[code].trim().length > 0);
       assert.notEqual(en[code], fr[code]);
     }
-    assert.match(en.AUTH_CAPTCHA_NOT_CONFIGURED, /sign-in and sign-up/);
-    assert.match(fr.AUTH_CAPTCHA_NOT_CONFIGURED, /connexion et l'inscription/);
+    assert.match(en.AUTH_CAPTCHA_NOT_CONFIGURED, /sign-in, sign-up, and password reset/);
+    assert.match(
+      fr.AUTH_CAPTCHA_NOT_CONFIGURED,
+      /connexion, l'inscription et la réinitialisation du mot de passe/,
+    );
   });
 });

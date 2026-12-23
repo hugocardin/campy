@@ -103,6 +103,20 @@ export const routes = {
     params.set("redirect", query.redirect);
     return `/auth?${params.toString()}`;
   },
+  /** Request a password-reset email. Optional sanitized post-auth redirect. */
+  authForgotPassword: (query?: AuthQuery) => {
+    if (!query?.redirect) return "/auth/forgot-password";
+    const params = new URLSearchParams();
+    params.set("redirect", query.redirect);
+    return `/auth/forgot-password?${params.toString()}`;
+  },
+  /** Set a new password after the recovery callback. */
+  authResetPassword: (query?: AuthQuery) => {
+    if (!query?.redirect) return "/auth/reset-password";
+    const params = new URLSearchParams();
+    params.set("redirect", query.redirect);
+    return `/auth/reset-password?${params.toString()}`;
+  },
   /**
    * Non-localized PKCE / email-confirm / OAuth callback (D6.1 / B7).
    * Excluded from next-intl middleware; allow-list in Supabase Redirect URLs.

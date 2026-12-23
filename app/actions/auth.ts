@@ -16,8 +16,10 @@ import {
   buildSignUpEmailRedirectTo,
 } from "@/lib/auth-redirect";
 import {
+  buildResetPasswordAuthOptions,
   buildSignInAuthOptions,
   buildSignUpAuthOptions,
+  buildUpdatePasswordAuthBody,
   prepareAuthCaptcha,
   type AuthCaptchaFailure,
 } from "@/lib/auth-captcha";
@@ -31,7 +33,14 @@ import {
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
 import { toSafeInternalHref } from "@/lib/safe-internal-href";
-import { mapAuthError } from "@/lib/supabase/auth-utils";
+import { AuthError } from "@supabase/supabase-js";
+import {
+  mapAuthError,
+  mapPasswordUpdateError,
+  readGoTrueErrorCode,
+  readGoTrueErrorMessage,
+  type GoTrueErrorPayload,
+} from "@/lib/supabase/auth-utils";
 import { handleAuthResponse } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
 import { AUTH_MODES, AuthMode } from "@/lib/types/auth";
@@ -262,6 +271,164 @@ export async function oauthSignInAction(
   }
 
   return resultSuccess({ url: data.url });
+}
+
+/**
+ * Request a password-reset email. Always returns success when GoTrue accepts
+ * the request so the form cannot be used to probe whether an account exists.
+ * Sends the unused Turnstile token as `captchaToken` — no app-side siteverify.
+ */
+export async function requestPasswordResetAction(
+  email: string,
+  redirectTo: string = routes.profile(),
+  captchaToken?: string,
+): Promise<ActionResult<void>> {
+  const captcha = prepareAuthCaptcha({ token: captchaToken });
+  if (!captcha.ok) {
+    if (captcha.reason === "not_configured") {
+      console.error(
+        "[requestPasswordResetAction] CAPTCHA is not configured — set NEXT_PUBLIC_TURNSTILE_SITE_KEY",
+      );
+    }
+    return captchaFailureError(captcha.reason);
+  }
+
+  const supabase = await createClient();
+  const trimmedEmail = email.trim();
+  if (!trimmedEmail) {
+    return resultError(AuthErrorCode.AUTH_INVALID_EMAIL);
+  }
+
+  const safeRedirect = toSafeInternalHref(redirectTo);
+  const locale = await getLocale();
+  const resetRedirectTo = buildAuthCallbackRedirectTo({
+    safeRedirect,
+    locale,
+    flow: "recovery",
+  });
+
+  if (!resetRedirectTo) {
+    console.error(
+      "[requestPasswordResetAction] recovery redirectTo omitted — no usable NEXT_PUBLIC_SITE_URL",
+    );
+    return resultError(AuthErrorCode.AUTH_UNKNOWN_AUTH_ERROR);
+  }
+
+  const { error } = await supabase.auth.resetPasswordForEmail(
+    trimmedEmail,
+    buildResetPasswordAuthOptions({
+      captchaToken: captcha.token,
+      redirectTo: resetRedirectTo,
+    }),
+  );
+
+  if (error) {
+    return resultError(mapAuthError(error));
+  }
+
+  return resultSuccess();
+}
+
+/**
+ * Set a new password on a recovery (or signed-in) session.
+ * Sends the unused Turnstile token to GoTrue with the password update.
+ * Does not call Cloudflare siteverify.
+ */
+export async function updatePasswordAction(
+  password: string,
+  confirmPassword: string,
+  redirectTo: string = routes.profile(),
+  captchaToken?: string,
+): Promise<ActionResult<void>> {
+  if (password !== confirmPassword) {
+    return resultError(AuthErrorCode.AUTH_PASSWORD_MISMATCH);
+  }
+  if (password.length < 8) {
+    return resultError(AuthErrorCode.AUTH_WEAK_PASSWORD);
+  }
+
+  const captcha = prepareAuthCaptcha({ token: captchaToken });
+  if (!captcha.ok) {
+    if (captcha.reason === "not_configured") {
+      console.error(
+        "[updatePasswordAction] CAPTCHA is not configured — set NEXT_PUBLIC_TURNSTILE_SITE_KEY",
+      );
+    }
+    return captchaFailureError(captcha.reason);
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+  if (userError || !user) {
+    return resultError(AuthErrorCode.AUTH_RESET_SESSION_REQUIRED);
+  }
+
+  const live = await refuseSoftDeletedSession();
+  if (!live.success) {
+    return live;
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.access_token) {
+    return resultError(AuthErrorCode.AUTH_RESET_SESSION_REQUIRED);
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
+  if (!supabaseUrl || !anonKey) {
+    return resultError(AuthErrorCode.AUTH_NETWORK_ERROR);
+  }
+
+  try {
+    const response = await fetch(`${supabaseUrl.replace(/\/$/, "")}/auth/v1/user`, {
+      method: "PUT",
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${session.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(
+        buildUpdatePasswordAuthBody({
+          password,
+          captchaToken: captcha.token,
+        }),
+      ),
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      if (response.status === 401) {
+        return resultError(AuthErrorCode.AUTH_RESET_SESSION_REQUIRED);
+      }
+      let payload: GoTrueErrorPayload = {};
+      try {
+        payload = (await response.json()) as GoTrueErrorPayload;
+      } catch {
+        payload = {};
+      }
+      return resultError(
+        mapPasswordUpdateError(
+          new AuthError(
+            readGoTrueErrorMessage(payload, response.status),
+            response.status,
+            readGoTrueErrorCode(payload),
+          ),
+        ),
+      );
+    }
+  } catch (err) {
+    console.error("[updatePasswordAction] password update failed", {
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return resultError(AuthErrorCode.AUTH_NETWORK_ERROR);
+  }
+
+  return finishAuthenticatedRedirect(toSafeInternalHref(redirectTo));
 }
 
 export async function signOutAction(): Promise<void> {

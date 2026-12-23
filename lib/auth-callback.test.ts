@@ -4,7 +4,10 @@ import {
   authCallbackFailureReason,
   buildAuthCallbackFallbackHref,
   buildLocalizedAuthTarget,
+  buildForgotPasswordFallbackHref,
+  buildLocalizedResetPasswordTarget,
   parseEmailConfirmOtpType,
+  parseRecoveryOtpType,
   resolveAuthCallbackLocale,
 } from "./auth-callback";
 import {
@@ -12,6 +15,7 @@ import {
   AUTH_REASON_EMAIL_CONFIRM_FAILED,
   AUTH_REASON_EMAIL_LINK_EXPIRED,
   AUTH_REASON_OAUTH_FAILED,
+  AUTH_REASON_RESET_LINK_EXPIRED,
 } from "./auth-reason";
 import { routes } from "./routes";
 
@@ -70,6 +74,8 @@ describe("parseEmailConfirmOtpType", () => {
     assert.equal(parseEmailConfirmOtpType("email"), "email");
     assert.equal(parseEmailConfirmOtpType("EMAIL"), "email");
     assert.equal(parseEmailConfirmOtpType("recovery"), null);
+    assert.equal(parseRecoveryOtpType("recovery"), "recovery");
+    assert.equal(parseRecoveryOtpType("email"), null);
     assert.equal(parseEmailConfirmOtpType("magiclink"), null);
     assert.equal(parseEmailConfirmOtpType("invite"), null);
     assert.equal(parseEmailConfirmOtpType("email_change"), null);
@@ -106,6 +112,35 @@ describe("authCallbackFailureReason", () => {
       authCallbackFailureReason({ flow: "oauth" }),
       AUTH_REASON_OAUTH_FAILED,
     );
+    assert.equal(
+      authCallbackFailureReason({ flow: "recovery" }),
+      AUTH_REASON_RESET_LINK_EXPIRED,
+    );
+  });
+});
+
+describe("password recovery callback targets", () => {
+  it("lands on the reset-password page with the sanitized redirect", () => {
+    assert.equal(
+      buildLocalizedResetPasswordTarget(
+        "fr",
+        "/campgrounds/a/sites/b/book?checkIn=2026-07-01",
+      ),
+      `/fr${routes.authResetPassword()}?redirect=${encodeURIComponent("/campgrounds/a/sites/b/book?checkIn=2026-07-01")}`,
+    );
+  });
+
+  it("sends failed recovery links back to forgot-password", () => {
+    const href = buildForgotPasswordFallbackHref({
+      origin: "https://campy.example",
+      locale: "en",
+      redirectCandidate: "/profile/bookings",
+      reason: AUTH_REASON_RESET_LINK_EXPIRED,
+    });
+    const url = new URL(href);
+    assert.equal(url.pathname, routes.authForgotPassword());
+    assert.equal(url.searchParams.get("redirect"), routes.profileBookings());
+    assert.equal(url.searchParams.get("reason"), AUTH_REASON_RESET_LINK_EXPIRED);
   });
 });
 

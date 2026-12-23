@@ -30,6 +30,8 @@ import {
   type OAuthProvider,
 } from "@/lib/auth-oauth";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
+import { Link } from "@/i18n/navigation";
+import { routes } from "@/lib/routes";
 import { AUTH_MODES, AuthMode } from "@/lib/types/auth";
 
 type AuthFormProps = {
@@ -113,7 +115,6 @@ export default function AuthForm({
       );
 
       if (!result.success) {
-        console.log("Auth error:", result);
         showAuthError(result.errorCode, result.details);
         resetCaptcha();
         return;
@@ -170,7 +171,7 @@ export default function AuthForm({
   const switchText = isSignin ? t_auth("noAccount") : t_auth("haveAccount");
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
+    <div className="flex flex-1 items-center justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-4 text-center">
           <div className="flex justify-center">
@@ -299,6 +300,17 @@ export default function AuthForm({
               {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {isPending ? tc("processing") : submitText}
             </Button>
+
+            {isSignin && (
+              <div className="text-center text-sm">
+                <Link
+                  href={routes.authForgotPassword({ redirect: redirectTo })}
+                  className="text-primary hover:underline font-medium"
+                >
+                  {t_auth("forgotPassword")}
+                </Link>
+              </div>
+            )}
 
             <div className="text-center text-sm">
               <button

@@ -4,8 +4,8 @@ import { routing } from "./i18n/routing";
 import { createServerClient } from "@supabase/ssr";
 import { getUserRoleName } from "@/data/users/get-user-role";
 import { authRedirectTarget } from "./lib/auth-redirect";
-import { isPublicGuestPath } from "./lib/guest-public-paths";
 import { localizedPathname, stripLocalePrefix } from "./lib/locale-path";
+import { isPublicPath } from "./lib/auth-route-access";
 import { canAccessPlatformAdminPath } from "./lib/platform-admin-access";
 import { routes } from "./lib/routes";
 
@@ -46,7 +46,7 @@ export default async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const isPublic =
-    isPublicGuestPath(pathnameWithoutLocale) ||
+    isPublicPath(pathnameWithoutLocale) ||
     pathname.startsWith("/_next") ||
     STATIC_ASSET_EXT.test(pathname);
 
