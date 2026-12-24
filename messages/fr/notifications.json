@@ -1,0 +1,65 @@
+{
+  "bell": "Notifications",
+  "bellUnread": "{count, plural, one {# notification non lue} many {# notifications non lues} other {# notifications non lues}}",
+  "title": "Notifications",
+  "empty": "Aucune notification pour le moment.",
+  "markAllRead": "Tout marquer comme lu",
+  "viewAll": "Voir toutes les notifications",
+  "settingsGridTitle": "Alertes dans l'application et par courriel",
+  "settingsIntro": "Choisissez les alertes dans l'application, les courriels, ou les deux pour chaque événement. Tout est activé tant que vous ne le désactivez pas.",
+  "eventColumn": "Événement",
+  "inAppColumn": "Dans l'application",
+  "emailColumn": "Courriel",
+  "criticalLockedNote": "Il s'agit d'un changement de réservation important : Campy envoie toujours la notification dans l'application et le courriel.",
+  "eventDisabledNote": "Un administrateur de la plateforme a désactivé cet événement. Aucune nouvelle alerte ne sera envoyée.",
+  "settingsSaveError": "Cette préférence de notification n'a pas pu être enregistrée. Réessayez dans un moment.",
+  "events": {
+    "parkCancelledBooking": {
+      "label": "Le camping a annulé ma réservation"
+    },
+    "bookingMovedSite": {
+      "label": "Ma réservation a été déplacée vers un autre emplacement"
+    },
+    "newMessage": {
+      "label": "Nouveau message dans une conversation"
+    },
+    "newBooking": {
+      "label": "Nouvelle réservation"
+    },
+    "guestCancelledBooking": {
+      "label": "Un voyageur a annulé une réservation"
+    }
+  },
+  "NotificationsPage": {
+    "pageHeader": {
+      "title": "Notifications",
+      "description": "Alertes de réservation et de messagerie pour votre compte"
+    },
+    "meta": {
+      "title": "Vos notifications | Campy",
+      "description": "Consultez vos notifications Campy."
+    },
+    "navLink": "Notifications"
+  },
+  "AdminNotificationEventsPage": {
+    "pageHeader": {
+      "title": "Événements de notification",
+      "description": "Activez ou désactivez les événements, marquez-les comme critiques et définissez les valeurs par défaut des nouveaux comptes"
+    },
+    "meta": {
+      "title": "Événements de notification | Admin | Campy",
+      "description": "Gérez les paramètres des événements de notification Campy."
+    },
+    "critical": "Critique",
+    "enabled": "Activé",
+    "defaultInApp": "Dans l'application par défaut",
+    "defaultEmail": "Courriel par défaut",
+    "save": "Enregistrer",
+    "saved": "Enregistré.",
+    "saveError": "Ces paramètres d'événement n'ont pas pu être enregistrés.",
+    "loadError": "Les paramètres des événements de notification n'ont pas pu être chargés.",
+    "auditTitle": "Modifications récentes",
+    "auditEmpty": "Aucune modification pour le moment.",
+    "auditLine": "{event} mis à jour"
+  }
+}

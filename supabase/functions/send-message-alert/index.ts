@@ -317,13 +317,30 @@ async function handleMessageAlert(
     return json(502, { ok: false, error: "load_failed", retryable: true });
   }
 
-  const recipients: MessageAlertRecipient[] = selectMessageAlertRecipients({
+  const selected: MessageAlertRecipient[] = selectMessageAlertRecipients({
     senderUserId: row.sender_user_id,
     senderIsGuest,
     guest,
     owner,
     admins,
   });
+  const recipients: MessageAlertRecipient[] = [];
+  for (const recipient of selected) {
+    const { data: allowed, error: prefError } = await admin.rpc(
+      "notification_channel_enabled",
+      {
+        p_user_id: recipient.id,
+        p_event_key: "new_message",
+        p_channel: "email",
+      },
+    );
+    if (prefError) {
+      // Schema not applied yet: keep the #191 email_on_new_message filter.
+      recipients.push(recipient);
+      continue;
+    }
+    if (allowed === true) recipients.push(recipient);
+  }
 
   if (recipients.length === 0) {
     return json(200, {

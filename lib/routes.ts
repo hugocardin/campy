@@ -150,6 +150,8 @@ export const routes = {
    * Checkout and F4 (#188) link here before payment.
    */
   cancellationPolicy: () => "/cancellation-policy",
+  /** In-app notifications (#235). */
+  profileNotifications: () => "/profile/notifications",
   /** Guest ↔ park message inbox (#191). */
   profileMessages: () => "/profile/messages",
   profileMessageThread: (threadId: string) => `/profile/messages/${threadId}`,
@@ -169,6 +171,8 @@ export const routes = {
     siteTypes: () => "/platformAdmin/site-types",
     /** Owner plan fees and deposit refund rules (#231). */
     ownerPlans: () => "/platformAdmin/owner-plans",
+    /** Notification event critical / enabled / defaults (#235). */
+    notificationEvents: () => "/platformAdmin/notification-events",
     /** Platform-admin user list and role assignment (#185). */
     users: () => "/platformAdmin/users",
     /** Support admin queue: open flags grouped by review (L2.4). */

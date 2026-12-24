@@ -52,6 +52,12 @@ const IDENTICAL_VALUE_ALLOWLIST = new Set([
   "campgrounds.form.plan.starter",
   "campgrounds.form.plan.standard",
   "campgrounds.form.plan.pro",
+  // "Notifications" is the same loanword in en / fr
+  "notifications.bell",
+  "notifications.title",
+  "notifications.NotificationsPage.pageHeader.title",
+  "notifications.NotificationsPage.navLink",
+  "profile.NotificationsPage.navLink",
 
   // Official names identical in en / fr
   "search.provinces.AB",

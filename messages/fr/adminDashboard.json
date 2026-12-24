@@ -6,6 +6,7 @@
   "flaggedReviewsDescription": "Examiner les signalements ouverts des clients et des propriétaires, puis masquer, réafficher ou rejeter",
   "usersDescription": "Voir les comptes et attribuer les rôles utilisateur, propriétaire, administrateur ou administrateur de la plateforme",
   "ownerPlansDescription": "Définir les frais des forfaits, la commission et les règles de remboursement du dépôt",
+  "notificationEventsDescription": "Activer ou désactiver les événements de notification et définir les valeurs par défaut",
 
   "parkMediaSweep": {
     "title": "Nettoyage des médias park-media",

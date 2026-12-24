@@ -1,12 +1,16 @@
 import { requestMessageAlertEmail } from "@/lib/messaging/request-message-alert-email";
 import { isUuid } from "@/lib/is-uuid";
-
 export type NotifyNewMessageDeps = {
   requestAlert?: typeof requestMessageAlertEmail;
   resolveLatestMessageId?: (
     threadId: string,
     senderUserId: string,
   ) => Promise<string | null>;
+  notifyInApp?: (input: {
+    messageId: string;
+    threadId: string;
+    senderUserId: string;
+  }) => Promise<void>;
 };
 
 async function defaultResolveLatestMessageId(
@@ -72,6 +76,52 @@ export async function notifyNewMessage(input: {
         senderUserId,
       });
       return;
+    }
+
+    const notifyInApp =
+      input.deps?.notifyInApp ??
+      (input.deps?.requestAlert
+        ? null
+        : async (payload: {
+            messageId: string;
+            threadId: string;
+            senderUserId: string;
+          }) => {
+            const { notifyNewMessageEvent } = await import(
+              "@/lib/notifications/events"
+            );
+            await notifyNewMessageEvent(payload);
+          });
+    if (notifyInApp && senderUserId) {
+      let resolvedThreadId = threadId;
+      if (!resolvedThreadId) {
+        try {
+          const { getSupabaseAdmin } = await import(
+            "@/lib/supabase/admin_server"
+          );
+          const admin = getSupabaseAdmin();
+          const { data } = await admin
+            .from("messages")
+            .select("thread_id")
+            .eq("id", messageId)
+            .maybeSingle();
+          if (typeof data?.thread_id === "string" && isUuid(data.thread_id)) {
+            resolvedThreadId = data.thread_id;
+          }
+        } catch (err) {
+          console.error("[messaging] thread lookup for notification failed", {
+            messageId,
+            err,
+          });
+        }
+      }
+      if (resolvedThreadId) {
+        await notifyInApp({
+          messageId,
+          threadId: resolvedThreadId,
+          senderUserId,
+        });
+      }
     }
 
     await requestAlert({ messageId });

@@ -1,0 +1,65 @@
+{
+  "bell": "Notifications",
+  "bellUnread": "{count, plural, one {# unread notification} other {# unread notifications}}",
+  "title": "Notifications",
+  "empty": "No notifications yet.",
+  "markAllRead": "Mark all as read",
+  "viewAll": "View all notifications",
+  "settingsGridTitle": "In-app and email alerts",
+  "settingsIntro": "Choose in-app alerts, emails, or both for each event. Everything is on unless you turn it off.",
+  "eventColumn": "Event",
+  "inAppColumn": "In-app",
+  "emailColumn": "Email",
+  "criticalLockedNote": "This is an important booking change, so Campy always sends the in-app notification and the email.",
+  "eventDisabledNote": "A platform admin has turned this event off. New alerts will not be sent.",
+  "settingsSaveError": "That notification preference could not be saved. Try again in a moment.",
+  "events": {
+    "parkCancelledBooking": {
+      "label": "The park cancelled my booking"
+    },
+    "bookingMovedSite": {
+      "label": "My booking was moved to another site"
+    },
+    "newMessage": {
+      "label": "New message in a thread"
+    },
+    "newBooking": {
+      "label": "New booking"
+    },
+    "guestCancelledBooking": {
+      "label": "A guest cancelled a booking"
+    }
+  },
+  "NotificationsPage": {
+    "pageHeader": {
+      "title": "Notifications",
+      "description": "Booking and message alerts for your account"
+    },
+    "meta": {
+      "title": "Notifications | Campy",
+      "description": "View your Campy notifications."
+    },
+    "navLink": "Notifications"
+  },
+  "AdminNotificationEventsPage": {
+    "pageHeader": {
+      "title": "Notification events",
+      "description": "Turn events on or off, mark them critical, and set defaults for new users"
+    },
+    "meta": {
+      "title": "Notification events | Admin | Campy",
+      "description": "Manage Campy notification event settings."
+    },
+    "critical": "Critical",
+    "enabled": "Enabled",
+    "defaultInApp": "Default in-app",
+    "defaultEmail": "Default email",
+    "save": "Save",
+    "saved": "Saved.",
+    "saveError": "Those event settings could not be saved.",
+    "loadError": "Notification event settings could not be loaded.",
+    "auditTitle": "Recent changes",
+    "auditEmpty": "No setting changes yet.",
+    "auditLine": "{event} updated"
+  }
+}

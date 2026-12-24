@@ -6,6 +6,7 @@
   "flaggedReviewsDescription": "Revise denuncias abiertas de huéspedes y propietarios, y luego oculte, muestre o descarte",
   "usersDescription": "Vea cuentas y asigne roles de usuario, propietario, administrador o administrador de la plataforma",
   "ownerPlansDescription": "Defina tarifas de planes, comisión y reglas de reembolso del depósito",
+  "notificationEventsDescription": "Active o desactive eventos de notificación y defina valores predeterminados",
 
   "parkMediaSweep": {
     "title": "Limpieza de medios del camping",
