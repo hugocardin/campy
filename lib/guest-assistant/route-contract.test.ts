@@ -37,10 +37,16 @@ describe("guest assistant chat route contract", () => {
     assert.match(execute, /search_seasonal_campgrounds/);
     assert.match(execute, /quote_nightly_site/);
     assert.match(execute, /seasonal_site_is_available/);
+    assert.match(execute, /list_guest_campground_seasonal/);
     assert.match(execute, /create_booking/);
     assert.match(execute, /create_seasonal_booking/);
     assert.doesNotMatch(execute, /simulate_booking_payment/);
     assert.doesNotMatch(source, /simulate_booking_payment/);
     assert.doesNotMatch(execute, /p_user_id/);
+  });
+
+  it("does not return raw cap-check errors to the guest", () => {
+    assert.match(source, /cap_check_failed/);
+    assert.doesNotMatch(source, /details:\s*claim\.error\.message/);
   });
 });

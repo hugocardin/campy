@@ -801,6 +801,8 @@
     "checkoutTitle": "Continuar en la página de reserva",
     "openCheckout": "Abrir el pago de esta retención pendiente",
     "openMatchingSite": "Abrir la página de reserva de este sitio",
+    "openCheckoutSite": "Abrir el pago de {site}",
+    "openMatchingSiteNamed": "Abrir la página de reserva de {site}",
     "checkoutHint": "Termina o cancela la estancia en la página de reserva habitual. Este asistente no confirma reservas ni cobra pagos."
   }
 }

@@ -6,16 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Link } from "@/i18n/navigation";
+import { collectGuestAssistantCheckoutLinks } from "@/lib/guest-assistant/checkout-links";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 
 type Props = {
   locale: string;
-};
-
-type CheckoutLink = {
-  href: string;
-  labelKey: "openCheckout" | "openMatchingSite";
 };
 
 function chatErrorKey(
@@ -25,33 +21,6 @@ function chatErrorKey(
   if (code.includes("daily_cap")) return "dailyCap";
   if (code.includes("cap_check_failed")) return "capCheckFailed";
   return "chatFailed";
-}
-
-function collectCheckoutLinks(
-  messages: { parts: { type: string; output?: unknown }[] }[],
-): CheckoutLink[] {
-  const links: CheckoutLink[] = [];
-  const seen = new Set<string>();
-  for (const message of messages) {
-    for (const part of message.parts) {
-      if (!part.type.startsWith("tool-")) continue;
-      const output = part.output as
-        | {
-            checkoutHref?: unknown;
-            pending?: unknown;
-            available?: unknown;
-          }
-        | undefined;
-      if (!output || typeof output.checkoutHref !== "string") continue;
-      if (seen.has(output.checkoutHref)) continue;
-      seen.add(output.checkoutHref);
-      links.push({
-        href: output.checkoutHref,
-        labelKey: output.pending === true ? "openCheckout" : "openMatchingSite",
-      });
-    }
-  }
-  return links;
 }
 
 export default function GuestAssistantClient({ locale }: Props) {
@@ -80,7 +49,7 @@ export default function GuestAssistantClient({ locale }: Props) {
     transport,
   });
   const chatBusy = status === "submitted" || status === "streaming";
-  const checkoutLinks = collectCheckoutLinks(messages);
+  const checkoutLinks = collectGuestAssistantCheckoutLinks(messages);
   const chatErrorCode =
     error && "message" in error ? String(error.message) : "";
 
@@ -98,7 +67,11 @@ export default function GuestAssistantClient({ locale }: Props) {
                 {message.role === "user" ? t("you") : t("assistant")}
               </p>
               {message.parts.map((part, index) =>
-                part.type === "text" ? <p key={index}>{part.text}</p> : null,
+                part.type === "text" ? (
+                  <p key={index} className="whitespace-pre-wrap">
+                    {part.text}
+                  </p>
+                ) : null,
               )}
             </div>
           ))}
@@ -109,13 +82,22 @@ export default function GuestAssistantClient({ locale }: Props) {
             <div className="space-y-2" data-slot="guest-assistant-checkout">
               <p className="text-sm font-medium">{t("checkoutTitle")}</p>
               <ul className="space-y-1 text-sm">
-                {checkoutLinks.map((link) => (
-                  <li key={link.href}>
-                    <Link href={link.href} className="underline">
-                      {t(link.labelKey)}
-                    </Link>
-                  </li>
-                ))}
+                {checkoutLinks.map((link) => {
+                  const namedKey =
+                    link.labelKey === "openCheckout"
+                      ? "openCheckoutSite"
+                      : "openMatchingSiteNamed";
+                  const label = link.siteName
+                    ? t(namedKey, { site: link.siteName })
+                    : t(link.labelKey);
+                  return (
+                    <li key={link.href}>
+                      <Link href={link.href} className="underline">
+                        {link.stayLabel ? `${label} (${link.stayLabel})` : label}
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
               <p className="text-sm text-muted-foreground">{t("checkoutHint")}</p>
             </div>

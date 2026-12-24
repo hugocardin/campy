@@ -13,6 +13,7 @@ import { chatMessagesWithinLimits } from "@/lib/guest-assistant/chat-limits";
 import {
   executeCheckAvailability,
   executeCreatePendingHold,
+  executeListCampgroundSeasons,
   executeListCampgroundSites,
   executeQuotePrice,
   executeSearchCampgrounds,
@@ -88,8 +89,9 @@ export async function POST(request: Request) {
     p_daily_cap: cap,
   });
   if (claim.error) {
+    console.error("guest assistant cap check failed", claim.error.message);
     return Response.json(
-      { ok: false, code: "cap_check_failed", details: claim.error.message },
+      { ok: false, code: "cap_check_failed" },
       { status: 503 },
     );
   }
@@ -120,6 +122,8 @@ export async function POST(request: Request) {
       "Rig length is stored and filtered in feet. If the guest uses metres, convert with the tools (pass rigUnit m). A site max_rig_length is the longest rig that site accepts, in feet.",
       "Site types are catalog codes such as TENT, RV, RV_AND_TENT, and LODGING. Pass those codes to search. Lodging usually has no rig-length filter.",
       "Nightly stays use inclusive check-in and last-night dates. Seasonal stays use stayType seasonal and a season id, not nightly dates. Do not mix seasonal and nightly checkout.",
+      "search_campgrounds with stayType seasonal returns at most one season id per park. When a guest names a park or asks about seasonal options, call list_campground_seasons to get every active season id before checking availability or quoting.",
+      "Quote prices with the currency returned by the tools. Do not invent a currency.",
       "After a matching available site or a pending hold, give the checkoutHref from the tool result so the guest can open the normal booking page.",
       "Never confirm a booking, never take or simulate payment, and never tell the guest a stay is confirmed. A pending hold is not a confirmed booking.",
       "Call create_pending_hold only when the guest explicitly asks to hold or book a site. Set guestAsked true only then.",
@@ -156,7 +160,7 @@ export async function POST(request: Request) {
       }),
       list_campground_sites: tool({
         description:
-          "List sites at one campground, including site type, max rig length in feet, and exact outlet amps.",
+          "List sites at one active campground, including site type, max rig length in feet, exact outlet amps, and whether the list was truncated.",
         inputSchema: z.object({
           campgroundId: z.string(),
         }),
@@ -164,6 +168,21 @@ export async function POST(request: Request) {
           const parsedInput = parseListSitesInput(input);
           if (!parsedInput.ok) return toolFailure(parsedInput);
           return executeListCampgroundSites(
+            gate.supabase,
+            parsedInput.value.campgroundId,
+          );
+        },
+      }),
+      list_campground_seasons: tool({
+        description:
+          "List active bookable seasons and seasonal-eligible sites for one campground, including season ids, dates, season-total rates, and availability.",
+        inputSchema: z.object({
+          campgroundId: z.string(),
+        }),
+        execute: async (input) => {
+          const parsedInput = parseListSitesInput(input);
+          if (!parsedInput.ok) return toolFailure(parsedInput);
+          return executeListCampgroundSeasons(
             gate.supabase,
             parsedInput.value.campgroundId,
           );
@@ -192,7 +211,7 @@ export async function POST(request: Request) {
       }),
       quote_price: tool({
         description:
-          "Quote a nightly stay total or a seasonal season-total rate for one site. Does not create a hold.",
+          "Quote a nightly stay total or a seasonal season-total rate for one site, including the park currency. Does not create a hold.",
         inputSchema: z.object({
           campgroundId: z.string(),
           siteId: z.string(),

@@ -115,8 +115,14 @@ export function parseGuestAssistantAmps(
   if (!Array.isArray(value)) return { ok: false, code: "invalid_amps" };
   const amps: ElectricityAmp[] = [];
   for (const entry of value) {
-    if (entry === 20 || entry === "20" || entry === "20A" || entry === "20 A") {
+    if (entry === 20) {
       return { ok: false, code: "amp_20_not_separate" };
+    }
+    if (typeof entry === "string") {
+      const compact = entry.trim().toLowerCase().replace(/\s+/g, "");
+      if (compact === "20" || compact === "20a") {
+        return { ok: false, code: "amp_20_not_separate" };
+      }
     }
     const amp = parseGuestAssistantAmp(entry);
     if (amp == null) return { ok: false, code: "invalid_amps" };

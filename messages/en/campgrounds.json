@@ -801,6 +801,8 @@
     "checkoutTitle": "Continue on the booking page",
     "openCheckout": "Open checkout for this pending hold",
     "openMatchingSite": "Open the booking page for this site",
+    "openCheckoutSite": "Open checkout for {site}",
+    "openMatchingSiteNamed": "Open the booking page for {site}",
     "checkoutHint": "Finish or cancel the stay on the normal booking page. This assistant does not confirm bookings or take payment."
   }
 }

@@ -801,6 +801,8 @@
     "checkoutTitle": "Continuer sur la page de réservation",
     "openCheckout": "Ouvrir le paiement pour cette retenue",
     "openMatchingSite": "Ouvrir la page de réservation pour cet emplacement",
+    "openCheckoutSite": "Ouvrir le paiement pour {site}",
+    "openMatchingSiteNamed": "Ouvrir la page de réservation pour {site}",
     "checkoutHint": "Terminez ou annulez le séjour sur la page de réservation habituelle. Cet assistant ne confirme pas les réservations et n’encaisse aucun paiement."
   }
 }

@@ -42,6 +42,9 @@ export function chatMessagesWithinLimits(messages: unknown[]): boolean {
       return false;
     }
     const message = entry as ChatMessage;
+    if (message.role !== "user" && message.role !== "assistant") {
+      return false;
+    }
     let encoded: string;
     try {
       encoded = JSON.stringify(message);

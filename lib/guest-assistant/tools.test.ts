@@ -30,6 +30,14 @@ describe("guest assistant amp outlets", () => {
       ok: false,
       code: "amp_20_not_separate",
     });
+    assert.deepEqual(parseGuestAssistantAmps(["20a"]), {
+      ok: false,
+      code: "amp_20_not_separate",
+    });
+    assert.deepEqual(parseGuestAssistantAmps([" 20 A "]), {
+      ok: false,
+      code: "amp_20_not_separate",
+    });
     assert.deepEqual(parseGuestAssistantAmps([15, 30]), {
       ok: true,
       value: [15, 30],

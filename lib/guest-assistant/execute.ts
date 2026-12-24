@@ -1,5 +1,6 @@
 import "server-only";
 
+import { parseAgeBandsSnapshot } from "@/lib/age-band-pricing";
 import {
   electricityAmpsToRpcArg,
   normalizeElectricityAmps,
@@ -10,6 +11,10 @@ import {
   GUEST_ASSISTANT_SEARCH_LIMIT,
   GUEST_ASSISTANT_SITE_LIST_LIMIT,
 } from "@/lib/guest-assistant/limits";
+import {
+  guestAssistantCurrency,
+  guestAssistantStayConstraint,
+} from "@/lib/guest-assistant/stay-constraints";
 import {
   guestAssistantCheckoutHref,
   type GuestAssistantHoldInput,
@@ -36,10 +41,73 @@ type SearchRow = {
   season_end?: string | null;
 };
 
+type ParkJoin =
+  | { active?: boolean | null; currency?: string | null }
+  | { active?: boolean | null; currency?: string | null }[]
+  | null;
+
+type SiteMembership = {
+  id: string;
+  name: string;
+  stayMode: string;
+  maxRigLengthFeet: number | null;
+  electricityAmps: number[];
+  minStayNights: number;
+  maxGuests: number;
+  maxPets: number | null;
+  siteType: string | null;
+  parkActive: boolean;
+  currency: string | null;
+};
+
+type SeasonalListRow = {
+  season_id?: string;
+  season_name?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  site_id?: string;
+  site_name?: string | null;
+  stay_mode?: string | null;
+  seasonal_rate?: number | string | null;
+  available?: boolean | null;
+};
+
 function finiteNumber(value: unknown): number | null {
   if (value == null || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
+}
+
+function parkFromJoin(value: ParkJoin): {
+  active: boolean;
+  currency: string | null;
+} {
+  const park = Array.isArray(value) ? value[0] : value;
+  return {
+    active: park?.active === true,
+    currency: guestAssistantCurrency(null, park?.currency ?? null),
+  };
+}
+
+function stayContext(
+  input: GuestAssistantSiteStayInput,
+  site: SiteMembership,
+  season?: {
+    seasonName: string | null;
+    seasonStart: string | null;
+    seasonEnd: string | null;
+  } | null,
+) {
+  return {
+    siteName: site.name,
+    checkIn: input.checkIn,
+    lastNight: input.lastNight,
+    seasonId: input.seasonId,
+    seasonName: season?.seasonName ?? null,
+    seasonStart: season?.seasonStart ?? null,
+    seasonEnd: season?.seasonEnd ?? null,
+    currency: site.currency,
+  };
 }
 
 async function provinceAliases(
@@ -120,7 +188,7 @@ export async function executeSearchCampgrounds(
       city: row.city,
       province: row.province,
       country: row.country,
-      currency: row.price_currency ?? row.currency ?? null,
+      currency: guestAssistantCurrency(row.price_currency, row.currency),
       minPricePerNight: finiteNumber(row.min_price_per_night),
       seasonalRate: finiteNumber(row.seasonal_rate),
       seasonId: row.season_id ? String(row.season_id) : null,
@@ -149,7 +217,7 @@ async function loadSiteMembership(
   const { data, error } = await supabase
     .from("sites")
     .select(
-      "id, name, campground_id, stay_mode, max_rig_length, electricity_amps, min_stay_nights, max_guests, site_types!inner (code)",
+      "id, name, campground_id, stay_mode, max_rig_length, electricity_amps, min_stay_nights, max_guests, max_pets, site_types!inner (code), campgrounds!inner (active, currency)",
     )
     .eq("id", siteId)
     .eq("campground_id", campgroundId)
@@ -158,6 +226,8 @@ async function loadSiteMembership(
   if (!data) return { ok: false as const, error: "site_not_found" };
   const types = data.site_types as { code?: string } | { code?: string }[] | null;
   const typeCode = Array.isArray(types) ? types[0]?.code : types?.code;
+  const park = parkFromJoin(data.campgrounds as ParkJoin);
+  const maxPets = data.max_pets == null ? null : Number(data.max_pets);
   return {
     ok: true as const,
     site: {
@@ -171,8 +241,102 @@ async function loadSiteMembership(
       ),
       minStayNights: Number(data.min_stay_nights) || 1,
       maxGuests: Number(data.max_guests) || 0,
+      maxPets: maxPets != null && Number.isFinite(maxPets) ? maxPets : null,
       siteType: typeCode ? String(typeCode) : null,
-    },
+      parkActive: park.active,
+      currency: park.currency,
+    } satisfies SiteMembership,
+  };
+}
+
+async function loadStayBands(supabase: SessionClient, campgroundId: string) {
+  const snapshot = await supabase.rpc("campground_age_bands_snapshot", {
+    p_campground_id: campgroundId,
+  });
+  if (snapshot.error) {
+    return { ok: false as const, error: snapshot.error.message };
+  }
+  return {
+    ok: true as const,
+    bands: parseAgeBandsSnapshot(snapshot.data),
+  };
+}
+
+async function stayConstraintReason(
+  supabase: SessionClient,
+  input: GuestAssistantSiteStayInput,
+  site: SiteMembership,
+) {
+  const bands = await loadStayBands(supabase, input.campgroundId);
+  if (!bands.ok) return bands;
+
+  let petFriendly = true;
+  if ((input.party.pets ?? 0) > 0) {
+    const friendly = await supabase.rpc("campground_is_pet_friendly", {
+      p_campground_id: input.campgroundId,
+    });
+    if (friendly.error) {
+      return { ok: false as const, error: friendly.error.message };
+    }
+    petFriendly = friendly.data === true;
+  }
+
+  return {
+    ok: true as const,
+    reason: guestAssistantStayConstraint({
+      parkActive: site.parkActive,
+      stayType: input.stayType,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+      minStayNights: site.minStayNights,
+      maxGuests: site.maxGuests,
+      maxPets: site.maxPets,
+      petFriendly,
+      party: input.party,
+      bands: bands.bands,
+    }),
+  };
+}
+
+async function loadSeasonLabel(
+  supabase: SessionClient,
+  campgroundId: string,
+  seasonId: string | null,
+) {
+  if (!seasonId) return null;
+  const listed = await supabase.rpc("list_guest_campground_seasonal", {
+    p_campground_id: campgroundId,
+  });
+  if (listed.error || !Array.isArray(listed.data)) return null;
+  const match = (listed.data as SeasonalListRow[]).find(
+    (row) => String(row.season_id) === seasonId,
+  );
+  if (!match) return null;
+  return {
+    seasonName: match.season_name ?? null,
+    seasonStart: match.start_date ? String(match.start_date).slice(0, 10) : null,
+    seasonEnd: match.end_date ? String(match.end_date).slice(0, 10) : null,
+  };
+}
+
+function unavailableStay(
+  input: GuestAssistantSiteStayInput,
+  site: SiteMembership | null,
+  reason: string,
+  season?: {
+    seasonName: string | null;
+    seasonStart: string | null;
+    seasonEnd: string | null;
+  } | null,
+) {
+  return {
+    ok: true as const,
+    available: false,
+    reason,
+    stayType: input.stayType,
+    site,
+    checkoutHref: null,
+    ...(site ? stayContext(input, site, season) : {}),
   };
 }
 
@@ -180,23 +344,44 @@ export async function executeListCampgroundSites(
   supabase: SessionClient,
   campgroundId: string,
 ) {
+  const park = await supabase
+    .from("campgrounds")
+    .select("id, active, currency")
+    .eq("id", campgroundId)
+    .maybeSingle();
+  if (park.error) return { ok: false as const, error: park.error.message };
+  if (!park.data || park.data.active !== true) {
+    return {
+      ok: true as const,
+      sites: [],
+      truncated: false,
+      reason: "park_inactive",
+      currency: null,
+    };
+  }
+
   const { data, error } = await supabase
     .from("sites")
     .select(
-      "id, name, stay_mode, max_rig_length, electricity_amps, min_stay_nights, max_guests, site_types!inner (code)",
+      "id, name, stay_mode, max_rig_length, electricity_amps, min_stay_nights, max_guests, max_pets, site_types!inner (code)",
     )
     .eq("campground_id", campgroundId)
     .order("name")
-    .limit(GUEST_ASSISTANT_SITE_LIST_LIMIT);
+    .limit(GUEST_ASSISTANT_SITE_LIST_LIMIT + 1);
   if (error) return { ok: false as const, error: error.message };
+  const rows = data ?? [];
+  const truncated = rows.length > GUEST_ASSISTANT_SITE_LIST_LIMIT;
   return {
     ok: true as const,
-    sites: (data ?? []).map((row) => {
+    truncated,
+    currency: guestAssistantCurrency(null, park.data.currency),
+    sites: rows.slice(0, GUEST_ASSISTANT_SITE_LIST_LIMIT).map((row) => {
       const types = row.site_types as { code?: string } | { code?: string }[] | null;
       const typeCode = Array.isArray(types) ? types[0]?.code : types?.code;
       const amps = normalizeElectricityAmps(
         Array.isArray(row.electricity_amps) ? row.electricity_amps : [],
       );
+      const maxPets = row.max_pets == null ? null : Number(row.max_pets);
       return {
         id: String(row.id),
         name: String(row.name),
@@ -211,8 +396,63 @@ export async function executeListCampgroundSites(
             : amps.map((amp) => (amp === 15 ? "15/20 A" : `${amp} A`)).join(" + "),
         minStayNights: Number(row.min_stay_nights) || 1,
         maxGuests: Number(row.max_guests) || 0,
+        maxPets: maxPets != null && Number.isFinite(maxPets) ? maxPets : null,
       };
     }),
+  };
+}
+
+export async function executeListCampgroundSeasons(
+  supabase: SessionClient,
+  campgroundId: string,
+) {
+  const listed = await supabase.rpc("list_guest_campground_seasonal", {
+    p_campground_id: campgroundId,
+  });
+  if (listed.error) return { ok: false as const, error: listed.error.message };
+  const rows = (Array.isArray(listed.data) ? listed.data : []) as SeasonalListRow[];
+  const truncated = rows.length > GUEST_ASSISTANT_SITE_LIST_LIMIT;
+  const seasons = new Map<
+    string,
+    {
+      seasonId: string;
+      seasonName: string | null;
+      seasonStart: string | null;
+      seasonEnd: string | null;
+      sites: {
+        siteId: string;
+        siteName: string | null;
+        stayMode: string | null;
+        seasonalRate: number | null;
+        available: boolean;
+      }[];
+    }
+  >();
+  for (const row of rows.slice(0, GUEST_ASSISTANT_SITE_LIST_LIMIT)) {
+    const seasonId = row.season_id ? String(row.season_id) : "";
+    if (!seasonId) continue;
+    const current = seasons.get(seasonId) ?? {
+      seasonId,
+      seasonName: row.season_name ?? null,
+      seasonStart: row.start_date ? String(row.start_date).slice(0, 10) : null,
+      seasonEnd: row.end_date ? String(row.end_date).slice(0, 10) : null,
+      sites: [],
+    };
+    if (row.site_id) {
+      current.sites.push({
+        siteId: String(row.site_id),
+        siteName: row.site_name ?? null,
+        stayMode: row.stay_mode ?? null,
+        seasonalRate: finiteNumber(row.seasonal_rate),
+        available: row.available === true,
+      });
+    }
+    seasons.set(seasonId, current);
+  }
+  return {
+    ok: true as const,
+    truncated,
+    seasons: [...seasons.values()],
   };
 }
 
@@ -227,9 +467,23 @@ export async function executeCheckAvailability(
   );
   if (!membership.ok) return membership;
 
+  const season =
+    input.stayType === "seasonal"
+      ? await loadSeasonLabel(supabase, input.campgroundId, input.seasonId)
+      : null;
+  const constraints = await stayConstraintReason(
+    supabase,
+    input,
+    membership.site,
+  );
+  if (!constraints.ok) return constraints;
+  if (constraints.reason) {
+    return unavailableStay(input, membership.site, constraints.reason, season);
+  }
+
   if (input.stayType === "seasonal") {
     if (membership.site.stayMode === "nightly") {
-      return { ok: true as const, available: false, reason: "site_not_seasonal" };
+      return unavailableStay(input, membership.site, "site_not_seasonal", season);
     }
     const available = await supabase.rpc("seasonal_site_is_available", {
       p_season_id: input.seasonId,
@@ -244,14 +498,13 @@ export async function executeCheckAvailability(
       available: isAvailable,
       stayType: input.stayType,
       site: membership.site,
-      checkoutHref: isAvailable
-        ? guestAssistantCheckoutHref(input)
-        : null,
+      ...stayContext(input, membership.site, season),
+      checkoutHref: isAvailable ? guestAssistantCheckoutHref(input) : null,
     };
   }
 
   if (membership.site.stayMode === "seasonal") {
-    return { ok: true as const, available: false, reason: "site_seasonal_only" };
+    return unavailableStay(input, membership.site, "site_seasonal_only");
   }
   const quote = await supabase.rpc("quote_nightly_site", {
     p_site_id: input.siteId,
@@ -271,6 +524,7 @@ export async function executeCheckAvailability(
     stayType: input.stayType,
     site: membership.site,
     quotedTotal: total,
+    ...stayContext(input, membership.site),
     checkoutHref: isAvailable ? guestAssistantCheckoutHref(input) : null,
   };
 }
@@ -285,10 +539,19 @@ export async function executeQuotePrice(
     return {
       ok: true as const,
       available: false,
+      reason: "reason" in availability ? availability.reason : null,
       stayType: input.stayType,
       site: "site" in availability ? availability.site : null,
       total: null,
+      currency: "currency" in availability ? availability.currency : null,
       checkoutHref: null,
+      siteName: "siteName" in availability ? availability.siteName : null,
+      checkIn: input.checkIn,
+      lastNight: input.lastNight,
+      seasonId: input.seasonId,
+      seasonName: "seasonName" in availability ? availability.seasonName : null,
+      seasonStart: "seasonStart" in availability ? availability.seasonStart : null,
+      seasonEnd: "seasonEnd" in availability ? availability.seasonEnd : null,
     };
   }
 
@@ -297,23 +560,38 @@ export async function executeQuotePrice(
       p_campground_id: input.campgroundId,
     });
     if (listed.error) return { ok: false as const, error: listed.error.message };
-    const rows = Array.isArray(listed.data) ? listed.data : [];
-    const match = rows.find((row) => {
-      const item = row as { season_id?: string; site_id?: string };
-      return (
-        String(item.season_id) === input.seasonId &&
-        String(item.site_id) === input.siteId
-      );
-    }) as { seasonal_rate?: number | string } | undefined;
+    const rows = (Array.isArray(listed.data) ? listed.data : []) as SeasonalListRow[];
+    const match = rows.find(
+      (row) =>
+        String(row.season_id) === input.seasonId &&
+        String(row.site_id) === input.siteId,
+    );
     const total = finiteNumber(match?.seasonal_rate);
+    const season = match
+      ? {
+          seasonName: match.season_name ?? null,
+          seasonStart: match.start_date
+            ? String(match.start_date).slice(0, 10)
+            : null,
+          seasonEnd: match.end_date ? String(match.end_date).slice(0, 10) : null,
+        }
+      : null;
+    const site = availability.site ?? null;
     return {
       ok: true as const,
       available: total != null,
       stayType: input.stayType,
-      site: availability.site,
+      site,
       total,
-      currency: null,
+      currency: availability.currency ?? site?.currency ?? null,
       checkoutHref: total != null ? guestAssistantCheckoutHref(input) : null,
+      siteName: availability.siteName ?? site?.name ?? null,
+      checkIn: null,
+      lastNight: null,
+      seasonId: input.seasonId,
+      seasonName: season?.seasonName ?? availability.seasonName ?? null,
+      seasonStart: season?.seasonStart ?? availability.seasonStart ?? null,
+      seasonEnd: season?.seasonEnd ?? availability.seasonEnd ?? null,
     };
   }
 
@@ -322,8 +600,17 @@ export async function executeQuotePrice(
     available: true,
     stayType: input.stayType,
     site: availability.site,
-    total: availability.quotedTotal ?? null,
+    total:
+      "quotedTotal" in availability ? (availability.quotedTotal ?? null) : null,
+    currency: availability.currency ?? null,
     checkoutHref: availability.checkoutHref,
+    siteName: availability.siteName ?? availability.site?.name ?? null,
+    checkIn: input.checkIn,
+    lastNight: input.lastNight,
+    seasonId: null,
+    seasonName: null,
+    seasonStart: null,
+    seasonEnd: null,
   };
 }
 
@@ -337,6 +624,24 @@ export async function executeCreatePendingHold(
     input.siteId,
   );
   if (!membership.ok) return membership;
+
+  const season =
+    input.stayType === "seasonal"
+      ? await loadSeasonLabel(supabase, input.campgroundId, input.seasonId)
+      : null;
+  const constraints = await stayConstraintReason(
+    supabase,
+    input,
+    membership.site,
+  );
+  if (!constraints.ok) return constraints;
+  if (constraints.reason) {
+    return {
+      ok: false as const,
+      error: constraints.reason,
+      ...stayContext(input, membership.site, season),
+    };
+  }
 
   const rpc =
     input.stayType === "seasonal"
@@ -379,6 +684,8 @@ export async function executeCreatePendingHold(
     total: finiteNumber(booking.total_price),
     holdExpiresAt: booking.hold_expires_at ?? null,
     checkoutHref: guestAssistantCheckoutHref(input),
+    site: membership.site,
+    ...stayContext(input, membership.site, season),
     note: "Pending hold only. The guest must finish checkout on the booking page. This assistant never confirms a booking or takes payment.",
   };
 }
