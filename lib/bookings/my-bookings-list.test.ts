@@ -43,6 +43,8 @@ function item(
     stayType: "nightly",
     seasonId: null,
     createdAt: "2030-06-01T00:00:00.000Z",
+    parkTimezone: "America/Toronto",
+    cancellation: null,
     ...overrides,
   };
 }

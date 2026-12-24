@@ -637,6 +637,19 @@
       "historyItem": "{when} · de {from} à {to} · {price}",
       "historyKept": "prix d’origine conservé",
       "historyRequoted": "prix mis à jour de {previous} à {amount}"
+    },
+    "cancel": {
+      "action": "Annuler la réservation",
+      "title": "Annuler cette réservation?",
+      "description": "Cette réservation est sur {site}. Le client recevra le motif par courriel, et les dates redeviendront libres.",
+      "reasonLabel": "Motif (obligatoire)",
+      "reasonPlaceholder": "Pourquoi le camping annule cette réservation",
+      "reasonRequired": "Indiquez un motif avant d’annuler cette réservation.",
+      "keep": "Conserver la réservation",
+      "confirm": "Annuler la réservation",
+      "saving": "Annulation…",
+      "submitError": "La réservation n’a pas pu être annulée. Réessayez dans un moment.",
+      "storedReason": "Motif d’annulation du camping : {reason}"
     }
   },
   "AdminCampgroundAssistantPage": {

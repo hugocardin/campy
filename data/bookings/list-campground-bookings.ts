@@ -1,6 +1,7 @@
 import "server-only";
 
 import { BOOKING_GUEST_SELECT } from "@/data/bookings/guest-columns";
+import { parseBookingCancellationRow } from "@/lib/bookings/cancel-confirmed";
 import {
   isMissingParkOpsListRpc,
   parseParkOpsBookingRow,
@@ -251,6 +252,44 @@ export async function listCampgroundBookings(
       return handleUnexpectedError(
         new Error("listCampgroundBookings: unparseable booking rows"),
       );
+    }
+
+    const cancelledIds = parsed
+      .filter((row) => row.status === "cancelled")
+      .map((row) => row.id);
+    if (cancelledIds.length > 0) {
+      const supabase = await createClient();
+      const cancelResult = await handleDbResponse(
+        supabase
+          .from("booking_cancellations")
+          .select("booking_id, actor_role, reason, created_at")
+          .eq("campground_id", campgroundId)
+          .in("booking_id", cancelledIds),
+      );
+      if (cancelResult.success) {
+        const byBooking = new Map<
+          string,
+          NonNullable<ParkOpsBookingListItem["cancellation"]>
+        >();
+        for (const raw of cancelResult.data) {
+          const parsedCancel = parseBookingCancellationRow(raw);
+          if (parsedCancel) {
+            byBooking.set(parsedCancel.bookingId, parsedCancel.cancellation);
+          }
+        }
+        for (let i = 0; i < parsed.length; i += 1) {
+          const row = parsed[i];
+          if (!row) continue;
+          parsed[i] = {
+            ...row,
+            cancellation: byBooking.get(row.id) ?? null,
+          };
+        }
+      } else {
+        console.warn("listCampgroundBookings: cancellation audit unavailable", {
+          errorCode: cancelResult.errorCode,
+        });
+      }
     }
 
     return resultSuccess(parsed);

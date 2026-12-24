@@ -1,4 +1,5 @@
 import MoveBookingSiteDialog from "@/components/park-ops/MoveBookingSiteDialog";
+import ParkCancelBookingDialog from "@/components/park-ops/ParkCancelBookingDialog";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -37,6 +38,7 @@ import {
   type ParkOpsBookingListItem,
   type ParkOpsBookingSection,
 } from "@/lib/park-ops-bookings";
+import { isConfirmedBookingCancellable } from "@/lib/bookings/cancel-confirmed";
 import {
   isParkOpsBookingMovable,
   type BookingSiteMoveHistoryItem,
@@ -307,8 +309,17 @@ function BookingCards({
                   canMove={isParkOpsBookingMovable(booking, nowMs, today)}
                 />
               ) : null}
-              {/* Reserved for owner-initiated cancellation (F4 / #188). */}
-              <span hidden data-slot="cancel-booking-action" />
+              <ParkCancelBookingDialog
+                campgroundId={campgroundId}
+                bookingId={booking.id}
+                siteName={booking.siteName}
+                canCancel={isConfirmedBookingCancellable(booking, today)}
+                cancelReason={
+                  booking.cancellation?.actorRole !== "guest"
+                    ? (booking.cancellation?.reason ?? null)
+                    : null
+                }
+              />
             </li>
           );
         })}
@@ -395,7 +406,17 @@ function BookingCards({
                         canMove={isParkOpsBookingMovable(booking, nowMs, today)}
                       />
                     ) : null}
-                    <span hidden data-slot="cancel-booking-action" />
+                    <ParkCancelBookingDialog
+                      campgroundId={campgroundId}
+                      bookingId={booking.id}
+                      siteName={booking.siteName}
+                      canCancel={isConfirmedBookingCancellable(booking, today)}
+                      cancelReason={
+                        booking.cancellation?.actorRole !== "guest"
+                          ? (booking.cancellation?.reason ?? null)
+                          : null
+                      }
+                    />
                   </TableCell>
                   <TableCell>
                     {amountLabel(t, booking, locale, currency)}

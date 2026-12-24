@@ -8,6 +8,7 @@ import {
   type BookingStatusName,
 } from "@/lib/booking-status";
 import type { BookStayQuery } from "@/lib/bookings/book-query";
+import type { BookingCancellationInfo } from "@/lib/bookings/cancel-confirmed";
 import { isUuid } from "@/lib/is-uuid";
 import { isChildAge } from "@/lib/search-party";
 import {
@@ -55,6 +56,8 @@ export type MyBookingListItem = {
   stayType: "nightly" | "seasonal";
   seasonId: string | null;
   createdAt: string | null;
+  parkTimezone: string | null;
+  cancellation: BookingCancellationInfo | null;
 };
 
 export type GroupedMyBookings = Record<MyBookingListGroup, MyBookingListItem[]>;
@@ -198,6 +201,8 @@ export function parseMyBookingListRow(raw: unknown): MyBookingListItem | undefin
         ? row.season_id
         : null,
     createdAt,
+    parkTimezone: null,
+    cancellation: null,
   };
 }
 
