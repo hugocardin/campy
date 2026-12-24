@@ -24,6 +24,8 @@
     "countryPlaceholder": "Choisir un pays",
     "postalLabel": "Code postal",
     "currencyLabel": "Devise des tarifs",
+    "timezoneLabel": "Fuseau horaire du camping",
+    "timezoneHint": "Fuseau IANA utilisé pour l’occupation, les arrivées et le jour civil du camping.",
     "currencyHint": "Devise des tarifs de nuitée de base (pas de conversion).",
     "currencyLockedHintSites": "Verrouillée — ce camping a déjà des emplacements. Changer la devise réinterpréterait les prix existants, sans conversion.",
     "currencyLockedHintBookings": "Verrouillée — ce camping a déjà des réservations avec des montants enregistrés. Changer la devise réinterpréterait ces montants, sans conversion.",
@@ -88,7 +90,8 @@
     "commissionValuePercentRange": "Le pourcentage de commission doit être entre 0 et 100.",
     "commissionValueFixedRange": "La commission fixe doit être entre 0 et 999\u00A0999,99.",
     "petFeeAmountInvalid": "Entrez des frais pour animaux de 0 à {max, number} avec au plus 2 décimales.",
-    "petFeeModeInvalid": "Choisissez par nuit ou par séjour pour les frais pour animaux."
+    "petFeeModeInvalid": "Choisissez par nuit ou par séjour pour les frais pour animaux.",
+    "timezoneInvalid": "Choisissez un fuseau horaire IANA valide."
   },
 
   "actions": {
@@ -134,6 +137,7 @@
     "amenities": "Commodités",
     "edit": "Modifier",
     "ageBands": "Tranches d’âge",
+    "petFees": "Frais pour animaux",
     "backToParks": "Tous les campings",
     "overviewTitle": "Aperçu du camping",
     "overviewHint": "Occupation, revenus et totaux de réservation du {first} au {last} inclusivement.",
@@ -185,6 +189,24 @@
       "title": "Tranches d’âge des enfants | Administration | Campy",
       "description": "Configurer la tarification par tranche d’âge pour ce camping."
     }
+  },
+
+  "AdminCampgroundPetFeesPage": {
+    "pageHeader": {
+      "title": "{name} - Frais pour animaux",
+      "description": "Propriétaire\u00A0: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Frais pour animaux | Administration | Campy",
+      "description": "Configurer les frais pour animaux de ce camping."
+    }
+  },
+
+  "petFees": {
+    "title": "Frais pour animaux",
+    "hint": "Les animaux sont distincts du nombre de voyageurs. 0 signifie aucun frais. Les règles par emplacement restent sur chaque emplacement.",
+    "currencyHint": "Les frais sont facturés par animal dans la devise des tarifs de ce camping ({currency}).",
+    "saved": "Frais pour animaux enregistrés."
   },
 
   "ageBands": {
@@ -484,7 +506,7 @@
   "AdminCampgroundBookingsPage": {
     "pageHeader": {
       "title": "Réservations — {name}",
-      "description": "Arrivées, séjours en cours, options et réservations passées. Les dates suivent {timeZone} tant que chaque camping n’a pas son propre fuseau horaire."
+      "description": "Arrivées, séjours en cours, options et réservations passées. Les dates suivent le fuseau horaire du camping ({timeZone})."
     },
     "meta": {
       "title": "Réservations du camping | Administration | Campy",

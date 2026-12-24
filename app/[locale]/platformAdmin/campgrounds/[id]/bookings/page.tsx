@@ -52,7 +52,7 @@ export default async function CampgroundBookingsPage({
   }
 
   const campground = campgroundResult.data;
-  const timeZone = resolveParkTimeZone(null);
+  const timeZone = resolveParkTimeZone(campground.timezone);
   const nowMs = await readServerNowMs();
   const today = parkOpsTodayIsoDate(timeZone, new Date(nowMs));
   const filters = resolveParkOpsBookingFilters({

@@ -57,12 +57,13 @@ export default async function RouteLoading({
 
   return (
     <div
-      className="container mx-auto px-4 py-8 sm:px-6 lg:px-8"
+      className="container mx-auto space-y-6 px-4 py-6 sm:px-6 md:py-8 lg:px-8"
       aria-busy="true"
     >
       <p className="sr-only">{t(labelKey)}</p>
-      <Skeleton className="mb-2 h-8 w-56" />
-      <Skeleton className="mb-8 h-4 w-80" />
+      <Skeleton className="h-8 w-56" />
+      <Skeleton className="h-4 w-80" />
+      <Skeleton className="h-10 w-full rounded-xl" />
       {variant === "list" ? (
         <div className="space-y-4">
           <Skeleton className="h-28 w-full rounded-xl" />

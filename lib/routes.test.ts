@@ -167,6 +167,16 @@ describe("routes.platformAdmin.campgroundAgeBands", () => {
   });
 });
 
+describe("routes.platformAdmin.campgroundPetFees", () => {
+  it("is the park-ops pet fee configuration page (#199)", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    assert.equal(
+      routes.platformAdmin.campgroundPetFees(id),
+      `/platformAdmin/campgrounds/${id}/pet-fees`,
+    );
+  });
+});
+
 describe("routes.platformAdmin.campgroundOccupancy", () => {
   it("is the park occupancy analytics stub (E3)", () => {
     const id = "11111111-1111-4111-8111-111111111111";

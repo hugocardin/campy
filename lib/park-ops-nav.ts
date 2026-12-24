@@ -1,7 +1,5 @@
 /**
  * Park-ops sub-navigation matching for `/platformAdmin/campgrounds/[id]/...`.
- * Age Bands and Pet Fees stay out of the live tab list so those config UIs
- * can land later in the reserved slots.
  */
 
 export const PARK_OPS_TABS = [
@@ -12,6 +10,8 @@ export const PARK_OPS_TABS = [
   "bookings",
   "messages",
   "amenities",
+  "ageBands",
+  "petFees",
   "edit",
 ] as const;
 
@@ -24,8 +24,7 @@ export function parkOpsCampgroundBase(campgroundId: string): string {
 /**
  * Resolve the active park-ops tab from a locale-stripped pathname.
  * Site subpages keep the Sites tab selected. A trailing slash on the park
- * base still means Overview. Unmapped subroutes, including age-band config,
- * select no tab.
+ * base still means Overview. Unmapped subroutes select no tab.
  */
 export function parkOpsActiveTab(
   pathname: string,
@@ -41,6 +40,18 @@ export function parkOpsActiveTab(
     pathname.startsWith(`${base}/amenities/`)
   ) {
     return "amenities";
+  }
+  if (
+    pathname === `${base}/age-bands` ||
+    pathname.startsWith(`${base}/age-bands/`)
+  ) {
+    return "ageBands";
+  }
+  if (
+    pathname === `${base}/pet-fees` ||
+    pathname.startsWith(`${base}/pet-fees/`)
+  ) {
+    return "petFees";
   }
   if (
     pathname === `${base}/occupancy` ||

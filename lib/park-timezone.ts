@@ -1,20 +1,53 @@
 /**
- * Park / operator IANA timezones for calendar "today" (occupancy default
- * month, and the same inject-as-`now` pattern as E2 UTC helpers).
+ * Park IANA timezones for calendar "today" (occupancy default month, park
+ * bookings, and the same inject-as-`now` pattern as E2 UTC helpers).
  *
- * Parks have no `timezone` column yet — callers pass park TZ when present;
- * otherwise we fall back to the operator zone.
+ * Callers pass `campgrounds.timezone` when the column is present. Empty or
+ * invalid values fall back to the operator zone.
  */
 
 import { canadianIntlLocale } from "@/lib/format-locale";
 
 /**
- * Operator fallback while campgrounds lack a timezone column.
- * Intentional Eastern-Canada operator zone (not Hugo's wall clock).
- * TODO(#143): replace with per-park `campgrounds.timezone` (+ DB check).
+ * Operator fallback when a park timezone is missing or invalid.
+ * Matches the `campgrounds.timezone` column default (`America/Toronto`).
  */
-
 export const OPERATOR_FALLBACK_TIME_ZONE = "America/Toronto";
+
+/**
+ * Curated IANA zones for CA / US / MX park settings. The stored value is the
+ * IANA id; labels stay the same in en and fr.
+ */
+export const PARK_TIME_ZONES = [
+  "America/St_Johns",
+  "America/Halifax",
+  "America/Toronto",
+  "America/Winnipeg",
+  "America/Regina",
+  "America/Edmonton",
+  "America/Vancouver",
+  "America/Whitehorse",
+  "America/Yellowknife",
+  "America/Iqaluit",
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Phoenix",
+  "America/Los_Angeles",
+  "America/Anchorage",
+  "Pacific/Honolulu",
+  "America/Mexico_City",
+  "America/Cancun",
+  "America/Merida",
+  "America/Monterrey",
+  "America/Mazatlan",
+  "America/Chihuahua",
+  "America/Hermosillo",
+  "America/Tijuana",
+  "UTC",
+] as const;
+
+export type ParkTimeZoneId = (typeof PARK_TIME_ZONES)[number];
 
 export function isValidIanaTimeZone(timeZone: string): boolean {
   try {
@@ -24,6 +57,38 @@ export function isValidIanaTimeZone(timeZone: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Strict write parser. Blank or unknown zones are rejected. */
+export function parseParkTimeZoneWrite(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || !isValidIanaTimeZone(trimmed)) return undefined;
+  return trimmed;
+}
+
+/**
+ * Resolve a create/update timezone. Create may omit the field and store the
+ * operator default. Update must reject a missing value so a partial payload
+ * cannot wipe a configured zone.
+ */
+export function resolveParkTimeZoneWrite(
+  value: unknown,
+  options: { defaultIfMissing: boolean },
+): string | undefined {
+  if (value == null || (typeof value === "string" && value.trim() === "")) {
+    return options.defaultIfMissing ? OPERATOR_FALLBACK_TIME_ZONE : undefined;
+  }
+  return parseParkTimeZoneWrite(value);
+}
+
+export function parkTimeZoneOptions(current?: string | null): string[] {
+  const zones: string[] = [...PARK_TIME_ZONES];
+  const trimmed = current?.trim();
+  if (trimmed && isValidIanaTimeZone(trimmed) && !zones.includes(trimmed)) {
+    zones.unshift(trimmed);
+  }
+  return zones;
 }
 
 export type ResolveParkTimeZoneOptions = {

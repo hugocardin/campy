@@ -43,9 +43,9 @@ export default function ProfileClient({
   return (
     <div className="space-y-8">
       {/* ─── Main Profile Card ─── */}
-      <Card className="overflow-hidden border-border/60 shadow-sm">
+      <Card className="overflow-hidden rounded-xl border-border/70 shadow-sm">
         <CardContent className="p-0">
-          <div className="flex flex-col gap-6 p-6 sm:flex-row sm:items-start">
+          <div className="flex flex-col gap-6 p-5 sm:flex-row sm:items-start sm:p-6">
             {/* Left: Avatar + quick actions */}
             <div className="flex flex-col items-center sm:items-start gap-4">
               <Avatar className="h-24 w-24 sm:h-28 sm:w-28 border-2 border-background shadow-md">
@@ -60,10 +60,7 @@ export default function ProfileClient({
               </Avatar>
 
               <div className="flex flex-col items-center sm:items-start gap-1">
-                <Badge
-                  variant="secondary"
-                  className="text-xs font-medium px-2.5 py-0.5"
-                >
+                <Badge className="border-primary-border bg-primary-soft px-2.5 py-0.5 text-xs font-medium text-primary">
                   {profile.role_name}
                 </Badge>
 
@@ -74,9 +71,9 @@ export default function ProfileClient({
             {/* Right: Name + details */}
             <div className="flex-1 space-y-5 pt-1 sm:pt-3">
               <div>
-                <h1 className="text-2xl font-bold tracking-tight">
+                <h2 className="text-2xl font-bold tracking-tight md:text-3xl">
                   {profile.full_name || t_profile("form.nameUnset")}
-                </h1>
+                </h2>
                 <p className="text-muted-foreground mt-1 flex items-center gap-2">
                   <Mail className="h-4 w-4" />
                   {profile.email}
@@ -107,7 +104,6 @@ export default function ProfileClient({
         </CardContent>
       </Card>
 
-      {/* Account links — keep nav out of the identity column as sections grow */}
       <section className="space-y-3" aria-labelledby="profile-account-links">
         <h2
           id="profile-account-links"
@@ -116,18 +112,11 @@ export default function ProfileClient({
           {t_profile("accountLinks.title")}
         </h2>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" size="sm">
-            <Link href={routes.profileBookings()}>
-              {t_profile("BookingsPage.navLink")}
-            </Link>
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href={routes.profileBookmarks()}>
-              {t_profile("BookmarksPage.navLink")}
-            </Link>
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href={routes.profileMessages()} className="inline-flex items-center gap-2">
+          <Button asChild variant="outline" size="sm" className="rounded-lg">
+            <Link
+              href={routes.profileMessages()}
+              className="inline-flex items-center gap-2"
+            >
               {t_profile("MessagesPage.navLink")}
               {unreadMessages > 0 ? (
                 <Badge className="border-primary-border bg-primary-soft text-primary">

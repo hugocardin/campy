@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   OPERATOR_FALLBACK_TIME_ZONE,
+  PARK_TIME_ZONES,
   isValidIanaTimeZone,
+  parkTimeZoneOptions,
+  parseParkTimeZoneWrite,
   resolveParkTimeZone,
+  resolveParkTimeZoneWrite,
   zonedCalendarNow,
 } from "./park-timezone";
 
@@ -34,6 +38,41 @@ describe("resolveParkTimeZone", () => {
     assert.equal(warnings.length, 1);
     assert.match(String(warnings[0]?.[0]), /invalid park IANA timezone/);
     assert.equal(warnings[0]?.[1], "America/Vancover");
+  });
+});
+
+describe("parseParkTimeZoneWrite", () => {
+  it("accepts trimmed IANA ids and rejects junk", () => {
+    assert.equal(parseParkTimeZoneWrite(" America/Vancouver "), "America/Vancouver");
+    assert.equal(parseParkTimeZoneWrite("America/Toronto"), "America/Toronto");
+    assert.equal(parseParkTimeZoneWrite(""), undefined);
+    assert.equal(parseParkTimeZoneWrite("nope"), undefined);
+    assert.equal(parseParkTimeZoneWrite(null), undefined);
+  });
+});
+
+describe("resolveParkTimeZoneWrite", () => {
+  it("defaults a missing create value and rejects a missing update value", () => {
+    assert.equal(
+      resolveParkTimeZoneWrite(undefined, { defaultIfMissing: true }),
+      OPERATOR_FALLBACK_TIME_ZONE,
+    );
+    assert.equal(
+      resolveParkTimeZoneWrite("", { defaultIfMissing: false }),
+      undefined,
+    );
+    assert.equal(
+      resolveParkTimeZoneWrite("America/Mazatlan", { defaultIfMissing: false }),
+      "America/Mazatlan",
+    );
+  });
+});
+
+describe("parkTimeZoneOptions", () => {
+  it("includes the curated list and keeps a valid custom current zone", () => {
+    assert.equal(PARK_TIME_ZONES.includes("America/Toronto"), true);
+    assert.deepEqual(parkTimeZoneOptions("America/Toronto")[0], "America/St_Johns");
+    assert.equal(parkTimeZoneOptions("Pacific/Auckland")[0], "Pacific/Auckland");
   });
 });
 

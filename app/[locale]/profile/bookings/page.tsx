@@ -1,5 +1,5 @@
 import MyBookingCard from "@/components/booking/MyBookingCard";
-import { BackHeader } from "@/components/layout/back-header";
+import AccountPageShell from "@/components/profile/AccountPageShell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { listMyBookings } from "@/data/bookings/list-my-bookings";
@@ -59,9 +59,9 @@ function BookingsShell({
   browseCta: string;
 }) {
   return (
-    <Card className="border-border/60 shadow-sm">
+    <Card className="rounded-xl border-border/70 shadow-sm">
       <CardContent className="flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary-soft text-primary">
           <CalendarClock className="h-7 w-7" aria-hidden />
         </div>
         <div className="space-y-2 max-w-md">
@@ -134,13 +134,12 @@ export default async function ProfileBookingsPage() {
     : null;
 
   return (
-    <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
-      <BackHeader
-        title={t("pageHeader.title")}
-        description={t("pageHeader.description")}
-        backTo={routes.profile()}
-      />
-
+    <AccountPageShell
+      title={t("pageHeader.title")}
+      description={t("pageHeader.description")}
+      backTo={routes.profile()}
+      current="bookings"
+    >
       {!result.success ? (
         <BookingsShell
           title={t(SHELL_COPY.unavailable.title)}
@@ -172,6 +171,6 @@ export default async function ProfileBookingsPage() {
           })}
         </div>
       ) : null}
-    </div>
+    </AccountPageShell>
   );
 }

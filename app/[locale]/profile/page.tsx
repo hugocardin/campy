@@ -1,4 +1,4 @@
-import { BackHeader } from "@/components/layout/back-header";
+import AccountPageShell from "@/components/profile/AccountPageShell";
 import { countUnreadMyMessageThreads } from "@/data/messages/list-my-message-threads";
 import { requireCurrentProfile } from "@/data/profile/require-current-profile";
 import { routes } from "@/lib/routes";
@@ -16,17 +16,16 @@ export default async function ProfilePage() {
   const unreadMessages = await countUnreadMyMessageThreads();
 
   return (
-    <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
-      <BackHeader
-        title={t("pageHeader.title")}
-        description={t("pageHeader.description")}
-      />
-
+    <AccountPageShell
+      title={t("pageHeader.title")}
+      description={t("pageHeader.description")}
+      current="profile"
+    >
       <ProfileClient
         profile={profile}
         user={user}
         unreadMessages={unreadMessages}
       />
-    </div>
+    </AccountPageShell>
   );
 }

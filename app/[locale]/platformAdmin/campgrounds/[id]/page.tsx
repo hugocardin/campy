@@ -57,7 +57,7 @@ export default async function CampgroundDetailPage({
 
   const campground = campgroundResult.data!;
   const isPlatformAdmin = auth.data.isPlatformAdmin;
-  const occupancyTimeZone = resolveParkTimeZone(null);
+  const occupancyTimeZone = resolveParkTimeZone(campground.timezone);
   const rangeResult = resolveOccupancyRangeFromSearchParams(
     {},
     { timeZone: occupancyTimeZone },

@@ -34,6 +34,7 @@ import {
   resolvePetFeeAmountWrite,
   type PetFeeMode,
 } from "@/lib/pet-fees";
+import { resolveParkTimeZoneWrite } from "@/lib/park-timezone";
 import { campgroundMediaPathPrefix } from "@/lib/park-media";
 import { removeParkMediaByPrefix } from "@/lib/park-media-storage";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
@@ -66,6 +67,16 @@ import { getLocale } from "next-intl/server";
  * fraction digits (`12.345` → `12.35`); the app rejects them in
  * normalizeCommissionInput.
  */
+function isMissingTimezoneColumn(error: PostgrestError): boolean {
+  const text = `${error.message} ${error.details ?? ""}`;
+  return (
+    /timezone/i.test(text) &&
+    (/could not find/i.test(text) ||
+      /does not exist/i.test(text) ||
+      error.code === "PGRST204")
+  );
+}
+
 function mapCampgroundWriteError(
   error: PostgrestError,
   wrote: { petFeeAmount: boolean; commissionValue: boolean },
@@ -89,6 +100,11 @@ function mapCampgroundWriteError(
     if (/campgrounds_pet_fee_mode_chk/i.test(error.message)) {
       return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
         field: "campground.pet_fee_mode",
+      });
+    }
+    if (/campgrounds_timezone_chk/i.test(error.message)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "campground.timezone",
       });
     }
   }
@@ -220,6 +236,23 @@ function normalizeListingCurrencyInput(
     return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
       field: "campground.currency",
     });
+  }
+  return resultSuccess(parsed);
+}
+
+function normalizeTimeZoneWrite(
+  timezone: unknown,
+  options: { defaultIfMissing: boolean },
+): ActionResult<string> {
+  const parsed = resolveParkTimeZoneWrite(timezone, options);
+  if (parsed == null) {
+    return resultError(
+      timezone == null ||
+        (typeof timezone === "string" && timezone.trim() === "")
+        ? CommonErrorCode.COMMON_MISSING_FIELD
+        : CommonErrorCode.COMMON_INVALID_FIELD,
+      { field: "campground.timezone" },
+    );
   }
   return resultSuccess(parsed);
 }
@@ -419,11 +452,19 @@ export async function updateCampgroundAction(
     if (!currencyResult.success) {
       return currencyResult;
     }
-    const petFeeResult = normalizePetFeeWrite(input, {
+    const petFeeProvided =
+      input.pet_fee_amount != null || input.pet_fee_mode != null;
+    const petFeeResult = petFeeProvided
+      ? normalizePetFeeWrite(input, { defaultIfMissing: false })
+      : null;
+    if (petFeeResult && !petFeeResult.success) {
+      return petFeeResult;
+    }
+    const timeZoneResult = normalizeTimeZoneWrite(input.timezone, {
       defaultIfMissing: false,
     });
-    if (!petFeeResult.success) {
-      return petFeeResult;
+    if (!timeZoneResult.success) {
+      return timeZoneResult;
     }
 
     const supabase = await createClient();
@@ -449,13 +490,17 @@ export async function updateCampgroundAction(
       currency: currencyResult.data,
       website: websiteResult.data,
       phone: input.phone || null,
-      pet_fee_amount: petFeeResult.data.pet_fee_amount,
-      pet_fee_mode: petFeeResult.data.pet_fee_mode,
+      timezone: timeZoneResult.data,
       updated_at: new Date().toISOString(),
 
       // This is the important part: convert to geography type
       location: `SRID=4326;${locationWKT}`,
     };
+
+    if (petFeeResult?.success) {
+      updatePayload.pet_fee_amount = petFeeResult.data.pet_fee_amount;
+      updatePayload.pet_fee_mode = petFeeResult.data.pet_fee_mode;
+    }
 
     // Platform-only: owner reassignment + commission. Park ops omit those cols.
     if (auth.data.isPlatformAdmin) {
@@ -469,16 +514,30 @@ export async function updateCampgroundAction(
       updatePayload.commission_value = commissionResult.data.commission_value;
     }
 
-    const { data: updated, error: updateError } = await supabase
+    let { data: updated, error: updateError } = await supabase
       .from("campgrounds")
       .update(updatePayload)
       .eq("id", input.id)
       .select("id")
       .single();
 
+    // Shared DB has no timezone column until this migration is applied after merge.
+    if (updateError && isMissingTimezoneColumn(updateError)) {
+      const withoutTimeZone = { ...updatePayload };
+      delete withoutTimeZone.timezone;
+      const retry = await supabase
+        .from("campgrounds")
+        .update(withoutTimeZone)
+        .eq("id", input.id)
+        .select("id")
+        .single();
+      updated = retry.data;
+      updateError = retry.error;
+    }
+
     if (updateError) {
       return mapCampgroundWriteError(updateError, {
-        petFeeAmount: true,
+        petFeeAmount: Boolean(petFeeResult?.success),
         commissionValue: auth.data.isPlatformAdmin,
       });
     }
@@ -548,6 +607,12 @@ export async function createCampgroundAction(
     if (!petFeeResult.success) {
       return petFeeResult;
     }
+    const timeZoneResult = normalizeTimeZoneWrite(input.timezone, {
+      defaultIfMissing: true,
+    });
+    if (!timeZoneResult.success) {
+      return timeZoneResult;
+    }
 
     const locationWKT = `POINT(${input.location.lng} ${input.location.lat})`;
     const supabase = await createClient();
@@ -557,30 +622,45 @@ export async function createCampgroundAction(
       return commissionResult;
     }
 
-    const { data: created, error: insertError } = await supabase
+    const insertPayload: Record<string, unknown> = {
+      name: input.name.trim(),
+      owner_id: input.owner_id,
+      description: input.description?.trim() || null,
+      address: input.address?.trim() || null,
+      city: input.city?.trim() || null,
+      province: regionResult.data,
+      country: countryResult.data,
+      postal_code: postalResult.data,
+      currency: currencyResult.data,
+      website: websiteResult.data,
+      phone: input.phone?.trim() || null,
+      commission_type_id: commissionResult.data.commission_type_id,
+      commission_value: commissionResult.data.commission_value,
+      pet_fee_amount: petFeeResult.data.pet_fee_amount,
+      pet_fee_mode: petFeeResult.data.pet_fee_mode,
+      timezone: timeZoneResult.data,
+      location: `SRID=4326;${locationWKT}`,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    let { data: created, error: insertError } = await supabase
       .from("campgrounds")
-      .insert({
-        name: input.name.trim(),
-        owner_id: input.owner_id,
-        description: input.description?.trim() || null,
-        address: input.address?.trim() || null,
-        city: input.city?.trim() || null,
-        province: regionResult.data,
-        country: countryResult.data,
-        postal_code: postalResult.data,
-        currency: currencyResult.data,
-        website: websiteResult.data,
-        phone: input.phone?.trim() || null,
-        commission_type_id: commissionResult.data.commission_type_id,
-        commission_value: commissionResult.data.commission_value,
-        pet_fee_amount: petFeeResult.data.pet_fee_amount,
-        pet_fee_mode: petFeeResult.data.pet_fee_mode,
-        location: `SRID=4326;${locationWKT}`,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
+      .insert(insertPayload)
       .select("id")
       .single();
+
+    if (insertError && isMissingTimezoneColumn(insertError)) {
+      const withoutTimeZone = { ...insertPayload };
+      delete withoutTimeZone.timezone;
+      const retry = await supabase
+        .from("campgrounds")
+        .insert(withoutTimeZone)
+        .select("id")
+        .single();
+      created = retry.data;
+      insertError = retry.error;
+    }
 
     if (insertError) {
       return mapCampgroundWriteError(insertError, {

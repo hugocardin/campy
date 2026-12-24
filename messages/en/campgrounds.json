@@ -24,6 +24,8 @@
     "countryPlaceholder": "Select a country",
     "postalLabel": "Postal code",
     "currencyLabel": "Listing currency",
+    "timezoneLabel": "Park timezone",
+    "timezoneHint": "IANA timezone used for occupancy, arrivals, and the park calendar day.",
     "currencyHint": "Currency for site nightly base prices (no conversion).",
     "currencyLockedHintSites": "Locked — this park already has sites. Changing currency would reinterpret existing prices with no conversion.",
     "currencyLockedHintBookings": "Locked — this park already has bookings with stored amounts. Changing currency would reinterpret those amounts with no conversion.",
@@ -88,7 +90,8 @@
     "commissionValuePercentRange": "Percent commission must be between 0 and 100.",
     "commissionValueFixedRange": "Fixed commission must be between 0 and 999,999.99.",
     "petFeeAmountInvalid": "Enter a pet fee from 0 to {max, number} with up to 2 decimal places.",
-    "petFeeModeInvalid": "Choose per night or per stay for the pet fee."
+    "petFeeModeInvalid": "Choose per night or per stay for the pet fee.",
+    "timezoneInvalid": "Choose a valid IANA timezone."
   },
 
   "actions": {
@@ -134,6 +137,7 @@
     "amenities": "Amenities",
     "edit": "Edit",
     "ageBands": "Age bands",
+    "petFees": "Pet fees",
     "backToParks": "All campgrounds",
     "overviewTitle": "Park overview",
     "overviewHint": "Occupancy, revenue, and booking totals for {first} through {last}.",
@@ -185,6 +189,24 @@
       "title": "Child age bands | Admin | Campy",
       "description": "Configure child age-band pricing for this campground."
     }
+  },
+
+  "AdminCampgroundPetFeesPage": {
+    "pageHeader": {
+      "title": "{name} - Pet fees",
+      "description": "Owner: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Pet fees | Admin | Campy",
+      "description": "Configure pet fees for this campground."
+    }
+  },
+
+  "petFees": {
+    "title": "Pet fees",
+    "hint": "Pets are separate from guest counts. 0 means no pet fee. Site pet rules stay on each site.",
+    "currencyHint": "The fee is charged per pet in this park's listing currency ({currency}).",
+    "saved": "Pet fees saved."
   },
 
   "ageBands": {
@@ -484,7 +506,7 @@
   "AdminCampgroundBookingsPage": {
     "pageHeader": {
       "title": "Bookings — {name}",
-      "description": "Arrivals, current stays, holds, and past reservations. Dates use {timeZone} until each park has its own timezone."
+      "description": "Arrivals, current stays, holds, and past reservations. Dates use the park timezone ({timeZone})."
     },
     "meta": {
       "title": "Park bookings | Admin | Campy",
