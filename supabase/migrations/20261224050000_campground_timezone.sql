@@ -21,32 +21,29 @@ COMMENT ON COLUMN public.campgrounds.timezone IS
   'IANA timezone for park calendar days (#143 / #199). Existing rows default '
   'to America/Toronto. Occupancy, park bookings, and overview use this zone.';
 
--- Postgres accepts a zone when AT TIME ZONE succeeds. STABLE: tzdata can change.
+-- Match Intl IANA ids via tzdata names. Offset and POSIX specs are rejected.
+-- STABLE: tzdata can change.
 CREATE OR REPLACE FUNCTION public.is_iana_timezone(tz text)
 RETURNS boolean
-LANGUAGE plpgsql
+LANGUAGE sql
 STABLE
 SET search_path = ''
 AS $$
-BEGIN
-  IF tz IS NULL OR btrim(tz) = '' OR tz IS DISTINCT FROM btrim(tz) THEN
-    RETURN false;
-  END IF;
-  BEGIN
-    PERFORM pg_catalog.now() AT TIME ZONE tz;
-    RETURN true;
-  EXCEPTION
-    WHEN invalid_parameter_value THEN
-      RETURN false;
-  END;
-END;
+  SELECT tz IS NOT NULL
+    AND tz <> ''
+    AND tz = btrim(tz)
+    AND EXISTS (
+      SELECT 1
+      FROM pg_catalog.pg_timezone_names
+      WHERE name = tz
+    );
 $$;
 
 COMMENT ON FUNCTION public.is_iana_timezone(text) IS
-  'True when tz is a non-empty trimmed timezone name accepted by AT TIME ZONE.';
+  'True when tz is a non-empty trimmed name listed in pg_catalog.pg_timezone_names.';
 
 REVOKE ALL ON FUNCTION public.is_iana_timezone(text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.is_iana_timezone(text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_iana_timezone(text) TO authenticated, service_role;
 
 ALTER TABLE public.campgrounds
   DROP CONSTRAINT IF EXISTS campgrounds_timezone_chk;
@@ -56,7 +53,7 @@ ALTER TABLE public.campgrounds
   CHECK (public.is_iana_timezone(timezone));
 
 COMMENT ON CONSTRAINT campgrounds_timezone_chk ON public.campgrounds IS
-  'timezone must be a name accepted by AT TIME ZONE.';
+  'timezone must be a name listed in pg_catalog.pg_timezone_names.';
 
 -- Park-ops table reads are column-granted. Occupancy uses get_campgrounds_admin.
 GRANT SELECT (timezone) ON TABLE public.campgrounds TO authenticated;

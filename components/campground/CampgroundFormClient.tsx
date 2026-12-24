@@ -1,7 +1,7 @@
 "use client";
 
 import { Save } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { ErrorAlert } from "@/components/alerts/ErrorAlert";
 import {
@@ -123,6 +123,12 @@ export default function CampgroundFormClient({
 
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!error) return;
+    errorRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [error]);
 
   const [form, setForm] = useState<CampgroundFormData>(() => ({
     name: initialData?.name ?? "",
@@ -332,9 +338,10 @@ export default function CampgroundFormClient({
                         ? t_campgrounds("errors.commissionValuePercentRange")
                         : t_campgrounds("errors.commissionValueFixedRange")
                       : t_campgrounds("errors.commissionValueInvalid"),
-                  "campground.timezone": t_campgrounds(
-                    "errors.timezoneInvalid",
-                  ),
+                  "campground.timezone":
+                    result.details?.reason === "timezone_unavailable"
+                      ? t_campgrounds("errors.timezoneUnavailable")
+                      : t_campgrounds("errors.timezoneInvalid"),
                   [CAMPGROUND_CURRENCY_LOCKED_FIELD]:
                     result.details?.reason === "currency_locked_bookings"
                       ? t_campgrounds("errors.currencyLockedBookings")
@@ -438,7 +445,9 @@ export default function CampgroundFormClient({
 
   return (
     <div className="space-y-10">
-      <ErrorAlert errorMsg={error}></ErrorAlert>
+      <div ref={errorRef} className="scroll-mt-24">
+        <ErrorAlert errorMsg={error}></ErrorAlert>
+      </div>
 
       <form id="campground-form" onSubmit={handleSubmit} className="space-y-10">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">

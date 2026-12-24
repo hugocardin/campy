@@ -1,5 +1,4 @@
 import AccountPageShell from "@/components/profile/AccountPageShell";
-import { countUnreadMyMessageThreads } from "@/data/messages/list-my-message-threads";
 import { requireCurrentProfile } from "@/data/profile/require-current-profile";
 import { routes } from "@/lib/routes";
 import { generatePageMetadata } from "@/lib/page-metadata";
@@ -13,7 +12,6 @@ export const generateMetadata = () => generatePageMetadata(PAGE_NAMESPACE, route
 export default async function ProfilePage() {
   const t = await getTranslations(PAGE_NAMESPACE);
   const { user, profile } = await requireCurrentProfile();
-  const unreadMessages = await countUnreadMyMessageThreads();
 
   return (
     <AccountPageShell
@@ -21,11 +19,7 @@ export default async function ProfilePage() {
       description={t("pageHeader.description")}
       current="profile"
     >
-      <ProfileClient
-        profile={profile}
-        user={user}
-        unreadMessages={unreadMessages}
-      />
+      <ProfileClient profile={profile} user={user} />
     </AccountPageShell>
   );
 }

@@ -10,11 +10,14 @@ type RouteLoadingProps = {
     | "loadingBookmarks"
     | "loadingParkOps";
   variant: "search" | "page" | "list" | "parkOps";
+  /** Account tab skeleton. Checkout and other page/list routes leave this off. */
+  showNavSkeleton?: boolean;
 };
 
 export default async function RouteLoading({
   labelKey,
   variant,
+  showNavSkeleton = false,
 }: RouteLoadingProps) {
   const t = await getTranslations("common");
 
@@ -63,7 +66,9 @@ export default async function RouteLoading({
       <p className="sr-only">{t(labelKey)}</p>
       <Skeleton className="h-8 w-56" />
       <Skeleton className="h-4 w-80" />
-      <Skeleton className="h-10 w-full rounded-xl" />
+      {showNavSkeleton ? (
+        <Skeleton className="h-10 w-full rounded-xl" />
+      ) : null}
       {variant === "list" ? (
         <div className="space-y-4">
           <Skeleton className="h-28 w-full rounded-xl" />

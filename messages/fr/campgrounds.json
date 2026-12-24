@@ -91,7 +91,8 @@
     "commissionValueFixedRange": "La commission fixe doit être entre 0 et 999\u00A0999,99.",
     "petFeeAmountInvalid": "Entrez des frais pour animaux de 0 à {max, number} avec au plus 2 décimales.",
     "petFeeModeInvalid": "Choisissez par nuit ou par séjour pour les frais pour animaux.",
-    "timezoneInvalid": "Choisissez un fuseau horaire IANA valide."
+    "timezoneInvalid": "Choisissez un fuseau horaire IANA valide.",
+    "timezoneUnavailable": "Le fuseau horaire du camping ne peut pas être enregistré tant que la mise à jour du fuseau n’est pas appliquée. Choisissez America/Toronto pour enregistrer les autres réglages, ou réessayez après cette mise à jour."
   },
 
   "actions": {

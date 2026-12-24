@@ -4,10 +4,8 @@ import { EditButton } from "@/components/buttons/EditButton";
 import FormattedRigLength from "@/components/rig-length/FormattedRigLength";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { UserProfile } from "@/entities/user-profile";
-import { Link } from "@/i18n/navigation";
 import { canadianIntlLocale } from "@/lib/format-locale";
 import { getInitials } from "@/lib/person-initials";
 import { routes } from "@/lib/routes";
@@ -18,14 +16,9 @@ import { useTranslations, useLocale } from "next-intl";
 type Props = {
   profile: UserProfile;
   user: User;
-  unreadMessages?: number;
 };
 
-export default function ProfileClient({
-  profile,
-  user,
-  unreadMessages = 0,
-}: Props) {
+export default function ProfileClient({ profile, user }: Props) {
   const t_profile = useTranslations("profile");
 
   const initials = getInitials(profile.full_name, profile.email);
@@ -103,35 +96,6 @@ export default function ProfileClient({
           </div>
         </CardContent>
       </Card>
-
-      <section className="space-y-3" aria-labelledby="profile-account-links">
-        <h2
-          id="profile-account-links"
-          className="text-sm font-medium text-muted-foreground"
-        >
-          {t_profile("accountLinks.title")}
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" size="sm" className="rounded-lg">
-            <Link
-              href={routes.profileMessages()}
-              className="inline-flex items-center gap-2"
-            >
-              {t_profile("MessagesPage.navLink")}
-              {unreadMessages > 0 ? (
-                <Badge className="border-primary-border bg-primary-soft text-primary">
-                  <span aria-hidden="true">{unreadMessages}</span>
-                  <span className="sr-only">
-                    {t_profile("MessagesPage.unread", {
-                      count: unreadMessages,
-                    })}
-                  </span>
-                </Badge>
-              ) : null}
-            </Link>
-          </Button>
-        </div>
-      </section>
     </div>
   );
 }

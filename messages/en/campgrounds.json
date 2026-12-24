@@ -91,7 +91,8 @@
     "commissionValueFixedRange": "Fixed commission must be between 0 and 999,999.99.",
     "petFeeAmountInvalid": "Enter a pet fee from 0 to {max, number} with up to 2 decimal places.",
     "petFeeModeInvalid": "Choose per night or per stay for the pet fee.",
-    "timezoneInvalid": "Choose a valid IANA timezone."
+    "timezoneInvalid": "Choose a valid IANA timezone.",
+    "timezoneUnavailable": "Park timezone can't be saved until the timezone update is applied. Choose America/Toronto to save the other settings, or try again after that update."
   },
 
   "actions": {

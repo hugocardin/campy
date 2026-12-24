@@ -34,7 +34,10 @@ import {
   resolvePetFeeAmountWrite,
   type PetFeeMode,
 } from "@/lib/pet-fees";
-import { resolveParkTimeZoneWrite } from "@/lib/park-timezone";
+import {
+  OPERATOR_FALLBACK_TIME_ZONE,
+  resolveParkTimeZoneWrite,
+} from "@/lib/park-timezone";
 import { campgroundMediaPathPrefix } from "@/lib/park-media";
 import { removeParkMediaByPrefix } from "@/lib/park-media-storage";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
@@ -107,6 +110,13 @@ function mapCampgroundWriteError(
         field: "campground.timezone",
       });
     }
+  }
+
+  if (isMissingTimezoneColumn(error)) {
+    return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+      field: "campground.timezone",
+      reason: "timezone_unavailable",
+    });
   }
 
   const commissionGuard = parseCampgroundCommissionGuardError({
@@ -284,7 +294,8 @@ function revalidateCampgroundPublicAndAdmin(id: string) {
   revalidateLocalizedPath(routes.campgroundDetail(id));
   revalidateLocalizedPath(routes.platformAdmin.root());
   revalidateLocalizedPath(routes.platformAdmin.campgrounds());
-  revalidateLocalizedPath(routes.platformAdmin.campgroundView(id));
+  // Layout covers occupancy, bookings, pet fees, age bands, and edit.
+  revalidateLocalizedPath(routes.platformAdmin.campgroundView(id), "layout");
   revalidateLocalizedPath(routes.platformAdmin.campgroundEdit(id));
   revalidateTag(CAMPGROUND_PROVINCES_CACHE_TAG, "max");
 }
@@ -521,8 +532,15 @@ export async function updateCampgroundAction(
       .select("id")
       .single();
 
-    // Shared DB has no timezone column until this migration is applied after merge.
-    if (updateError && isMissingTimezoneColumn(updateError)) {
+    // TODO: remove after 20261224050000_campground_timezone.sql is applied.
+    // Shared DB has no timezone column until then. A non-default timezone
+    // must fail clearly. The default zone can still omit the missing column
+    // so other park settings save; that fallback must be deleted after migrate.
+    if (
+      updateError &&
+      isMissingTimezoneColumn(updateError) &&
+      timeZoneResult.data === OPERATOR_FALLBACK_TIME_ZONE
+    ) {
       const withoutTimeZone = { ...updatePayload };
       delete withoutTimeZone.timezone;
       const retry = await supabase
@@ -650,7 +668,14 @@ export async function createCampgroundAction(
       .select("id")
       .single();
 
-    if (insertError && isMissingTimezoneColumn(insertError)) {
+    // TODO: remove after 20261224050000_campground_timezone.sql is applied.
+    // A non-default timezone fails in mapCampgroundWriteError when the column
+    // is missing. Default America/Toronto can omit the column until migrate.
+    if (
+      insertError &&
+      isMissingTimezoneColumn(insertError) &&
+      timeZoneResult.data === OPERATOR_FALLBACK_TIME_ZONE
+    ) {
       const withoutTimeZone = { ...insertPayload };
       delete withoutTimeZone.timezone;
       const retry = await supabase

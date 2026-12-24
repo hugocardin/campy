@@ -54,6 +54,7 @@ export default function PetFeesClient({
   const [mode, setMode] = useState<PetFeeMode>(petFeeMode);
 
   const save = () => {
+    if (isPending) return;
     setError(null);
     setSaved(false);
     const parsedAmount = parsePetFeeAmountInput(amount);
@@ -107,7 +108,14 @@ export default function PetFeesClient({
         <CardHeader>
           <CardTitle>{t("title")}</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent>
+          <form
+            className="space-y-6"
+            onSubmit={(event) => {
+              event.preventDefault();
+              save();
+            }}
+          >
           <p className="text-sm text-muted-foreground">{t("hint")}</p>
           <p className="text-sm text-muted-foreground">
             {t("currencyHint", { currency })}
@@ -179,7 +187,7 @@ export default function PetFeesClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
-            <Button type="button" disabled={isPending} onClick={save}>
+            <Button type="submit" disabled={isPending}>
               {isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -199,6 +207,7 @@ export default function PetFeesClient({
               {error}
             </p>
           ) : null}
+          </form>
         </CardContent>
       </Card>
     </div>
