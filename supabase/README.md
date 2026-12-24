@@ -14,6 +14,8 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 
 **Guest ↔ park messaging (#191 slice 1):** `message_threads` + `messages` with RLS and start/post/list RPCs in `migrations/20261224030000_messaging_slice1.sql`. Apply after merge; do not apply from the PR. SQL checks: `supabase/tests/messaging_smoke.sql` (local/disposable DB only). Email alerts are slice 2.
 
+**Per-park timezone (#199 slice 2):** `campgrounds.timezone` (IANA, default `America/Toronto`, DB check) in `migrations/20261224050000_campground_timezone.sql`. Apply after merge; do not apply from the PR.
+
 ## Auth redirect allow-list (D6.1 sign-up `emailRedirectTo`)
 
 When **Confirm email** is enabled, `authAction` sign-up passes

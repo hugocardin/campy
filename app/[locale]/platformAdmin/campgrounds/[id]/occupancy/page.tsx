@@ -60,9 +60,7 @@ export default async function CampgroundOccupancyPage({
   }
 
   const campground = campgroundResult.data;
-  // TODO(#143): pass campgrounds.timezone once the column exists (+ DB check).
-  // Until then, intentional operator fallback America/Toronto (Eastern Canada).
-  const occupancyTimeZone = resolveParkTimeZone(null);
+  const occupancyTimeZone = resolveParkTimeZone(campground.timezone);
   const pageDescription = t("pageHeader.description", {
     timeZone: occupancyTimeZone,
   });

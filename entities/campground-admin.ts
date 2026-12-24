@@ -32,4 +32,6 @@ export interface CampgroundAdmin {
   coverPhoto: string | null;
   /** Ordered park-media gallery URLs (`campgrounds.photos`). */
   photos: string[];
+  /** IANA timezone for park calendar days. Defaults to America/Toronto. */
+  timezone: string;
 }

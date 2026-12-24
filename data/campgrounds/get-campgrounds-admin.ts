@@ -1,4 +1,5 @@
 import { CampgroundAdmin } from "@/entities/campground-admin";
+import { resolveParkTimeZone } from "@/lib/park-timezone";
 import {
   GUEST_PRICE_CURRENCY,
   resolveCampgroundPriceCurrency,
@@ -36,6 +37,7 @@ type CampgroundAdminRow = {
   commission_type_name?: string | null;
   cover_photo?: string | null;
   photos?: unknown;
+  timezone?: string | null;
 };
 
 function toDomain(row: CampgroundAdminRow): CampgroundAdmin {
@@ -77,6 +79,7 @@ function toDomain(row: CampgroundAdminRow): CampgroundAdmin {
     coverPhoto: normalizeParkMediaUrl(row.cover_photo),
     // Preserve foreign/seed URLs for admin remove; display filters at render.
     photos: coerceSitePhotoEntries(row.photos),
+    timezone: resolveParkTimeZone(row.timezone),
   };
 }
 

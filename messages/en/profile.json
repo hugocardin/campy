@@ -38,6 +38,7 @@
       "title": "Your Profile",
       "description": "Manage your account information and preferences"
     },
+    "navLink": "Profile",
     "meta": {
       "title": "Profile | Campy",
       "description": "Manage your bookings, preferences and account settings on Campy."

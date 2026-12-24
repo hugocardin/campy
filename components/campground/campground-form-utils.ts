@@ -10,10 +10,9 @@ import {
   resolveRegionCode,
 } from "@/lib/countries";
 import {
-  DEFAULT_CAMPGROUND_PET_FEES,
-  type CampgroundPetFees,
-  type PetFeeMode,
-} from "@/lib/pet-fees";
+  OPERATOR_FALLBACK_TIME_ZONE,
+  resolveParkTimeZone,
+} from "@/lib/park-timezone";
 
 export type CampgroundFormData = {
   id?: string;
@@ -26,6 +25,7 @@ export type CampgroundFormData = {
   country: string;
   postal: string;
   currency: GuestPriceCurrency;
+  timezone: string;
   website: string;
   phone: string;
   location: {
@@ -35,9 +35,6 @@ export type CampgroundFormData = {
   /** Empty string = no commission type. */
   commission_type_id: string;
   commission_value: string;
-  /** Per-pet fee as typed. Blank is saved as 0. */
-  pet_fee_amount: string;
-  pet_fee_mode: PetFeeMode;
 };
 
 /**
@@ -45,7 +42,6 @@ export type CampgroundFormData = {
  */
 export function toCampgroundFormData(
   campground: CampgroundAdmin,
-  petFees: CampgroundPetFees = DEFAULT_CAMPGROUND_PET_FEES,
 ): CampgroundFormData | undefined {
   if (!campground) {
     return undefined;
@@ -64,6 +60,7 @@ export function toCampgroundFormData(
     currency: resolveCampgroundPriceCurrency(
       campground.currency ?? GUEST_PRICE_CURRENCY,
     ),
+    timezone: resolveParkTimeZone(campground.timezone),
     website: campground.website ?? "",
     phone: campground.phone ?? "",
     location: {
@@ -78,10 +75,10 @@ export function toCampgroundFormData(
       campground.commission_type_id != null
         ? String(campground.commission_value ?? 0)
         : "",
-    pet_fee_amount: String(petFees.petFeeAmount),
-    pet_fee_mode: petFees.petFeeMode,
   };
 }
+
+export const DEFAULT_CAMPGROUND_FORM_TIME_ZONE = OPERATOR_FALLBACK_TIME_ZONE;
 
 /**
  * Apply a country change using `lib/countries.ts`: drop a region that no longer

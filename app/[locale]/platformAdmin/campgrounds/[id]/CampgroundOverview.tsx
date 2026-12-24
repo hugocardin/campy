@@ -218,6 +218,11 @@ export default async function CampgroundOverview({
                 {t("ageBands")}
               </Link>
             </Button>
+            <Button asChild variant="outline">
+              <Link href={routes.platformAdmin.campgroundPetFees(campground.id)}>
+                {t("petFees")}
+              </Link>
+            </Button>
             {campground.active ? (
               <Button asChild>
                 <Link href={routes.campgroundDetail(campground.id)}>

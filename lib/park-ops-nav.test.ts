@@ -27,7 +27,7 @@ describe("parkOpsActiveTab", () => {
     );
   });
 
-  it("selects park-level availability, occupancy, bookings, messages, amenities, and edit", () => {
+  it("selects park-level availability, occupancy, bookings, messages, amenities, age bands, pet fees, and edit", () => {
     assert.equal(parkOpsActiveTab(`${base}/availability`, id), "availability");
     assert.equal(parkOpsActiveTab(`${base}/occupancy`, id), "occupancy");
     assert.equal(parkOpsActiveTab(`${base}/bookings`, id), "bookings");
@@ -40,12 +40,13 @@ describe("parkOpsActiveTab", () => {
       "messages",
     );
     assert.equal(parkOpsActiveTab(`${base}/amenities`, id), "amenities");
+    assert.equal(parkOpsActiveTab(`${base}/age-bands`, id), "ageBands");
+    assert.equal(parkOpsActiveTab(`${base}/pet-fees`, id), "petFees");
     assert.equal(parkOpsActiveTab(`${base}/edit`, id), "edit");
   });
 
   it("selects no tab on unmapped park subroutes", () => {
-    assert.equal(parkOpsActiveTab(`${base}/age-bands`, id), null);
-    assert.equal(parkOpsActiveTab(`${base}/pet-fees`, id), null);
+    assert.equal(parkOpsActiveTab(`${base}/unknown-config`, id), null);
   });
 
   it("returns null outside this campground", () => {

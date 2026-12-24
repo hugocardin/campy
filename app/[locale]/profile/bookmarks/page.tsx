@@ -1,4 +1,4 @@
-import { BackHeader } from "@/components/layout/back-header";
+import AccountPageShell from "@/components/profile/AccountPageShell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getMyBookmarkedCampgrounds } from "@/data/bookmarks/get-my-bookmarks";
@@ -26,9 +26,9 @@ function BookmarksEmptyState({
   browseCta: string;
 }) {
   return (
-    <Card className="border-border/60 shadow-sm">
+    <Card className="rounded-xl border-border/70 shadow-sm">
       <CardContent className="flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary-soft text-primary">
           <Bookmark className="h-7 w-7" aria-hidden />
         </div>
         <div className="space-y-2 max-w-md">
@@ -53,13 +53,12 @@ export default async function ProfileBookmarksPage() {
   const campgrounds = result.success ? result.data : [];
 
   return (
-    <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
-      <BackHeader
-        title={t("pageHeader.title")}
-        description={t("pageHeader.description")}
-        backTo={routes.profile()}
-      />
-
+    <AccountPageShell
+      title={t("pageHeader.title")}
+      description={t("pageHeader.description")}
+      backTo={routes.profile()}
+      current="bookmarks"
+    >
       {unavailable ? (
         <BookmarksEmptyState
           title={t("unavailable.title")}
@@ -85,11 +84,11 @@ export default async function ProfileBookmarksPage() {
             );
             return (
               <li key={campground.id}>
-                <Card className="border-border/60 shadow-sm overflow-hidden">
+                <Card className="overflow-hidden rounded-xl border-border/70 shadow-sm">
                   <CardContent className="p-0">
                     <Link
                       href={routes.campgroundDetail(campground.id)}
-                      className="flex flex-col sm:flex-row gap-0 sm:gap-4 hover:bg-muted/40 transition-colors"
+                      className="flex flex-col gap-0 transition-colors hover:bg-muted/40 sm:flex-row sm:gap-4"
                     >
                       <div className="relative aspect-[16/10] sm:aspect-auto sm:h-28 sm:w-40 shrink-0 bg-muted">
                         <Image
@@ -118,6 +117,6 @@ export default async function ProfileBookmarksPage() {
           })}
         </ul>
       )}
-    </div>
+    </AccountPageShell>
   );
 }
