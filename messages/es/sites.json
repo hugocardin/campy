@@ -1,0 +1,317 @@
+{
+  "singular": "Sitio",
+  "plural": "Sitios",
+  "noResult": "Ningún sitio",
+
+  "types": {
+    "TENT": "Tienda",
+    "RV": "RV",
+    "RV_AND_TENT": "RV y tienda",
+    "LODGING": "Alojamiento"
+  },
+
+  "form": {
+    "nameLabel": "Nombre",
+    "namePlaceholder": "Escriba el nombre del sitio",
+    "descriptionLabel": "Descripción",
+    "descriptionPlaceholder": "Describa el sitio...",
+    "maxRigLengthLabel": "Longitud máxima del vehículo",
+    "maxRigLengthPlaceholderFt": "p. ej. 35",
+    "maxRigLengthPlaceholderM": "p. ej. 11",
+    "maxRigLengthRequiredHint": "Obligatoria para sitios RV y RV-y-tienda.",
+    "rigLengthUnitGroupLabel": "Unidad de longitud",
+    "maxRigLengthStoredHint": "Se guarda en pies.",
+
+    "siteTypeLabel": "Tipo de sitio",
+    "siteTypePlaceholder": "Seleccione un tipo",
+    "pricePerNightLabel": "Precio por noche",
+    "pricePerNightPlaceholder": "p. ej. 45.00",
+    "priceCurrencyHint": "Los importes están en {currency} (moneda de los precios del camping; sin conversión).",
+    "minStayNightLabel": "Noches mínimas de estancia",
+    "minStayNightPlaceholder": "p. ej. 2",
+    "maxGuestsLabel": "Máximo de huéspedes",
+    "maxGuestsPlaceholder": "p. ej. 6",
+    "maxGuestsHint": "Tamaño máximo del grupo para este sitio ({min}–{max}). La búsqueda de huéspedes oculta sitios por debajo del tamaño del grupo cuando se indica el número de huéspedes.",
+    "maxPetsLabel": "Máximo de mascotas",
+    "maxPetsPlaceholder": "Déjelo en blanco si no hay tope en el sitio",
+    "maxPetsHint": "Déjelo en blanco si no hay tope en el sitio cuando el camping acepta mascotas. 0 prohíbe mascotas. Si no, {min}–{max}. Las mascotas son independientes del máximo de huéspedes.",
+    "maxPetsUnset": "Sin tope en el sitio",
+    "electricityAmpsLabel": "Amperios de electricidad",
+    "electricityAmpsHint": "Seleccione cada toma disponible en el pedestal de este sitio. Deje todas sin marcar si no hay electricidad.",
+    "drivewayLabel": "Tipo de acceso",
+    "drivewayPlaceholder": "Desconocido / sin definir",
+    "drivewayPullThrough": "De paso",
+    "drivewayBackIn": "De reversa",
+    "drivewayHint": "Opcional. Lo usa la búsqueda de huéspedes cuando filtran por acceso.",
+    "pricingRulesLabel": "Reglas de precio (JSON)",
+    "pricingRulesPlaceholder": "Objeto vacío, o claves como weekend / season / perPerson",
+    "pricingRulesHint": "Objeto JSON opcional (máximo {max, number} caracteres al minificar). El formato no se conserva. Debe ser un objeto, no un arreglo. Las claves reconocidas se validan al guardar (se rechazan erratas e importes o multiplicadores fuera de rango). Los multiplicadores deben estar entre {multiplierMin, number} y {multiplierMax, number}. Con fechas, la búsqueda y la reserva usan reglas de fin de semana o temporada; sin fechas, la búsqueda usa el precio base (más el recargo por persona si hay un número de huéspedes). weekend.amount sustituye el precio de viernes/sábado ajustado por temporada (use weekend.multiplier para combinar). Las claves perPerson / per_person / per-person con amount e included opcional — cuando hay número de huéspedes, se suma max(0, huéspedes − included) × amount (included vale 0 por defecto).",
+    "pricingRulesEmpty": "Ninguna (objeto vacío)",
+    "pricingRulesUnexpected": "El valor guardado no era un objeto JSON y se reemplazó por un objeto vacío para editarlo. Guardar lo sobrescribirá.",
+    "pricingRulesStoredInvalid": "El valor guardado ya no pasa la validación; se conservará sin cambios a menos que lo edite. {detail}",
+    "pricingRulesUnknownKeys": "Las claves no reconocidas se ignorarán al calcular el precio: {keys}",
+    "pricingRulesUnknownKeysMore": "Las claves no reconocidas se ignorarán al calcular el precio: {keys}, y {more, number} más",
+    "pricingRulesShadowWarnings": "Nota: {keys}",
+    "pricingRulesShadowWarningsMore": "Nota: {keys}, y {more, number} más",
+    "pricingRulesWarnSeasonShadowed": "“{path}” queda tapada por “{other}” y no se aplicará",
+    "pricingRulesWarnPerPersonShadowed": "“{path}” queda tapada por “{other}” y no se aplicará",
+    "pricingRulesWarnAmountOverMultiplier": "En “{path}”, amount gana sobre multiplier",
+    "pricingRulesWarnSeasonOverlap": "“{path}” se superpone con “{other}” (gana la primera coincidencia)",
+    "pricingRulesViewHint": "Reglas de precio en JSON. Reconocidas: weekend (importe o multiplicador de viernes/sábado), season/seasons (rangos MM-DD), perPerson con amount e included opcional. weekend.amount sustituye la temporada el viernes/sábado; prefiera el multiplicador para combinar. El recargo por persona aplica cuando se indica el número de huéspedes."
+  },
+
+  "electricityAmps": {
+    "none": "Ninguno",
+    "amp15": "15/20 A",
+    "amp30": "30 A",
+    "amp50": "50 A",
+    "summaryLabel": "Electricidad"
+  },
+
+  "errors": {
+    "nameRequired": "El nombre es obligatorio",
+    "typeRequired": "El tipo es obligatorio",
+    "priceRequired": "El precio es obligatorio",
+    "invalidMaxLength": "Escriba una longitud máxima del vehículo de hasta {max, number} {unit}",
+    "maxRigLengthRequired": "La longitud máxima del vehículo es obligatoria para sitios RV",
+    "invalidPricePerNight": "Precio por noche no válido",
+    "invalidMinStayNights": "Noches mínimas de estancia no válidas",
+    "invalidMaxGuests": "Escriba un máximo de huéspedes entre {min} y {max}",
+    "invalidMaxPets": "Escriba un máximo de mascotas de {min} a {max}, o déjelo en blanco si no hay tope en el sitio",
+    "invalidElectricityAmps": "Elija solo 15/20, 30 o 50 amperios",
+    "invalidDrivewayType": "Elija de paso, de reversa, o déjelo sin definir",
+    "pricingRulesInvalidJson": "Las reglas de precio deben ser JSON válido",
+    "pricingRulesNotObject": "Las reglas de precio deben ser un objeto JSON (no un arreglo ni un valor suelto)",
+    "pricingRulesTooLong": "Las reglas de precio deben tener como máximo {max, number} caracteres al minificar",
+    "pricingRulesForbiddenKey": "Las reglas de precio no pueden usar las claves __proto__, constructor o prototype",
+    "pricingRulesNonFiniteNumber": "Las reglas de precio no pueden contener Infinity ni NaN",
+    "pricingRulesTooDeep": "Las reglas de precio se pueden anidar como máximo {max, number} niveles",
+    "pricingRulesSharedRef": "Las reglas de precio no pueden reutilizar el mismo objeto en más de un lugar",
+    "pricingRulesInvalidWeekend": "Regla de fin de semana no válida en “{path}”: use un objeto con amount y/o multiplier mayor que 0 (por ejemplo multiplier 1.5)",
+    "pricingRulesInvalidSeason": "Regla de temporada no válida en “{path}”: necesita start/end como MM-DD y amount y/o multiplier mayor que 0",
+    "pricingRulesInvalidPerPerson": "Regla por persona no válida en “{path}”: use un objeto con amount mayor que 0 e included opcional como entero de 0 a 20",
+    "pricingRulesAmountOutOfBounds": "El amount en “{path}” debe redondear a más de 0 y como máximo {max, number}",
+    "pricingRulesMultiplierOutOfBounds": "El multiplier en “{path}” debe estar entre {min, number} y {max, number}"
+  },
+
+  "actions": {
+    "createSite": "Crear sitio",
+    "deleteSiteTitle": "¿Eliminar el sitio?",
+    "deleteSiteDescription": "Elimina de forma permanente \"{name}\" y sus fotos del almacenamiento. Los sitios con reservas no se pueden eliminar."
+  },
+
+  "availability": {
+    "manage": "Disponibilidad",
+    "addTitle": "Bloquear fechas",
+    "listTitle": "Rangos bloqueados",
+    "listHint": "Se muestran bloqueos actuales y próximos (los rangos pasados se ocultan).",
+    "empty": "No hay fechas bloqueadas actuales ni próximas en este sitio.",
+    "rangeHint": "Escriba la primera y la última noche a bloquear (inclusive). Se guarda igual que la llegada y la salida de una reserva.",
+    "firstNightLabel": "Primera noche",
+    "lastNightLabel": "Última noche",
+    "preview": "Bloquea {nights, plural, one {# noche} many {# noches} other {# noches}}: {first} – {last}",
+    "noteLabel": "Nota (opcional)",
+    "notePlaceholder": "p. ej. Mantenimiento, cerrado por temporada",
+    "addBlock": "Agregar bloqueo",
+    "rangeLabel": "{first} – {last} ({nights, plural, one {# noche} many {# noches} other {# noches}})",
+    "deleteTitle": "¿Quitar el rango bloqueado?",
+    "deleteDescription": "¿Quitar el bloqueo {first} – {last}? Los huéspedes podrán volver a reservar esas noches.",
+    "errors": {
+      "invalidStart": "Escriba una primera noche válida.",
+      "invalidEnd": "Escriba una última noche válida.",
+      "range": "La última noche debe ser la primera noche o después.",
+      "tooLong": "Ese rango es demasiado largo. Divídalo en bloqueos más cortos.",
+      "noteTooLong": "La nota debe tener como máximo {max, number} caracteres.",
+      "noteControl": "La nota no puede incluir caracteres de control."
+    },
+    "bulk": {
+      "manage": "Calendario",
+      "calendarTitle": "Calendario de disponibilidad del camping",
+      "calendarHint": "Bloqueos de propietario o administrador en los sitios del mes seleccionado (UTC). Las reservas no se muestran en este calendario: abra Ocupación para los totales de noches por sitio. Abra el nombre de un sitio para editarlo. Los días anteriores al rango cargado aparecen en gris como no cargados.",
+      "prevMonth": "Mes anterior",
+      "nextMonth": "Mes siguiente",
+      "siteColumn": "Sitio",
+      "cellBlocked": "{site}: bloqueado el {day}",
+      "cellOpen": "{site}: no bloqueado el {day}",
+      "cellNotLoaded": "{site}: no cargado para el {day}",
+      "legendBlocked": "Bloqueado",
+      "legendOpen": "No bloqueado",
+      "legendNotLoaded": "No cargado",
+      "blockTitle": "Bloquear fechas en los sitios seleccionados",
+      "blockHint": "Aplique el mismo rango cerrado a uno o varios sitios (por ejemplo un cierre de temporada).",
+      "noSites": "Este camping aún no tiene sitios. Cree sitios antes de gestionar la disponibilidad.",
+      "selectAllSites": "Seleccionar todos los sitios ({count})",
+      "selectedSites": "{count, plural, one {# sitio seleccionado} many {# sitios seleccionados} other {# sitios seleccionados}}",
+      "confirmBlock": "¿Bloquear {count, plural, one {# sitio} many {# sitios} other {# sitios}} del {first} al {last}? Los huéspedes no podrán reservar esas noches en los sitios seleccionados.",
+      "addBlocks": "Bloquear los sitios seleccionados",
+      "listTitle": "Rangos bloqueados (todos los sitios)",
+      "listHint": "Bloqueos actuales y próximos de todo el camping. Seleccione filas para reabrirlos (quitarlos) en lote.",
+      "empty": "No hay fechas bloqueadas actuales ni próximas en este camping.",
+      "selectAllBlocks": "Seleccionar todos los bloqueos listados",
+      "selectAllBlocksCapped": "Seleccionar los primeros {max} bloqueos listados",
+      "selectAllBlocksHint": "El tope de selección masiva es {max} (de {total} listados). Quite estos y luego seleccione el siguiente lote.",
+      "deleteTitle": "¿Quitar los bloqueos seleccionados?",
+      "deleteDescription": "¿Quitar {count, plural, one {# rango bloqueado} many {# rangos bloqueados} other {# rangos bloqueados}}? Los huéspedes podrán volver a reservar esas noches en los sitios afectados.",
+      "blockRow": "{site}: {first} – {last} ({nights, plural, one {# noche} many {# noches} other {# noches}})",
+      "unknownSite": "Sitio desconocido",
+      "openSite": "Calendario del sitio",
+      "created": "Fechas bloqueadas en {count, plural, one {# sitio} many {# sitios} other {# sitios}}.",
+      "deleted": "Se quitaron {count, plural, one {# bloqueo} many {# bloqueos} other {# bloqueos}}.",
+      "partialDeleted": "Se quitaron {deleted} de {requested, plural, one {# bloqueo} many {# bloqueos} other {# bloqueos}}; algunos bloqueos no se pudieron quitar (puede que ya no existan). La lista se actualizó.",
+      "conflictsMore": "y {count} más",
+      "loadError": "No se pudieron cargar los sitios o las fechas bloqueadas de este camping. Inténtelo de nuevo.",
+      "loadErrorBack": "Volver al camping",
+      "mobileBlocked": "{count, plural, one {# noche bloqueada en {month}} many {# noches bloqueadas en {month}} other {# noches bloqueadas en {month}}}",
+      "mobileOpenCalendar": "Abrir el calendario del sitio",
+      "errors": {
+        "noSites": "Seleccione al menos un sitio.",
+        "tooManySites": "Hay demasiados sitios seleccionados. Reduzca la selección e inténtelo de nuevo.",
+        "invalidSites": "Algunos sitios seleccionados no son válidos. Actualice e inténtelo de nuevo.",
+        "sitesGone": "Algunos sitios seleccionados ya no están en este camping. Actualice e inténtelo de nuevo.",
+        "noBlocks": "Seleccione al menos un rango bloqueado para quitar.",
+        "tooManyBlocks": "Hay demasiados bloqueos seleccionados. Reduzca la selección e inténtelo de nuevo.",
+        "invalidBlocks": "Algunos bloqueos seleccionados no son válidos. Actualice e inténtelo de nuevo.",
+        "noneDeleted": "No se pudieron quitar los bloqueos seleccionados (puede que ya no existan). La lista se actualizó.",
+        "overlapSites": "{count, plural, one {# sitio ya tiene un rango bloqueado en estas fechas} many {# sitios ya tienen un rango bloqueado en estas fechas} other {# sitios ya tienen un rango bloqueado en estas fechas}}: {sites}",
+        "bookingSites": "{count, plural, one {# sitio ya tiene una reserva pendiente o confirmada en estas fechas} many {# sitios ya tienen una reserva pendiente o confirmada en estas fechas} other {# sitios ya tienen una reserva pendiente o confirmada en estas fechas}}: {sites}"
+      }
+    }
+  },
+
+  "occupancy": {
+    "manage": "Ocupación",
+    "fromLabel": "Primera noche",
+    "lastNightLabel": "Última noche",
+    "applyRange": "Mostrar ocupación",
+    "summaryTitle": "Totales del camping",
+    "summaryHint": "Noches del {first} al {last} (salida el día siguiente a la última noche).",
+    "siteCount": "Sitios",
+    "nightCount": "Noches en el rango",
+    "capacity": "Capacidad (noches de sitio)",
+    "booked": "Noches de sitio reservadas (confirmadas)",
+    "pending": "Noches de sitio pendientes (retenciones activas)",
+    "blocked": "Noches de sitio bloqueadas",
+    "occupancyRate": "Tasa de ocupación",
+    "revenue": "Ingresos confirmados",
+    "formulaNote": "Tasa de ocupación = noches de sitio reservadas ÷ capacidad. La capacidad cuenta noches en o después de la fecha de creación de cada sitio (UTC, con un día de gracia que coincide con la reserva). Los sitios eliminados se omiten (sus reservas se quitan con el sitio). Los ingresos confirmados de estancias que cruzan el borde del rango se atribuyen con el precio base y las reglas de precio al crear la reserva (más el número de huéspedes), escalados al total de la reserva (solo alojamiento; aún sin impuestos ni cargos). Las reservas hechas antes de que existieran instantáneas se rellenaron una vez con los precios vigentes entonces del sitio (congelados después; no son el precio real al reservar). Pendiente excluye retenciones expiradas. Los gráficos y la exportación CSV llegan después.",
+    "bySiteTitle": "Por sitio",
+    "noSites": "Este camping aún no tiene sitios.",
+    "colSite": "Sitio",
+    "colCapacity": "Capacidad",
+    "colBooked": "Reservado",
+    "colPending": "Pendiente",
+    "colBlocked": "Bloqueado",
+    "colRate": "Ocupación",
+    "colRevenue": "Ingresos",
+    "loadError": "No se pudo cargar la ocupación de este camping. Inténtelo de nuevo.",
+    "loadErrorBack": "Volver al camping",
+    "errors": {
+      "invalidFrom": "Escriba una primera noche válida.",
+      "invalidLast": "Escriba una última noche válida.",
+      "range": "La última noche debe ser la primera noche o después.",
+      "tooLong": "Ese rango es demasiado largo (máximo 366 noches). Reduzca las fechas e inténtelo de nuevo."
+    }
+  },
+
+  "media": {
+    "title": "Fotos del sitio",
+    "hint": "Las páginas del camping para huéspedes las muestran cuando existen. JPEG, PNG o WebP.",
+    "photoAlt": "Foto del sitio",
+    "empty": "Aún no hay fotos.",
+    "upload": "Agregar foto",
+    "remove": "Quitar",
+    "removeConfirm": "¿Quitar esta foto?",
+    "foreignPhoto": "URL externa (no es park-media). Quítela para liberar un espacio.",
+    "confirmUncertain": "No se pudo confirmar la carga. Revise abajo: es posible que ya esté guardada.",
+    "count": "{current} de {max}",
+    "fileConstraints": "Máximo {mb} MB cada una. Solo JPEG, PNG o WebP."
+  },
+
+  "AdminSitesPage": {
+    "pageHeader": {
+      "title": "{name} - Gestionar los sitios del camping",
+      "description": "Propietario: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Gestionar los sitios del camping | Admin | Campy",
+      "description": "Gestionar los sitios del camping"
+    }
+  },
+
+  "AdminSiteDetailsPage": {
+    "pageHeader": {
+      "title": "Sitio: {name}",
+      "description": "Del camping: {campgroundName}"
+    },
+    "meta": {
+      "title": "Detalles del sitio | Admin | Campy",
+      "description": "Ver los detalles del sitio"
+    }
+  },
+
+  "AdminSiteCreatePage": {
+    "pageHeader": {
+      "title": "{name} - Crear sitio",
+      "description": "Propietario: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Crear sitio del camping | Admin | Campy",
+      "description": "Crear sitio del camping"
+    }
+  },
+
+  "AdminSiteAmenitiesPage": {
+    "pageHeader": {
+      "title": "Gestionar los servicios del sitio {name}",
+      "description": "Sitio: {description}"
+    },
+    "meta": {
+      "title": "Gestionar los servicios del sitio | Admin | Campy",
+      "description": "Gestionar los servicios de un sitio"
+    }
+  },
+
+  "AdminSiteAvailabilityPage": {
+    "pageHeader": {
+      "title": "Disponibilidad — {name}",
+      "description": "Bloquee las noches en las que este sitio no debe aceptar reservas de huéspedes."
+    },
+    "meta": {
+      "title": "Disponibilidad del sitio | Admin | Campy",
+      "description": "Gestionar las fechas bloqueadas de un sitio"
+    }
+  },
+
+  "AdminCampgroundAvailabilityPage": {
+    "pageHeader": {
+      "title": "Calendario de disponibilidad — {name}",
+      "description": "Bloquee o reabra noches en varios sitios de este camping."
+    },
+    "meta": {
+      "title": "Disponibilidad del camping | Admin | Campy",
+      "description": "Gestionar en lote las fechas bloqueadas de un camping"
+    }
+  },
+
+  "AdminCampgroundOccupancyPage": {
+    "pageHeader": {
+      "title": "Ocupación — {name}",
+      "description": "Ocupación bruta de noches de sitio e ingresos confirmados para un rango de fechas (mes predeterminado en {timeZone})."
+    },
+    "meta": {
+      "title": "Ocupación del camping | Admin | Campy",
+      "description": "Totales de ocupación de un camping"
+    }
+  },
+
+  "AdminSiteEditPage": {
+    "pageHeader": {
+      "title": "Editar el sitio {name}",
+      "description": "Sitio: {description}"
+    },
+    "meta": {
+      "title": "Editar la información del sitio | Admin | Campy",
+      "description": "Editar la información de un sitio"
+    }
+  }
+}

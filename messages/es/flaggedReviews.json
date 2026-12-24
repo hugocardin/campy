@@ -1,0 +1,48 @@
+{
+  "plural": "Reseñas denunciadas",
+
+  "AdminFlaggedReviewsPage": {
+    "pageHeader": {
+      "title": "Reseñas denunciadas",
+      "description": "Denuncias abiertas agrupadas por reseña. Las denuncias del propietario aparecen primero."
+    },
+    "meta": {
+      "title": "Reseñas denunciadas | Admin | Campy",
+      "description": "Modere reseñas de camping denunciadas"
+    },
+    "empty": "No hay denuncias abiertas ahora.",
+    "hasMore": "Mostrando las primeras {limit} reseñas denunciadas abiertas. Descarte u oculte algunas y actualice para ver el resto.",
+    "ownerPriority": "Denuncia del propietario",
+    "ownerHideAudit": "Ocultamiento del propietario",
+    "ownerReport": "Informe del propietario",
+    "flagCount": "{count, plural, one {# denuncia} many {# denuncias} other {# denuncias}}",
+    "hidden": "Oculta",
+    "hiddenByOwner": "Oculta por el propietario",
+    "hiddenByElevated": "Oculta por soporte",
+    "visible": "Visible",
+    "reviewBodyEmpty": "Sin reseña escrita",
+    "guestAuthor": "Huésped",
+    "flagsHeading": "Denuncias",
+    "contextFlagsHeading": "Informes anteriores a este ocultamiento",
+    "contextFlagsNote": "Solo lectura. Informes que se cerraron cuando el propietario ocultó esta reseña. También pueden aparecer informes de un ocultamiento anterior. Volver a mostrarla descarta estos informes.",
+    "contextFlagsCapped": "Mostrando los últimos {shown} de {total} informes.",
+    "hide": "Ocultar reseña",
+    "unhide": "Volver a mostrar la reseña",
+    "unhideConfirmTitle": "¿Volver a mostrar la reseña?",
+    "unhideConfirm": "Volver a mostrarla descarta {count, plural, one {# informe de huésped} many {# informes de huésped} other {# informes de huésped}} listados abajo. La reseña volverá a ser visible.",
+    "dismiss": "Descartar denuncias",
+    "dismissConfirmTitle": "¿Descartar las denuncias abiertas?",
+    "dismissConfirm": "Marque todas las denuncias abiertas de esta reseña como descartadas sin cambiar si está oculta. Todavía puede ocultarla después.",
+    "hideReasonLabel": "Motivo para ocultar",
+    "hideReasonPlaceholder": "Por qué se debe ocultar esta reseña",
+    "hideConfirm": "Ocultar",
+    "hideCancel": "Cancelar",
+    "viewCampground": "Ver camping",
+    "working": "Procesando…",
+    "errors": {
+      "hideReasonRequired": "Escriba un motivo para ocultar",
+      "hideReasonTooLong": "El motivo debe tener como máximo {max} caracteres",
+      "hideReasonInvalid": "Escriba un motivo válido para ocultar"
+    }
+  }
+}

@@ -1,0 +1,589 @@
+{
+  "singular": "Camping",
+  "plural": "Campings",
+  "noResult": "Ningún camping",
+
+  "form": {
+    "nameLabel": "Nombre",
+    "namePlaceholder": "Escriba el nombre del camping",
+    "ownerLabel": "Propietario",
+    "ownerPlaceholder": "Seleccione un propietario",
+    "descriptionLabel": "Descripción",
+    "descriptionPlaceholder": "Describa el camping...",
+    "websiteLabel": "Sitio web",
+    "websitePlaceholder": "https://...",
+    "phoneLabel": "Teléfono",
+    "phonePlaceholder": "p. ej. 555-555-5555",
+    "addressLabel": "Dirección",
+    "addressPlaceholder": "p. ej. 123 Nombre de la calle",
+    "cityLabel": "Ciudad",
+    "cityPlaceholder": "p. ej. Vancouver, Seattle, Todos Santos...",
+    "provinceLabel": "Provincia / Estado",
+    "regionPlaceholder": "Seleccione una provincia o un estado",
+    "countryLabel": "País",
+    "countryPlaceholder": "Seleccione un país",
+    "postalLabel": "Código postal",
+    "currencyLabel": "Moneda de los precios",
+    "timezoneLabel": "Zona horaria del camping",
+    "timezoneHint": "Zona horaria IANA usada para la ocupación, las llegadas y el día civil del camping.",
+    "currencyHint": "Moneda de los precios base por noche de los sitios (sin conversión).",
+    "currencyLockedHintSites": "Bloqueada: este camping ya tiene sitios. Cambiar la moneda reinterpretaría los precios existentes sin conversión.",
+    "currencyLockedHintBookings": "Bloqueada: este camping ya tiene reservas con importes guardados. Cambiar la moneda reinterpretaría esos importes sin conversión.",
+    "currencyLockedHintUnknown": "No se pudo verificar si se puede cambiar la moneda; recargue la página. El servidor seguirá bloqueando un cambio inseguro.",
+    "currencyChangeConfirm": "¿Cambiar la moneda de los precios de {from} a {to}? Los precios de los sitios existentes se leerán en {to} sin conversión.",
+    "latitudeLabel": "Latitud",
+    "latitudePlaceholder": "p. ej. 45.4215",
+    "latitudeRange": "Rango: -90° a +90°",
+    "longitudeLabel": "Longitud",
+    "longitudePlaceholder": "p. ej. -75.6972",
+    "longitudeRange": "Rango: -180° a +180°",
+    "locationLabel": "Ubicación",
+    "commissionTypeLabel": "Tipo de comisión",
+    "commissionTypePlaceholder": "Seleccione un tipo de comisión",
+    "commissionTypeNone": "Ninguno",
+    "commissionTypeHint": "Opcional. Condiciones de la tarifa de la plataforma para este camping (solo captura de datos).",
+    "commissionTypeUnknownHint": "Este camping usa un tipo de comisión no admitido. Elija Porcentaje, Importe fijo o Ninguno antes de guardar.",
+    "commissionValueLabel": "Valor de la comisión",
+    "commissionValuePercentLabel": "Porcentaje de comisión",
+    "commissionValueFixedLabel": "Importe de la comisión",
+    "commissionValuePlaceholder": "p. ej. 10",
+    "commissionValuePercentPlaceholder": "p. ej. 10",
+    "commissionValueFixedPlaceholder": "p. ej. 5.00",
+    "commissionValueHintNone": "Elija un tipo de comisión para definir un valor.",
+    "commissionValueHintUnknown": "Elija un tipo de comisión admitido antes de editar el valor.",
+    "commissionValuePercentHint": "Porcentaje del total de la reserva (0–100).",
+    "commissionValueFixedHint": "Importe fijo en la moneda de los precios (0–999,999.99).",
+    "commissionValueUnset": "—",
+    "commissionManagedByPlatform": "Gestionado por Campy",
+    "petFeeAmountLabel": "Cargo por mascota",
+    "petFeeAmountPlaceholder": "p. ej. 5.00",
+    "petFeeAmountHint": "Se cobra por mascota en {currency}. 0 significa sin cargo. Las mascotas son independientes del número de huéspedes.",
+    "petFeeModeLabel": "Cobro del cargo por mascota",
+    "petFeeModePerNight": "Por noche",
+    "petFeeModePerStay": "Por estancia",
+    "petFeeModeHint": "Por noche se multiplica por las noches. Por estancia se cobra una vez por la reserva.",
+    "active": "Activo",
+    "inactive": "Inactivo"
+  },
+
+  "commissionTypes": {
+    "percent": "Porcentaje",
+    "fixed": "Importe fijo",
+    "unknown": "Tipo desconocido"
+  },
+
+  "errors": {
+    "nameRequired": "El nombre del camping es obligatorio",
+    "ownerRequired": "El propietario del camping es obligatorio",
+    "latitudeInvalid": "La latitud debe estar entre -90 y +90",
+    "longitudeInvalid": "La longitud debe estar entre -180 y +180",
+    "websiteInvalid": "Escriba una URL de sitio web válida (http o https).",
+    "currencyInvalid": "Elija una moneda de precios válida (CAD, USD o MXN).",
+    "countryInvalid": "Elija Canadá, Estados Unidos o México.",
+    "regionInvalid": "Elija una provincia o un estado que coincida con el país.",
+    "postalInvalid": "Escriba un código postal o ZIP válido para este país (p. ej. {example}).",
+    "currencyLockedSites": "La moneda de los precios no se puede cambiar cuando este camping ya tiene sitios.",
+    "currencyLockedBookings": "La moneda de los precios no se puede cambiar cuando este camping ya tiene reservas con importes guardados.",
+    "currencyLockedUnknown": "No se pudo verificar si se puede cambiar la moneda de los precios. Recargue e inténtelo de nuevo.",
+    "commissionTypeInvalid": "Elija un tipo de comisión válido, o ninguno.",
+    "commissionValueInvalid": "Escriba un valor de comisión válido (hasta 2 decimales, sin separadores de miles).",
+    "commissionValuePercentRange": "La comisión porcentual debe estar entre 0 y 100.",
+    "commissionValueFixedRange": "La comisión fija debe estar entre 0 y 999,999.99.",
+    "petFeeAmountInvalid": "Escriba un cargo por mascota de 0 a {max, number} con hasta 2 decimales.",
+    "petFeeModeInvalid": "Elija por noche o por estancia para el cargo por mascota.",
+    "timezoneInvalid": "Elija una zona horaria IANA válida.",
+    "timezoneUnavailable": "La zona horaria del camping no se puede guardar hasta que se aplique la actualización de zona horaria. Elija America/Toronto para guardar los demás ajustes, o inténtelo después de esa actualización."
+  },
+
+  "actions": {
+    "createCampground": "Crear camping",
+    "confirmDeActivateAction": "{action, select, activate {¿Seguro que desea activar \"{name}\"?} other {¿Seguro que desea desactivar \"{name}\"?}}",
+    "activate": "Activar",
+    "deactivate": "Desactivar",
+    "deleteCampgroundTitle": "¿Eliminar el camping?",
+    "deleteCampgroundDescription": "Elimina de forma permanente \"{name}\", sus sitios y los medios del camping en el almacenamiento. Desactive el camping primero. Los campings con reservas no se pueden eliminar."
+  },
+
+  "AdminCampgroundsPage": {
+    "pageHeader": {
+      "title": "Gestionar campings",
+      "description": "Agregar, editar o quitar campings"
+    },
+    "meta": {
+      "title": "Campings | Admin | Campy",
+      "description": "Gestione los campings."
+    }
+  },
+
+  "AdminCampgroundCreatePage": {
+    "pageHeader": {
+      "title": "Crear un camping nuevo",
+      "description": "Cree un camping nuevo"
+    },
+    "meta": {
+      "title": "Crear camping | Admin | Campy",
+      "description": "Crear camping."
+    }
+  },
+
+  "parkOps": {
+    "navLabel": "Secciones del camping",
+    "overview": "Resumen",
+    "sites": "Sitios",
+    "availability": "Disponibilidad",
+    "occupancy": "Ocupación",
+    "bookings": "Reservas",
+    "messages": "Mensajes",
+    "messagesUnread": "{count, plural, one {# conversación no leída} many {# conversaciones no leídas} other {# conversaciones no leídas}}",
+    "amenities": "Servicios",
+    "edit": "Editar",
+    "ageBands": "Franjas de edad",
+    "petFees": "Cargos por mascota",
+    "backToParks": "Todos los campings",
+    "overviewTitle": "Resumen del camping",
+    "overviewHint": "Ocupación, ingresos y totales de reservas del {first} al {last}.",
+    "kpiOccupancy": "Ocupación",
+    "kpiBooked": "Noches reservadas",
+    "kpiRevenue": "Ingresos confirmados",
+    "kpiPending": "Retenciones pendientes",
+    "kpiBlocked": "Noches bloqueadas",
+    "kpiSites": "Sitios",
+    "statusTitle": "Estado del camping",
+    "statusLabel": "Estado",
+    "location": "Ubicación",
+    "currency": "Moneda",
+    "owner": "Propietario",
+    "actionsTitle": "Acciones rápidas",
+    "viewGuestPage": "Ver la página para huéspedes",
+    "openOccupancy": "Lectura completa de ocupación",
+    "occupancyUnavailable": "No se pudieron cargar los totales de ocupación. Abra Ocupación para intentarlo de nuevo."
+  },
+
+  "AdminCampgroundDetailsPage": {
+    "pageHeader": {
+      "title": "Camping: {name}",
+      "description": "Propietario: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Resumen del camping | Admin | Campy",
+      "description": "Ocupación, ingresos y estado del camping."
+    }
+  },
+
+  "AdminCampgroundAmenitiesPage": {
+    "pageHeader": {
+      "title": "{name} - Gestionar los servicios del camping",
+      "description": "Propietario: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Gestionar los servicios del camping | Admin | Campy",
+      "description": "Gestione los servicios del camping."
+    }
+  },
+
+  "AdminCampgroundAgeBandsPage": {
+    "pageHeader": {
+      "title": "{name} - Franjas de edad infantil",
+      "description": "Propietario: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Franjas de edad infantil | Admin | Campy",
+      "description": "Configure los precios por franja de edad infantil de este camping."
+    }
+  },
+
+  "AdminCampgroundPetFeesPage": {
+    "pageHeader": {
+      "title": "{name} - Cargos por mascota",
+      "description": "Propietario: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Cargos por mascota | Admin | Campy",
+      "description": "Configure los cargos por mascota de este camping."
+    }
+  },
+
+  "petFees": {
+    "title": "Cargos por mascota",
+    "hint": "Las mascotas son independientes del número de huéspedes. 0 significa sin cargo. Las reglas de mascotas de cada sitio se quedan en el sitio.",
+    "currencyHint": "El cargo se cobra por mascota en la moneda de los precios de este camping ({currency}).",
+    "saved": "Cargos por mascota guardados."
+  },
+
+  "ageBands": {
+    "manage": "Franjas de edad",
+    "title": "Franjas de edad infantil",
+    "hint": "Las franjas deben cubrir edades contiguas empezando en 0. Las edades son años enteros al llegar. Quien sea mayor que la franja más alta se cobra como adulto. Deje la lista vacía para cobrar a cada huésped como adulto.",
+    "currencyHint": "Los precios por noche están en la moneda de los precios de este camping ({currency}). Cero significa gratis.",
+    "empty": "No hay franjas de edad. Cada huésped se cobra y se cuenta como adulto.",
+    "bandHeading": "Franja {n}",
+    "codeLabel": "Código",
+    "codePlaceholder": "p. ej. infant",
+    "ageFromLabel": "Desde la edad (inclusive)",
+    "ageToLabel": "Hasta la edad (inclusive)",
+    "nightlyLabel": "Precio por noche ({currency})",
+    "countsTowardCapacity": "Cuenta para la capacidad del sitio",
+    "countsTowardIncluded": "Puede ocupar plazas de huésped incluidas",
+    "addBand": "Agregar franja",
+    "removeBand": "Quitar",
+    "clear": "Borrar franjas",
+    "clearConfirm": "¿Borrar todas las franjas de edad? Cada huésped se cobrará como adulto hasta que vuelva a agregar franjas.",
+    "saved": "Franjas de edad guardadas.",
+    "errors": {
+      "invalid": "Esas franjas de edad no son válidas. Revise las edades, los precios y las marcas.",
+      "tooMany": "Un camping puede tener como máximo 18 franjas de edad.",
+      "invalidCode": "Cada código de franja debe empezar con una letra o un dígito y usar solo letras minúsculas, dígitos, guiones o guiones bajos.",
+      "duplicateCode": "Cada franja necesita un código único.",
+      "invalidAge": "Escriba edades en años enteros de 0 a 17, con la edad final igual o posterior a la inicial.",
+      "mustStartAtZero": "La primera franja debe empezar en la edad 0.",
+      "notContiguous": "Las franjas deben ser contiguas y sin huecos, sin edades superpuestas.",
+      "invalidAmount": "Escriba un precio por noche de 0 o más, con como máximo 2 decimales."
+    }
+  },
+
+  "AdminCampgroundEditPage": {
+    "pageHeader": {
+      "title": "Editar {name}",
+      "description": "Propietario: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Editar camping | Admin | Campy",
+      "description": "Editar camping."
+    }
+  },
+
+  "media": {
+    "coverTitle": "Foto de portada",
+    "coverHint": "Se muestra en las tarjetas de búsqueda y en la página del camping para huéspedes. JPEG, PNG o WebP.",
+    "coverAlt": "Portada del camping",
+    "coverEmpty": "Aún no hay portada: los huéspedes ven un marcador de posición.",
+    "coverUpload": "Subir portada",
+    "coverReplace": "Reemplazar portada",
+    "coverClear": "Quitar portada",
+    "coverClearConfirm": "¿Quitar esta foto de portada? Los huéspedes volverán a ver el marcador de posición.",
+    "confirmUncertain": "No se pudo confirmar la carga. Revise abajo: es posible que ya esté guardada.",
+    "fileConstraints": "Máximo {mb} MB. Solo JPEG, PNG o WebP.",
+    "galleryTitle": "Fotos de la galería",
+    "galleryHint": "Fotos extra del camping para la página de huéspedes. La foto de portada se queda aparte. JPEG, PNG o WebP.",
+    "galleryPhotoAlt": "Foto de la galería del camping",
+    "galleryEmpty": "Aún no hay fotos en la galería.",
+    "galleryUpload": "Agregar foto a la galería",
+    "galleryRemove": "Quitar",
+    "galleryRemoveConfirm": "¿Quitar esta foto de la galería?",
+    "galleryForeignPhoto": "URL externa (no es park-media). Quítela para liberar un espacio.",
+    "galleryCount": "{current} de {max}",
+    "galleryAtLimit": "Este camping ya tiene el número máximo de fotos de galería."
+  },
+
+  "CampgroundDetailsPage": {
+    "sitesHeading": "Sitios",
+    "sitePhotoAlt": "Foto de {name}",
+    "siteNoPhoto": "Sin foto del sitio",
+    "siteGuestsChip": "Hasta {count, plural, one {# huésped} many {# huéspedes} other {# huéspedes}}",
+    "siteMinStay": "Estancia mínima: {count, plural, one {# noche} many {# noches} other {# noches}}",
+    "sitePriceCaption": "por noche",
+    "bookSite": "Reservar",
+    "messageParkCta": "Escribir al camping",
+    "galleryLabel": "Fotos del camping",
+    "galleryPhotoAlt": "Foto de {name}",
+    "gallerySelectPhoto": "Mostrar foto {index} de {total}",
+    "stayPanelTitle": "Su estancia y reserva",
+    "stayPanelEmpty": "Elija un sitio abajo para seleccionar fechas y reservar.",
+    "stayPanelDates": "Fechas",
+    "stayPanelGuests": "Huéspedes",
+    "stayPanelAdults": "Adultos",
+    "stayPanelChildren": "Niños",
+    "stayPanelPets": "Mascotas",
+    "stayPanelStarting": "Desde",
+    "stayPanelSeeSites": "Ver sitios",
+    "stayPanelNoPrice": "Vea los precios de los sitios abajo",
+    "stayPanelNoMatchingSites": "Ningún sitio coincidente",
+    "stayPanelSitesUnavailable": "Los precios de los sitios no están disponibles",
+    "stayPanelGuestsValue": "{count, plural, one {# huésped} many {# huéspedes} other {# huéspedes}}",
+    "stayPanelAdultsValue": "{count, plural, one {# adulto} many {# adultos} other {# adultos}}",
+    "stayPanelChildrenValue": "{count, plural, one {# niño} many {# niños} other {# niños}}",
+    "stayPanelPetsValue": "{count, plural, one {# mascota} many {# mascotas} other {# mascotas}}",
+    "mapHeading": "Ubicación",
+    "mapLoading": "Cargando el mapa…",
+    "loadingLabel": "Cargando el camping",
+    "backToSearch": "Volver a la búsqueda",
+    "bookSiteUnavailable": "Reserva no disponible",
+    "noDescription": "No hay descripción.",
+    "loadErrorTitle": "No se pudo cargar este camping",
+    "loadErrorDescription": "Algo salió mal al cargar esta página. Inténtelo de nuevo.",
+    "loadErrorRetry": "Intentar de nuevo",
+    "loadErrorBackHome": "Volver a la búsqueda",
+    "sitesLoadError": "No pudimos cargar los sitios de este camping. Inténtelo de nuevo.",
+    "sitesFilteredEmpty": "Ningún sitio cabe para {guests, plural, one {# huésped} many {# huéspedes} other {# huéspedes}}. Borre el filtro de huéspedes para ver todos los sitios.",
+    "sitesFilteredEmptyClear": "Borrar el filtro de huéspedes",
+    "sitesFilteredShowing": "Mostrando {shown} de {total} {total, plural, one {sitio} many {sitios} other {sitios}} (filtrado para {guests, plural, one {# huésped} many {# huéspedes} other {# huéspedes}}).",
+    "sitesFilteredEmptyPets": "Ningún sitio admite {pets, plural, one {# mascota} many {# mascotas} other {# mascotas}}. Borre el filtro de mascotas para ver todos los sitios.",
+    "sitesFilteredShowingPets": "Mostrando {shown} de {total} {total, plural, one {sitio} many {sitios} other {sitios}} (filtrado para {pets, plural, one {# mascota} many {# mascotas} other {# mascotas}}).",
+    "sitesFilteredEmptyBoth": "Ningún sitio cabe para {guests, plural, one {# huésped} many {# huéspedes} other {# huéspedes}} con {pets, plural, one {# mascota} many {# mascotas} other {# mascotas}}. Borre los filtros de huéspedes y mascotas para ver todos los sitios.",
+    "sitesFilteredShowingBoth": "Mostrando {shown} de {total} {total, plural, one {sitio} many {sitios} other {sitios}} (filtrado para {guests, plural, one {# huésped} many {# huéspedes} other {# huéspedes}} y {pets, plural, one {# mascota} many {# mascotas} other {# mascotas}}).",
+    "sitesFilteredEmptyClearPets": "Borrar el filtro de mascotas",
+    "sitesFilteredEmptyClearBoth": "Borrar los filtros de huéspedes y mascotas",
+    "petFeesLoadError": "No pudimos cargar los cargos por mascota de este camping. Los precios por noche no incluyen un cargo por mascota.",
+    "amenitiesLoadError": "No pudimos cargar los servicios de este camping. Inténtelo de nuevo.",
+    "reviewsLoadError": "No pudimos cargar las reseñas de este camping. Inténtelo de nuevo.",
+    "reviewsHeading": "Reseñas",
+    "reviews": {
+      "formTitle": "Dejar una reseña",
+      "formHint": "Después de una estancia confirmada que ya terminó, puede calificar este camping.",
+      "editFormTitle": "Editar mi reseña",
+      "editFormHint": "Puede actualizar su calificación o comentarios.",
+      "editReviewField": "Su reseña",
+      "editReviewOption": "{stay} · {rating, plural, one {# estrella} many {# estrellas} other {# estrellas}}",
+      "editReviewOptionFallback": "{rating, plural, one {# estrella} many {# estrellas} other {# estrellas}} · {date}",
+      "editSubmit": "Guardar cambios",
+      "editSuccess": "Reseña actualizada.",
+      "editedLabel": "Editada",
+      "stayLabelField": "Estancia",
+      "stayLabel": "{site} · {checkIn} – {lastNight}",
+      "ratingLabel": "Calificación",
+      "ratingOption": "{rating} de 5 estrellas",
+      "bodyLabel": "Reseña (opcional)",
+      "bodyPlaceholder": "¿Qué destacó de su estancia?",
+      "bodyHint": "Hasta {max} caracteres.",
+      "submit": "Enviar reseña",
+      "listHeading": "Reseñas de huéspedes",
+      "seeMore": "Ver más reseñas",
+      "loadedMore": "{count, plural, one {Se cargó # reseña más.} many {Se cargaron # reseñas más.} other {Se cargaron # reseñas más.}}",
+      "empty": "Aún no hay reseñas.",
+      "anonymousAuthor": "Huésped",
+      "noEligibleStay": "Las reseñas están disponibles después de una estancia confirmada que ya terminó.",
+      "signInToReview": "Inicie sesión para dejar una reseña",
+      "flagOpen": "Denunciar reseña",
+      "flagReasonLabel": "¿Por qué denuncia esta reseña?",
+      "flagReasonPlaceholder": "Describa el problema en pocas palabras",
+      "flagSubmit": "Enviar denuncia",
+      "flaggedLabel": "Usted denunció esta reseña",
+      "hideOpen": "Ocultar reseña",
+      "hideReasonLabel": "Motivo para ocultar",
+      "hideReasonPlaceholder": "Por qué se debe ocultar esta reseña",
+      "hideSubmit": "Ocultar al público",
+      "unhideSubmit": "Volver a mostrar la reseña",
+      "hiddenLabel": "Oculta para los huéspedes",
+      "hiddenByOtherModerator": "Oculta por otro moderador",
+      "keptVisibleByCampy": "Campy la mantuvo visible",
+      "keptVisibleByCampyDetail": "Un administrador de Campy revisó esto y la mantuvo visible. Puede volver a ocultarla cuando el huésped la edite.",
+      "ownerReplyHeading": "Respuesta del camping",
+      "ownerReplyOpen": "Responder en público",
+      "ownerReplyEdit": "Editar la respuesta del camping",
+      "ownerReplyLabel": "Respuesta pública",
+      "ownerReplyPlaceholder": "Agradezca al huésped o responda a sus comentarios",
+      "ownerReplyHint": "Hasta {max} caracteres. Los huéspedes la ven bajo la reseña.",
+      "ownerReplyHiddenNote": "Esta reseña está oculta: los huéspedes no verán su respuesta hasta que se vuelva a mostrar.",
+      "ownerReplyEditedAfter": "La reseña se editó después de la respuesta del camping",
+      "ownerReplySubmit": "Guardar respuesta",
+      "ownerReplyClear": "Quitar respuesta",
+      "ownerReplyClearConfirm": "¿Quitar la respuesta de forma permanente?",
+      "errors": {
+        "ratingRequired": "Elija una calificación de 1 a 5.",
+        "bodyTooLong": "Mantenga su reseña en menos de {max} caracteres.",
+        "bodyInvalid": "Ese texto de reseña no es válido. Edítelo e inténtelo de nuevo.",
+        "bookingRequired": "Elija qué estancia está reseñando.",
+        "flagReasonRequired": "Escriba un motivo breve para la denuncia.",
+        "flagReasonTooLong": "Mantenga el motivo de la denuncia en menos de {max} caracteres.",
+        "hideReasonRequired": "Escriba un motivo para ocultar.",
+        "hideReasonInvalid": "Ese motivo para ocultar no es válido. Edítelo e inténtelo de nuevo.",
+        "hideReasonTooLong": "Mantenga el motivo para ocultar en menos de {max} caracteres.",
+        "ownerReplyInvalid": "Ese texto de respuesta no es válido. Edítelo e inténtelo de nuevo.",
+        "ownerReplyTooLong": "Mantenga la respuesta del camping en menos de {max} caracteres."
+      }
+    },
+    "bookmark": {
+      "save": "Guardar",
+      "saved": "Guardado",
+      "signInToSave": "Inicie sesión para guardar",
+      "unavailable": "Guardar no disponible"
+    },
+    "meta": {
+      "title": "{name} | Campy",
+      "description": "Vea los detalles y sitios de {name}.",
+      "titleFallback": "Camping | Campy",
+      "descriptionFallback": "Vea los detalles del camping en Campy."
+    }
+  },
+
+  "BookSitePage": {
+    "pageHeader": {
+      "title": "Reservar {site}",
+      "description": "Reserve una estancia en {campground}"
+    },
+    "meta": {
+      "title": "Reservar {site} | {campground}",
+      "description": "Reserve {site} en {campground} en Campy.",
+      "titleFallback": "Reservar un sitio | Campy",
+      "descriptionFallback": "Reserve un sitio de camping en Campy."
+    },
+    "summaryTitle": "Resumen de la estancia",
+    "stepperLabel": "Progreso de la reserva",
+    "stepDates": "Fechas",
+    "stepPay": "Pago",
+    "stepConfirmed": "Confirmada",
+    "stepCurrent": "paso actual",
+    "partySectionTitle": "Grupo",
+    "capacityValue": "Hasta {count, plural, one {# huésped} many {# huéspedes} other {# huéspedes}}",
+    "sitePhotoAlt": "Foto de {name}",
+    "siteNoPhoto": "Sin foto del sitio",
+    "holdCountdownLabel": "La retención expira en",
+    "holdCountdownRemaining": "Complete el pago antes de que termine la retención.",
+    "holdCountdownExpired": "Esta retención expiró.",
+    "campgroundLabel": "Camping",
+    "siteLabel": "Sitio",
+    "pricePerNightLabel": "Precio por noche",
+    "averagePerNightLabel": "Promedio por noche para sus fechas",
+    "minStayLabel": "Estancia mínima",
+    "minStayValue": "{count, plural, one {# noche} many {# noches} other {# noches}}",
+    "datesTitle": "Elija las fechas",
+    "datesDescription": "Elija la primera y la última noche. La mañana de salida es el día siguiente a la última noche.",
+    "checkInLabel": "Llegada (primera noche)",
+    "lastNightLabel": "Última noche",
+    "adultsLabel": "Adultos",
+    "adultsLabelRequired": "Adultos (obligatorio)",
+    "adultsPlaceholder": "p. ej. 2",
+    "childrenLabel": "Niños",
+    "petsLabel": "Mascotas",
+    "petsHint": "Este sitio admite hasta {max, plural, one {# mascota} many {# mascotas} other {# mascotas}}.",
+    "petsHintUnlimited": "Las mascotas son bienvenidas. El camping cobra por mascota.",
+    "petsHintUnlimitedFree": "Las mascotas son bienvenidas.",
+    "petsNotAllowed": "Este sitio no admite mascotas.",
+    "petRulesLoadError": "No pudimos cargar las reglas de mascotas de este camping. Inténtelo de nuevo.",
+    "petFeesLoadError": "No pudimos cargar el cargo por mascota de este camping. La estimación no incluye un cargo por mascota.",
+    "breakdownPets": "Mascotas: {count, plural, one {# mascota} many {# mascotas} other {# mascotas}} × {amount} {mode} = {total}",
+    "breakdownPetsNights": "Mascotas: {count, plural, one {# mascota} many {# mascotas} other {# mascotas}} × {amount} por noche × {nights, plural, one {# noche} many {# noches} other {# noches}} = {total}",
+    "breakdownPetsRate": "Mascotas: {count, plural, one {# mascota} many {# mascotas} other {# mascotas}} × {amount} {mode}",
+    "breakdownPetsPerNight": "por noche",
+    "breakdownPetsPerStay": "por estancia",
+    "breakdownPetsFree": "Mascotas: {count, plural, one {# mascota} many {# mascotas} other {# mascotas}}, sin cargo",
+    "childAgesLabel": "Edad de cada niño al llegar",
+    "childAgesHint": "Escriba la edad de cada niño en años enteros en la fecha de llegada. Menos de 1 es edad 0. Edades de 0 a 17.",
+    "childAgeLabel": "Niño {n}",
+    "childAgeUnder1": "Menos de 1",
+    "childAgeYears": "{years, plural, one {# año} many {# años} other {# años}}",
+    "partyHint": "Opcional. Este sitio admite hasta {siteMax, plural, one {# huésped} many {# huéspedes} other {# huéspedes}}. Los campings pueden cobrar a los niños según la edad; confirme las edades al llegar.",
+    "partyHintRequired": "Obligatorio. Este sitio admite hasta {siteMax, plural, one {# huésped} many {# huéspedes} other {# huéspedes}} y cobra la estancia según el grupo: escriba los adultos y la edad de cada niño al llegar antes de retener las fechas.",
+    "breakdownTitle": "Desglose del precio",
+    "breakdownParty": "{adults, plural, one {# adulto} many {# adultos} other {# adultos}}, {children, plural, one {# niño} many {# niños} other {# niños}}",
+    "breakdownAdults": "Adultos extra: {count} × {amount} = {total} / noche",
+    "breakdownBand": "Edades {min}–{max}: {count, plural, one {# niño} many {# niños} other {# niños}}, {charged, plural, one {# con cargo} many {# con cargo} other {# con cargo}} × {amount} = {total} / noche",
+    "breakdownBandFree": "Edades {min}–{max}: {count, plural, one {# niño} many {# niños} other {# niños}}, sin cargo",
+    "breakdownNoBands": "Este camping no tiene franjas de edad infantil, así que cada huésped se cobra como adulto.",
+    "estimate": "{nights, plural, one {# noche} many {# noches} other {# noches}} · unos {total}",
+    "holdCta": "Retener fechas",
+    "holding": "Reteniendo…",
+    "paymentsUnavailable": "La reserva en línea aún no está disponible. Vuelva pronto.",
+    "payTitle": "Pago simulado",
+    "payStubNotice": "El pago está simulado por ahora. Los pagos reales con tarjeta llegan pronto. Use los botones de abajo para completar o fallar este pago de prueba.",
+    "payAmount": "Importe a pagar: {total}",
+    "holdExpires": "La retención expira: {when}",
+    "paySuccessCta": "Pagar (éxito)",
+    "payFailureCta": "Pagar (fallo)",
+    "changeDatesCta": "Cambiar fechas",
+    "holdNoLongerActive": "Esta retención ya no está activa. Si ya pagó, consulte <link>Mis reservas</link>.",
+    "confirmedTitle": "Reserva confirmada",
+    "confirmedDescription": "Su pago simulado tuvo éxito y la estancia está confirmada.",
+    "confirmedTotal": "Total: {total}",
+    "myBookingsCta": "Mis reservas",
+    "messageBookingCta": "Escribir sobre esta reserva",
+    "errors": {
+      "invalidCheckIn": "Escriba una fecha de llegada válida.",
+      "invalidLastNight": "Escriba una última noche válida.",
+      "range": "La última noche debe ser el día de llegada o después.",
+      "tooLong": "Las estancias pueden durar como máximo {max} noches.",
+      "inPast": "La llegada debe ser hoy o después.",
+      "belowMinStay": "Este sitio requiere al menos {min, plural, one {# noche} many {# noches} other {# noches}}.",
+      "guestsRequired": "Escriba los adultos y los niños que se quedan. Este sitio necesita un grupo para calcular el precio.",
+      "invalidParty": "Escriba al menos 1 adulto, hasta {maxChildren} niños de 0 a 17 años, y como máximo {maxGuests} huéspedes.",
+      "invalidGuests": "Escriba un grupo válido.",
+      "overCapacity": "Este sitio admite como máximo {max, plural, one {# huésped} many {# huéspedes} other {# huéspedes}}.",
+      "invalidPets": "Escriba un número de mascotas válido.",
+      "petsNotAllowed": "Este sitio no admite mascotas.",
+      "overPetCapacity": "Este sitio admite como máximo {max, plural, one {# mascota} many {# mascotas} other {# mascotas}}."
+    }
+  },
+
+  "AdminCampgroundBookingsPage": {
+    "pageHeader": {
+      "title": "Reservas — {name}",
+      "description": "Llegadas, estancias actuales, retenciones y reservas pasadas. Las fechas usan la zona horaria del camping ({timeZone})."
+    },
+    "meta": {
+      "title": "Reservas del camping | Admin | Campy",
+      "description": "Reservas y llegadas de un camping"
+    },
+    "loadError": "No se pudieron cargar las reservas. Inténtelo de nuevo en un momento.",
+    "loadErrorBack": "Volver al resumen del camping",
+    "arrivalsTitle": "Llegadas",
+    "sectionsTitle": "Secciones de reservas",
+    "filterAll": "Todas las reservas",
+    "arrivals": {
+      "today": "Llegadas de hoy",
+      "week": "Llegadas de esta semana"
+    },
+    "arrivalsHint": {
+      "today": "Estancias confirmadas y retenciones activas que llegan hoy.",
+      "week": "Estancias confirmadas y retenciones activas que llegan en los próximos 7 días."
+    },
+    "sections": {
+      "upcoming": {
+        "title": "Llegadas próximas",
+        "description": "Estancias confirmadas que empiezan después de hoy."
+      },
+      "staying": {
+        "title": "Estancias en curso",
+        "description": "Estancias confirmadas en curso o que llegan hoy."
+      },
+      "hold": {
+        "title": "Retenciones pendientes activas",
+        "description": "Retenciones sin pagar que siguen ocupando un sitio hasta que termine el temporizador."
+      },
+      "past": {
+        "title": "Estancias pasadas",
+        "description": "Estancias confirmadas que ya hicieron la salida."
+      },
+      "cancelled": {
+        "title": "Canceladas y expiradas",
+        "description": "Retenciones canceladas, reembolsadas y expiradas."
+      }
+    },
+    "emptyPark": "Este camping aún no tiene reservas.",
+    "emptySection": "No hay reservas en esta vista.",
+    "siteLabel": "Sitio",
+    "siteUnavailable": "Datos del sitio no disponibles",
+    "datesLabel": "Fechas",
+    "datesValue": "{checkIn} → {lastNight} (salida {checkOut})",
+    "datesValueOneNight": "{checkIn} (salida {checkOut})",
+    "nightsValue": "{count, plural, one {# noche} many {# noches} other {# noches}}",
+    "guestLabel": "Huésped",
+    "guestNameUnknown": "Nombre no definido",
+    "guestDeleted": "Huésped eliminado",
+    "partyLabel": "Grupo",
+    "partyAdultsChildren": "{adults, plural, one {# adulto} many {# adultos} other {# adultos}}, {children, plural, one {# niño} many {# niños} other {# niños}}",
+    "partyWithAge": "{party} (edad {age})",
+    "partyWithAges": "{party} (edades {ages})",
+    "partyGuests": "{count, plural, one {# huésped} many {# huéspedes} other {# huéspedes}}",
+    "partyUnknown": "Grupo no registrado",
+    "petsNone": "Sin mascotas",
+    "petsUnknown": "Mascotas no registradas",
+    "petsCount": "{count, plural, one {# mascota} many {# mascotas} other {# mascotas}}",
+    "petsWithFee": "{count, plural, one {# mascota} many {# mascotas} other {# mascotas}} · cargo por mascota {fee}",
+    "statusLabel": "Estado",
+    "status": {
+      "pending": "Retención",
+      "confirmed": "Confirmada",
+      "staying": "En estancia",
+      "cancelled": "Cancelada",
+      "refunded": "Reembolsada",
+      "expired": "Expirada",
+      "past": "Pasada"
+    },
+    "amountLabel": "Importe",
+    "amountUnknown": "Importe no disponible",
+    "childFeeAmount": "cargos de niños {amount}",
+    "petFeeAmount": "cargos de mascotas {amount}",
+    "createdLabel": "Creada",
+    "createdUnknown": "Hora de creación no disponible"
+  }
+}

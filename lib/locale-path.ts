@@ -20,7 +20,7 @@ function localePrefixMode(): string {
 
 /**
  * Public pathname for a locale under the configured prefix strategy.
- * Default `en` is unprefixed (`/`, `/campgrounds/...`); `fr` uses `/fr`.
+ * Default `en` is unprefixed (`/`, `/campgrounds/...`); `fr` uses `/fr` and `es` uses `/es`.
  */
 export function localizedPathname(locale: string, pathname: string): string {
   const allowed = routing.locales as readonly string[];

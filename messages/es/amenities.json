@@ -1,0 +1,57 @@
+{
+  "singular": "Servicio",
+  "plural": "Servicios",
+  "noResult": "Ningún servicio",
+
+  "categories": {
+    "SERVICES": "Servicios",
+    "FACILITIES": "Instalaciones",
+    "ACTIVITIES": "Actividades"
+  },
+
+  "codes": {
+    "WIFI": "Wi‑Fi",
+    "FIRE_PIT": "Fogata",
+    "PLAYGROUND": "Área de juegos",
+    "PET_FRIENDLY": "Acepta mascotas",
+    "POOL": "Piscina",
+    "SOCCER": "Fútbol",
+    "ELECTRICITY": "Electricidad",
+    "WATER": "Agua",
+    "SEWER": "Drenaje",
+    "DUMP_STATION": "Estación de vaciado"
+  },
+
+  "form": {
+    "amenityLabel": "Nombre del servicio",
+    "amenityPlaceholder": "p. ej. WiFi, acepta mascotas, fogata"
+  },
+
+  "errors": {
+    "codeRequired": "El nombre del servicio es obligatorio y no se proporcionó.",
+    "categoryRequired": "La categoría es obligatoria y no se proporcionó.",
+    "codeTooLong": "El nombre del servicio debe tener {max} caracteres o menos.",
+    "hookupCodeProtected": "Los servicios de agua, drenaje y estación de vaciado los usa la búsqueda de huéspedes y no se pueden eliminar ni renombrar."
+  },
+
+  "hints": {
+    "electricityAmpsOnSiteForm": "Los amperios de electricidad se definen en el formulario del sitio, no como servicio.",
+    "drivewayOnSiteForm": "El tipo de acceso (de paso / de reversa) se define en el formulario del sitio, no como servicio."
+  },
+
+  "actions": {
+    "confirmAmenityDeletion": "¿Eliminar el servicio \"{code}\"? Esta acción no se puede deshacer.",
+    "deleteAmenityTitle": "Eliminar servicio"
+  },
+
+  "AdminAmenitiesPage": {
+    "pageHeader": {
+      "title": "Gestionar servicios",
+      "description": "Agregar, editar o quitar servicios"
+    },
+    "meta": {
+      "title": "Servicios | Admin | Campy",
+      "description": "Gestione los servicios disponibles."
+    }
+  }
+}

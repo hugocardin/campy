@@ -2,10 +2,10 @@
  * Booking confirmation email template (#207).
  * Pure rendering: party (adults, children with ages/bands, pets) and
  * matching price lines (base lodging, child-age fees, pet fees, total).
- * Locales: en and fr only.
+ * Locales: en, fr, and es. Unknown locales fall back in resolveLocale.
  */
 
-export type EmailLocale = "en" | "fr";
+export type EmailLocale = "en" | "fr" | "es";
 
 const BOOKING_MAX_NIGHTS = 90;
 
@@ -75,8 +75,17 @@ function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function intlLocale(locale: EmailLocale): "en-CA" | "fr-CA" {
-  return locale === "fr" ? "fr-CA" : "en-CA";
+function intlLocale(locale: EmailLocale): "en-CA" | "fr-CA" | "es-419" {
+  if (locale === "fr") return "fr-CA";
+  if (locale === "es") return "es-419";
+  return "en-CA";
+}
+
+function pickLocale<T>(
+  locale: EmailLocale,
+  copy: { en: T; fr: T; es: T },
+): T {
+  return copy[locale];
 }
 
 export function formatConfirmationMoney(
@@ -345,9 +354,15 @@ export function confirmationFeeBreakdown(input: {
 }
 
 function formatChildAge(age: number, locale: EmailLocale): string {
-  const fr = locale === "fr";
-  if (age === 0) return fr ? "moins de 1 an" : "under 1";
-  if (fr) return age === 1 ? "1 an" : `${age} ans`;
+  if (age === 0) {
+    return pickLocale(locale, {
+      en: "under 1",
+      fr: "moins de 1 an",
+      es: "menos de 1 año",
+    });
+  }
+  if (locale === "fr") return age === 1 ? "1 an" : `${age} ans`;
+  if (locale === "es") return age === 1 ? "1 año" : `${age} años`;
   return age === 1 ? "1 year" : `${age} years`;
 }
 
@@ -355,36 +370,49 @@ function formatChildrenValue(
   lines: readonly ConfirmationChildLine[],
   locale: EmailLocale,
 ): string {
-  const fr = locale === "fr";
-  if (lines.length === 0) return fr ? "Aucun" : "None";
+  if (lines.length === 0) {
+    return pickLocale(locale, { en: "None", fr: "Aucun", es: "Ninguno" });
+  }
   return lines
     .map((line) => {
       const age = formatChildAge(line.age, locale);
       if (line.bandMin == null || line.bandMaxInclusive == null) return age;
       const band =
         line.bandMin === line.bandMaxInclusive
-          ? fr
-            ? `âge ${line.bandMin}`
-            : `age ${line.bandMin}`
-          : fr
-            ? `âges ${line.bandMin}–${line.bandMaxInclusive}`
-            : `ages ${line.bandMin}–${line.bandMaxInclusive}`;
+          ? pickLocale(locale, {
+              en: `age ${line.bandMin}`,
+              fr: `âge ${line.bandMin}`,
+              es: `edad ${line.bandMin}`,
+            })
+          : pickLocale(locale, {
+              en: `ages ${line.bandMin}–${line.bandMaxInclusive}`,
+              fr: `âges ${line.bandMin}–${line.bandMaxInclusive}`,
+              es: `edades ${line.bandMin}–${line.bandMaxInclusive}`,
+            });
       return `${age} (${band})`;
     })
     .join(", ");
 }
 
 function formatAdultsValue(adults: number | null, locale: EmailLocale): string {
-  const fr = locale === "fr";
-  if (adults == null) return fr ? "Non indiqué" : "Not recorded";
-  if (fr) return adults === 1 ? "1 adulte" : `${adults} adultes`;
+  if (adults == null) {
+    return pickLocale(locale, {
+      en: "Not recorded",
+      fr: "Non indiqué",
+      es: "No registrado",
+    });
+  }
+  if (locale === "fr") return adults === 1 ? "1 adulte" : `${adults} adultes`;
+  if (locale === "es") return adults === 1 ? "1 adulto" : `${adults} adultos`;
   return adults === 1 ? "1 adult" : `${adults} adults`;
 }
 
 function formatPetsValue(pets: number, locale: EmailLocale): string {
-  const fr = locale === "fr";
-  if (pets <= 0) return fr ? "Aucun" : "None";
-  if (fr) return pets === 1 ? "1 animal" : `${pets} animaux`;
+  if (pets <= 0) {
+    return pickLocale(locale, { en: "None", fr: "Aucun", es: "Ninguno" });
+  }
+  if (locale === "fr") return pets === 1 ? "1 animal" : `${pets} animaux`;
+  if (locale === "es") return pets === 1 ? "1 mascota" : `${pets} mascotas`;
   return pets === 1 ? "1 pet" : `${pets} pets`;
 }
 
@@ -400,64 +428,88 @@ function moneyOrDash(
 export function buildBookingConfirmationEmail(
   input: BookingConfirmationEmailInput,
 ): { subject: string; html: string; text: string } {
-  const fr = input.locale === "fr";
   const greeting = input.guestName
-    ? fr
-      ? `Bonjour ${input.guestName},`
-      : `Hi ${input.guestName},`
-    : fr
-      ? "Bonjour,"
-      : "Hi,";
+    ? pickLocale(input.locale, {
+        en: `Hi ${input.guestName},`,
+        fr: `Bonjour ${input.guestName},`,
+        es: `Hola ${input.guestName},`,
+      })
+    : pickLocale(input.locale, { en: "Hi,", fr: "Bonjour,", es: "Hola," });
 
-  const subject = fr
-    ? `Réservation confirmée — ${input.parkName}`
-    : `Booking confirmed — ${input.parkName}`;
+  const subject = pickLocale(input.locale, {
+    en: `Booking confirmed — ${input.parkName}`,
+    fr: `Réservation confirmée — ${input.parkName}`,
+    es: `Reserva confirmada — ${input.parkName}`,
+  });
 
-  const intro = fr
-    ? "Votre réservation Campy est confirmée."
-    : "Your Campy booking is confirmed.";
+  const intro = pickLocale(input.locale, {
+    en: "Your Campy booking is confirmed.",
+    fr: "Votre réservation Campy est confirmée.",
+    es: "Su reserva de Campy está confirmada.",
+  });
 
-  const labels = fr
-    ? {
-        park: "Camping",
-        site: "Emplacement",
-        location: "Lieu",
-        checkIn: "Arrivée (première nuit)",
-        lastNight: "Dernière nuit",
-        checkOut: "Départ (matin)",
-        nights: "Nuits",
-        party: "Groupe",
-        adults: "Adultes",
-        children: "Enfants",
-        pets: "Animaux",
-        fees: "Détail du prix",
-        lodging: "Hébergement de base",
-        childFees: "Frais selon l’âge des enfants",
-        petFees: "Frais pour animaux",
-        total: "Total",
-        ref: "Réf. réservation",
-        footer: "Merci d’avoir réservé avec Campy.",
-      }
-    : {
-        park: "Park",
-        site: "Site",
-        location: "Location",
-        checkIn: "Check-in (first night)",
-        lastNight: "Last night",
-        checkOut: "Check-out (morning)",
-        nights: "Nights",
-        party: "Party",
-        adults: "Adults",
-        children: "Children",
-        pets: "Pets",
-        fees: "Price breakdown",
-        lodging: "Base lodging",
-        childFees: "Child-age fees",
-        petFees: "Pet fees",
-        total: "Total",
-        ref: "Booking ref",
-        footer: "Thanks for booking with Campy.",
-      };
+  const labels = pickLocale(input.locale, {
+    en: {
+      park: "Park",
+      site: "Site",
+      location: "Location",
+      checkIn: "Check-in (first night)",
+      lastNight: "Last night",
+      checkOut: "Check-out (morning)",
+      nights: "Nights",
+      party: "Party",
+      adults: "Adults",
+      children: "Children",
+      pets: "Pets",
+      fees: "Price breakdown",
+      lodging: "Base lodging",
+      childFees: "Child-age fees",
+      petFees: "Pet fees",
+      total: "Total",
+      ref: "Booking ref",
+      footer: "Thanks for booking with Campy.",
+    },
+    fr: {
+      park: "Camping",
+      site: "Emplacement",
+      location: "Lieu",
+      checkIn: "Arrivée (première nuit)",
+      lastNight: "Dernière nuit",
+      checkOut: "Départ (matin)",
+      nights: "Nuits",
+      party: "Groupe",
+      adults: "Adultes",
+      children: "Enfants",
+      pets: "Animaux",
+      fees: "Détail du prix",
+      lodging: "Hébergement de base",
+      childFees: "Frais selon l’âge des enfants",
+      petFees: "Frais pour animaux",
+      total: "Total",
+      ref: "Réf. réservation",
+      footer: "Merci d’avoir réservé avec Campy.",
+    },
+    es: {
+      park: "Camping",
+      site: "Sitio",
+      location: "Ubicación",
+      checkIn: "Llegada (primera noche)",
+      lastNight: "Última noche",
+      checkOut: "Salida (mañana)",
+      nights: "Noches",
+      party: "Grupo",
+      adults: "Adultos",
+      children: "Niños",
+      pets: "Mascotas",
+      fees: "Desglose del precio",
+      lodging: "Alojamiento base",
+      childFees: "Cargos por edad de los niños",
+      petFees: "Cargos por mascotas",
+      total: "Total",
+      ref: "Ref. de reserva",
+      footer: "Gracias por reservar con Campy.",
+    },
+  });
 
   const party = resolveConfirmationParty({
     adultCount: input.adultCount,

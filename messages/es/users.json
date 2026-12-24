@@ -1,0 +1,47 @@
+{
+  "singular": "Usuario",
+  "plural": "Usuarios",
+  "noResult": "Ningún usuario",
+
+  "roles": {
+    "user": "Usuario",
+    "owner": "Propietario",
+    "admin": "Administrador",
+    "platform_admin": "Administrador de la plataforma"
+  },
+
+  "table": {
+    "name": "Nombre",
+    "email": "Correo",
+    "role": "Rol actual",
+    "assign": "Asignar rol",
+    "unnamed": "Sin nombre",
+    "you": "Usted"
+  },
+
+  "filterPlaceholder": "Filtrar por nombre o correo",
+  "lastPlatformAdminHint": "Este es el último administrador de la plataforma. Asigne otro administrador de la plataforma antes de degradar esta cuenta.",
+  "saveUnchanged": "Elija un rol distinto para guardar.",
+  "listTruncated": "Mostrando {shown} de {total} cuentas activas. Algunos usuarios no aparecen.",
+  "selfDemotionWarning": "Esta es su cuenta. Confirmar quita su acceso de administrador de la plataforma, y esta pantalla dejará de estar disponible después de actualizar la página.",
+
+  "actions": {
+    "saveRole": "Guardar rol",
+    "confirmTitle": "¿Cambiar el rol de este usuario?",
+    "confirmSelfTitle": "¿Cambiar su propio rol?",
+    "confirm": "¿Cambiar {label} de {fromRole} a {toRole}?",
+    "confirmSelf": "¿Cambiar su rol ({label}) de {fromRole} a {toRole}?"
+  },
+
+  "AdminUsersPage": {
+    "pageHeader": {
+      "title": "Usuarios y roles",
+      "description": "Vea cuentas activas y asigne roles. Solo un administrador de la plataforma puede abrir esta pantalla."
+    },
+    "meta": {
+      "title": "Usuarios | Admin | Campy",
+      "description": "Vea usuarios y asigne roles de Campy."
+    },
+    "loadError": "No se pudieron cargar los usuarios."
+  }
+}

@@ -33,7 +33,11 @@ export const SUGGEST_DEBOUNCE_MS = 250;
 export const SUGGEST_PLACE_LIMIT = 5;
 export const SUGGEST_CAMPGROUND_LIMIT = 5;
 
-/** Photon `lang` from next-intl locale (`fr` / `en`). */
+/**
+ * Photon `lang` from next-intl locale.
+ * Public Photon accepts `en` and `fr` only among Campy UI locales; Spanish
+ * maps to `en` so `/es` reuses the English geocode cache.
+ */
 export function photonLangFromLocale(locale: string): "en" | "fr" {
   return locale.toLowerCase().startsWith("fr") ? "fr" : "en";
 }

@@ -1,6 +1,6 @@
 /**
  * Park-ops booking notification templates (#196 slice 2).
- * Locales: en and fr only.
+ * Locales: en, fr, and es. Unknown locales fall back in resolveParkOpsEmailLocale.
  */
 
 import type { ParkOpsArrivalRow, ParkOpsEmailLocale } from "./notify.ts";
@@ -32,8 +32,17 @@ export type ArrivalsDigestInput = {
   arrivals: ParkOpsArrivalRow[];
 };
 
-function intlLocale(locale: ParkOpsEmailLocale): "en-CA" | "fr-CA" {
-  return locale === "fr" ? "fr-CA" : "en-CA";
+function intlLocale(locale: ParkOpsEmailLocale): "en-CA" | "fr-CA" | "es-419" {
+  if (locale === "fr") return "fr-CA";
+  if (locale === "es") return "es-419";
+  return "en-CA";
+}
+
+function pickLocale<T>(
+  locale: ParkOpsEmailLocale,
+  copy: { en: T; fr: T; es: T },
+): T {
+  return copy[locale];
 }
 
 function escapeHtml(value: string): string {
@@ -76,8 +85,14 @@ function greeting(
   locale: ParkOpsEmailLocale,
   name: string | null,
 ): string {
-  if (name) return locale === "fr" ? `Bonjour ${name},` : `Hi ${name},`;
-  return locale === "fr" ? "Bonjour," : "Hi,";
+  if (name) {
+    return pickLocale(locale, {
+      en: `Hi ${name},`,
+      fr: `Bonjour ${name},`,
+      es: `Hola ${name},`,
+    });
+  }
+  return pickLocale(locale, { en: "Hi,", fr: "Bonjour,", es: "Hola," });
 }
 
 function partyLine(
@@ -89,7 +104,6 @@ function partyLine(
     guestCount: number | null;
   },
 ): string {
-  const fr = locale === "fr";
   const adults =
     input.adultCount ??
     (input.guestCount != null
@@ -98,28 +112,42 @@ function partyLine(
   const parts: string[] = [];
   if (adults != null) {
     parts.push(
-      fr
-        ? `${adults} adulte${adults === 1 ? "" : "s"}`
-        : `${adults} adult${adults === 1 ? "" : "s"}`,
+      pickLocale(locale, {
+        en: `${adults} adult${adults === 1 ? "" : "s"}`,
+        fr: `${adults} adulte${adults === 1 ? "" : "s"}`,
+        es: `${adults} adulto${adults === 1 ? "" : "s"}`,
+      }),
     );
   }
   if (input.childAges.length > 0) {
     const ages = input.childAges.join(", ");
+    const n = input.childAges.length;
     parts.push(
-      fr
-        ? `${input.childAges.length} enfant${input.childAges.length === 1 ? "" : "s"} (${ages})`
-        : `${input.childAges.length} child${input.childAges.length === 1 ? "" : "ren"} (${ages})`,
+      pickLocale(locale, {
+        en: `${n} child${n === 1 ? "" : "ren"} (${ages})`,
+        fr: `${n} enfant${n === 1 ? "" : "s"} (${ages})`,
+        es: `${n} niño${n === 1 ? "" : "s"} (${ages})`,
+      }),
     );
   }
   if (input.petCount != null && input.petCount > 0) {
+    const n = input.petCount;
     parts.push(
-      fr
-        ? `${input.petCount} ${input.petCount === 1 ? "animal" : "animaux"}`
-        : `${input.petCount} pet${input.petCount === 1 ? "" : "s"}`,
+      pickLocale(locale, {
+        en: `${n} pet${n === 1 ? "" : "s"}`,
+        fr: `${n} ${n === 1 ? "animal" : "animaux"}`,
+        es: `${n} mascota${n === 1 ? "" : "s"}`,
+      }),
     );
   }
-  if (parts.length === 0) return fr ? "Non précisé" : "Not specified";
-  return parts.join(fr ? " · " : " · ");
+  if (parts.length === 0) {
+    return pickLocale(locale, {
+      en: "Not specified",
+      fr: "Non précisé",
+      es: "No especificado",
+    });
+  }
+  return parts.join(" · ");
 }
 
 function guestLabel(
@@ -130,44 +158,64 @@ function guestLabel(
   if (name && email) return `${name} <${email}>`;
   if (name) return name;
   if (email) return email;
-  return locale === "fr" ? "Invité (compte supprimé)" : "Guest (deleted account)";
+  return pickLocale(locale, {
+    en: "Guest (deleted account)",
+    fr: "Invité (compte supprimé)",
+    es: "Huésped (cuenta eliminada)",
+  });
 }
 
 export function buildOwnerBookingNotificationEmail(
   input: OwnerBookingNotificationInput,
 ): { subject: string; html: string; text: string } {
-  const fr = input.locale === "fr";
-  const subject = fr
-    ? `Nouvelle réservation confirmée — ${input.parkName}`
-    : `New confirmed booking — ${input.parkName}`;
-  const intro = fr
-    ? "Une réservation a été confirmée pour votre camping."
-    : "A booking was confirmed for your park.";
-  const labels = fr
-    ? {
-        park: "Camping",
-        site: "Emplacement",
-        guest: "Invité",
-        checkIn: "Arrivée",
-        checkOut: "Départ",
-        nights: "Nuits",
-        party: "Groupe",
-        total: "Total",
-        ref: "Réf. réservation",
-        footer: "Consultez l’onglet Réservations pour préparer l’arrivée.",
-      }
-    : {
-        park: "Park",
-        site: "Site",
-        guest: "Guest",
-        checkIn: "Check-in",
-        checkOut: "Check-out",
-        nights: "Nights",
-        party: "Party",
-        total: "Total",
-        ref: "Booking ref",
-        footer: "Open the Bookings tab to prepare for arrival.",
-      };
+  const subject = pickLocale(input.locale, {
+    en: `New confirmed booking — ${input.parkName}`,
+    fr: `Nouvelle réservation confirmée — ${input.parkName}`,
+    es: `Nueva reserva confirmada — ${input.parkName}`,
+  });
+  const intro = pickLocale(input.locale, {
+    en: "A booking was confirmed for your park.",
+    fr: "Une réservation a été confirmée pour votre camping.",
+    es: "Se confirmó una reserva para su camping.",
+  });
+  const labels = pickLocale(input.locale, {
+    en: {
+      park: "Park",
+      site: "Site",
+      guest: "Guest",
+      checkIn: "Check-in",
+      checkOut: "Check-out",
+      nights: "Nights",
+      party: "Party",
+      total: "Total",
+      ref: "Booking ref",
+      footer: "Open the Bookings tab to prepare for arrival.",
+    },
+    fr: {
+      park: "Camping",
+      site: "Emplacement",
+      guest: "Invité",
+      checkIn: "Arrivée",
+      checkOut: "Départ",
+      nights: "Nuits",
+      party: "Groupe",
+      total: "Total",
+      ref: "Réf. réservation",
+      footer: "Consultez l’onglet Réservations pour préparer l’arrivée.",
+    },
+    es: {
+      park: "Camping",
+      site: "Sitio",
+      guest: "Huésped",
+      checkIn: "Llegada",
+      checkOut: "Salida",
+      nights: "Noches",
+      party: "Grupo",
+      total: "Total",
+      ref: "Ref. de reserva",
+      footer: "Abra la pestaña Reservas para preparar la llegada.",
+    },
+  });
 
   const rows: Array<[string, string]> = [
     [labels.park, input.parkName],
@@ -206,18 +254,27 @@ export function buildOwnerBookingNotificationEmail(
 export function buildArrivalsDigestEmail(
   input: ArrivalsDigestInput,
 ): { subject: string; html: string; text: string } {
-  const fr = input.locale === "fr";
   const dateLabel = formatDay(input.digestDate, input.locale);
-  const subject = fr
-    ? `Arrivées du ${dateLabel} — ${input.parkName}`
-    : `Arrivals for ${dateLabel} — ${input.parkName}`;
-  const intro = fr
-    ? `Voici les arrivées confirmées pour ${input.parkName} le ${dateLabel}.`
-    : `Confirmed arrivals for ${input.parkName} on ${dateLabel}.`;
-  const empty = fr ? "Aucune arrivée." : "No arrivals.";
-  const footer = fr
-    ? "Consultez l’onglet Réservations pour le détail."
-    : "Open the Bookings tab for details.";
+  const subject = pickLocale(input.locale, {
+    en: `Arrivals for ${dateLabel} — ${input.parkName}`,
+    fr: `Arrivées du ${dateLabel} — ${input.parkName}`,
+    es: `Llegadas del ${dateLabel} — ${input.parkName}`,
+  });
+  const intro = pickLocale(input.locale, {
+    en: `Confirmed arrivals for ${input.parkName} on ${dateLabel}.`,
+    fr: `Voici les arrivées confirmées pour ${input.parkName} le ${dateLabel}.`,
+    es: `Llegadas confirmadas para ${input.parkName} el ${dateLabel}.`,
+  });
+  const empty = pickLocale(input.locale, {
+    en: "No arrivals.",
+    fr: "Aucune arrivée.",
+    es: "No hay llegadas.",
+  });
+  const footer = pickLocale(input.locale, {
+    en: "Open the Bookings tab for details.",
+    fr: "Consultez l’onglet Réservations pour le détail.",
+    es: "Abra la pestaña Reservas para ver el detalle.",
+  });
 
   const lines = input.arrivals.map((row) => {
     const guest = guestLabel(
@@ -226,9 +283,11 @@ export function buildArrivalsDigestEmail(
       row.guestDeleted ? null : row.guestEmail,
     );
     const party = partyLine(input.locale, row);
-    const stay = fr
-      ? `${formatDay(row.checkIn, input.locale)} → ${formatDay(row.checkOut, input.locale)} (${row.nights} nuit${row.nights === 1 ? "" : "s"})`
-      : `${formatDay(row.checkIn, input.locale)} → ${formatDay(row.checkOut, input.locale)} (${row.nights} night${row.nights === 1 ? "" : "s"})`;
+    const stay = `${formatDay(row.checkIn, input.locale)} → ${formatDay(row.checkOut, input.locale)} (${pickLocale(input.locale, {
+      en: `${row.nights} night${row.nights === 1 ? "" : "s"}`,
+      fr: `${row.nights} nuit${row.nights === 1 ? "" : "s"}`,
+      es: `${row.nights} noche${row.nights === 1 ? "" : "s"}`,
+    })})`;
     return { site: row.siteName, guest, party, stay };
   });
 

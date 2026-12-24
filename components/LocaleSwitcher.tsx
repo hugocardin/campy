@@ -17,6 +17,7 @@ import { Suspense } from "react";
 const localeNames: Record<string, string> = {
   en: "English",
   fr: "Français",
+  es: "Español",
 };
 
 function localeCode(locale: string): string {

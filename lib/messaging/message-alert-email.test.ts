@@ -6,14 +6,15 @@ import {
 } from "./message-alert-email";
 
 describe("normalizeMessageAlertLocale", () => {
-  it("keeps en / fr", () => {
+  it("keeps en / fr / es", () => {
     assert.equal(normalizeMessageAlertLocale("en"), "en");
     assert.equal(normalizeMessageAlertLocale("fr"), "fr");
+    assert.equal(normalizeMessageAlertLocale("es"), "es");
   });
 
   it("defaults unknown to en", () => {
     assert.equal(normalizeMessageAlertLocale(undefined), "en");
-    assert.equal(normalizeMessageAlertLocale("es"), "en");
+    assert.equal(normalizeMessageAlertLocale("de"), "en");
   });
 });
 

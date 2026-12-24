@@ -4,7 +4,7 @@
  * No Deno or Supabase imports so Node tests can load this file.
  */
 
-export type MessageAlertLocale = "en" | "fr";
+export type MessageAlertLocale = "en" | "fr" | "es";
 
 export const MESSAGE_ALERT_ADMIN_ROLE_CODES = [
   "admin",
@@ -48,6 +48,7 @@ function localeFromUnknown(value: unknown): MessageAlertLocale | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim().toLowerCase();
   if (trimmed === "fr" || trimmed.startsWith("fr-")) return "fr";
+  if (trimmed === "es" || trimmed.startsWith("es-")) return "es";
   if (trimmed === "en" || trimmed.startsWith("en-")) return "en";
   return null;
 }

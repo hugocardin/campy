@@ -80,6 +80,52 @@ const FR_PLURAL_CATEGORIES = {
   ordinal: ["one", "other"],
 } as const;
 
+/** Spanish CLDR 38+ categories (cardinal `many` covers compact millions). */
+const ES_PLURAL_CATEGORIES = {
+  cardinal: ["many", "one", "other"],
+  ordinal: ["other"],
+} as const;
+
+/**
+ * Spanish strings that may match English (brand, loanwords, official names,
+ * masks, and IEC amp labels).
+ */
+const ES_IDENTICAL_VALUE_ALLOWLIST = new Set([
+  "common.brand",
+  "common.error",
+  "common.units.m",
+  "auth.form.passwordPlaceholder",
+  "campgrounds.form.websitePlaceholder",
+  "campgrounds.form.commissionValueUnset",
+  "campgrounds.CampgroundDetailsPage.reviews.stayLabel",
+  "campgrounds.CampgroundDetailsPage.meta.title",
+  "campgrounds.BookSitePage.confirmedTotal",
+  "flaggedReviews.AdminFlaggedReviewsPage.visible",
+  "messaging.GuestThreadPage.pageHeader.title",
+  "messaging.ParkThreadPage.pageHeader.title",
+  "search.controls.filterAmp15",
+  "search.controls.filterAmp30",
+  "search.controls.filterAmp50",
+  "search.controls.popularWifi",
+  "search.controls.siteBucketRv",
+  "search.controls.siteTypeRV",
+  "search.controls.stayKindCamping",
+  "search.controls.radiusKm",
+  "search.provinces.AB",
+  "search.provinces.MB",
+  "search.provinces.NU",
+  "search.provinces.ON",
+  "search.provinces.QC",
+  "search.provinces.SK",
+  "siteTypes.badges.camping",
+  "sites.types.RV",
+  "sites.electricityAmps.amp15",
+  "sites.electricityAmps.amp30",
+  "sites.electricityAmps.amp50",
+  "amenities.codes.WIFI",
+  "legal.footer.navLabel",
+]);
+
 type LeafMap = Map<string, string>;
 
 type PluralInfo = {
@@ -520,23 +566,32 @@ function assertRuntimePluralRulesAgree(): void {
   }
 }
 
-function assertFrPluralCoverage(label: string, plurals: PluralInfo[]): void {
+function assertLocalePluralCoverage(
+  label: string,
+  plurals: PluralInfo[],
+  locale: "fr" | "es",
+  categories: typeof FR_PLURAL_CATEGORIES | typeof ES_PLURAL_CATEGORIES,
+): void {
   for (const plural of plurals) {
-    const required = FR_PLURAL_CATEGORIES[plural.pluralType];
+    const required = categories[plural.pluralType];
     const allowed = new Set<string>(required);
     for (const category of required) {
       assert.ok(
         plural.categories.includes(category),
-        `${label}: plural "${plural.structuralPath}" missing required fr category "${category}" (have: ${plural.categories.join(", ") || "(none)"}). Cardinal "many" is required (CLDR 38+) for large round numbers — do not rely on fallback to "other".`,
+        `${label}: plural "${plural.structuralPath}" missing required ${locale} category "${category}" (have: ${plural.categories.join(", ") || "(none)"}). Cardinal "many" is required (CLDR 38+) for large round numbers — do not rely on fallback to "other".`,
       );
     }
     for (const category of plural.categories) {
       assert.ok(
         allowed.has(category),
-        `${label}: plural "${plural.structuralPath}" has unused fr category "${category}" (allowed: ${required.join(", ")}). fr never selects "${category}" — for an exact zero use =0, not zero (0 resolves to "one").`,
+        `${label}: plural "${plural.structuralPath}" has unused ${locale} category "${category}" (allowed: ${required.join(", ")}). ${locale} never selects "${category}" — for an exact zero use =0, not zero.`,
       );
     }
   }
+}
+
+function assertFrPluralCoverage(label: string, plurals: PluralInfo[]): void {
+  assertLocalePluralCoverage(label, plurals, "fr", FR_PLURAL_CATEGORIES);
 }
 
 function assertExactPluralKeysPreserved(
@@ -670,11 +725,13 @@ function assertIcuParity(
   namespace: string,
   path: string,
   enValue: string,
-  frValue: string,
+  targetValue: string,
+  targetLocale: "fr" | "es" = "fr",
 ): void {
   const label = `${namespace}.${path}`;
   const enShape = icuShape(enValue, `${label} (en)`);
-  const frShape = icuShape(frValue, `${label} (fr)`);
+  const frShape = icuShape(targetValue, `${label} (${targetLocale})`);
+  const frValue = targetValue;
 
   assert.deepEqual(
     frShape.arguments,
@@ -713,10 +770,19 @@ function assertIcuParity(
 
   // Category branches are locale-specific (fr needs `many`); =N from en must remain.
   // Coverage-only nests under locale-only categories still need fr categories.
-  assertFrPluralCoverage(label, [
-    ...frShape.plurals,
-    ...frShape.coveragePlurals,
-  ]);
+  if (targetLocale === "es") {
+    assertLocalePluralCoverage(
+      label,
+      [...frShape.plurals, ...frShape.coveragePlurals],
+      "es",
+      ES_PLURAL_CATEGORIES,
+    );
+  } else {
+    assertFrPluralCoverage(label, [
+      ...frShape.plurals,
+      ...frShape.coveragePlurals,
+    ]);
+  }
   assertExactPluralKeysPreserved(label, enShape.plurals, frShape.plurals);
   assertCategoryArgsMatchOther(label, [
     ...enShape.plurals,
@@ -979,6 +1045,24 @@ describe("ICU plural structural pairing", () => {
   });
 });
 
+function assertRuntimePluralRulesAgreeFor(
+  locale: "fr" | "es",
+  categories: typeof FR_PLURAL_CATEGORIES | typeof ES_PLURAL_CATEGORIES,
+): void {
+  for (const pluralType of ["cardinal", "ordinal"] as const) {
+    const actual = [
+      ...new Intl.PluralRules(locale, { type: pluralType }).resolvedOptions()
+        .pluralCategories,
+    ].sort();
+    const expected = [...categories[pluralType]].sort();
+    assert.deepEqual(
+      actual,
+      expected,
+      `Intl.PluralRules("${locale}", { type: "${pluralType}" }) categories [${actual.join(", ")}] do not match the hardcoded CLDR 38+ expectation [${expected.join(", ")}] — Node ICU data may be incomplete (small-icu / old runtime). Fix the runtime or update the ${locale} plural categories deliberately.`,
+    );
+  }
+}
+
 describe("fr message parity", () => {
   const enFiles = listLocaleJsonFiles("en");
   const frFiles = listLocaleJsonFiles("fr");
@@ -1044,6 +1128,78 @@ describe("fr message parity", () => {
         ) {
           assert.fail(
             `${namespace}.${path}: fr value is identical to en after trim — not on the identical-value allowlist: ${JSON.stringify(enTrimmed)}`,
+          );
+        }
+      }
+    });
+  }
+});
+
+describe("es message parity", () => {
+  const enFiles = listLocaleJsonFiles("en");
+  const esFiles = listLocaleJsonFiles("es");
+
+  it("ships every en namespace (and matches i18n/request.ts)", () => {
+    assert.deepEqual(esFiles, enFiles);
+    assert.deepEqual(namespacesLoadedByRequestTs(), enFiles);
+  });
+
+  it("hardcoded es PluralRules categories agree with this Node runtime", () => {
+    assertRuntimePluralRulesAgreeFor("es", ES_PLURAL_CATEGORIES);
+  });
+
+  it("identical-value allowlist entries remain identical across locales", () => {
+    for (const key of ES_IDENTICAL_VALUE_ALLOWLIST) {
+      const dot = key.indexOf(".");
+      assert.ok(dot > 0, `allowlist key must be namespace.path, got ${key}`);
+      const namespace = key.slice(0, dot);
+      const path = key.slice(dot + 1);
+      const enLeaves = collectLeaves(loadNamespace("en", namespace));
+      const esLeaves = collectLeaves(loadNamespace("es", namespace));
+      assert.ok(
+        enLeaves.has(path),
+        `allowlist entry "${key}" is stale — not present in messages/en/${namespace}.json`,
+      );
+      assert.ok(
+        esLeaves.has(path),
+        `allowlist entry "${key}" is stale — not present in messages/es/${namespace}.json`,
+      );
+      assert.equal(
+        esLeaves.get(path),
+        enLeaves.get(path),
+        `allowlist entry "${key}" is stale — es is no longer identical to en (remove from allowlist or restore the shared value)`,
+      );
+    }
+  });
+
+  for (const file of enFiles) {
+    const namespace = file.replace(/\.json$/, "");
+
+    it(`${namespace}: keys, ICU shape, and non-empty/non-stub values`, () => {
+      const enLeaves = collectLeaves(loadNamespace("en", namespace));
+      const esLeaves = collectLeaves(loadNamespace("es", namespace));
+
+      assert.deepEqual([...esLeaves.keys()].sort(), [...enLeaves.keys()].sort());
+
+      for (const [path, enValue] of enLeaves) {
+        const esValue = esLeaves.get(path)!;
+        const enTrimmed = enValue.trim();
+        const esTrimmed = esValue.trim();
+
+        assert.notEqual(
+          esTrimmed,
+          "",
+          `${namespace}.${path}: es value must be non-empty`,
+        );
+
+        assertIcuParity(namespace, path, enValue, esValue, "es");
+
+        if (
+          esTrimmed === enTrimmed &&
+          !ES_IDENTICAL_VALUE_ALLOWLIST.has(`${namespace}.${path}`)
+        ) {
+          assert.fail(
+            `${namespace}.${path}: es value is identical to en after trim — not on the identical-value allowlist: ${JSON.stringify(enTrimmed)}`,
           );
         }
       }

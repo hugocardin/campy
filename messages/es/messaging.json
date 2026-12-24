@@ -1,0 +1,90 @@
+{
+  "composerLabel": "Mensaje",
+  "composerPlaceholder": "Escriba un mensaje al camping…",
+  "composerReplyPlaceholder": "Escriba una respuesta al huésped…",
+  "composerHint": "Hasta {max, number} caracteres.",
+  "sendCta": "Enviar",
+  "startCta": "Iniciar conversación",
+  "sending": "Enviando…",
+  "sendFailed": "No se pudo enviar ese mensaje. Inténtelo de nuevo.",
+  "unread": "No leído",
+  "bookingLinked": "Reserva",
+  "parkThread": "Camping",
+  "noPreview": "Aún no hay mensajes",
+  "noMessages": "Aún no hay mensajes en esta conversación.",
+  "deletedGuest": "Huésped eliminado",
+  "guestFallback": "Huésped",
+  "threadWithGuest": "Conversación con {name}",
+  "threadWithPark": "Conversación con {name}",
+  "composeParkHint": "Envíe un mensaje a {name}. El equipo del camping responderá aquí.",
+  "composeBookingHint": "Envíe un mensaje a {name} sobre esta reserva.",
+  "composeBookingPicker": "O escriba sobre una reserva en este camping",
+  "composeOtherBookings": "Escribir sobre otra reserva en este camping",
+  "composeSelectedBooking": "Seleccionada",
+  "composeParkThreadLink": "Escribir al camping sin una reserva",
+  "messageParkCta": "Escribir al camping",
+  "messageBookingCta": "Escribir sobre esta reserva",
+
+  "GuestInboxPage": {
+    "pageHeader": {
+      "title": "Mensajes",
+      "description": "Conversaciones con campings"
+    },
+    "meta": {
+      "title": "Mensajes | Campy",
+      "description": "Lea y responda mensajes de campings en Campy."
+    },
+    "empty": {
+      "title": "Aún no hay mensajes",
+      "description": "Inicie una conversación desde la página de un camping o después de reservar una estancia."
+    },
+    "browseCta": "Explorar campings",
+    "loadError": "No se pudieron cargar sus mensajes. Inténtelo de nuevo en un momento."
+  },
+
+  "GuestComposePage": {
+    "pageHeader": {
+      "title": "Mensaje a {name}",
+      "description": "El equipo del camping puede leer y responder a esta conversación."
+    },
+    "meta": {
+      "title": "Nuevo mensaje | Campy",
+      "description": "Inicie una conversación con un camping en Campy."
+    }
+  },
+
+  "GuestThreadPage": {
+    "pageHeader": {
+      "title": "{name}",
+      "description": "Las respuestas nuevas aparecen mientras esta conversación está abierta."
+    },
+    "meta": {
+      "title": "Conversación | Campy",
+      "description": "Lea y responda una conversación con un camping en Campy."
+    }
+  },
+
+  "ParkInboxPage": {
+    "pageHeader": {
+      "title": "Mensajes · {name}",
+      "description": "Conversaciones de huéspedes de este camping."
+    },
+    "meta": {
+      "title": "Mensajes del camping | Campy",
+      "description": "Lea y responda mensajes de huéspedes de este camping."
+    },
+    "empty": "Aún no hay mensajes de huéspedes para este camping.",
+    "loadError": "No se pudieron cargar los mensajes de este camping."
+  },
+
+  "ParkThreadPage": {
+    "pageHeader": {
+      "title": "{name}",
+      "description": "Responda a este huésped en {park}."
+    },
+    "meta": {
+      "title": "Conversación con huésped | Campy",
+      "description": "Responda a una conversación de huésped de este camping."
+    }
+  }
+}

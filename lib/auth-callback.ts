@@ -1,4 +1,5 @@
 import { routing } from "@/i18n/routing";
+import { localeFromAcceptLanguage } from "@/lib/locale-from-accept-language";
 import { localizedPathname } from "@/lib/locale-path";
 import { isOAuthCallbackFlow } from "@/lib/auth-oauth";
 import {
@@ -61,15 +62,8 @@ export function resolveAuthCallbackLocale(input: {
     if (candidate && LOCALE_SET.has(candidate)) return candidate;
   }
 
-  const accept = input.acceptLanguage?.split(",")[0]?.trim().toLowerCase();
-  if (accept) {
-    if (accept === "fr" || accept.startsWith("fr-")) {
-      if (LOCALE_SET.has("fr")) return "fr";
-    }
-    if (accept === "en" || accept.startsWith("en-")) {
-      if (LOCALE_SET.has("en")) return "en";
-    }
-  }
+  const acceptLocale = localeFromAcceptLanguage(input.acceptLanguage);
+  if (acceptLocale) return acceptLocale;
 
   return routing.defaultLocale;
 }

@@ -65,7 +65,9 @@ describe("stripLocalePrefix", () => {
   it("strips en and fr prefixes only", () => {
     assert.equal(stripLocalePrefix("/en/profile"), "/profile");
     assert.equal(stripLocalePrefix("/fr/profile"), "/profile");
+    assert.equal(stripLocalePrefix("/es/profile"), "/profile");
     assert.equal(stripLocalePrefix("/profile"), "/profile");
     assert.equal(stripLocalePrefix("/fr"), "/");
+    assert.equal(stripLocalePrefix("/es"), "/");
   });
 });

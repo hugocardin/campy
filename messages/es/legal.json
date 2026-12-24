@@ -1,0 +1,83 @@
+{
+  "footer": {
+    "navLabel": "Legal",
+    "terms": "Términos del servicio",
+    "privacy": "Política de privacidad",
+    "cancellation": "Política de cancelación",
+    "copyright": "© {year} Campy. Páginas legales en borrador."
+  },
+  "draftBanner": {
+    "title": "Texto de borrador de relleno",
+    "body": "Esta página está marcada claramente como texto de borrador para desarrollo. No es la política legal final. El texto aprobado la sustituirá antes de los pagos reales."
+  },
+  "terms": {
+    "meta": {
+      "title": "Términos del servicio | Campy",
+      "description": "Borrador de los Términos del servicio para huéspedes de Campy."
+    },
+    "title": "Términos del servicio",
+    "intro": "Borrador de relleno: estos términos explicarán cómo los huéspedes pueden usar Campy para encontrar campings y solicitar estancias. El texto final aún no está aprobado.",
+    "sections": {
+      "usingCampy": {
+        "title": "Uso de Campy (borrador)",
+        "body": "Borrador de relleno: los huéspedes exploran campings, comparan sitios e inician una reserva en Campy. Una versión aprobada posterior fijará el uso aceptable, las obligaciones de la cuenta y los límites del servicio."
+      },
+      "accounts": {
+        "title": "Cuentas (borrador)",
+        "body": "Borrador de relleno: los huéspedes con sesión conservan un perfil, campings guardados y reservas. Los términos finales cubrirán el inicio de sesión, el cierre de la cuenta y lo que Campy puede hacer si se usa mal una cuenta."
+      },
+      "bookings": {
+        "title": "Reservas (borrador)",
+        "body": "Borrador de relleno: una solicitud de estancia puede crear una retención y después una reserva confirmada. Los términos aprobados describirán precios, disponibilidad y cuándo una reserva es vinculante. Consulte la Política de cancelación para el texto de cancelación en borrador."
+      }
+    }
+  },
+  "privacy": {
+    "meta": {
+      "title": "Política de privacidad | Campy",
+      "description": "Borrador de la Política de privacidad para huéspedes de Campy."
+    },
+    "title": "Política de privacidad",
+    "intro": "Borrador de relleno: esta página explicará qué información personal recopila Campy y por qué. El texto final aún no está aprobado.",
+    "sections": {
+      "whatWeCollect": {
+        "title": "Qué recopilamos (borrador)",
+        "body": "Borrador de relleno: Campy puede recopilar datos de la cuenta, información de reservas, campings guardados y datos técnicos necesarios para operar el sitio. La política aprobada enumerará cada categoría y su origen."
+      },
+      "howWeUse": {
+        "title": "Cómo usamos la información (borrador)",
+        "body": "Borrador de relleno: la información se usa para mostrar campings, completar reservas, enviar correos de confirmación y operar las herramientas del camping. La política final nombrará a los procesadores y la retención con el lenguaje aprobado."
+      },
+      "yourChoices": {
+        "title": "Sus opciones (borrador)",
+        "body": "Borrador de relleno: los huéspedes pueden editar los datos del perfil y las preferencias de notificación. La política aprobada describirá el acceso, la corrección, la eliminación y cómo contactar a Campy sobre privacidad."
+      }
+    }
+  },
+  "cancellation": {
+    "meta": {
+      "title": "Política de cancelación | Campy",
+      "description": "Borrador de la Política de cancelación para reservas de Campy."
+    },
+    "title": "Política de cancelación",
+    "intro": "Borrador de relleno: lea esta página antes de pagar. El pago enlazará aquí. Las reglas finales de cancelación y reembolso aún no están aprobadas.",
+    "sections": {
+      "overview": {
+        "title": "Resumen (borrador)",
+        "body": "Borrador de relleno: esta política indicará cuándo un huésped o un camping puede cancelar una estancia y qué reembolso, si lo hay, aplica. Los plazos, cargos y reglas de cada camping siguen abiertos."
+      },
+      "pendingHolds": {
+        "title": "Retenciones pendientes (borrador)",
+        "body": "Borrador de relleno: una retención de pago puede expirar o cancelarse antes de completar el pago. La política aprobada describirá la duración de la retención y qué ocurre con las fechas del sitio."
+      },
+      "confirmedBookings": {
+        "title": "Reservas confirmadas (borrador)",
+        "body": "Borrador de relleno: después de confirmar una reserva, la cancelación puede depender del momento y de quién cancela. Las reglas finales para huéspedes y operadores sustituirán esta sección."
+      },
+      "refunds": {
+        "title": "Reembolsos (borrador)",
+        "body": "Borrador de relleno: los reembolsos, si los hay, seguirán los plazos de cancelación aprobados. Este borrador no promete un importe ni un plazo de reembolso."
+      }
+    }
+  }
+}

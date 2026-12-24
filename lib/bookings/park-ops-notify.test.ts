@@ -117,7 +117,9 @@ describe("park-ops notification recipients", () => {
   it("defaults locale to en when preference is missing or unknown", () => {
     assert.equal(resolveParkOpsEmailLocale(null), "en");
     assert.equal(resolveParkOpsEmailLocale({}), "en");
-    assert.equal(resolveParkOpsEmailLocale({ locale: "es" }), "en");
+    assert.equal(resolveParkOpsEmailLocale({ locale: "es" }), "es");
+    assert.equal(resolveParkOpsEmailLocale({ locale: "es-MX" }), "es");
+    assert.equal(resolveParkOpsEmailLocale({ locale: "de" }), "en");
     assert.equal(resolveParkOpsEmailLocale({ locale: "fr-CA" }), "fr");
     assert.equal(
       resolveParkOpsEmailLocale({ preferred_locale: "en" }),
@@ -186,7 +188,7 @@ describe("park-ops arrivals grouping", () => {
 });
 
 describe("park-ops email templates", () => {
-  it("renders owner confirmation in en and fr", () => {
+  it("renders owner confirmation in en, fr, and es", () => {
     const en = buildOwnerBookingNotificationEmail({
       locale: "en",
       recipientName: "Pat",
@@ -252,9 +254,33 @@ describe("park-ops email templates", () => {
     });
     assert.match(frPets.text, /2 animaux/);
     assert.doesNotMatch(frPets.text, /animalaux/);
+
+    const es = buildOwnerBookingNotificationEmail({
+      locale: "es",
+      recipientName: "Pat",
+      parkName: "Alice Lake",
+      siteName: "AL-1",
+      guestName: "Ada",
+      guestEmail: "ada@example.test",
+      checkIn: "2026-12-23",
+      checkOut: "2026-12-25",
+      nights: 2,
+      totalPrice: 80,
+      currency: "CAD",
+      bookingId: "booking-1",
+      adultCount: 2,
+      childAges: [8],
+      petCount: 1,
+      guestCount: 3,
+    });
+    assert.match(es.subject, /Nueva reserva confirmada/);
+    assert.match(es.text, /Hola Pat/);
+    assert.match(es.text, /2 adultos/);
+    assert.match(es.text, /23 de diciembre de 2026/);
+    assert.match(es.text, /CAD\s*80/);
   });
 
-  it("renders the arrivals digest in en and fr", () => {
+  it("renders the arrivals digest in en, fr, and es", () => {
     const rows = [arrival({ bookingId: "b1", campgroundId: "park-a" })];
     const en = buildArrivalsDigestEmail({
       locale: "en",
@@ -275,5 +301,15 @@ describe("park-ops email templates", () => {
     });
     assert.match(fr.subject, /Arrivées du/);
     assert.match(fr.text, /Bonjour,/);
+
+    const es = buildArrivalsDigestEmail({
+      locale: "es",
+      recipientName: null,
+      parkName: "Alice Lake",
+      digestDate: "2026-12-23",
+      arrivals: rows,
+    });
+    assert.match(es.subject, /Llegadas del/);
+    assert.match(es.text, /Hola,/);
   });
 });

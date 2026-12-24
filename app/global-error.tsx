@@ -16,30 +16,44 @@ const COPY = {
     retry: "Réessayer",
     home: "Retour à la recherche",
   },
+  es: {
+    title: "Algo salió mal",
+    description:
+      "Campy encontró un error inesperado. Inténtelo de nuevo o vuelva a la búsqueda.",
+    retry: "Intentar de nuevo",
+    home: "Volver a la búsqueda",
+  },
 } as const;
+
+type UiLocale = keyof typeof COPY;
 
 function subscribeLocale() {
   return () => {};
 }
 
-function readClientLocale(): "en" | "fr" {
+function readClientLocale(): UiLocale {
   const path = window.location.pathname;
   if (path === "/fr" || path.startsWith("/fr/")) return "fr";
+  if (path === "/es" || path.startsWith("/es/")) return "es";
 
   const lang = document.documentElement.lang?.toLowerCase() ?? "";
   if (lang.startsWith("fr")) return "fr";
+  if (lang.startsWith("es")) return "es";
 
   const cookie = document.cookie
     .split(";")
     .map((part) => part.trim())
     .find((part) => part.startsWith("NEXT_LOCALE="));
-  if (cookie?.slice("NEXT_LOCALE=".length) === "fr") return "fr";
+  const cookieLocale = cookie?.slice("NEXT_LOCALE=".length);
+  if (cookieLocale === "fr" || cookieLocale === "es") return cookieLocale;
 
-  if (navigator.language.toLowerCase().startsWith("fr")) return "fr";
+  const nav = navigator.language.toLowerCase();
+  if (nav.startsWith("fr")) return "fr";
+  if (nav.startsWith("es")) return "es";
   return "en";
 }
 
-function readServerLocale(): "en" | "fr" {
+function readServerLocale(): UiLocale {
   return "en";
 }
 
@@ -102,7 +116,7 @@ export default function GlobalError({
               {t.retry}
             </button>
             <a
-              href={locale === "fr" ? "/fr" : "/"}
+              href={locale === "en" ? "/" : `/${locale}`}
               style={{
                 borderRadius: "0.5rem",
                 padding: "0.6rem 1rem",

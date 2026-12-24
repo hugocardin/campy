@@ -43,4 +43,18 @@ describe("buildMessageAlertEmail", () => {
     assert.match(mail.html, /Bonjour &lt;b&gt;parc&lt;\/b&gt;/);
     assert.doesNotMatch(mail.html, /<script>/);
   });
+
+  it("renders Spanish copy", () => {
+    const mail = buildMessageAlertEmail({
+      locale: "es",
+      recipientName: "Lucía",
+      parkName: "Lago Esmeralda",
+      senderName: "Ada",
+      preview: "Nos vemos el viernes",
+      inbox: "guest",
+    });
+    assert.match(mail.subject, /Nuevo mensaje — Lago Esmeralda/);
+    assert.match(mail.text, /Hola Lucía,/);
+    assert.match(mail.text, /Abra Mensajes en su cuenta de Campy/);
+  });
 });

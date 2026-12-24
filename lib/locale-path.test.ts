@@ -3,12 +3,17 @@ import { describe, it } from "node:test";
 import { localizedPathname, stripLocalePrefix } from "./locale-path";
 
 describe("as-needed locale paths", () => {
-  it("builds public URLs for en and fr", () => {
+  it("builds public URLs for en, fr, and es", () => {
     assert.equal(localizedPathname("en", "/"), "/");
     assert.equal(localizedPathname("fr", "/"), "/fr");
+    assert.equal(localizedPathname("es", "/"), "/es");
     assert.equal(
       stripLocalePrefix(localizedPathname("fr", "/campgrounds/x")),
       "/campgrounds/x",
+    );
+    assert.equal(
+      localizedPathname("es", "/campgrounds/x"),
+      "/es/campgrounds/x",
     );
   });
 

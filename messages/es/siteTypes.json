@@ -1,0 +1,64 @@
+{
+  "singular": "Tipo de sitio",
+  "plural": "Tipos de sitio",
+  "noResult": "Ningún tipo de sitio",
+
+  "form": {
+    "codeLabel": "Código del tipo de sitio",
+    "createCodePlaceholder": "p. ej. TENT, RV, LODGING, CABIN",
+    "labelEn": "Etiqueta en inglés",
+    "labelFr": "Etiqueta en francés",
+    "labelEnPlaceholder": "p. ej. Tent",
+    "labelFrPlaceholder": "p. ej. Tente",
+    "isLodging": "Alojamiento (cabañas / estancias interiores)",
+    "requiresMaxRig": "Requiere longitud máxima del vehículo",
+    "allowsDriveway": "Permite tipo de acceso",
+    "guestFilterable": "Mostrar en los filtros de tipo de sitio para huéspedes"
+  },
+
+  "table": {
+    "attributes": "Atributos"
+  },
+
+  "hints": {
+    "customTypes": "Los atributos de cada tipo controlan la búsqueda de alojamiento frente a camping, si los sitios necesitan longitud máxima o acceso, y si los huéspedes pueden filtrar por este tipo concreto. Los tipos personalizados nuevos se comportan como camping (longitud opcional, acceso permitido) y no se pueden filtrar hasta que lo active."
+  },
+
+  "errors": {
+    "codeRequired": "El código del tipo de sitio es obligatorio y no se proporcionó.",
+    "codeTooLong": "El código del tipo de sitio debe tener {max} caracteres o menos.",
+    "codeInvalidFormat": "El código del tipo de sitio debe empezar con una letra y usar solo A–Z, dígitos y guiones bajos (p. ej. RV_AND_TENT).",
+    "labelEnRequired": "La etiqueta en inglés es obligatoria.",
+    "labelFrRequired": "La etiqueta en francés es obligatoria.",
+    "labelTooLong": "La etiqueta debe tener {max} caracteres o menos.",
+    "systemCodeProtected": "{codes} los usan los formularios de sitio, la búsqueda de huéspedes y las reglas de la base de datos, y no se pueden eliminar ni cambiar sus atributos.",
+    "sitesIncompatible": "Algunos sitios con este tipo todavía tienen una longitud máxima de vehículo o un tipo de acceso (o les falta una longitud máxima obligatoria). Actualice esos sitios primero y luego cambie los atributos del tipo."
+  },
+
+  "badges": {
+    "system": "Sistema",
+    "systemTitle": "{codes} son códigos de sistema protegidos; los atributos están bloqueados (las etiquetas sí se pueden editar).",
+    "lodging": "Alojamiento",
+    "camping": "Camping",
+    "requiresMaxRig": "Longitud máxima obligatoria",
+    "allowsDriveway": "Acceso",
+    "guestFilterable": "Filtro para huéspedes"
+  },
+
+  "actions": {
+    "deleteSiteTypeTitle": "Eliminar tipo de sitio",
+    "confirmSiteTypeDeletion": "¿Eliminar el tipo de sitio \"{code}\"? Esta acción no se puede deshacer."
+  },
+
+  "AdminSiteTypesPage": {
+    "pageHeader": {
+      "title": "Gestionar tipos de sitio",
+      "description": "Agregar o quitar tipos de sitio"
+    },
+    "meta": {
+      "title": "Tipos de sitio | Admin | Campy",
+      "description": "Gestione los tipos de sitio disponibles."
+    },
+    "loadError": "No se pudieron cargar los tipos de sitio."
+  }
+}
