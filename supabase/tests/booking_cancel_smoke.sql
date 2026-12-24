@@ -405,6 +405,7 @@ BEGIN
   END IF;
 
   -- Guest can read their cancel audit; other guest cannot.
+  -- actor_id stays off the authenticated column grant.
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', guest_jwt, true);
   SELECT count(*) INTO v_n
@@ -412,6 +413,21 @@ BEGIN
   IF v_n <> 1 THEN
     RAISE EXCEPTION 'guest must see own cancel audit, got %', v_n;
   END IF;
+  BEGIN
+    SELECT actor_id INTO v_actor
+    FROM public.booking_cancellations WHERE booking_id = v_booking;
+    RAISE EXCEPTION 'guest must not read cancel actor_id';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      IF SQLERRM LIKE 'guest must not read cancel actor_id%' THEN
+        RAISE;
+      END IF;
+      IF SQLSTATE IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'guest actor_id want 42501, got % %', SQLSTATE, SQLERRM;
+      END IF;
+  END;
   PERFORM set_config('request.jwt.claims', other_guest_jwt, true);
   SELECT count(*) INTO v_n
   FROM public.booking_cancellations WHERE booking_id = v_booking;

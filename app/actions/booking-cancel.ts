@@ -140,6 +140,16 @@ export async function parkCancelConfirmedBookingAction(input: {
       return resultError(DbErrorCode.DB_NOT_FOUND);
     }
 
+    const { data: siteRow } = await supabase
+      .from("bookings")
+      .select("site_id")
+      .eq("id", input.bookingId)
+      .maybeSingle();
+    const siteId =
+      siteRow && typeof siteRow.site_id === "string" && isUuid(siteRow.site_id)
+        ? siteRow.site_id
+        : null;
+
     const { data, error } = await supabase.rpc(
       "park_cancel_confirmed_booking",
       {
@@ -156,7 +166,7 @@ export async function parkCancelConfirmedBookingAction(input: {
       return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
     }
 
-    revalidateGuestCancelPages(input.campgroundId, null);
+    revalidateGuestCancelPages(input.campgroundId, siteId);
     revalidateLocalizedPath(
       routes.platformAdmin.campgroundView(input.campgroundId),
     );

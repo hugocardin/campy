@@ -71,7 +71,14 @@ CREATE POLICY booking_cancellations_select_park_ops
 REVOKE ALL ON TABLE public.booking_cancellations FROM PUBLIC;
 REVOKE ALL ON TABLE public.booking_cancellations FROM anon;
 REVOKE ALL ON TABLE public.booking_cancellations FROM authenticated;
-GRANT SELECT ON TABLE public.booking_cancellations TO authenticated;
+GRANT SELECT (
+  id,
+  booking_id,
+  campground_id,
+  actor_role,
+  reason,
+  created_at
+) ON TABLE public.booking_cancellations TO authenticated;
 GRANT ALL ON TABLE public.booking_cancellations TO service_role;
 
 CREATE OR REPLACE FUNCTION public._campy_confirmed_booking_cancellable(
@@ -140,6 +147,8 @@ AS $$
 DECLARE
   v_jwt uuid;
   v_booking public.bookings%ROWTYPE;
+  v_site_id uuid;
+  v_user_id uuid;
   v_campground_id uuid;
   v_block text;
   v_cancelled integer;
@@ -157,6 +166,25 @@ BEGIN
             DETAIL = 'invalid_args';
   END IF;
 
+  -- Read site_id before locking, then lock the site before the booking row.
+  -- move_booking_site locks the site first; the opposite order can deadlock.
+  SELECT b.site_id, b.user_id
+    INTO v_site_id, v_user_id
+  FROM public.bookings AS b
+  WHERE b.id = p_booking_id;
+
+  IF v_site_id IS NULL THEN
+    RAISE EXCEPTION 'booking not found'
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_user_id IS DISTINCT FROM v_jwt THEN
+    RAISE EXCEPTION 'not your booking'
+      USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM public._campy_lock_site_availability(v_site_id);
+
   SELECT b.* INTO v_booking
   FROM public.bookings AS b
   WHERE b.id = p_booking_id
@@ -165,6 +193,12 @@ BEGIN
   IF v_booking.id IS NULL THEN
     RAISE EXCEPTION 'booking not found'
       USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_booking.site_id IS DISTINCT FROM v_site_id THEN
+    RAISE EXCEPTION 'booking site changed'
+      USING ERRCODE = '40001',
+            DETAIL = 'site_changed';
   END IF;
 
   IF v_booking.user_id IS DISTINCT FROM v_jwt THEN
@@ -187,8 +221,6 @@ BEGIN
     RAISE EXCEPTION 'booking not found'
       USING ERRCODE = 'P0002';
   END IF;
-
-  PERFORM public._campy_lock_site_availability(v_booking.site_id);
 
   v_cancelled := public._campy_booking_status_id('cancelled');
   UPDATE public.bookings AS b
@@ -244,6 +276,7 @@ AS $$
 DECLARE
   v_jwt uuid;
   v_booking public.bookings%ROWTYPE;
+  v_site_id uuid;
   v_campground_id uuid;
   v_block text;
   v_cancelled integer;
@@ -275,6 +308,36 @@ BEGIN
             DETAIL = 'reason_too_long';
   END IF;
 
+  -- Same lock order as move_booking_site: site availability, then booking row.
+  SELECT b.site_id INTO v_site_id
+  FROM public.bookings AS b
+  WHERE b.id = p_booking_id;
+
+  IF v_site_id IS NULL THEN
+    RAISE EXCEPTION 'booking not found'
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT s.campground_id INTO v_campground_id
+  FROM public.sites AS s
+  WHERE s.id = v_site_id;
+
+  IF v_campground_id IS NULL
+     OR NOT public.can_manage_campground(v_campground_id) THEN
+    RAISE EXCEPTION 'park_ops required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF public.is_platform_admin() THEN
+    v_role := 'platform_admin';
+  ELSIF public.is_support_admin() THEN
+    v_role := 'admin';
+  ELSE
+    v_role := 'owner';
+  END IF;
+
+  PERFORM public._campy_lock_site_availability(v_site_id);
+
   SELECT b.* INTO v_booking
   FROM public.bookings AS b
   WHERE b.id = p_booking_id
@@ -283,6 +346,12 @@ BEGIN
   IF v_booking.id IS NULL THEN
     RAISE EXCEPTION 'booking not found'
       USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_booking.site_id IS DISTINCT FROM v_site_id THEN
+    RAISE EXCEPTION 'booking site changed'
+      USING ERRCODE = '40001',
+            DETAIL = 'site_changed';
   END IF;
 
   SELECT s.campground_id INTO v_campground_id
@@ -295,22 +364,12 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  IF public.is_platform_admin() AND public.is_support_admin() THEN
-    v_role := 'platform_admin';
-  ELSIF public.is_support_admin() THEN
-    v_role := 'admin';
-  ELSE
-    v_role := 'owner';
-  END IF;
-
   v_block := public._campy_confirmed_booking_cancellable(v_booking);
   IF v_block IS NOT NULL THEN
     RAISE EXCEPTION 'booking cannot be cancelled'
       USING ERRCODE = '22023',
             DETAIL = v_block;
   END IF;
-
-  PERFORM public._campy_lock_site_availability(v_booking.site_id);
 
   v_cancelled := public._campy_booking_status_id('cancelled');
   UPDATE public.bookings AS b

@@ -60,7 +60,14 @@ export default function GuestCancelBookingDialog({
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (pending) return;
+        setOpen(next);
+        if (!next) setError(null);
+      }}
+    >
       <AlertDialogTrigger asChild>
         <Button
           type="button"

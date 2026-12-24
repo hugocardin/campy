@@ -27,7 +27,6 @@ type BookingRow = {
   profiles: {
     email: string | null;
     full_name: string | null;
-    email_booking_updates: boolean | null;
     deleted_at: string | null;
   } | null;
   sites: {
@@ -144,7 +143,7 @@ const BOOKING_SELECT = `
   stay_type,
   confirmation_locale,
   booking_statuses ( name ),
-  profiles ( email, full_name, email_booking_updates, deleted_at ),
+  profiles ( email, full_name, deleted_at ),
   sites (
     name,
     campgrounds ( name, city, province )
@@ -223,10 +222,12 @@ Deno.serve(async (req) => {
     return json(409, { ok: false, error: "missing_reason" });
   }
 
-  if (row.profiles?.deleted_at || row.profiles?.email_booking_updates === false) {
+  // Park cancel always emails the guest (#233). Confirmation-email opt-out
+  // does not apply: that setting only covers booking confirmation mail.
+  if (row.profiles?.deleted_at) {
     return json(200, {
       ok: true,
-      skipped: row.profiles?.deleted_at ? "guest_deleted" : "email_pref_opt_out",
+      skipped: "guest_deleted",
       booking_id: bookingId,
     });
   }
