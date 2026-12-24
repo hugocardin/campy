@@ -637,6 +637,19 @@
       "historyItem": "{when} · de {from} a {to} · {price}",
       "historyKept": "se conservó el precio original",
       "historyRequoted": "precio actualizado de {previous} a {amount}"
+    },
+    "cancel": {
+      "action": "Cancelar reserva",
+      "title": "¿Cancelar esta reserva?",
+      "description": "Esta reserva está en {site}. El huésped recibirá el motivo por correo y las fechas volverán a estar libres.",
+      "reasonLabel": "Motivo (obligatorio)",
+      "reasonPlaceholder": "Por qué el camping cancela esta reserva",
+      "reasonRequired": "Escriba un motivo antes de cancelar esta reserva.",
+      "keep": "Conservar la reserva",
+      "confirm": "Cancelar reserva",
+      "saving": "Cancelando…",
+      "submitError": "No se pudo cancelar la reserva. Inténtelo de nuevo en un momento.",
+      "storedReason": "Motivo de cancelación del camping: {reason}"
     }
   },
   "AdminCampgroundAssistantPage": {

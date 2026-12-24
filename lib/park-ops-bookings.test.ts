@@ -47,6 +47,7 @@ function item(
     guestFullName: "Ada Guest",
     guestEmail: "ada@example.com",
     guestDeleted: false,
+    cancellation: null,
     ...overrides,
   };
 }

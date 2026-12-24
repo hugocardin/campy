@@ -11,6 +11,7 @@ import {
   parseBookingStatusName,
   type BookingStatusName,
 } from "@/lib/booking-status";
+import type { BookingCancellationInfo } from "@/lib/bookings/cancel-confirmed";
 import { isLivePendingHold } from "@/lib/bookings/my-bookings-list";
 import { isUuid } from "@/lib/is-uuid";
 import { parsePetFeeSnapshot } from "@/lib/pet-fees";
@@ -71,6 +72,7 @@ export type ParkOpsBookingListItem = {
   guestFullName: string | null;
   guestEmail: string | null;
   guestDeleted: boolean;
+  cancellation: BookingCancellationInfo | null;
 };
 
 export type GroupedParkOpsBookings = Record<
@@ -240,6 +242,7 @@ export function parseParkOpsBookingRow(
     guestFullName,
     guestEmail,
     guestDeleted,
+    cancellation: null,
   };
 }
 

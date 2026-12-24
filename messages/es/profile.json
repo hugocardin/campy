@@ -151,6 +151,17 @@
     "holdCountdownLabel": "Tiempo restante de la retención",
     "holdCountdownRemaining": "Complete el pago antes de que termine la retención.",
     "holdCountdownExpired": "Esta retención expiró.",
+    "cancel": {
+      "action": "Cancelar reserva",
+      "title": "¿Cancelar esta reserva?",
+      "description": "El sitio se liberará de inmediato. Puede volver a reservar estas fechas más adelante si siguen disponibles.",
+      "keep": "Conservar la reserva",
+      "confirm": "Cancelar reserva",
+      "saving": "Cancelando…",
+      "submitError": "No se pudo cancelar la reserva. Inténtelo de nuevo en un momento.",
+      "parkCancelled": "El camping canceló esta reserva.",
+      "parkReason": "Motivo: {reason}"
+    },
     "navLink": "Mis reservas"
   },
 

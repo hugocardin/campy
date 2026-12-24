@@ -1,5 +1,6 @@
 import "server-only";
 
+import { parseBookingCancellationRow } from "@/lib/bookings/cancel-confirmed";
 import {
   parseMyBookingListRow,
   type MyBookingListItem,
@@ -63,7 +64,10 @@ async function loadParkNames(
   // Inactive owned / support-visible parks are absent from v_campgrounds.
   // Names may still render; guest detail/book routes 404 for inactive parks.
   const managed = await handleDbResponse(
-    supabase.from("campgrounds").select("id, name, currency").in("id", missing),
+    supabase
+      .from("campgrounds")
+      .select("id, name, currency")
+      .in("id", missing),
   );
   if (managed.success) {
     for (const row of managed.data as ParkNameRow[]) {
@@ -173,16 +177,67 @@ export async function listMyBookings(
     ];
     const { parks, publicIds } = await loadParkNames(supabase, campgroundIds);
 
+    const timezones = new Map<string, string>();
+    if (campgroundIds.length > 0) {
+      const tzResult = await handleDbResponse(
+        supabase
+          .from("campgrounds")
+          .select("id, timezone")
+          .in("id", campgroundIds),
+      );
+      if (tzResult.success) {
+        for (const row of tzResult.data as { id: string; timezone: string | null }[]) {
+          if (typeof row.timezone === "string" && row.timezone.trim() !== "") {
+            timezones.set(row.id, row.timezone.trim());
+          }
+        }
+      }
+    }
+
+    const cancelledIds = parsed
+      .filter((row) => row.status === "cancelled")
+      .map((row) => row.id);
+    const cancellations = new Map<
+      string,
+      NonNullable<MyBookingListItem["cancellation"]>
+    >();
+    if (cancelledIds.length > 0) {
+      const cancelResult = await handleDbResponse(
+        supabase
+          .from("booking_cancellations")
+          .select("booking_id, actor_role, reason, created_at")
+          .in("booking_id", cancelledIds),
+      );
+      if (cancelResult.success) {
+        for (const raw of cancelResult.data) {
+          const parsedCancel = parseBookingCancellationRow(raw);
+          if (parsedCancel) {
+            cancellations.set(parsedCancel.bookingId, parsedCancel.cancellation);
+          }
+        }
+      } else {
+        console.warn("listMyBookings: cancellation audit unavailable", {
+          errorCode: cancelResult.errorCode,
+        });
+      }
+    }
+
     return resultSuccess(
       parsed.map((row) => {
-        if (!row.campgroundId) return row;
-        const park = parks.get(row.campgroundId);
-        if (!park) return row;
-        return {
+        const withCancel = {
           ...row,
-          campgroundName: park.name,
-          currency: park.currency,
-          campgroundPublic: publicIds.has(row.campgroundId),
+          cancellation: cancellations.get(row.id) ?? null,
+        };
+        if (!row.campgroundId) return withCancel;
+        const park = parks.get(row.campgroundId);
+        return {
+          ...withCancel,
+          campgroundName: park?.name ?? withCancel.campgroundName,
+          currency: park?.currency ?? withCancel.currency,
+          campgroundPublic: park
+            ? publicIds.has(row.campgroundId)
+            : withCancel.campgroundPublic,
+          parkTimezone: timezones.get(row.campgroundId) ?? null,
         };
       }),
     );

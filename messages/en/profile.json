@@ -151,6 +151,17 @@
     "holdCountdownLabel": "Hold time left",
     "holdCountdownRemaining": "Complete payment before the hold ends.",
     "holdCountdownExpired": "This hold has expired.",
+    "cancel": {
+      "action": "Cancel booking",
+      "title": "Cancel this booking?",
+      "description": "The site will be released right away. You can book these dates again later if they are still available.",
+      "keep": "Keep booking",
+      "confirm": "Cancel booking",
+      "saving": "Cancelling…",
+      "submitError": "The booking could not be cancelled. Try again in a moment.",
+      "parkCancelled": "The park cancelled this booking.",
+      "parkReason": "Reason: {reason}"
+    },
     "navLink": "My bookings"
   },
 

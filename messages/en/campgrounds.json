@@ -637,6 +637,19 @@
       "historyItem": "{when} · {from} → {to} · {price}",
       "historyKept": "original price kept",
       "historyRequoted": "price updated from {previous} to {amount}"
+    },
+    "cancel": {
+      "action": "Cancel booking",
+      "title": "Cancel this booking?",
+      "description": "This booking is on {site}. The guest will be emailed the reason, and the dates will be free again.",
+      "reasonLabel": "Reason (required)",
+      "reasonPlaceholder": "Why the park is cancelling this booking",
+      "reasonRequired": "Enter a reason before cancelling this booking.",
+      "keep": "Keep booking",
+      "confirm": "Cancel booking",
+      "saving": "Cancelling…",
+      "submitError": "The booking could not be cancelled. Try again in a moment.",
+      "storedReason": "Park cancel reason: {reason}"
     }
   },
   "AdminCampgroundAssistantPage": {

@@ -1,3 +1,4 @@
+import GuestCancelBookingDialog from "@/components/booking/GuestCancelBookingDialog";
 import MyBookingHoldActions from "@/components/booking/MyBookingHoldActions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,11 @@ import {
   canadianIntlLocale,
   formatCanadianDateTime,
 } from "@/lib/format-locale";
+import {
+  isConfirmedBookingCancellable,
+  isParkCancelledByPark,
+  parkTodayForCancel,
+} from "@/lib/bookings/cancel-confirmed";
 import {
   bookStayQueryFromMyBooking,
   displayStatusForMyBooking,
@@ -118,6 +124,9 @@ export default async function MyBookingCard({
   const showHoldActions = Boolean(
     displayStatus === "pending" && booking.holdExpiresAt && checkoutHref,
   );
+  const parkToday = parkTodayForCancel(booking.parkTimezone, new Date(nowMs));
+  const showGuestCancel = isConfirmedBookingCancellable(booking, parkToday);
+  const parkCancelled = isParkCancelledByPark(booking.cancellation);
 
   const partyLabel = (() => {
     if (booking.adultCount != null) {
@@ -245,6 +254,17 @@ export default async function MyBookingCard({
           </div>
         </dl>
 
+        {parkCancelled ? (
+          <div className="space-y-1 rounded-md border border-border/60 bg-muted/40 p-3">
+            <p className="text-sm font-medium">{t("cancel.parkCancelled")}</p>
+            {booking.cancellation?.reason ? (
+              <p className="text-sm text-muted-foreground">
+                {t("cancel.parkReason", { reason: booking.cancellation.reason })}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         {showHoldActions && booking.holdExpiresAt && checkoutHref ? (
           <MyBookingHoldActions
             holdExpiresAt={booking.holdExpiresAt}
@@ -256,7 +276,7 @@ export default async function MyBookingCard({
             checkoutCta={t("checkoutCta")}
           />
         ) : null}
-        {parkHref || messageHref ? (
+        {parkHref || messageHref || showGuestCancel ? (
           <div className="flex flex-wrap gap-2">
             {parkHref && !showHoldActions ? (
               <Button asChild variant="outline" size="sm">
@@ -267,6 +287,13 @@ export default async function MyBookingCard({
               <Button asChild variant="outline" size="sm">
                 <Link href={messageHref}>{t("messageBookingCta")}</Link>
               </Button>
+            ) : null}
+            {showGuestCancel ? (
+              <GuestCancelBookingDialog
+                bookingId={booking.id}
+                campgroundId={booking.campgroundId}
+                siteId={booking.siteId}
+              />
             ) : null}
           </div>
         ) : null}
