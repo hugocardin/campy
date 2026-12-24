@@ -16,6 +16,8 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 
 **Messaging pagination (#216):** keyset inbox pages (25) and thread pages (50) in `migrations/20261224080000_messaging_pagination.sql`. Apply after merge; do not apply from the PR.
 
+**Park-ops booking site move (#222):** `list_booking_site_move_candidates`, `move_booking_site`, and `booking_site_moves` audit rows in `migrations/20261224110000_park_ops_move_booking_site.sql`. Apply after merge; do not apply from the PR. SQL checks: `supabase/tests/booking_site_move_smoke.sql` (local/disposable DB only).
+
 **New-message email alerts (#191 slice 2):** `profiles.email_on_new_message` (default true) in `migrations/20261224060000_message_email_alerts.sql`. After a guest or park manager sends a message, `send-message-alert` emails the other party only when that recipient's setting is on. Mail errors never block the send. App host does not need `RESEND_*`. Apply the migration and deploy `send-message-alert` after merge. SQL checks: `supabase/tests/message_email_alerts_smoke.sql` (local/disposable DB only).
 
 **Per-park timezone (#199 slice 2):** `campgrounds.timezone` (IANA, default `America/Toronto`, DB check) in `migrations/20261224050000_campground_timezone.sql`. Apply after merge; do not apply from the PR.

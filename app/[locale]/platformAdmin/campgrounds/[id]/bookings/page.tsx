@@ -1,6 +1,7 @@
 import { BackHeader } from "@/components/layout/back-header";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { listCampgroundBookings } from "@/data/bookings/list-campground-bookings";
+import { listCampgroundBookingSiteMoves } from "@/data/bookings/booking-site-moves";
 import { Link, redirect } from "@/i18n/navigation";
 import { readServerNowMs } from "@/lib/bookings/server-now";
 import {
@@ -60,7 +61,10 @@ export default async function CampgroundBookingsPage({
     arrivals: searchParams[PARK_OPS_BOOKING_QUERY_ARRIVALS],
   });
 
-  const bookingsResult = await listCampgroundBookings(params.id);
+  const [bookingsResult, movesResult] = await Promise.all([
+    listCampgroundBookings(params.id),
+    listCampgroundBookingSiteMoves(params.id),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -91,6 +95,7 @@ export default async function CampgroundBookingsPage({
           timeZone={timeZone}
           section={filters.section}
           arrivals={filters.arrivals}
+          moves={movesResult.success ? movesResult.data : []}
         />
       )}
     </div>
