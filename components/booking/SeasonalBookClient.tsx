@@ -162,6 +162,9 @@ export default function SeasonalBookClient({
     if (reason === "site_not_seasonal") return t("errors.siteNotSeasonal");
     if (reason === "missing_rate") return t("errors.missingRate");
     if (reason === "in_past") return t("errors.inPast");
+    if (reason === "payment_mode_required") {
+      return t("errors.paymentModeRequired");
+    }
     return translateErrorCode(errorCode, tErrors, tc("error"), details);
   }
 
@@ -200,12 +203,13 @@ export default function SeasonalBookClient({
         );
         return;
       }
-      setHold(result.data.booking);
-      setNowMs(result.data.serverNowMs);
+      setPaymentSnapshot(null);
       const snapshot = await getBookingPaymentSnapshotAction(
         result.data.booking.id,
       );
       if (snapshot.success) setPaymentSnapshot(snapshot.data);
+      setHold(result.data.booking);
+      setNowMs(result.data.serverNowMs);
     });
   }
 

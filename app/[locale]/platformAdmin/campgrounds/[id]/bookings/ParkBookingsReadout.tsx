@@ -342,6 +342,7 @@ function BookingCards({
                   booking.status === "confirmed"
                 }
                 paidAtPark={booking.paidAtParkAt != null}
+                canMarkNoShow={booking.checkIn <= today}
               />
             </li>
           );
@@ -448,6 +449,7 @@ function BookingCards({
                         booking.status === "confirmed"
                       }
                       paidAtPark={booking.paidAtParkAt != null}
+                      canMarkNoShow={booking.checkIn <= today}
                     />
                   </TableCell>
                   <TableCell>

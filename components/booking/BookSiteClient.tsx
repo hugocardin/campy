@@ -534,6 +534,7 @@ export default function BookSiteClient({
       setLastNight(inclusiveLastNight(row.check_out));
     }
     setHold(null);
+    setPaymentSnapshot(null);
     setStep("dates");
     const nextPets = petRulesUnavailable
       ? pets
@@ -630,11 +631,12 @@ export default function BookSiteClient({
       };
       setHold(result.data.booking);
       setNowMs(result.data.serverNowMs);
-      setStep("pay");
+      setPaymentSnapshot(null);
       const snapshot = await getBookingPaymentSnapshotAction(
         result.data.booking.id,
       );
       if (snapshot.success) setPaymentSnapshot(snapshot.data);
+      setStep("pay");
     });
   };
 
@@ -655,6 +657,12 @@ export default function BookSiteClient({
         bookingId: currentHold.id,
       });
       if (!result.success) {
+        if (result.errorCode === "BOOKING_HOLD_EXPIRED") {
+          showActionError(result.errorCode, result.details);
+          resetToDates(currentHold);
+          router.refresh();
+          return;
+        }
         showActionError(result.errorCode, result.details);
         return;
       }

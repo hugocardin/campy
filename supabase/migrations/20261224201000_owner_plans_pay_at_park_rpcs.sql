@@ -941,6 +941,8 @@ DECLARE
   v_status text;
   v_mark text := lower(btrim(coalesce(p_mark, '')));
   v_no_show integer;
+  v_tz text;
+  v_today date;
 BEGIN
   IF p_booking_id IS NULL OR v_mark NOT IN ('no_show', 'paid_at_park') THEN
     RAISE EXCEPTION 'invalid mark' USING ERRCODE = '22023', DETAIL = 'invalid_args';
@@ -958,6 +960,14 @@ BEGIN
   PERFORM public._campy_lock_site_availability(v_site_id);
 
   SELECT b.* INTO v_booking FROM public.bookings AS b WHERE b.id = p_booking_id FOR UPDATE;
+  IF v_booking.id IS NULL THEN
+    RAISE EXCEPTION 'booking not found' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_booking.site_id IS DISTINCT FROM v_site_id THEN
+    RAISE EXCEPTION 'booking site changed'
+      USING ERRCODE = '40001',
+            DETAIL = 'site_changed';
+  END IF;
   IF v_booking.payment_mode IS DISTINCT FROM 'pay_at_park' THEN
     RAISE EXCEPTION 'not a pay-at-park booking' USING ERRCODE = '22023', DETAIL = 'not_pay_at_park';
   END IF;
@@ -975,6 +985,22 @@ BEGIN
     RETURNING b.* INTO v_booking;
     RETURN QUERY SELECT v_booking.id, 'confirmed'::text, v_booking.paid_at_park_at;
     RETURN;
+  END IF;
+
+  IF v_booking.paid_at_park_at IS NOT NULL THEN
+    RAISE EXCEPTION 'booking already paid at park'
+      USING ERRCODE = '22023',
+            DETAIL = 'already_paid_at_park';
+  END IF;
+
+  SELECT c.timezone INTO v_tz
+  FROM public.campgrounds AS c
+  WHERE c.id = v_campground_id;
+  v_today := (timezone(coalesce(v_tz, 'America/Toronto'), clock_timestamp()))::date;
+  IF v_today < v_booking.check_in THEN
+    RAISE EXCEPTION 'no-show is only allowed on or after check-in'
+      USING ERRCODE = '22023',
+            DETAIL = 'before_check_in';
   END IF;
 
   v_no_show := public._campy_booking_status_id('no_show');
@@ -1443,14 +1469,23 @@ BEGIN
     JOIN public.campgrounds AS c ON c.id = s.campground_id
     WHERE s.id = v_to_site;
 
-    SELECT a.commission_amount, a.deposit_amount, a.amount_due_at_park
-      INTO v_commission, v_deposit, v_due_at_park
-    FROM public.campy_booking_payment_amounts(
-      coalesce(v_booking.plan_code, v_plan_code),
-      v_currency,
-      v_new_total,
-      v_booking.payment_mode
-    ) AS a;
+    IF v_booking.payment_mode = 'pay_at_park'
+       AND v_booking.status_id = public._campy_booking_status_id('confirmed') THEN
+      -- The online deposit was already collected. Keep it and re-quote only
+      -- what is still due at the park.
+      v_commission := coalesce(v_booking.commission_amount, v_booking.deposit_amount, 0);
+      v_deposit := coalesce(v_booking.deposit_amount, 0);
+      v_due_at_park := round(greatest(v_new_total - v_deposit, 0), 2);
+    ELSE
+      SELECT a.commission_amount, a.deposit_amount, a.amount_due_at_park
+        INTO v_commission, v_deposit, v_due_at_park
+      FROM public.campy_booking_payment_amounts(
+        coalesce(v_booking.plan_code, v_plan_code),
+        v_currency,
+        v_new_total,
+        v_booking.payment_mode
+      ) AS a;
+    END IF;
 
     UPDATE public.bookings AS b
     SET

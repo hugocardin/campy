@@ -112,4 +112,42 @@ describe("parseCampgroundBookingTerms", () => {
     assert.equal(parsed.planCode, "standard");
     assert.equal(parsed.commissionPercent, 8);
   });
+
+  it("rejects a missing commission or minimum instead of treating it as zero", () => {
+    const base = {
+      payment_mode: "pay_at_park",
+      plan_code: "starter",
+      currency: "CAD",
+      commission_percent: 12,
+      minimum_fee: 4,
+      country: "CA",
+      grace_hours: 24,
+      min_days_before_stay: 7,
+    };
+    assert.equal(
+      parseCampgroundBookingTerms({ ...base, commission_percent: null }),
+      null,
+    );
+    assert.equal(
+      parseCampgroundBookingTerms({ ...base, minimum_fee: "" }),
+      null,
+    );
+    assert.equal(
+      parseCampgroundBookingTerms({ ...base, grace_hours: undefined }),
+      null,
+    );
+  });
+});
+
+describe("planCommissionAmount zero rate", () => {
+  it("returns zero when the rate is zero, matching Pro with no minimum", () => {
+    assert.equal(
+      planCommissionAmount({
+        stayTotal: 100,
+        commissionPercent: 0,
+        minimumFee: 0,
+      }),
+      0,
+    );
+  });
 });

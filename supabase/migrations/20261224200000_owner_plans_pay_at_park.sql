@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS public.owner_plan_fees (
   ),
   CONSTRAINT owner_plan_fees_minimum_nonneg_chk CHECK (
     minimum_fee >= 0 AND minimum_fee <> 'NaN'::numeric
+  ),
+  CONSTRAINT owner_plan_fees_zero_rate_min_chk CHECK (
+    commission_percent > 0 OR minimum_fee = 0
   )
 );
 
@@ -445,7 +448,7 @@ BEGIN
       USING ERRCODE = 'P0002';
   END IF;
 
-  currency := public.normalize_listing_currency(v_currency);
+  currency := coalesce(public.normalize_listing_currency(v_currency), 'CAD');
   country := coalesce(v_country, 'CA');
 
   SELECT f.commission_percent, f.minimum_fee

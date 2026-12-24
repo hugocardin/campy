@@ -52,6 +52,7 @@ DECLARE
   v_platform_booking uuid;
   v_other_booking uuid;
   v_rebook uuid;
+  v_today date;
   v_total numeric;
   v_commission numeric;
   v_deposit numeric;
@@ -309,7 +310,26 @@ BEGIN
     RAISE EXCEPTION 'owner paid_at_park did not stamp paid_at_park_at';
   END IF;
 
-  -- Support admin can mark no_show on another booking.
+  -- A future stay cannot be marked no_show, and a paid stay cannot either.
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  BEGIN
+    PERFORM * FROM public.mark_pay_at_park_booking(v_booking, 'no_show');
+    RAISE EXCEPTION 'paid booking must not become no_show';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM LIKE 'paid booking must not become no_show%' THEN
+        RAISE;
+      END IF;
+      GET STACKED DIAGNOSTICS err_detail = PG_EXCEPTION_DETAIL;
+      IF err_detail IS DISTINCT FROM 'already_paid_at_park' THEN
+        RAISE EXCEPTION 'paid no_show want already_paid_at_park, got % %',
+          SQLSTATE, err_detail;
+      END IF;
+  END;
+  EXECUTE 'RESET ROLE';
+
+  -- Support admin can mark no_show on another booking, once check-in has arrived.
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', guest_jwt, true);
   SELECT c.id INTO v_admin_booking
@@ -317,6 +337,29 @@ BEGIN
   EXECUTE 'RESET ROLE';
   UPDATE public.bookings
   SET status_id = v_confirmed_id, hold_expires_at = NULL
+  WHERE id = v_admin_booking;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', admin_jwt, true);
+  BEGIN
+    PERFORM * FROM public.mark_pay_at_park_booking(v_admin_booking, 'no_show');
+    RAISE EXCEPTION 'future no_show must be rejected';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM LIKE 'future no_show must be rejected%' THEN
+        RAISE;
+      END IF;
+      GET STACKED DIAGNOSTICS err_detail = PG_EXCEPTION_DETAIL;
+      IF err_detail IS DISTINCT FROM 'before_check_in' THEN
+        RAISE EXCEPTION 'future no_show want before_check_in, got % %',
+          SQLSTATE, err_detail;
+      END IF;
+  END;
+  EXECUTE 'RESET ROLE';
+
+  v_today := (timezone('America/Vancouver', now()))::date;
+  UPDATE public.bookings
+  SET check_in = v_today, check_out = v_today + 2
   WHERE id = v_admin_booking;
 
   EXECUTE 'SET LOCAL ROLE authenticated';
@@ -342,6 +385,9 @@ BEGIN
   UPDATE public.bookings
   SET status_id = v_confirmed_id, hold_expires_at = NULL
   WHERE id IN (v_platform_booking, v_rebook);
+  UPDATE public.bookings
+  SET check_in = v_today, check_out = v_today + 2
+  WHERE id IN (v_platform_booking, v_rebook);
 
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', platform_jwt, true);
@@ -351,7 +397,7 @@ BEGIN
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', other_guest_jwt, true);
   SELECT c.id INTO v_other_booking
-  FROM public.create_booking(v_site_rebook, v_in, v_out, NULL, 2) AS c;
+  FROM public.create_booking(v_site_rebook, v_today, v_today + 2, NULL, 2) AS c;
   EXECUTE 'RESET ROLE';
   IF v_other_booking IS NULL THEN
     RAISE EXCEPTION 'no_show did not free remaining nights';
@@ -362,6 +408,20 @@ BEGIN
   PERFORM * FROM public.mark_pay_at_park_booking(v_platform_booking, 'no_show');
 
   -- Platform admin can update plan fees and refund rules.
+  BEGIN
+    UPDATE public.owner_plan_fees
+    SET commission_percent = 0, minimum_fee = 4
+    WHERE plan_code = 'pro' AND currency = 'CAD';
+    RAISE EXCEPTION 'zero commission with a minimum must be rejected';
+  EXCEPTION
+    WHEN check_violation THEN
+      NULL;
+    WHEN OTHERS THEN
+      IF SQLERRM LIKE 'zero commission with a minimum must be rejected%' THEN
+        RAISE;
+      END IF;
+      RAISE;
+  END;
   UPDATE public.owner_plan_fees
   SET monthly_fee = 31, updated_at = clock_timestamp()
   WHERE plan_code = 'standard' AND currency = 'CAD';

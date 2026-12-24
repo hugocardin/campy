@@ -54,6 +54,12 @@ export async function updateOwnerPlanFeeAction(input: {
         field: "plan_fee",
       });
     }
+    if (commissionPercent === 0 && minimumFee !== 0) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "minimum_fee",
+        reason: "zero_rate_requires_zero_minimum",
+      });
+    }
 
     const supabase = await createClient();
     const { data, error } = await supabase

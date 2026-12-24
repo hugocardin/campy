@@ -538,6 +538,7 @@
     "payAtParkSplit": "Pay {now} now, {park} at the campground",
     "payAtParkNoDeposit": "Pay at the campground",
     "depositRefundRule": "The deposit is non-refundable unless you cancel within {hours} hours of booking and check-in is more than {days} days away. If the campground cancels, the deposit is refundable.",
+    "depositRefundRuleNoGrace": "The deposit is non-refundable if you cancel. If the campground cancels, the deposit is refundable.",
     "confirmPayAtParkCta": "Confirm booking",
     "payDepositSuccessCta": "Pay deposit (success)",
     "seasonalTitle": "Book {site} for the season",
@@ -627,6 +628,9 @@
       "no_show": "No-show"
     },
     "markNoShow": "Mark no-show",
+    "noShowConfirmTitle": "Mark this booking as a no-show?",
+    "noShowConfirmBody": "The remaining nights become available for another guest.",
+    "noShowConfirmAction": "Confirm no-show",
     "markPaidAtPark": "Mark paid at park",
     "paidAtParkMarked": "Paid at park",
     "payAtParkDue": "Due at park: {amount}",

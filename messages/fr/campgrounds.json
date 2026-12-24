@@ -538,6 +538,7 @@
     "payAtParkSplit": "Payez {now} maintenant, {park} au camping",
     "payAtParkNoDeposit": "Payer au camping",
     "depositRefundRule": "Le dépôt n'est pas remboursable, sauf si vous annulez dans les {hours} heures suivant la réservation et que l'arrivée est à plus de {days} jours. Si le camping annule, le dépôt est remboursable.",
+    "depositRefundRuleNoGrace": "Le dépôt n'est pas remboursable si vous annulez. Si le camping annule, le dépôt est remboursable.",
     "confirmPayAtParkCta": "Confirmer la réservation",
     "payDepositSuccessCta": "Payer le dépôt (succès)",
     "seasonalTitle": "Réserver {site} pour la saison",
@@ -627,6 +628,9 @@
       "no_show": "Non-présentation"
     },
     "markNoShow": "Marquer non-présentation",
+    "noShowConfirmTitle": "Marquer cette réservation comme non-présentation ?",
+    "noShowConfirmBody": "Les nuits restantes redeviennent disponibles pour un autre client.",
+    "noShowConfirmAction": "Confirmer la non-présentation",
     "markPaidAtPark": "Marquer payé au camping",
     "paidAtParkMarked": "Payé au camping",
     "payAtParkDue": "Dû au camping : {amount}",

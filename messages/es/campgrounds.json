@@ -538,6 +538,7 @@
     "payAtParkSplit": "Pague {now} ahora, {park} en el camping",
     "payAtParkNoDeposit": "Pague en el camping",
     "depositRefundRule": "El depósito no es reembolsable, salvo que cancele dentro de {hours} horas después de reservar y la llegada sea más de {days} días después. Si el camping cancela, el depósito es reembolsable.",
+    "depositRefundRuleNoGrace": "El depósito no es reembolsable si usted cancela. Si el camping cancela, el depósito es reembolsable.",
     "confirmPayAtParkCta": "Confirmar reserva",
     "payDepositSuccessCta": "Pagar depósito (éxito)",
     "seasonalTitle": "Reservar {site} para la temporada",
@@ -627,6 +628,9 @@
       "no_show": "No presentado"
     },
     "markNoShow": "Marcar no presentado",
+    "noShowConfirmTitle": "¿Marcar esta reserva como no presentado?",
+    "noShowConfirmBody": "Las noches restantes vuelven a estar disponibles para otro huésped.",
+    "noShowConfirmAction": "Confirmar no presentado",
     "markPaidAtPark": "Marcar pagado en el camping",
     "paidAtParkMarked": "Pagado en el camping",
     "payAtParkDue": "Pendiente en el camping: {amount}",

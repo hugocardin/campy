@@ -124,6 +124,14 @@ export type CampgroundBookingTerms = {
   minDaysBeforeStay: number;
 };
 
+function parseFiniteNumber(value: unknown): number | null {
+  if (value == null) return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
 export function parseCampgroundBookingTerms(
   raw: unknown,
 ): CampgroundBookingTerms | null {
@@ -132,15 +140,15 @@ export function parseCampgroundBookingTerms(
   const record = row as Record<string, unknown>;
   const paymentMode = parseParkPaymentMode(record.payment_mode);
   const planCode = parseOwnerPlanCode(record.plan_code);
-  const commissionPercent = Number(record.commission_percent);
-  const minimumFee = Number(record.minimum_fee);
-  const graceHours = Number(record.grace_hours);
-  const minDays = Number(record.min_days_before_stay);
+  const commissionPercent = parseFiniteNumber(record.commission_percent);
+  const minimumFee = parseFiniteNumber(record.minimum_fee);
+  const graceHours = parseFiniteNumber(record.grace_hours);
+  const minDays = parseFiniteNumber(record.min_days_before_stay);
   if (
-    !Number.isFinite(commissionPercent) ||
-    !Number.isFinite(minimumFee) ||
-    !Number.isFinite(graceHours) ||
-    !Number.isFinite(minDays)
+    commissionPercent == null ||
+    minimumFee == null ||
+    graceHours == null ||
+    minDays == null
   ) {
     return null;
   }

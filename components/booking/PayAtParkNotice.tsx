@@ -61,10 +61,12 @@ export function PayAtParkNotice({
             })}
           </p>
           <p className="text-muted-foreground">
-            {t("depositRefundRule", {
-              hours: terms.graceHours,
-              days: terms.minDaysBeforeStay,
-            })}
+            {terms.graceHours === 0
+              ? t("depositRefundRuleNoGrace")
+              : t("depositRefundRule", {
+                  hours: terms.graceHours,
+                  days: terms.minDaysBeforeStay,
+                })}
           </p>
         </>
       ) : (
