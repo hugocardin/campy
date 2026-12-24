@@ -185,6 +185,14 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
       }
       return DbErrorCode.DB_REVIEW_FLAG_RATE_LIMITED;
 
+    case "22023": // invalid_parameter_value — named seasonal details only
+      if (typeof error.details === "string") {
+        if (error.details.trim() === "renewal_deadline_passed") {
+          return DbErrorCode.DB_SEASON_RENEWAL_DEADLINE_PASSED;
+        }
+      }
+      return DbErrorCode.DB_UNHANDLED_DATABASE_ERROR;
+
     case "42501": // insufficient_privilege
       if (typeof error.details === "string") {
         const detail = error.details.trim();

@@ -145,6 +145,10 @@ ALTER TABLE public.bookings
   ADD CONSTRAINT bookings_season_id_fkey
   FOREIGN KEY (season_id) REFERENCES public.campground_seasons (id) ON DELETE RESTRICT;
 
+CREATE INDEX IF NOT EXISTS bookings_season_id_idx
+  ON public.bookings (season_id)
+  WHERE season_id IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS public.campground_season_site_type_rates (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   season_id uuid NOT NULL REFERENCES public.campground_seasons (id) ON DELETE CASCADE,
@@ -226,7 +230,7 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT (timezone(c.timezone, clock_timestamp()))::date
+  SELECT (timezone(c.timezone, now()))::date
   FROM public.campgrounds AS c
   WHERE c.id = p_campground_id;
 $$;
@@ -493,6 +497,10 @@ BEGIN
       RAISE EXCEPTION 'site is seasonal-only'
         USING ERRCODE = '22023', DETAIL = 'seasonal_only_site';
     END IF;
+    IF v_status = 'renewal_hold' THEN
+      RAISE EXCEPTION 'nightly booking cannot be a renewal hold'
+        USING ERRCODE = '22023', DETAIL = 'nightly_renewal_hold';
+    END IF;
     RETURN NEW;
   END IF;
 
@@ -501,7 +509,10 @@ BEGIN
       USING ERRCODE = '23514', DETAIL = 'season_required';
   END IF;
 
-  IF v_mode IS NULL OR v_mode NOT IN ('seasonal', 'both') THEN
+  -- Cancelling or refunding must still work after the site is switched back
+  -- to nightly. Only a live seasonal stay requires a seasonal-eligible site.
+  IF v_status IN ('pending', 'confirmed', 'renewal_hold')
+     AND (v_mode IS NULL OR v_mode NOT IN ('seasonal', 'both')) THEN
     RAISE EXCEPTION 'site is not seasonal-eligible'
       USING ERRCODE = '22023', DETAIL = 'site_not_seasonal';
   END IF;
@@ -752,6 +763,13 @@ BEGIN
     RAISE EXCEPTION 'target season is not active'
       USING ERRCODE = '22023', DETAIL = 'season_inactive';
   END IF;
+  -- A hold is live only while the park-local date is before the deadline.
+  -- Rollover on or after that date would insert holds that are already dead.
+  IF v_target.renewal_deadline IS NOT NULL
+     AND public.campground_local_date(p_campground_id) >= v_target.renewal_deadline THEN
+    RAISE EXCEPTION 'renewal deadline has passed'
+      USING ERRCODE = '22023', DETAIL = 'renewal_deadline_passed';
+  END IF;
 
   SELECT se.id INTO v_prior
   FROM public.campground_seasons AS se
@@ -780,15 +798,53 @@ BEGIN
     site_id := v_site;
     renewal_booking_id := NULL;
 
+    -- already_held is only this guest's own renewal or confirmation.
+    -- Another guest on the same site is a conflict, not a completed rollover.
     IF EXISTS (
       SELECT 1
       FROM public.bookings AS existing
       WHERE existing.season_id = p_target_season_id
         AND existing.site_id = v_site
+        AND existing.user_id = v_guest
         AND existing.stay_type = 'seasonal'
-        AND existing.status_id IN (v_renewal, v_confirmed)
+        AND (
+          existing.status_id = v_confirmed
+          OR (
+            existing.status_id = v_renewal
+            AND public.seasonal_renewal_hold_is_live(existing.id)
+          )
+        )
     ) THEN
       outcome := 'already_held';
+      RETURN NEXT;
+      CONTINUE;
+    END IF;
+
+    IF EXISTS (
+      SELECT 1
+      FROM public.bookings AS existing
+      WHERE existing.site_id = v_site
+        AND existing.user_id IS DISTINCT FROM v_guest
+        AND daterange(existing.check_in, existing.check_out, '[)')
+            && daterange(v_target.start_date, v_target.end_date + 1, '[)')
+        AND (
+          existing.status_id = v_confirmed
+          OR (
+            existing.status_id = v_renewal
+            AND public.seasonal_renewal_hold_is_live(existing.id)
+          )
+          OR (
+            existing.status_id = (
+              SELECT id FROM public.booking_statuses WHERE name = 'pending'
+            )
+            AND (
+              existing.hold_expires_at IS NULL
+              OR existing.hold_expires_at > now()
+            )
+          )
+        )
+    ) THEN
+      outcome := 'conflict';
       RETURN NEXT;
       CONTINUE;
     END IF;
@@ -837,7 +893,7 @@ BEGIN
     EXCEPTION
       WHEN exclusion_violation THEN
         outcome := 'conflict';
-      WHEN OTHERS THEN
+      WHEN SQLSTATE 'U0004' THEN
         outcome := 'conflict';
     END;
     RETURN NEXT;
@@ -1013,7 +1069,17 @@ BEGIN
   LEFT JOIN public.profiles AS p ON p.id = b.user_id
   WHERE b.season_id = p_season_id
     AND b.stay_type = 'seasonal'
-    AND bs.name IN ('pending', 'confirmed', 'renewal_hold')
+    AND (
+      bs.name = 'confirmed'
+      OR (
+        bs.name = 'pending'
+        AND (b.hold_expires_at IS NULL OR b.hold_expires_at > now())
+      )
+      OR (
+        bs.name = 'renewal_hold'
+        AND public.seasonal_renewal_hold_is_live(b.id)
+      )
+    )
   ORDER BY s.name, b.id;
 END;
 $$;
@@ -1259,6 +1325,15 @@ BEGIN
             CASE
               WHEN b.check_in >= p_from AND b.check_out <= p_to THEN
                 b.total_price
+              WHEN b.stay_type = 'seasonal' THEN
+                b.total_price
+                  * (
+                    GREATEST(
+                      0,
+                      LEAST(b.check_out, p_to) - GREATEST(b.check_in, p_from)
+                    )::numeric
+                    / (b.check_out - b.check_in)::numeric
+                  )
               ELSE
                 (
                   SELECT
@@ -1383,6 +1458,419 @@ COMMENT ON FUNCTION public.campground_occupancy_by_site(uuid, date, date) IS
   'booking snapshots including adult_count, child_ages, age_bands_snapshot, '
   'pet_count, and pet_fee_snapshot so child and pet fees stay frozen. '
   'Legacy rows without party snapshots fall back to guest_count as adults. '
-  'Requires can_manage_campground. Cap 366. Live renewal holds count as pending site-nights (#193).';
+  'Requires can_manage_campground. Cap 366. Live renewal holds count as pending site-nights (#193). '
+  'Partial-window seasonal revenue is a linear share of the season total.';
+
+-- Bulk availability preview still treated only pending/confirmed stays as
+-- booking conflicts. A live renewal hold must show up here so apply does not
+-- fail later with a raw U0003 from site_availability_blocks_refuse_live_bookings.
+CREATE OR REPLACE FUNCTION public._campy_preview_bulk_availability(
+  p_campground_id uuid,
+  p_ops jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_invalid jsonb := '[]'::jsonb;
+  v_changes jsonb := '[]'::jsonb;
+  v_conflicts jsonb := '[]'::jsonb;
+  v_row jsonb;
+  v_index integer := 0;
+  v_op text;
+  v_site_id uuid;
+  v_block_id uuid;
+  v_site_name text;
+  v_starts date;
+  v_ends date;
+  v_note text;
+  v_old_starts date;
+  v_old_ends date;
+  v_old_note text;
+  v_pending integer;
+  v_confirmed integer;
+  v_renewal integer;
+  v_count integer;
+  v_seen_blocks uuid[] := ARRAY[]::uuid[];
+  rec record;
+  v_batch_starts date[] := ARRAY[]::date[];
+  v_batch_ends date[] := ARRAY[]::date[];
+  v_batch_sites uuid[] := ARRAY[]::uuid[];
+  v_batch_blocks uuid[] := ARRAY[]::uuid[];
+  v_batch_ops text[] := ARRAY[]::text[];
+  v_batch_indices integer[] := ARRAY[]::integer[];
+  v_i integer;
+  v_j integer;
+  v_replaced_blocks uuid[] := ARRAY[]::uuid[];
+  v_change jsonb;
+BEGIN
+  PERFORM public._campy_require_managed_campground(p_campground_id);
+
+  SELECT public._campy_booking_status_id('pending') INTO v_pending;
+  SELECT public._campy_booking_status_id('confirmed') INTO v_confirmed;
+  SELECT public._campy_booking_status_id('renewal_hold') INTO v_renewal;
+
+  IF p_ops IS NULL OR jsonb_typeof(p_ops) IS DISTINCT FROM 'array' THEN
+    RETURN jsonb_build_object(
+      'ok', false,
+      'campground_id', p_campground_id,
+      'action_type', 'bulk_availability_blocks',
+      'changes', '[]'::jsonb,
+      'invalid', jsonb_build_array(
+        public._campy_bulk_invalid(NULL, 'ops_must_be_array')
+      ),
+      'conflicts', '[]'::jsonb
+    );
+  END IF;
+
+  v_count := jsonb_array_length(p_ops);
+  IF v_count < 1 OR v_count > 200 THEN
+    RETURN jsonb_build_object(
+      'ok', false,
+      'campground_id', p_campground_id,
+      'action_type', 'bulk_availability_blocks',
+      'changes', '[]'::jsonb,
+      'invalid', jsonb_build_array(
+        public._campy_bulk_invalid(NULL, 'row_count')
+      ),
+      'conflicts', '[]'::jsonb
+    );
+  END IF;
+
+  FOR v_row IN SELECT e.value FROM jsonb_array_elements(p_ops) AS e
+  LOOP
+    v_op := NULL;
+    v_site_id := NULL;
+    v_block_id := NULL;
+    v_site_name := NULL;
+    v_starts := NULL;
+    v_ends := NULL;
+    v_note := NULL;
+    v_old_starts := NULL;
+    v_old_ends := NULL;
+    v_old_note := NULL;
+
+    IF jsonb_typeof(v_row) IS DISTINCT FROM 'object' THEN
+      v_invalid := v_invalid || jsonb_build_array(
+        public._campy_bulk_invalid(v_index, 'row_must_be_object')
+      );
+      v_index := v_index + 1;
+      CONTINUE;
+    END IF;
+
+    v_op := v_row->>'op';
+    IF v_op IS NULL OR v_op NOT IN ('create', 'update', 'delete') THEN
+      v_invalid := v_invalid || jsonb_build_array(
+        public._campy_bulk_invalid(v_index, 'invalid_op')
+      );
+      v_index := v_index + 1;
+      CONTINUE;
+    END IF;
+
+    IF v_op IN ('update', 'delete') THEN
+      BEGIN
+        v_block_id := (v_row->>'block_id')::uuid;
+      EXCEPTION
+        WHEN invalid_text_representation THEN
+          v_block_id := NULL;
+      END;
+      IF v_block_id IS NULL THEN
+        v_invalid := v_invalid || jsonb_build_array(
+          public._campy_bulk_invalid(v_index, 'invalid_block_id')
+        );
+        v_index := v_index + 1;
+        CONTINUE;
+      END IF;
+      IF v_block_id = ANY (v_seen_blocks) THEN
+        v_invalid := v_invalid || jsonb_build_array(
+          public._campy_bulk_invalid(v_index, 'duplicate_block_id', NULL, v_block_id)
+        );
+        v_index := v_index + 1;
+        CONTINUE;
+      END IF;
+      v_seen_blocks := v_seen_blocks || v_block_id;
+
+      SELECT b.site_id, s.name, b.starts_on, b.ends_on, b.note
+        INTO v_site_id, v_site_name, v_old_starts, v_old_ends, v_old_note
+      FROM public.site_availability_blocks AS b
+      INNER JOIN public.sites AS s ON s.id = b.site_id
+      WHERE b.id = v_block_id
+        AND s.campground_id = p_campground_id;
+
+      IF NOT FOUND THEN
+        IF EXISTS (
+          SELECT 1 FROM public.site_availability_blocks AS b WHERE b.id = v_block_id
+        ) THEN
+          v_invalid := v_invalid || jsonb_build_array(
+            public._campy_bulk_invalid(v_index, 'cross_campground', NULL, v_block_id)
+          );
+        ELSE
+          v_invalid := v_invalid || jsonb_build_array(
+            public._campy_bulk_invalid(v_index, 'block_not_found', NULL, v_block_id)
+          );
+        END IF;
+        v_index := v_index + 1;
+        CONTINUE;
+      END IF;
+    END IF;
+
+    IF v_op = 'create' THEN
+      BEGIN
+        v_site_id := (v_row->>'site_id')::uuid;
+      EXCEPTION
+        WHEN invalid_text_representation THEN
+          v_site_id := NULL;
+      END;
+      IF v_site_id IS NULL THEN
+        v_invalid := v_invalid || jsonb_build_array(
+          public._campy_bulk_invalid(v_index, 'invalid_site_id')
+        );
+        v_index := v_index + 1;
+        CONTINUE;
+      END IF;
+
+      SELECT s.name INTO v_site_name
+      FROM public.sites AS s
+      WHERE s.id = v_site_id
+        AND s.campground_id = p_campground_id;
+
+      IF NOT FOUND THEN
+        IF EXISTS (SELECT 1 FROM public.sites AS s WHERE s.id = v_site_id) THEN
+          v_invalid := v_invalid || jsonb_build_array(
+            public._campy_bulk_invalid(v_index, 'cross_campground', v_site_id)
+          );
+        ELSE
+          v_invalid := v_invalid || jsonb_build_array(
+            public._campy_bulk_invalid(v_index, 'site_not_found', v_site_id)
+          );
+        END IF;
+        v_index := v_index + 1;
+        CONTINUE;
+      END IF;
+    END IF;
+
+    IF v_op IN ('create', 'update') THEN
+      BEGIN
+        IF (v_row->>'starts_on') IS NULL
+           OR (v_row->>'starts_on') !~ '^\d{4}-\d{2}-\d{2}$' THEN
+          RAISE EXCEPTION 'bad start';
+        END IF;
+        v_starts := (v_row->>'starts_on')::date;
+      EXCEPTION
+        WHEN OTHERS THEN
+          v_invalid := v_invalid || jsonb_build_array(
+            public._campy_bulk_invalid(v_index, 'invalid_start', v_site_id, v_block_id)
+          );
+          v_index := v_index + 1;
+          CONTINUE;
+      END;
+
+      BEGIN
+        IF (v_row->>'ends_on') IS NULL
+           OR (v_row->>'ends_on') !~ '^\d{4}-\d{2}-\d{2}$' THEN
+          RAISE EXCEPTION 'bad end';
+        END IF;
+        v_ends := (v_row->>'ends_on')::date;
+      EXCEPTION
+        WHEN OTHERS THEN
+          v_invalid := v_invalid || jsonb_build_array(
+            public._campy_bulk_invalid(v_index, 'invalid_end', v_site_id, v_block_id)
+          );
+          v_index := v_index + 1;
+          CONTINUE;
+      END;
+
+      IF v_ends <= v_starts THEN
+        v_invalid := v_invalid || jsonb_build_array(
+          public._campy_bulk_invalid(v_index, 'range', v_site_id, v_block_id)
+        );
+        v_index := v_index + 1;
+        CONTINUE;
+      END IF;
+
+      IF (v_ends - v_starts) > 1096 THEN
+        v_invalid := v_invalid || jsonb_build_array(
+          public._campy_bulk_invalid(v_index, 'too_long', v_site_id, v_block_id)
+        );
+        v_index := v_index + 1;
+        CONTINUE;
+      END IF;
+
+      IF v_row ? 'note' THEN
+        IF jsonb_typeof(v_row->'note') = 'null' THEN
+          v_note := NULL;
+        ELSIF jsonb_typeof(v_row->'note') IS DISTINCT FROM 'string' THEN
+          v_invalid := v_invalid || jsonb_build_array(
+            public._campy_bulk_invalid(v_index, 'invalid_note', v_site_id, v_block_id)
+          );
+          v_index := v_index + 1;
+          CONTINUE;
+        ELSE
+          v_note := btrim(v_row->>'note');
+          IF v_note = '' THEN
+            v_note := NULL;
+          ELSIF char_length(v_note) > 500 OR v_note ~ '[[:cntrl:]]'::text THEN
+            v_invalid := v_invalid || jsonb_build_array(
+              public._campy_bulk_invalid(v_index, 'invalid_note', v_site_id, v_block_id)
+            );
+            v_index := v_index + 1;
+            CONTINUE;
+          END IF;
+        END IF;
+      ELSIF v_op = 'update' THEN
+        v_note := v_old_note;
+      END IF;
+    END IF;
+
+    -- Only fully validated update/delete rows hide their current range.
+    IF v_op IN ('update', 'delete') THEN
+      v_replaced_blocks := v_replaced_blocks || v_block_id;
+    END IF;
+
+    v_batch_ops := v_batch_ops || v_op;
+    v_batch_sites := v_batch_sites || v_site_id;
+    v_batch_blocks := v_batch_blocks || v_block_id;
+    v_batch_starts := v_batch_starts || v_starts;
+    v_batch_ends := v_batch_ends || v_ends;
+    v_batch_indices := v_batch_indices || v_index;
+
+    v_changes := v_changes || jsonb_build_array(
+      jsonb_strip_nulls(
+        jsonb_build_object(
+          'index', v_index,
+          'op', v_op,
+          'site_id', v_site_id,
+          'site_name', v_site_name,
+          'block_id', v_block_id,
+          'old_starts_on', v_old_starts,
+          'old_ends_on', v_old_ends,
+          'old_note', v_old_note,
+          'new_starts_on', CASE WHEN v_op = 'delete' THEN NULL ELSE v_starts END,
+          'new_ends_on', CASE WHEN v_op = 'delete' THEN NULL ELSE v_ends END,
+          'new_note', CASE WHEN v_op = 'delete' THEN NULL ELSE v_note END
+        )
+      )
+    );
+
+    v_index := v_index + 1;
+  END LOOP;
+
+  -- Overlap checks run after validation so only successful update/delete
+  -- rows are excluded from the existing-block scan.
+  FOR v_change IN
+    SELECT e.value FROM jsonb_array_elements(v_changes) AS e
+  LOOP
+    IF v_change->>'op' NOT IN ('create', 'update') THEN
+      CONTINUE;
+    END IF;
+    v_site_id := (v_change->>'site_id')::uuid;
+    v_site_name := v_change->>'site_name';
+    v_starts := (v_change->>'new_starts_on')::date;
+    v_ends := (v_change->>'new_ends_on')::date;
+    v_index := (v_change->>'index')::integer;
+
+    IF EXISTS (
+      SELECT 1
+      FROM public.site_availability_blocks AS b
+      WHERE b.site_id = v_site_id
+        AND NOT (b.id = ANY (v_replaced_blocks))
+        AND daterange(b.starts_on, b.ends_on, '[)')
+            && daterange(v_starts, v_ends, '[)')
+    ) THEN
+      v_conflicts := v_conflicts || jsonb_build_array(
+        jsonb_build_object(
+          'kind', 'block',
+          'index', v_index,
+          'site_id', v_site_id,
+          'site_name', v_site_name,
+          'starts_on', v_starts,
+          'ends_on', v_ends
+        )
+      );
+    END IF;
+
+    FOR rec IN
+      SELECT b.id, bs.name AS status_name, b.check_in, b.check_out
+      FROM public.bookings AS b
+      INNER JOIN public.booking_statuses AS bs ON bs.id = b.status_id
+      WHERE b.site_id = v_site_id
+        AND b.status_id IN (v_pending, v_confirmed, v_renewal)
+        AND daterange(b.check_in, b.check_out, '[)')
+            && daterange(v_starts, v_ends, '[)')
+        AND (
+          b.status_id IS DISTINCT FROM v_renewal
+          OR public.seasonal_renewal_hold_is_live(b.id)
+        )
+    LOOP
+      v_conflicts := v_conflicts || jsonb_build_array(
+        jsonb_build_object(
+          'kind', 'booking',
+          'index', v_index,
+          'site_id', v_site_id,
+          'site_name', v_site_name,
+          'starts_on', v_starts,
+          'ends_on', v_ends,
+          'booking_id', rec.id,
+          'status', rec.status_name,
+          'check_in', rec.check_in,
+          'check_out', rec.check_out
+        )
+      );
+    END LOOP;
+  END LOOP;
+
+  -- Intra-batch overlap among create/update ranges on the same site.
+  -- Report the original p_ops indexes, not positions in the filtered arrays.
+  IF v_batch_ops IS NOT NULL THEN
+    FOR v_i IN 1..coalesce(array_length(v_batch_ops, 1), 0)
+    LOOP
+      IF v_batch_ops[v_i] NOT IN ('create', 'update') THEN
+        CONTINUE;
+      END IF;
+      FOR v_j IN (v_i + 1)..coalesce(array_length(v_batch_ops, 1), 0)
+      LOOP
+        IF v_batch_ops[v_j] NOT IN ('create', 'update') THEN
+          CONTINUE;
+        END IF;
+        IF v_batch_sites[v_i] = v_batch_sites[v_j]
+           AND daterange(v_batch_starts[v_i], v_batch_ends[v_i], '[)')
+               && daterange(v_batch_starts[v_j], v_batch_ends[v_j], '[)') THEN
+          v_conflicts := v_conflicts || jsonb_build_array(
+            jsonb_build_object(
+              'kind', 'batch_overlap',
+              'index', v_batch_indices[v_j],
+              'other_index', v_batch_indices[v_i],
+              'site_id', v_batch_sites[v_i],
+              'starts_on', v_batch_starts[v_j],
+              'ends_on', v_batch_ends[v_j]
+            )
+          );
+        END IF;
+      END LOOP;
+    END LOOP;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'ok', jsonb_array_length(v_invalid) = 0 AND jsonb_array_length(v_conflicts) = 0,
+    'campground_id', p_campground_id,
+    'action_type', 'bulk_availability_blocks',
+    'changes', v_changes,
+    'invalid', v_invalid,
+    'conflicts', v_conflicts
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public._campy_preview_bulk_availability(uuid, jsonb) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public._campy_preview_bulk_availability(uuid, jsonb) FROM anon;
+REVOKE ALL ON FUNCTION public._campy_preview_bulk_availability(uuid, jsonb) FROM authenticated;
+
+COMMENT ON FUNCTION public.preview_bulk_site_availability_blocks(uuid, jsonb) IS
+  'Preview a single-campground bulk availability-block change (#90 slice 1, #193). '
+  'Requires can_manage_campground. Returns structured booking/block conflicts, '
+  'including live renewal holds. Writes nothing. Rejects cross-campground sites/blocks.';
 
 COMMIT;

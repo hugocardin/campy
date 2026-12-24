@@ -28,6 +28,41 @@ function revalidateSeasonal(campgroundId: string) {
   revalidateLocalizedPath(routes.campgroundDetail(campgroundId), "layout");
 }
 
+function revalidateRenewalViews(campgroundId: string) {
+  revalidateSeasonal(campgroundId);
+  revalidateLocalizedPath(routes.platformAdmin.campgroundBookings(campgroundId));
+  revalidateLocalizedPath(routes.profileBookings());
+}
+
+type RolloverSkipOutcome =
+  | "missing_rate"
+  | "conflict"
+  | "site_not_seasonal"
+  | "already_held";
+
+function countRolloverSkips(rows: unknown): Record<RolloverSkipOutcome, number> {
+  const skipped = {
+    missing_rate: 0,
+    conflict: 0,
+    site_not_seasonal: 0,
+    already_held: 0,
+  };
+  if (!Array.isArray(rows)) return skipped;
+  for (const row of rows) {
+    if (!row || typeof row !== "object" || !("outcome" in row)) continue;
+    const outcome = (row as { outcome?: unknown }).outcome;
+    if (
+      outcome === "missing_rate" ||
+      outcome === "conflict" ||
+      outcome === "site_not_seasonal" ||
+      outcome === "already_held"
+    ) {
+      skipped[outcome] += 1;
+    }
+  }
+  return skipped;
+}
+
 async function requireSeasonPark(campgroundId: string) {
   if (!isUuid(campgroundId)) {
     return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
@@ -75,12 +110,17 @@ export async function setSiteStayModeAction(input: {
   }
   try {
     const supabase = await createClient();
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("sites")
       .update({ stay_mode: stayMode })
       .eq("id", input.siteId)
-      .eq("campground_id", input.campgroundId);
+      .eq("campground_id", input.campgroundId)
+      .select("id")
+      .maybeSingle();
     if (error) return mapPostgrestError(error);
+    if (!data) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, { field: "siteId" });
+    }
     revalidateSeasonal(input.campgroundId);
     return resultSuccess();
   } catch (err) {
@@ -230,7 +270,13 @@ export async function saveSeasonSiteRateAction(input: {
 export async function rolloverSeasonalRenewalsAction(input: {
   campgroundId: string;
   seasonId: string;
-}): Promise<ActionResult<{ held: number }>> {
+}): Promise<
+  ActionResult<{
+    held: number;
+    sources: number;
+    skipped: Record<RolloverSkipOutcome, number>;
+  }>
+> {
   const auth = await requireSeasonPark(input.campgroundId);
   if (!auth.success) return auth;
   if (!isUuid(input.seasonId)) {
@@ -245,11 +291,14 @@ export async function rolloverSeasonalRenewalsAction(input: {
       p_target_season_id: input.seasonId,
     });
     if (error) return mapPostgrestError(error);
-    const held = Array.isArray(data)
-      ? data.filter((row) => row.outcome === "held").length
-      : 0;
-    revalidateSeasonal(input.campgroundId);
-    return resultSuccess({ held });
+    const rows = Array.isArray(data) ? data : [];
+    const held = rows.filter((row) => row.outcome === "held").length;
+    revalidateRenewalViews(input.campgroundId);
+    return resultSuccess({
+      held,
+      sources: rows.length,
+      skipped: countRolloverSkips(rows),
+    });
   } catch (err) {
     return handleUnexpectedError(err);
   }
@@ -272,7 +321,7 @@ export async function confirmSeasonalRenewalAction(input: {
       p_booking_id: input.bookingId,
     });
     if (error) return mapPostgrestError(error);
-    revalidateSeasonal(input.campgroundId);
+    revalidateRenewalViews(input.campgroundId);
     return resultSuccess();
   } catch (err) {
     return handleUnexpectedError(err);
@@ -296,7 +345,7 @@ export async function releaseSeasonalRenewalAction(input: {
       p_booking_id: input.bookingId,
     });
     if (error) return mapPostgrestError(error);
-    revalidateSeasonal(input.campgroundId);
+    revalidateRenewalViews(input.campgroundId);
     return resultSuccess();
   } catch (err) {
     return handleUnexpectedError(err);

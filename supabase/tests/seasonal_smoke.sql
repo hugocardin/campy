@@ -39,7 +39,11 @@ DECLARE
   v_status text;
   v_count integer;
   v_free boolean;
+  v_preview jsonb;
+  v_revenue numeric;
+  v_short uuid := 'a1930001-0000-4000-8000-000000000033';
   err_state text;
+  err_detail text;
 BEGIN
   SELECT id INTO v_owner_role FROM public.user_roles WHERE code = 'owner';
   SELECT id INTO v_user_role FROM public.user_roles WHERE code = 'user';
@@ -248,6 +252,56 @@ BEGIN
       END IF;
   END;
 
+  -- Bulk availability preview must report the live renewal hold, matching apply.
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  SELECT public.preview_bulk_site_availability_blocks(
+    v_park,
+    jsonb_build_array(
+      jsonb_build_object(
+        'op', 'create',
+        'site_id', v_site_both,
+        'starts_on', '2027-06-01',
+        'ends_on', '2027-06-03'
+      )
+    )
+  ) INTO v_preview;
+  IF coalesce((v_preview->>'ok')::boolean, true) IS NOT FALSE
+     OR NOT EXISTS (
+       SELECT 1
+       FROM jsonb_array_elements(v_preview->'conflicts') AS c
+       WHERE c->>'kind' = 'booking'
+         AND c->>'status' = 'renewal_hold'
+         AND (c->>'booking_id')::uuid = v_hold
+     ) THEN
+    RAISE EXCEPTION 'bulk preview must conflict with the live renewal hold, got %', v_preview;
+  END IF;
+
+  -- Switching the site back to nightly must not block releasing the hold.
+  UPDATE public.sites SET stay_mode = 'nightly' WHERE id = v_site_both;
+  PERFORM public.release_seasonal_renewal(v_hold);
+  UPDATE public.sites SET stay_mode = 'both' WHERE id = v_site_both;
+
+  EXECUTE 'RESET ROLE';
+  SELECT bs.name INTO v_status
+  FROM public.bookings AS b
+  JOIN public.booking_statuses AS bs ON bs.id = b.status_id
+  WHERE b.id = v_hold;
+  IF v_status IS DISTINCT FROM 'cancelled' THEN
+    RAISE EXCEPTION 'release after nightly switch want cancelled, got %', v_status;
+  END IF;
+
+  -- Re-hold so the later guest-confirm and owner-release checks still apply.
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  SELECT r.renewal_booking_id, r.outcome
+    INTO v_hold, v_outcome
+  FROM public.rollover_seasonal_renewals(v_park, v_target) AS r
+  WHERE r.site_id = v_site_both;
+  IF v_outcome IS DISTINCT FROM 'held' OR v_hold IS NULL THEN
+    RAISE EXCEPTION 're-rollover after nightly switch want held, got %', v_outcome;
+  END IF;
+
   -- Checkout on the day after the inclusive end is outside the season window.
   SELECT search_private.site_stay_is_free(v_site_both, '2027-10-01', '2027-10-03')
     INTO v_free;
@@ -256,6 +310,8 @@ BEGIN
   END IF;
 
   -- Guest cannot confirm; owner can release, which frees the site.
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
   BEGIN
     PERFORM public.confirm_seasonal_renewal(v_hold);
     RAISE EXCEPTION 'guest must not confirm a renewal hold';
@@ -288,6 +344,45 @@ BEGIN
     RAISE EXCEPTION 'released hold must free nightly dates';
   END IF;
 
+  -- A different guest on the same site is a conflict, not already_held.
+  EXECUTE 'RESET ROLE';
+  INSERT INTO auth.users (id, email)
+  VALUES ('a1930001-0000-4000-8000-000000000004', 'seasonal-smoke-guest2@example.com')
+  ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.profiles (id, role_id, full_name, email)
+  VALUES (
+    'a1930001-0000-4000-8000-000000000004',
+    v_user_role,
+    'Seasonal Smoke Guest Two',
+    'seasonal-smoke-guest2@example.com'
+  )
+  ON CONFLICT (id) DO UPDATE
+    SET role_id = EXCLUDED.role_id, deleted_at = NULL;
+  INSERT INTO public.bookings (
+    user_id, site_id, check_in, check_out, total_price, status_id,
+    stay_type, season_id, guest_count
+  ) VALUES (
+    'a1930001-0000-4000-8000-000000000004',
+    v_site_both, '2027-05-01', '2027-10-01', 2600,
+    v_confirmed, 'seasonal', v_target, 1
+  );
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  SELECT r.outcome INTO v_outcome
+  FROM public.rollover_seasonal_renewals(v_park, v_target) AS r
+  WHERE r.site_id = v_site_both;
+  IF v_outcome IS DISTINCT FROM 'conflict' THEN
+    RAISE EXCEPTION 'other guest on the site want conflict, got %', v_outcome;
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  UPDATE public.bookings
+  SET status_id = v_cancelled
+  WHERE site_id = v_site_both
+    AND user_id = 'a1930001-0000-4000-8000-000000000004'
+    AND season_id = v_target;
+
   -- Roll over again, then confirm.
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', owner_jwt, true);
@@ -297,6 +392,12 @@ BEGIN
   WHERE r.site_id = v_site_both;
   IF v_outcome IS DISTINCT FROM 'held' THEN
     RAISE EXCEPTION 'second rollover want held, got %', v_outcome;
+  END IF;
+  SELECT r.outcome INTO v_outcome
+  FROM public.rollover_seasonal_renewals(v_park, v_target) AS r
+  WHERE r.site_id = v_site_both;
+  IF v_outcome IS DISTINCT FROM 'already_held' THEN
+    RAISE EXCEPTION 'same guest rollover want already_held, got %', v_outcome;
   END IF;
   PERFORM public.confirm_seasonal_renewal(v_hold);
 
@@ -315,6 +416,20 @@ BEGIN
   PERFORM public.create_booking(v_site_nightly, '2027-07-01', '2027-07-04', NULL, 2);
 
   EXECUTE 'RESET ROLE';
+  BEGIN
+    UPDATE public.bookings
+    SET status_id = v_renewal
+    WHERE site_id = v_site_nightly
+      AND stay_type = 'nightly'
+      AND check_in = '2027-07-01';
+    RAISE EXCEPTION 'nightly booking must not enter renewal_hold';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE;
+      IF err_state IS DISTINCT FROM '22023' THEN
+        RAISE EXCEPTION 'nightly renewal_hold want 22023, got %', err_state;
+      END IF;
+  END;
   UPDATE public.sites SET stay_mode = 'both' WHERE id = v_site_nightly;
   BEGIN
     INSERT INTO public.bookings (
@@ -330,7 +445,39 @@ BEGIN
       NULL;
   END;
 
+  -- A season of 90 nights or fewer must prorate the season total, not nightly rates.
+  EXECUTE 'RESET ROLE';
+  -- Weekend pricing makes a nightly proration differ from a linear season share.
+  UPDATE public.sites
+  SET pricing_rules = '{"weekend":{"amount":200}}'::jsonb
+  WHERE id = v_site_seasonal;
+  INSERT INTO public.campground_seasons (
+    id, campground_id, name, start_date, end_date, renewal_deadline, active
+  ) VALUES (
+    v_short, v_park, 'Shoulder 2028', '2028-06-01', '2028-07-30', NULL, true
+  );
+  INSERT INTO public.campground_season_site_type_rates (season_id, site_type_id, amount)
+  VALUES (v_short, v_site_type, 1200);
+  INSERT INTO public.bookings (
+    user_id, site_id, check_in, check_out, total_price, status_id,
+    stay_type, season_id, guest_count
+  ) VALUES (
+    v_guest, v_site_seasonal, '2028-06-01', '2028-07-31', 1200,
+    v_confirmed, 'seasonal', v_short, 1
+  );
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  SELECT o.revenue_confirmed INTO v_revenue
+  FROM public.campground_occupancy_by_site(v_park, '2028-06-01', '2028-06-11') AS o
+  WHERE o.site_id = v_site_seasonal;
+  IF v_revenue IS DISTINCT FROM 200 THEN
+    RAISE EXCEPTION 'seasonal partial revenue want 200, got %', v_revenue;
+  END IF;
+
   -- Deadline release: move the deadline to the park-local today and sweep.
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
   UPDATE public.campground_seasons
   SET renewal_deadline = public.campground_local_date(v_park)
   WHERE id = v_target;
@@ -345,6 +492,30 @@ BEGIN
   )
   RETURNING id INTO v_hold;
 
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  SELECT count(*) INTO v_count
+  FROM public.list_seasonal_roster(v_target) AS r
+  WHERE r.booking_id = v_hold;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'roster must hide a renewal hold once the deadline has arrived';
+  END IF;
+  BEGIN
+    PERFORM public.rollover_seasonal_renewals(v_park, v_target);
+    RAISE EXCEPTION 'rollover must refuse a passed renewal deadline';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS
+        err_state = RETURNED_SQLSTATE,
+        err_detail = PG_EXCEPTION_DETAIL;
+      IF err_state IS DISTINCT FROM '22023'
+         OR err_detail IS DISTINCT FROM 'renewal_deadline_passed' THEN
+        RAISE EXCEPTION 'deadline rollover want 22023 renewal_deadline_passed, got % %',
+          err_state, err_detail;
+      END IF;
+  END;
+
+  EXECUTE 'RESET ROLE';
   SELECT public.release_expired_seasonal_renewal_holds(50) INTO v_count;
   IF v_count < 1 THEN
     RAISE EXCEPTION 'deadline sweep released % holds', v_count;
@@ -355,6 +526,15 @@ BEGIN
   WHERE b.id = v_hold;
   IF v_status IS DISTINCT FROM 'cancelled' THEN
     RAISE EXCEPTION 'deadline sweep want cancelled, got %', v_status;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_indexes
+    WHERE schemaname = 'public'
+      AND indexname = 'bookings_season_id_idx'
+  ) THEN
+    RAISE EXCEPTION 'bookings.season_id must be indexed';
   END IF;
 
   RAISE NOTICE 'seasonal smoke ok';

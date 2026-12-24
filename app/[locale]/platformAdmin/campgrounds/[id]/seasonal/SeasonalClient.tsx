@@ -248,7 +248,7 @@ export default function SeasonalClient({ campgroundId, currency, data }: Props) 
               );
               return (
                 <form
-                  key={siteTypeId}
+                  key={`${selected.id}-${siteTypeId}-${existing?.amount ?? ""}`}
                   className="flex flex-wrap items-end gap-3"
                   onSubmit={(event) => {
                     event.preventDefault();
@@ -294,7 +294,7 @@ export default function SeasonalClient({ campgroundId, currency, data }: Props) 
                 );
                 return (
                   <form
-                    key={site.id}
+                    key={`${selected.id}-${site.id}-${existing?.amount ?? ""}`}
                     className="flex flex-wrap items-end gap-3"
                     onSubmit={(event) => {
                       event.preventDefault();
@@ -358,7 +358,32 @@ export default function SeasonalClient({ campgroundId, currency, data }: Props) 
                     fail(result);
                     return;
                   }
-                  setNotice(t("rolloverDone", { count: result.data?.held ?? 0 }));
+                  const held = result.data?.held ?? 0;
+                  const sources = result.data?.sources ?? 0;
+                  const skipped = result.data?.skipped;
+                  const reasons = skipped
+                    ? (
+                        [
+                          ["missing_rate", skipped.missing_rate],
+                          ["conflict", skipped.conflict],
+                          ["site_not_seasonal", skipped.site_not_seasonal],
+                          ["already_held", skipped.already_held],
+                        ] as const
+                      )
+                        .filter(([, count]) => count > 0)
+                        .map(([reason, count]) =>
+                          t(`rolloverSkip.${reason}`, { count }),
+                        )
+                    : [];
+                  if (sources === 0) {
+                    setNotice(t("rolloverNoGuests"));
+                  } else if (reasons.length === 0) {
+                    setNotice(t("rolloverDone", { count: held }));
+                  } else {
+                    setNotice(
+                      `${t("rolloverDone", { count: held })}. ${t("rolloverSkipped", { reasons: reasons.join(" ") })}`,
+                    );
+                  }
                   router.refresh();
                 })
               }

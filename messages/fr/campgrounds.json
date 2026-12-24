@@ -717,6 +717,14 @@
     "rosterHint": "Le report reprend les clients confirmés de la saison précédente la plus récente, sur le même emplacement, sous forme de retenues de renouvellement. Confirmez ou libérez chaque retenue ici. À la date limite, les retenues encore ouvertes sont libérées.",
     "rollover": "Reporter les clients qui reviennent",
     "rolloverDone": "{count, plural, one {# retenue de renouvellement créée} many {# retenues de renouvellement créées} other {# retenues de renouvellement créées}}",
+    "rolloverNoGuests": "Aucun client confirmé n’a été trouvé dans la saison précédente la plus récente.",
+    "rolloverSkipped": "Ignorés : {reasons}",
+    "rolloverSkip": {
+      "missing_rate": "{count, plural, one {# emplacement n’a pas de tarif de saison.} many {# emplacements n’ont pas de tarif de saison.} other {# emplacements n’ont pas de tarif de saison.}}",
+      "conflict": "{count, plural, one {# emplacement est bloqué par un autre séjour.} many {# emplacements sont bloqués par un autre séjour.} other {# emplacements sont bloqués par un autre séjour.}}",
+      "site_not_seasonal": "{count, plural, one {# emplacement n’est plus saisonnier.} many {# emplacements ne sont plus saisonniers.} other {# emplacements ne sont plus saisonniers.}}",
+      "already_held": "{count, plural, one {# client a déjà une retenue ou une confirmation.} many {# clients ont déjà une retenue ou une confirmation.} other {# clients ont déjà une retenue ou une confirmation.}}"
+    },
     "rosterEmpty": "Aucun séjour saisonnier ni retenue de renouvellement pour cette saison.",
     "guestUnknown": "Nom du client non indiqué",
     "confirmRenewal": "Confirmer le renouvellement",

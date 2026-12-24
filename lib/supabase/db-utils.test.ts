@@ -260,6 +260,18 @@ describe("mapPostgrestError", () => {
     assertSafeFailure(result, DbErrorCode.DB_SEASON_OVERLAP);
   });
 
+  it("maps 22023 renewal_deadline_passed to DB_SEASON_RENEWAL_DEADLINE_PASSED", () => {
+    const result = mapPostgrestError(
+      new PostgrestError({
+        message: "renewal deadline has passed",
+        details: "renewal_deadline_passed",
+        hint: "",
+        code: "22023",
+      }),
+    );
+    assertSafeFailure(result, DbErrorCode.DB_SEASON_RENEWAL_DEADLINE_PASSED);
+  });
+
   it("maps other exclusion_violation 23P01 to DB_UNHANDLED_DATABASE_ERROR", () => {
     const result = mapPostgrestError(
       new PostgrestError({

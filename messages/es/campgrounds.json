@@ -717,6 +717,14 @@
     "rosterHint": "El traspaso copia a los huéspedes confirmados de la temporada anterior más reciente, en el mismo sitio, como retenciones de renovación. Confirma o libera cada retención aquí. En la fecha límite, las retenciones abiertas se liberan.",
     "rollover": "Traspasar huéspedes que regresan",
     "rolloverDone": "{count, plural, one {# retención de renovación creada} many {# retenciones de renovación creadas} other {# retenciones de renovación creadas}}",
+    "rolloverNoGuests": "No se encontraron huéspedes confirmados en la temporada anterior más reciente.",
+    "rolloverSkipped": "Omitidos: {reasons}",
+    "rolloverSkip": {
+      "missing_rate": "{count, plural, one {A # sitio le falta la tarifa de temporada.} many {A # sitios les falta la tarifa de temporada.} other {A # sitios les falta la tarifa de temporada.}}",
+      "conflict": "{count, plural, one {# sitio está bloqueado por otra estancia.} many {# sitios están bloqueados por otra estancia.} other {# sitios están bloqueados por otra estancia.}}",
+      "site_not_seasonal": "{count, plural, one {# sitio ya no es de temporada.} many {# sitios ya no son de temporada.} other {# sitios ya no son de temporada.}}",
+      "already_held": "{count, plural, one {# huésped ya tiene una retención o una confirmación.} many {# huéspedes ya tienen una retención o una confirmación.} other {# huéspedes ya tienen una retención o una confirmación.}}"
+    },
     "rosterEmpty": "No hay estancias de temporada ni retenciones de renovación para esta temporada.",
     "guestUnknown": "Nombre del huésped no indicado",
     "confirmRenewal": "Confirmar renovación",

@@ -25,6 +25,7 @@
   "DB_DATES_UNAVAILABLE": "Those dates are no longer available. Please choose different dates.",
   "DB_AVAILABILITY_BLOCK_OVERLAP": "That block overlaps an existing blocked range on this site. Adjust the dates and try again.",
   "DB_SEASON_OVERLAP": "That season overlaps another active season on this campground. Change the dates or mark one season inactive.",
+  "DB_SEASON_RENEWAL_DEADLINE_PASSED": "The renewal deadline for this season has passed. Unconfirmed renewal holds are released on that date.",
   "DB_AVAILABILITY_BLOCK_HAS_BOOKINGS": "Those nights already have a pending or confirmed booking. Cancel or adjust those bookings before blocking the dates.",
   "DB_ACCOUNT_DELETED": "This account has been deleted.",
   "DB_TOO_MANY_PENDING_HOLDS": "You already have the maximum number of open booking holds. Finish or cancel one before starting another.",

@@ -717,6 +717,14 @@
     "rosterHint": "Rollover copies confirmed guests from the most recent earlier season onto the same site as renewal holds. Confirm or release each hold here. On the renewal deadline, open holds are released.",
     "rollover": "Roll over returning guests",
     "rolloverDone": "{count, plural, one {# renewal hold created} other {# renewal holds created}}",
+    "rolloverNoGuests": "No confirmed guests were found in the most recent earlier season.",
+    "rolloverSkipped": "Skipped: {reasons}",
+    "rolloverSkip": {
+      "missing_rate": "{count, plural, one {# site is missing a season rate.} other {# sites are missing a season rate.}}",
+      "conflict": "{count, plural, one {# site is blocked by another stay.} other {# sites are blocked by another stay.}}",
+      "site_not_seasonal": "{count, plural, one {# site is no longer seasonal.} other {# sites are no longer seasonal.}}",
+      "already_held": "{count, plural, one {# guest already has a hold or confirmation.} other {# guests already have a hold or confirmation.}}"
+    },
     "rosterEmpty": "No seasonal stays or renewal holds for this season.",
     "guestUnknown": "Guest name not set",
     "confirmRenewal": "Confirm renewal",
