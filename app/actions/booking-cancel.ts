@@ -101,6 +101,12 @@ export async function cancelMyConfirmedBookingAction(input: {
         : null,
       input.siteId && isUuid(input.siteId) ? input.siteId : null,
     );
+    after(async () => {
+      const { notifyGuestCancelledBookingEvent } = await import(
+        "@/lib/notifications/events"
+      );
+      await notifyGuestCancelledBookingEvent(row.bookingId);
+    });
     return resultSuccess(row);
   } catch (err) {
     return handleUnexpectedError(err);

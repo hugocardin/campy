@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import HeaderAccountMenu from "@/components/layout/HeaderAccountMenu";
+import NotificationBell from "@/components/notifications/NotificationBell";
 import HeaderBrand from "@/components/layout/HeaderBrand";
 import SignInLink, { SignInLinkFallback } from "@/components/layout/SignInLink";
 import { headerDisplayName } from "@/lib/header-display-name";
@@ -149,15 +150,18 @@ export default function Header() {
           {user && accountLoading ? (
             <Skeleton className="h-8 w-8 rounded-full sm:w-24" />
           ) : user ? (
-            <HeaderAccountMenu
-              email={user.email}
-              fullName={fullName}
-              displayName={displayName}
-              roleName={roleName}
-              roleLoading={accountLoading}
-              isSigningOut={isSigningOut}
-              onSignOut={handleSignOut}
-            />
+            <>
+              <NotificationBell />
+              <HeaderAccountMenu
+                email={user.email}
+                fullName={fullName}
+                displayName={displayName}
+                roleName={roleName}
+                roleLoading={accountLoading}
+                isSigningOut={isSigningOut}
+                onSignOut={handleSignOut}
+              />
+            </>
           ) : (
             <Suspense fallback={<SignInLinkFallback />}>
               <SignInLink />

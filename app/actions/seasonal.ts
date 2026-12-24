@@ -322,6 +322,13 @@ export async function confirmSeasonalRenewalAction(input: {
     });
     if (error) return mapPostgrestError(error);
     revalidateRenewalViews(input.campgroundId);
+    const { after } = await import("next/server");
+    after(async () => {
+      const { notifyConfirmedBooking } = await import(
+        "@/lib/bookings/notify-confirmed-booking"
+      );
+      await notifyConfirmedBooking({ bookingId: input.bookingId });
+    });
     return resultSuccess();
   } catch (err) {
     return handleUnexpectedError(err);

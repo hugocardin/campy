@@ -22,6 +22,7 @@ import { routes } from "@/lib/routes";
 import { requireParkOps } from "@/lib/supabase/require-park-ops";
 import { handleUnexpectedError } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
+import { after } from "next/server";
 
 function revalidateMovePages(campgroundId: string) {
   revalidateLocalizedPath(routes.platformAdmin.campgroundBookings(campgroundId));
@@ -96,6 +97,12 @@ export async function moveBookingSiteAction(input: {
     }
 
     revalidateMovePages(input.campgroundId);
+    after(async () => {
+      const { notifyBookingMovedSiteEvent } = await import(
+        "@/lib/notifications/events"
+      );
+      await notifyBookingMovedSiteEvent({ bookingId: input.bookingId });
+    });
     return resultSuccess({ siteId, totalPrice });
   } catch (err) {
     return handleUnexpectedError(err);

@@ -18,6 +18,7 @@ import {
 
 type BookingRow = {
   id: string;
+  user_id: string | null;
   check_in: string;
   check_out: string;
   nights: number;
@@ -137,6 +138,7 @@ function addUtcDays(isoDate: string, days: number): string {
 
 const BOOKING_SELECT = `
   id,
+  user_id,
   check_in,
   check_out,
   nights,
@@ -222,8 +224,25 @@ Deno.serve(async (req) => {
     return json(409, { ok: false, error: "missing_reason" });
   }
 
-  // Park cancel always emails the guest (#233). Confirmation-email opt-out
-  // does not apply: that setting only covers booking confirmation mail.
+  // Park cancel is a critical event (#235): always email unless a platform
+  // admin disabled the event. Confirmation-email opt-out does not apply.
+  if (typeof row.user_id === "string") {
+    const { data: allowed, error: prefError } = await admin.rpc(
+      "notification_channel_enabled",
+      {
+        p_user_id: row.user_id,
+        p_event_key: "park_cancelled_booking",
+        p_channel: "email",
+      },
+    );
+    if (!prefError && allowed !== true) {
+      return json(200, {
+        ok: true,
+        skipped: "event_disabled",
+        booking_id: bookingId,
+      });
+    }
+  }
   if (row.profiles?.deleted_at) {
     return json(200, {
       ok: true,

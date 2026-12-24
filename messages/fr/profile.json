@@ -172,5 +172,9 @@
   "MessagesPage": {
     "navLink": "Messagerie",
     "unread": "{count, plural, one {# conversation non lue} many {# conversations non lues} other {# conversations non lues}}"
+  },
+
+  "NotificationsPage": {
+    "navLink": "Notifications"
   }
 }

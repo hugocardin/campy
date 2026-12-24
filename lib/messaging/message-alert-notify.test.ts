@@ -139,7 +139,7 @@ describe("selectMessageAlertRecipients", () => {
     assert.equal(recipients[0]?.locale, "fr");
   });
 
-  it("skips opted-out, deleted, sender, and unsendable rows", () => {
+  it("keeps legacy opt-outs for the channel check and skips deleted, sender, and unsendable rows", () => {
     const recipients = selectMessageAlertRecipients({
       senderUserId: guest.id,
       senderIsGuest: true,
@@ -151,7 +151,11 @@ describe("selectMessageAlertRecipients", () => {
         source({ id: guest.id, email: "guest-1@example.test" }),
       ],
     });
-    assert.deepEqual(recipients, []);
+    assert.deepEqual(
+      recipients.map((row) => row.id),
+      ["owner-1"],
+    );
+    assert.equal(recipients[0]?.emailOnNewMessage, false);
   });
 });
 

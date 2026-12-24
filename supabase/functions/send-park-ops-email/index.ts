@@ -358,6 +358,24 @@ async function handleBookingConfirmed(
     return json(502, { ok: false, error: "load_failed", retryable: true });
   }
 
+  const allowedRecipients: ParkOpsRecipient[] = [];
+  for (const recipient of recipients) {
+    const { data: allowed, error: prefError } = await admin.rpc(
+      "notification_channel_enabled",
+      {
+        p_user_id: recipient.id,
+        p_event_key: "new_booking",
+        p_channel: "email",
+      },
+    );
+    if (prefError) {
+      allowedRecipients.push(recipient);
+      continue;
+    }
+    if (allowed === true) allowedRecipients.push(recipient);
+  }
+  recipients = allowedRecipients;
+
   if (recipients.length === 0) {
     const sentAt = new Date().toISOString();
     await admin

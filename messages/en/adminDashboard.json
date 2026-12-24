@@ -6,6 +6,7 @@
   "flaggedReviewsDescription": "Review open guest and owner flags, then hide, unhide, or dismiss",
   "usersDescription": "View accounts and assign user, owner, admin, or platform admin roles",
   "ownerPlansDescription": "Set plan fees, commission, and deposit refund rules",
+  "notificationEventsDescription": "Turn notification events on or off and set defaults",
 
   "parkMediaSweep": {
     "title": "Park media cleanup",

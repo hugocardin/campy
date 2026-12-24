@@ -172,5 +172,9 @@
   "MessagesPage": {
     "navLink": "Mensajes",
     "unread": "{count, plural, one {# conversación no leída} many {# conversaciones no leídas} other {# conversaciones no leídas}}"
+  },
+
+  "NotificationsPage": {
+    "navLink": "Notificaciones"
   }
 }

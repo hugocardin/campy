@@ -1,0 +1,68 @@
+{
+  "bell": "Notificaciones",
+  "bellUnread": "{count, plural, one {# notificación no leída} many {# notificaciones no leídas} other {# notificaciones no leídas}}",
+  "title": "Notificaciones",
+  "empty": "Aún no hay notificaciones.",
+  "markAllRead": "Marcar todo como leído",
+  "viewAll": "Ver todas las notificaciones",
+  "settingsGridTitle": "Alertas en la aplicación y por correo",
+  "settingsIntro": "Elija alertas en la aplicación, correos o ambos para cada evento. Todo está activado hasta que lo desactive.",
+  "eventColumn": "Evento",
+  "inAppColumn": "En la aplicación",
+  "emailColumn": "Correo",
+  "criticalLockedNote": "Este es un cambio importante de la reserva, así que Campy siempre envía la notificación en la aplicación y el correo.",
+  "eventDisabledNote": "Un administrador de la plataforma desactivó este evento. No se enviarán alertas nuevas.",
+  "settingsSaveError": "No se pudo guardar esa preferencia de notificación. Inténtelo de nuevo en un momento.",
+  "events": {
+    "parkCancelledBooking": {
+      "label": "El camping canceló mi reserva"
+    },
+    "bookingMovedSite": {
+      "label": "Mi reserva se movió a otro sitio"
+    },
+    "newMessage": {
+      "label": "Mensaje nuevo en una conversación"
+    },
+    "newBooking": {
+      "label": "Nueva reserva"
+    },
+    "guestCancelledBooking": {
+      "label": "Un huésped canceló una reserva"
+    }
+  },
+  "NotificationsPage": {
+    "pageHeader": {
+      "title": "Notificaciones",
+      "description": "Alertas de reservas y mensajes de su cuenta"
+    },
+    "meta": {
+      "title": "Notificaciones | Campy",
+      "description": "Vea sus notificaciones de Campy."
+    },
+    "navLink": "Notificaciones"
+  },
+  "AdminNotificationEventsPage": {
+    "pageHeader": {
+      "title": "Eventos de notificación",
+      "description": "Active o desactive eventos, márquelos como críticos y defina los valores predeterminados para cuentas nuevas"
+    },
+    "meta": {
+      "title": "Eventos de notificación | Admin | Campy",
+      "description": "Administre la configuración de eventos de notificación de Campy."
+    },
+    "critical": "Crítico",
+    "enabled": "Activado",
+    "defaultInApp": "En la aplicación por defecto",
+    "defaultEmail": "Correo por defecto",
+    "save": "Guardar",
+    "saved": "Guardado.",
+    "saveError": "No se pudo guardar esa configuración del evento.",
+    "loadError": "No se pudo cargar la configuración de eventos de notificación.",
+    "auditTitle": "Cambios recientes",
+    "auditEmpty": "Aún no hay cambios.",
+    "auditLine": "El {when}, {event}: {changes}",
+    "auditOn": "activado",
+    "auditOff": "desactivado",
+    "auditChange": "{field}: {from} → {to}"
+  }
+}

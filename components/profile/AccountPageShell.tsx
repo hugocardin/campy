@@ -12,7 +12,7 @@ type AccountPageShellProps = {
   title: string;
   description?: string;
   backTo?: string;
-  current: "profile" | "bookings" | "bookmarks";
+  current: "profile" | "bookings" | "bookmarks" | "notifications";
   children: ReactNode;
 };
 
@@ -46,6 +46,11 @@ export default async function AccountPageShell({
       id: "messages" as const,
       href: routes.profileMessages(),
       label: t("MessagesPage.navLink"),
+    },
+    {
+      id: "notifications" as const,
+      href: routes.profileNotifications(),
+      label: t("NotificationsPage.navLink"),
     },
   ];
 

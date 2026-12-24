@@ -1,10 +1,10 @@
 import { requestBookingConfirmationEmail } from "@/lib/bookings/request-confirmation-email";
 import { requestOwnerBookingNotification } from "@/lib/bookings/request-park-ops-email";
-
 export type NotifyConfirmedBookingDeps = {
   stampLocale?: () => Promise<void>;
   requestGuest?: typeof requestBookingConfirmationEmail;
   requestOwner?: typeof requestOwnerBookingNotification;
+  notifyInApp?: (bookingId: string) => Promise<void>;
 };
 
 /**
@@ -21,6 +21,16 @@ export async function notifyConfirmedBooking(input: {
     input.deps?.requestGuest ?? requestBookingConfirmationEmail;
   const requestOwner =
     input.deps?.requestOwner ?? requestOwnerBookingNotification;
+  const notifyInApp =
+    input.deps?.notifyInApp ??
+    (input.deps?.requestOwner || input.deps?.requestGuest
+      ? async () => {}
+      : async (bookingId: string) => {
+          const { notifyNewBookingEvent } = await import(
+            "@/lib/notifications/events"
+          );
+          await notifyNewBookingEvent(bookingId);
+        });
 
   if (stampLocale) {
     try {
@@ -33,12 +43,13 @@ export async function notifyConfirmedBooking(input: {
     }
   }
 
-  const [guestResult, ownerResult] = await Promise.allSettled([
+  const [guestResult, ownerResult, inAppResult] = await Promise.allSettled([
     requestGuest({
       bookingId: input.bookingId,
       locale: input.locale,
     }),
     requestOwner({ bookingId: input.bookingId }),
+    notifyInApp(input.bookingId),
   ]);
 
   if (guestResult.status === "rejected") {
@@ -51,6 +62,12 @@ export async function notifyConfirmedBooking(input: {
     console.error("[bookings] owner booking notification threw", {
       bookingId: input.bookingId,
       err: ownerResult.reason,
+    });
+  }
+  if (inAppResult.status === "rejected") {
+    console.error("[bookings] owner in-app notification threw", {
+      bookingId: input.bookingId,
+      err: inAppResult.reason,
     });
   }
 }

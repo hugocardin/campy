@@ -28,8 +28,12 @@ describe("issue 191 slice 2 surfaces", () => {
       "utf8",
     );
     const actions = readFileSync(join(root, "app/actions/messages.ts"), "utf8");
-    assert.match(form, /email_on_new_message/);
-    assert.match(form, /emailOnNewMessageLabel/);
+    assert.match(form, /email_booking_updates/);
+    const grid = readFileSync(
+      join(root, "components/notifications/NotificationSettingsGrid.tsx"),
+      "utf8",
+    );
+    assert.match(grid, /new_message|eventKey/);
     assert.match(actions, /notifyNewMessage/);
     assert.match(actions, /after\(async \(\) => \{/);
     assert.match(actions, /Mail errors never fail the stored message/);
