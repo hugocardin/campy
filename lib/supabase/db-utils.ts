@@ -146,6 +146,9 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
         if (error.message.includes("site_availability_blocks_no_overlap")) {
           return DbErrorCode.DB_AVAILABILITY_BLOCK_OVERLAP;
         }
+        if (error.message.includes("campground_seasons_active_no_overlap")) {
+          return DbErrorCode.DB_SEASON_OVERLAP;
+        }
       }
       return DbErrorCode.DB_UNHANDLED_DATABASE_ERROR;
 
@@ -181,6 +184,14 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
         return DbErrorCode.DB_REVIEW_HIDE_RATE_LIMITED;
       }
       return DbErrorCode.DB_REVIEW_FLAG_RATE_LIMITED;
+
+    case "22023": // invalid_parameter_value — named seasonal details only
+      if (typeof error.details === "string") {
+        if (error.details.trim() === "renewal_deadline_passed") {
+          return DbErrorCode.DB_SEASON_RENEWAL_DEADLINE_PASSED;
+        }
+      }
+      return DbErrorCode.DB_UNHANDLED_DATABASE_ERROR;
 
     case "42501": // insufficient_privilege
       if (typeof error.details === "string") {

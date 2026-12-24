@@ -3,6 +3,8 @@
  * Resolve status by name — do not hardcode `status_id` integers.
  *
  * MVP set (Phase D/F): pending → confirmed; cancelled / refunded.
+ * renewal_hold is a seasonal returning-guest hold (#193). It does not use
+ * the 30-minute pending hold timer.
  * Extra states (payment_failed, expired, completed, no_show, …) deferred.
  */
 
@@ -11,6 +13,7 @@ export const BOOKING_STATUS_NAMES = [
   "confirmed",
   "cancelled",
   "refunded",
+  "renewal_hold",
 ] as const;
 
 export type BookingStatusName = (typeof BOOKING_STATUS_NAMES)[number];

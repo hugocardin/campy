@@ -35,6 +35,7 @@ function item(
     nights: 2,
     totalPrice: 80,
     status: "confirmed",
+    stayType: "nightly",
     holdExpiresAt: null,
     guestCount: 2,
     adultCount: 2,
@@ -315,6 +316,36 @@ describe("parseParkOpsBookingRow", () => {
     assert.deepEqual(parsed.childAges, [8]);
     assert.equal(parsed.petFeeTotal, 10);
     assert.equal(parsed.childFeeTotal, 16);
+    assert.equal(parsed.stayType, "nightly");
+  });
+
+  it("keeps a seasonal stay type from the ops list", () => {
+    const parsed = parseParkOpsBookingRow({
+      id: bookingId,
+      user_id: userId,
+      site_id: siteId,
+      site_name: "A1",
+      check_in: "2027-05-01",
+      check_out: "2027-10-01",
+      nights: 153,
+      total_price: 2600,
+      status_name: "confirmed",
+      stay_type: "seasonal",
+      hold_expires_at: null,
+      guest_count: 2,
+      adult_count: 2,
+      child_ages: [],
+      age_bands_snapshot: [],
+      pet_count: 0,
+      pet_fee_snapshot: null,
+      pricing_rules_snapshot: null,
+      created_at: "2026-12-20T12:00:00Z",
+      guest_full_name: "Ada Guest",
+      guest_email: "ada@example.com",
+      guest_deleted: false,
+    });
+    assert.ok(parsed);
+    assert.equal(parsed.stayType, "seasonal");
   });
 
   it("hides name and email for a deleted guest", () => {

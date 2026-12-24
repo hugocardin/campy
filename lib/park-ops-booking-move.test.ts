@@ -70,6 +70,19 @@ describe("park-ops booking site move", () => {
       ),
       false,
     );
+    assert.equal(
+      isParkOpsBookingMovable(
+        {
+          status: "confirmed",
+          stayType: "seasonal",
+          holdExpiresAt: null,
+          checkOut: "2026-12-26",
+        },
+        Date.parse("2026-12-24T12:00:00Z"),
+        "2026-12-24",
+      ),
+      false,
+    );
   });
 
   it("parses candidates, warnings, and audit rows", () => {

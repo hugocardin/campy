@@ -140,6 +140,7 @@
     "ageBands": "Age bands",
     "petFees": "Pet fees",
     "assistant": "Assistant",
+    "seasonal": "Seasonal",
     "backToParks": "All campgrounds",
     "overviewTitle": "Park overview",
     "overviewHint": "Occupancy, revenue, and booking totals for {first} through {last}.",
@@ -692,6 +693,70 @@
       "too_many_columns": "That CSV has too many columns.",
       "empty": "That CSV has no data rows.",
       "invalid_csv": "That CSV could not be read."
+    }
+  },
+  "AdminCampgroundSeasonalPage": {
+    "pageHeader": {
+      "title": "{name} - Seasonal camping",
+      "description": "Owner: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Seasonal camping | Admin | Campy",
+      "description": "Configure seasons, seasonal rates, and renewals."
+    }
+  },
+  "seasonal": {
+    "stayModesTitle": "Site stay modes",
+    "stayModesHint": "Nightly sites stay on the usual calendar. Seasonal sites are reserved for season stays. Both accepts either stay, and a seasonal hold blocks nightly dates in that season.",
+    "noSites": "This campground has no sites yet.",
+    "saveStayMode": "Save mode",
+    "stayMode": {
+      "nightly": "Nightly",
+      "seasonal": "Seasonal",
+      "both": "Nightly and seasonal"
+    },
+    "seasonsTitle": "Seasons",
+    "seasonsHint": "The end date is the last occupied day. Active seasons on this campground cannot overlap. The seasonal rate is a total for the whole season, separate from nightly season prices.",
+    "seasonName": "Season name",
+    "startDate": "Start date",
+    "endDate": "Last occupied day",
+    "renewalDeadline": "Renewal deadline (optional)",
+    "active": "Active",
+    "inactive": "Inactive",
+    "createSeason": "Create season",
+    "saveSeason": "Save season",
+    "manageSeason": "Manage rates and roster",
+    "ratesTitle": "Season rates for {season}",
+    "ratesHint": "Enter the season total in {currency}. A site override replaces the site-type rate.",
+    "siteTypeRate": "{code} season total",
+    "siteOverride": "{name} override",
+    "saveRate": "Save rate",
+    "rosterTitle": "Roster for {season}",
+    "rosterHint": "Rollover copies confirmed guests from the most recent earlier season onto the same site as renewal holds. Confirm or release each hold here. On the renewal deadline, open holds are released.",
+    "rollover": "Roll over returning guests",
+    "rolloverDone": "{count, plural, one {# renewal hold created} other {# renewal holds created}}",
+    "rolloverNoGuests": "No confirmed guests were found in the most recent earlier season.",
+    "rolloverSkipped": "Skipped: {reasons}",
+    "rolloverSkip": {
+      "missing_rate": "{count, plural, one {# site is missing a season rate.} other {# sites are missing a season rate.}}",
+      "conflict": "{count, plural, one {# site is blocked by another stay.} other {# sites are blocked by another stay.}}",
+      "site_not_seasonal": "{count, plural, one {# site is no longer seasonal.} other {# sites are no longer seasonal.}}",
+      "already_held": "{count, plural, one {# guest already has a hold or confirmation.} other {# guests already have a hold or confirmation.}}"
+    },
+    "rosterEmpty": "No seasonal stays or renewal holds for this season.",
+    "guestUnknown": "Guest name not set",
+    "confirmRenewal": "Confirm renewal",
+    "releaseRenewal": "Release hold",
+    "confirmed": "Renewal confirmed.",
+    "released": "Renewal hold released.",
+    "saved": "Seasonal settings saved.",
+    "rosterStatus": {
+      "pending": "Pending",
+      "confirmed": "Confirmed",
+      "renewal_hold": "Renewal hold"
+    },
+    "errors": {
+      "unexpected": "Seasonal settings could not be saved. Try again."
     }
   }
 }

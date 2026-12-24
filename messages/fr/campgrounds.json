@@ -140,6 +140,7 @@
     "ageBands": "Tranches d’âge",
     "petFees": "Frais pour animaux",
     "assistant": "Assistant",
+    "seasonal": "Saisonnier",
     "backToParks": "Tous les campings",
     "overviewTitle": "Aperçu du camping",
     "overviewHint": "Occupation, revenus et totaux de réservation du {first} au {last} inclusivement.",
@@ -692,6 +693,70 @@
       "too_many_columns": "Ce CSV contient trop de colonnes.",
       "empty": "Ce CSV n’a aucune ligne de données.",
       "invalid_csv": "Ce CSV n’a pas pu être lu."
+    }
+  },
+  "AdminCampgroundSeasonalPage": {
+    "pageHeader": {
+      "title": "{name} - Camping saisonnier",
+      "description": "Propriétaire : {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Camping saisonnier | Administration | Campy",
+      "description": "Configurer les saisons, les tarifs saisonniers et les renouvellements."
+    }
+  },
+  "seasonal": {
+    "stayModesTitle": "Modes de séjour des emplacements",
+    "stayModesHint": "Les emplacements à la nuit restent sur le calendrier habituel. Les emplacements saisonniers sont réservés aux séjours de saison. Le mode mixte accepte les deux, et une retenue saisonnière bloque les nuits de cette saison.",
+    "noSites": "Ce camping n’a pas encore d’emplacements.",
+    "saveStayMode": "Enregistrer le mode",
+    "stayMode": {
+      "nightly": "À la nuit",
+      "seasonal": "Saisonnier",
+      "both": "À la nuit et saisonnier"
+    },
+    "seasonsTitle": "Saisons",
+    "seasonsHint": "La date de fin est le dernier jour occupé. Les saisons actives de ce camping ne peuvent pas se chevaucher. Le tarif saisonnier est un total pour toute la saison, distinct des prix de saison à la nuit.",
+    "seasonName": "Nom de la saison",
+    "startDate": "Date de début",
+    "endDate": "Dernier jour occupé",
+    "renewalDeadline": "Date limite de renouvellement (facultatif)",
+    "active": "Activée",
+    "inactive": "Désactivée",
+    "createSeason": "Créer la saison",
+    "saveSeason": "Enregistrer la saison",
+    "manageSeason": "Gérer les tarifs et le registre",
+    "ratesTitle": "Tarifs de saison pour {season}",
+    "ratesHint": "Saisissez le total de la saison en {currency}. Un tarif d’emplacement remplace le tarif du type.",
+    "siteTypeRate": "Total de saison {code}",
+    "siteOverride": "Tarif propre à {name}",
+    "saveRate": "Enregistrer le tarif",
+    "rosterTitle": "Registre pour {season}",
+    "rosterHint": "Le report reprend les clients confirmés de la saison précédente la plus récente, sur le même emplacement, sous forme de retenues de renouvellement. Confirmez ou libérez chaque retenue ici. À la date limite, les retenues encore ouvertes sont libérées.",
+    "rollover": "Reporter les clients qui reviennent",
+    "rolloverDone": "{count, plural, one {# retenue de renouvellement créée} many {# retenues de renouvellement créées} other {# retenues de renouvellement créées}}",
+    "rolloverNoGuests": "Aucun client confirmé n’a été trouvé dans la saison précédente la plus récente.",
+    "rolloverSkipped": "Ignorés : {reasons}",
+    "rolloverSkip": {
+      "missing_rate": "{count, plural, one {# emplacement n’a pas de tarif de saison.} many {# emplacements n’ont pas de tarif de saison.} other {# emplacements n’ont pas de tarif de saison.}}",
+      "conflict": "{count, plural, one {# emplacement est bloqué par un autre séjour.} many {# emplacements sont bloqués par un autre séjour.} other {# emplacements sont bloqués par un autre séjour.}}",
+      "site_not_seasonal": "{count, plural, one {# emplacement n’est plus saisonnier.} many {# emplacements ne sont plus saisonniers.} other {# emplacements ne sont plus saisonniers.}}",
+      "already_held": "{count, plural, one {# client a déjà une retenue ou une confirmation.} many {# clients ont déjà une retenue ou une confirmation.} other {# clients ont déjà une retenue ou une confirmation.}}"
+    },
+    "rosterEmpty": "Aucun séjour saisonnier ni retenue de renouvellement pour cette saison.",
+    "guestUnknown": "Nom du client non indiqué",
+    "confirmRenewal": "Confirmer le renouvellement",
+    "releaseRenewal": "Libérer la retenue",
+    "confirmed": "Renouvellement confirmé.",
+    "released": "Retenue de renouvellement libérée.",
+    "saved": "Réglages saisonniers enregistrés.",
+    "rosterStatus": {
+      "pending": "En attente",
+      "confirmed": "Confirmé",
+      "renewal_hold": "Retenue de renouvellement"
+    },
+    "errors": {
+      "unexpected": "Les réglages saisonniers n’ont pas pu être enregistrés. Réessayez."
     }
   }
 }

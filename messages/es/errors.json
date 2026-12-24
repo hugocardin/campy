@@ -24,6 +24,8 @@
   "DB_RESOURCE_IN_USE": "Este elemento sigue en uso y no se puede eliminar.",
   "DB_DATES_UNAVAILABLE": "Esas fechas ya no están disponibles. Elija otras fechas.",
   "DB_AVAILABILITY_BLOCK_OVERLAP": "Ese bloqueo se superpone con un rango ya bloqueado en este sitio. Ajuste las fechas e inténtelo de nuevo.",
+  "DB_SEASON_OVERLAP": "Esa temporada se solapa con otra temporada activa de este camping. Cambie las fechas o marque una temporada como inactiva.",
+  "DB_SEASON_RENEWAL_DEADLINE_PASSED": "La fecha límite de renovación de esta temporada ya pasó. Las retenciones de renovación sin confirmar se liberan ese día.",
   "DB_AVAILABILITY_BLOCK_HAS_BOOKINGS": "Esas noches ya tienen una reserva pendiente o confirmada. Cancele o ajuste esas reservas antes de bloquear las fechas.",
   "DB_ACCOUNT_DELETED": "Esta cuenta se eliminó.",
   "DB_TOO_MANY_PENDING_HOLDS": "Ya tiene el número máximo de retenciones de reserva abiertas. Termine o cancele una antes de iniciar otra.",

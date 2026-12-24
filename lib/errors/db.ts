@@ -16,6 +16,10 @@ export const DbErrorCode = {
   DB_DATES_UNAVAILABLE: "DB_DATES_UNAVAILABLE",
   /** Overlapping site availability block (EXCLUDE 23P01 on site_availability_blocks_no_overlap). */
   DB_AVAILABILITY_BLOCK_OVERLAP: "DB_AVAILABILITY_BLOCK_OVERLAP",
+  /** Active seasons on one campground cannot overlap (EXCLUDE 23P01). */
+  DB_SEASON_OVERLAP: "DB_SEASON_OVERLAP",
+  /** Rollover refused because the season renewal deadline has arrived (22023). */
+  DB_SEASON_RENEWAL_DEADLINE_PASSED: "DB_SEASON_RENEWAL_DEADLINE_PASSED",
   /** Block overlaps pending/confirmed bookings (U0003). */
   DB_AVAILABILITY_BLOCK_HAS_BOOKINGS: "DB_AVAILABILITY_BLOCK_HAS_BOOKINGS",
   /** Soft-deleted profile cannot create/reattach bookings (U0001). */

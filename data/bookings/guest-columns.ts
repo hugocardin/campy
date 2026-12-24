@@ -32,6 +32,8 @@ export const BOOKING_GUEST_COLUMNS = [
   "age_bands_snapshot",
   "pet_count",
   "pet_fee_snapshot",
+  "stay_type",
+  "season_id",
   "created_at",
   "updated_at",
 ] as const;

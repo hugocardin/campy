@@ -56,6 +56,7 @@ const STATUS_BADGE_CLASS: Record<ParkOpsBookingDisplayStatus, string> = {
   refunded: "border-border bg-muted text-muted-foreground",
   expired: "border-destructive/40 bg-destructive/10 text-destructive",
   past: "border-border bg-secondary text-secondary-foreground",
+  renewal_hold: "border-warning/40 bg-warning/15 text-warning",
 };
 
 function formatStayDate(locale: string, iso: string): string {

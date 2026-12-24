@@ -23,6 +23,7 @@ const TAB_HREF: Record<ParkOpsTab, (id: string) => string> = {
   ageBands: (id) => routes.platformAdmin.campgroundAgeBands(id),
   petFees: (id) => routes.platformAdmin.campgroundPetFees(id),
   assistant: (id) => routes.platformAdmin.campgroundAssistant(id),
+  seasonal: (id) => routes.platformAdmin.campgroundSeasonal(id),
   edit: (id) => routes.platformAdmin.campgroundEdit(id),
 };
 
@@ -51,6 +52,7 @@ export default function ParkOpsNav({
     { id: "ageBands", label: t("ageBands") },
     { id: "petFees", label: t("petFees") },
     { id: "assistant", label: t("assistant") },
+    { id: "seasonal", label: t("seasonal") },
     { id: "edit", label: t("edit") },
   ];
 
@@ -69,7 +71,7 @@ export default function ParkOpsNav({
             href={TAB_HREF[tab.id](campgroundId)}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "shrink-0 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+              "shrink-0 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
               isActive
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:bg-secondary hover:text-secondary-foreground",

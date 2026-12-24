@@ -7,12 +7,13 @@ import {
 } from "@/lib/booking-status";
 
 describe("BOOKING_STATUS_NAMES", () => {
-  it("is the MVP four-status set", () => {
+  it("is the MVP status set plus seasonal renewal holds", () => {
     assert.deepEqual([...BOOKING_STATUS_NAMES], [
       "pending",
       "confirmed",
       "cancelled",
       "refunded",
+      "renewal_hold",
     ]);
   });
 });

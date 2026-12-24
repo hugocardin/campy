@@ -44,6 +44,7 @@ export const PARK_OPS_BOOKING_DISPLAY_STATUSES = [
   "expired",
   "past",
   "staying",
+  "renewal_hold",
 ] as const;
 export type ParkOpsBookingDisplayStatus =
   (typeof PARK_OPS_BOOKING_DISPLAY_STATUSES)[number];
@@ -58,6 +59,7 @@ export type ParkOpsBookingListItem = {
   nights: number;
   totalPrice: number;
   status: BookingStatusName;
+  stayType: "nightly" | "seasonal";
   holdExpiresAt: string | null;
   guestCount: number | null;
   adultCount: number | null;
@@ -164,6 +166,7 @@ export function parseParkOpsBookingRow(
   const holdExpiresAt = asNullableTimestamp(row.hold_expires_at);
   const createdAt = asNullableTimestamp(row.created_at);
   const status = parseBookingStatusName(row.status_name);
+  const stayType = row.stay_type === "seasonal" ? "seasonal" : "nightly";
 
   if (
     id == null ||
@@ -219,6 +222,7 @@ export function parseParkOpsBookingRow(
     nights,
     totalPrice,
     status,
+    stayType,
     holdExpiresAt,
     guestCount: guestCountRaw == null ? null : asFiniteNumber(guestCountRaw),
     adultCount,
@@ -329,7 +333,9 @@ export function classifyParkOpsBooking(
   nowMs: number,
   today: string,
 ): ParkOpsBookingSection {
-  if (isLivePendingHold(booking, nowMs)) return "hold";
+  if (isLivePendingHold(booking, nowMs) || booking.status === "renewal_hold") {
+    return "hold";
+  }
   if (booking.status === "pending") return "cancelled";
   if (booking.status === "cancelled" || booking.status === "refunded") {
     return "cancelled";

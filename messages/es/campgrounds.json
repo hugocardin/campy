@@ -140,6 +140,7 @@
     "ageBands": "Franjas de edad",
     "petFees": "Cargos por mascota",
     "assistant": "Asistente",
+    "seasonal": "Temporada",
     "backToParks": "Todos los campings",
     "overviewTitle": "Resumen del camping",
     "overviewHint": "Ocupación, ingresos y totales de reservas del {first} al {last}.",
@@ -692,6 +693,70 @@
       "too_many_columns": "Ese CSV tiene demasiadas columnas.",
       "empty": "Ese CSV no tiene filas de datos.",
       "invalid_csv": "No se pudo leer ese CSV."
+    }
+  },
+  "AdminCampgroundSeasonalPage": {
+    "pageHeader": {
+      "title": "{name} - Camping de temporada",
+      "description": "Propietario: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Camping de temporada | Administración | Campy",
+      "description": "Configurar temporadas, tarifas de temporada y renovaciones."
+    }
+  },
+  "seasonal": {
+    "stayModesTitle": "Modos de estancia de los sitios",
+    "stayModesHint": "Los sitios por noche siguen el calendario habitual. Los sitios de temporada se reservan para estancias de temporada. El modo mixto acepta ambos, y una retención de temporada bloquea las noches de esa temporada.",
+    "noSites": "Este camping aún no tiene sitios.",
+    "saveStayMode": "Guardar modo",
+    "stayMode": {
+      "nightly": "Por noche",
+      "seasonal": "Temporada",
+      "both": "Por noche y temporada"
+    },
+    "seasonsTitle": "Temporadas",
+    "seasonsHint": "La fecha de fin es el último día ocupado. Las temporadas activas de este camping no pueden solaparse. La tarifa de temporada es un total para toda la estancia, distinto de los precios de temporada por noche.",
+    "seasonName": "Nombre de la temporada",
+    "startDate": "Fecha de inicio",
+    "endDate": "Último día ocupado",
+    "renewalDeadline": "Fecha límite de renovación (opcional)",
+    "active": "Activa",
+    "inactive": "Inactiva",
+    "createSeason": "Crear temporada",
+    "saveSeason": "Guardar temporada",
+    "manageSeason": "Gestionar tarifas y lista",
+    "ratesTitle": "Tarifas de temporada para {season}",
+    "ratesHint": "Introduce el total de la temporada en {currency}. Una tarifa del sitio sustituye la tarifa del tipo.",
+    "siteTypeRate": "Total de temporada {code}",
+    "siteOverride": "Tarifa propia de {name}",
+    "saveRate": "Guardar tarifa",
+    "rosterTitle": "Lista de {season}",
+    "rosterHint": "El traspaso copia a los huéspedes confirmados de la temporada anterior más reciente, en el mismo sitio, como retenciones de renovación. Confirma o libera cada retención aquí. En la fecha límite, las retenciones abiertas se liberan.",
+    "rollover": "Traspasar huéspedes que regresan",
+    "rolloverDone": "{count, plural, one {# retención de renovación creada} many {# retenciones de renovación creadas} other {# retenciones de renovación creadas}}",
+    "rolloverNoGuests": "No se encontraron huéspedes confirmados en la temporada anterior más reciente.",
+    "rolloverSkipped": "Omitidos: {reasons}",
+    "rolloverSkip": {
+      "missing_rate": "{count, plural, one {A # sitio le falta la tarifa de temporada.} many {A # sitios les falta la tarifa de temporada.} other {A # sitios les falta la tarifa de temporada.}}",
+      "conflict": "{count, plural, one {# sitio está bloqueado por otra estancia.} many {# sitios están bloqueados por otra estancia.} other {# sitios están bloqueados por otra estancia.}}",
+      "site_not_seasonal": "{count, plural, one {# sitio ya no es de temporada.} many {# sitios ya no son de temporada.} other {# sitios ya no son de temporada.}}",
+      "already_held": "{count, plural, one {# huésped ya tiene una retención o una confirmación.} many {# huéspedes ya tienen una retención o una confirmación.} other {# huéspedes ya tienen una retención o una confirmación.}}"
+    },
+    "rosterEmpty": "No hay estancias de temporada ni retenciones de renovación para esta temporada.",
+    "guestUnknown": "Nombre del huésped no indicado",
+    "confirmRenewal": "Confirmar renovación",
+    "releaseRenewal": "Liberar retención",
+    "confirmed": "Renovación confirmada.",
+    "released": "Retención de renovación liberada.",
+    "saved": "Ajustes de temporada guardados.",
+    "rosterStatus": {
+      "pending": "Pendiente",
+      "confirmed": "Confirmada",
+      "renewal_hold": "Retención de renovación"
+    },
+    "errors": {
+      "unexpected": "No se pudieron guardar los ajustes de temporada. Inténtalo de nuevo."
     }
   }
 }

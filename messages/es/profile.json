@@ -102,8 +102,8 @@
     },
     "groups": {
       "hold": {
-        "title": "Retenciones por completar",
-        "description": "Estos sitios están reservados hasta que termine la retención. Complete el pago antes de que se acabe el tiempo."
+        "title": "Retenciones",
+        "description": "Las retenciones pendientes siguen reservadas hasta el pago o el fin del temporizador. Las retenciones de renovación de temporada siguen hasta que el camping las confirme o las libere."
       },
       "upcoming": {
         "title": "Estancias próximas",
@@ -120,7 +120,8 @@
       "cancelled": "Cancelada",
       "refunded": "Reembolsada",
       "expired": "Expirada",
-      "past": "Pasada"
+      "past": "Pasada",
+      "renewal_hold": "Retención de renovación"
     },
     "datesLabel": "Fechas",
     "datesValue": "{checkIn} → {lastNight} (salida {checkOut})",

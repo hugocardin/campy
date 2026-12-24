@@ -32,6 +32,7 @@ const STATUS_BADGE_CLASS: Record<MyBookingDisplayStatus, string> = {
   refunded: "border-border bg-muted text-muted-foreground",
   expired: "border-destructive/40 bg-destructive/10 text-destructive",
   past: "border-border bg-secondary text-secondary-foreground",
+  renewal_hold: "border-warning/40 bg-warning/15 text-warning",
 };
 
 const STATUS_COPY = {
@@ -41,6 +42,7 @@ const STATUS_COPY = {
   refunded: "status.refunded",
   expired: "status.expired",
   past: "status.past",
+  renewal_hold: "status.renewal_hold",
 } as const satisfies Record<MyBookingDisplayStatus, string>;
 
 function formatStayDate(locale: string, iso: string): string {

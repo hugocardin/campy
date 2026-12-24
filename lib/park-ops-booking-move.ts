@@ -234,10 +234,11 @@ export function isParkOpsBookingMovable(
   booking: Pick<
     ParkOpsBookingListItem,
     "status" | "holdExpiresAt" | "checkOut"
-  >,
+  > & { stayType?: ParkOpsBookingListItem["stayType"] },
   nowMs: number,
   today: string,
 ): boolean {
+  if (booking.stayType === "seasonal") return false;
   if (booking.checkOut <= today) return false;
   if (booking.status === "confirmed") return true;
   return isLivePendingHold(booking, nowMs);

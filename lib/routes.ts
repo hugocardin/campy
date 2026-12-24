@@ -172,6 +172,8 @@ export const routes = {
       `/platformAdmin/campgrounds/${id}/pet-fees`,
     campgroundAssistant: (id: string) =>
       `/platformAdmin/campgrounds/${id}/assistant`,
+    campgroundSeasonal: (id: string) =>
+      `/platformAdmin/campgrounds/${id}/seasonal`,
 
     campgroundSites: (id: string) => `/platformAdmin/campgrounds/${id}/sites`,
     campgroundSiteCreate: (id: string) =>
