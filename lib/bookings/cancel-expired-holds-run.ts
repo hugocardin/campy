@@ -40,5 +40,22 @@ export async function executeCancelExpiredBookingHolds(opts?: {
     throw new Error("cancel_expired_booking_holds returned a non-count value");
   }
 
-  return { kind: "success", cancelled: data, limit };
+  const seasonal = await supabase.rpc(
+    "release_expired_seasonal_renewal_holds",
+    { p_limit: limit },
+  );
+  if (seasonal.error) {
+    return { kind: "rpc_error", error: seasonal.error };
+  }
+  if (
+    typeof seasonal.data !== "number" ||
+    !Number.isFinite(seasonal.data) ||
+    seasonal.data < 0
+  ) {
+    throw new Error(
+      "release_expired_seasonal_renewal_holds returned a non-count value",
+    );
+  }
+
+  return { kind: "success", cancelled: data + seasonal.data, limit };
 }

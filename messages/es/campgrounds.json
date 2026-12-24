@@ -2,7 +2,6 @@
   "singular": "Camping",
   "plural": "Campings",
   "noResult": "Ningún camping",
-
   "form": {
     "nameLabel": "Nombre",
     "namePlaceholder": "Escriba el nombre del camping",
@@ -65,13 +64,11 @@
     "active": "Activo",
     "inactive": "Inactivo"
   },
-
   "commissionTypes": {
     "percent": "Porcentaje",
     "fixed": "Importe fijo",
     "unknown": "Tipo desconocido"
   },
-
   "errors": {
     "nameRequired": "El nombre del camping es obligatorio",
     "ownerRequired": "El propietario del camping es obligatorio",
@@ -94,7 +91,6 @@
     "timezoneInvalid": "Elija una zona horaria IANA válida.",
     "timezoneUnavailable": "La zona horaria del camping no se puede guardar hasta que se aplique la actualización de zona horaria. Elija America/Toronto para guardar los demás ajustes, o inténtelo después de esa actualización."
   },
-
   "actions": {
     "createCampground": "Crear camping",
     "confirmDeActivateAction": "{action, select, activate {¿Seguro que desea activar \"{name}\"?} other {¿Seguro que desea desactivar \"{name}\"?}}",
@@ -103,7 +99,6 @@
     "deleteCampgroundTitle": "¿Eliminar el camping?",
     "deleteCampgroundDescription": "Elimina de forma permanente \"{name}\", sus sitios y los medios del camping en el almacenamiento. Desactive el camping primero. Los campings con reservas no se pueden eliminar."
   },
-
   "AdminCampgroundsPage": {
     "pageHeader": {
       "title": "Gestionar campings",
@@ -114,7 +109,6 @@
       "description": "Gestione los campings."
     }
   },
-
   "AdminCampgroundCreatePage": {
     "pageHeader": {
       "title": "Crear un camping nuevo",
@@ -125,7 +119,6 @@
       "description": "Crear camping."
     }
   },
-
   "parkOps": {
     "navLabel": "Secciones del camping",
     "overview": "Resumen",
@@ -140,6 +133,7 @@
     "ageBands": "Franjas de edad",
     "petFees": "Cargos por mascota",
     "assistant": "Asistente",
+    "seasonal": "Temporada",
     "backToParks": "Todos los campings",
     "overviewTitle": "Resumen del camping",
     "overviewHint": "Ocupación, ingresos y totales de reservas del {first} al {last}.",
@@ -159,7 +153,6 @@
     "openOccupancy": "Lectura completa de ocupación",
     "occupancyUnavailable": "No se pudieron cargar los totales de ocupación. Abra Ocupación para intentarlo de nuevo."
   },
-
   "AdminCampgroundDetailsPage": {
     "pageHeader": {
       "title": "Camping: {name}",
@@ -170,7 +163,6 @@
       "description": "Ocupación, ingresos y estado del camping."
     }
   },
-
   "AdminCampgroundAmenitiesPage": {
     "pageHeader": {
       "title": "{name} - Gestionar los servicios del camping",
@@ -181,7 +173,6 @@
       "description": "Gestione los servicios del camping."
     }
   },
-
   "AdminCampgroundAgeBandsPage": {
     "pageHeader": {
       "title": "{name} - Franjas de edad infantil",
@@ -192,7 +183,6 @@
       "description": "Configure los precios por franja de edad infantil de este camping."
     }
   },
-
   "AdminCampgroundPetFeesPage": {
     "pageHeader": {
       "title": "{name} - Cargos por mascota",
@@ -203,14 +193,12 @@
       "description": "Configure los cargos por mascota de este camping."
     }
   },
-
   "petFees": {
     "title": "Cargos por mascota",
     "hint": "Las mascotas son independientes del número de huéspedes. 0 significa sin cargo. Las reglas de mascotas de cada sitio se quedan en el sitio.",
     "currencyHint": "El cargo se cobra por mascota en la moneda de los precios de este camping ({currency}).",
     "saved": "Cargos por mascota guardados."
   },
-
   "ageBands": {
     "manage": "Franjas de edad",
     "title": "Franjas de edad infantil",
@@ -241,7 +229,6 @@
       "invalidAmount": "Escriba un precio por noche de 0 o más, con como máximo 2 decimales."
     }
   },
-
   "AdminCampgroundEditPage": {
     "pageHeader": {
       "title": "Editar {name}",
@@ -252,7 +239,6 @@
       "description": "Editar camping."
     }
   },
-
   "media": {
     "coverTitle": "Foto de portada",
     "coverHint": "Se muestra en las tarjetas de búsqueda y en la página del camping para huéspedes. JPEG, PNG o WebP.",
@@ -275,7 +261,6 @@
     "galleryCount": "{current} de {max}",
     "galleryAtLimit": "Este camping ya tiene el número máximo de fotos de galería."
   },
-
   "CampgroundDetailsPage": {
     "sitesHeading": "Sitios",
     "sitePhotoAlt": "Foto de {name}",
@@ -406,7 +391,6 @@
       "descriptionFallback": "Vea los detalles del camping en Campy."
     }
   },
-
   "BookSitePage": {
     "pageHeader": {
       "title": "Reservar {site}",
@@ -504,7 +488,6 @@
       "overPetCapacity": "Este sitio admite como máximo {max, plural, one {# mascota} many {# mascotas} other {# mascotas}}."
     }
   },
-
   "AdminCampgroundBookingsPage": {
     "pageHeader": {
       "title": "Reservas — {name}",
@@ -692,6 +675,62 @@
       "too_many_columns": "Ese CSV tiene demasiadas columnas.",
       "empty": "Ese CSV no tiene filas de datos.",
       "invalid_csv": "No se pudo leer ese CSV."
+    }
+  },
+  "AdminCampgroundSeasonalPage": {
+    "pageHeader": {
+      "title": "{name} - Camping de temporada",
+      "description": "Propietario: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Camping de temporada | Administración | Campy",
+      "description": "Configurar temporadas, tarifas de temporada y renovaciones."
+    }
+  },
+  "seasonal": {
+    "stayModesTitle": "Modos de estancia de los sitios",
+    "stayModesHint": "Los sitios por noche siguen el calendario habitual. Los sitios de temporada se reservan para estancias de temporada. El modo mixto acepta ambos, y una retención de temporada bloquea las noches de esa temporada.",
+    "noSites": "Este camping aún no tiene sitios.",
+    "saveStayMode": "Guardar modo",
+    "stayMode": {
+      "nightly": "Por noche",
+      "seasonal": "Temporada",
+      "both": "Por noche y temporada"
+    },
+    "seasonsTitle": "Temporadas",
+    "seasonsHint": "La fecha de fin es el último día ocupado. Las temporadas activas de este camping no pueden solaparse. La tarifa de temporada es un total para toda la estancia, distinto de los precios de temporada por noche.",
+    "seasonName": "Nombre de la temporada",
+    "startDate": "Fecha de inicio",
+    "endDate": "Último día ocupado",
+    "renewalDeadline": "Fecha límite de renovación (opcional)",
+    "active": "Activa",
+    "inactive": "Inactiva",
+    "createSeason": "Crear temporada",
+    "saveSeason": "Guardar temporada",
+    "manageSeason": "Gestionar tarifas y lista",
+    "ratesTitle": "Tarifas de temporada para {season}",
+    "ratesHint": "Introduce el total de la temporada en {currency}. Una tarifa del sitio sustituye la tarifa del tipo.",
+    "siteTypeRate": "Total de temporada {code}",
+    "siteOverride": "Tarifa propia de {name}",
+    "saveRate": "Guardar tarifa",
+    "rosterTitle": "Lista de {season}",
+    "rosterHint": "El traspaso copia a los huéspedes confirmados de la temporada anterior más reciente, en el mismo sitio, como retenciones de renovación. Confirma o libera cada retención aquí. En la fecha límite, las retenciones abiertas se liberan.",
+    "rollover": "Traspasar huéspedes que regresan",
+    "rolloverDone": "{count, plural, one {# retención de renovación creada} many {# retenciones de renovación creadas} other {# retenciones de renovación creadas}}",
+    "rosterEmpty": "No hay estancias de temporada ni retenciones de renovación para esta temporada.",
+    "guestUnknown": "Nombre del huésped no indicado",
+    "confirmRenewal": "Confirmar renovación",
+    "releaseRenewal": "Liberar retención",
+    "confirmed": "Renovación confirmada.",
+    "released": "Retención de renovación liberada.",
+    "saved": "Ajustes de temporada guardados.",
+    "rosterStatus": {
+      "pending": "Pendiente",
+      "confirmed": "Confirmada",
+      "renewal_hold": "Retención de renovación"
+    },
+    "errors": {
+      "unexpected": "No se pudieron guardar los ajustes de temporada. Inténtalo de nuevo."
     }
   }
 }

@@ -102,8 +102,8 @@
     },
     "groups": {
       "hold": {
-        "title": "Holds to complete",
-        "description": "These sites are reserved until the hold ends. Finish checkout before time runs out."
+        "title": "Holds",
+        "description": "Pending holds stay reserved until checkout or the timer ends. Seasonal renewal holds stay until the park confirms or releases them."
       },
       "upcoming": {
         "title": "Upcoming stays",
@@ -120,7 +120,8 @@
       "cancelled": "Cancelled",
       "refunded": "Refunded",
       "expired": "Expired",
-      "past": "Past"
+      "past": "Past",
+      "renewal_hold": "Renewal hold"
     },
     "datesLabel": "Dates",
     "datesValue": "{checkIn} → {lastNight} (checkout {checkOut})",

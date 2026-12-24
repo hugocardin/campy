@@ -146,6 +146,9 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
         if (error.message.includes("site_availability_blocks_no_overlap")) {
           return DbErrorCode.DB_AVAILABILITY_BLOCK_OVERLAP;
         }
+        if (error.message.includes("campground_seasons_active_no_overlap")) {
+          return DbErrorCode.DB_SEASON_OVERLAP;
+        }
       }
       return DbErrorCode.DB_UNHANDLED_DATABASE_ERROR;
 

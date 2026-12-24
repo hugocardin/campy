@@ -2,7 +2,6 @@
   "singular": "Campground",
   "plural": "Campgrounds",
   "noResult": "No campground",
-
   "form": {
     "nameLabel": "Name",
     "namePlaceholder": "Enter campground name",
@@ -65,13 +64,11 @@
     "active": "Active",
     "inactive": "Inactive"
   },
-
   "commissionTypes": {
     "percent": "Percent",
     "fixed": "Fixed amount",
     "unknown": "Unknown type"
   },
-
   "errors": {
     "nameRequired": "Campground name is required",
     "ownerRequired": "Campground owner is required",
@@ -94,7 +91,6 @@
     "timezoneInvalid": "Choose a valid IANA timezone.",
     "timezoneUnavailable": "Park timezone can't be saved until the timezone update is applied. Choose America/Toronto to save the other settings, or try again after that update."
   },
-
   "actions": {
     "createCampground": "Create Campground",
     "confirmDeActivateAction": "{action, select, activate {Are you sure you want to activate \"{name}\"?} other {Are you sure you want to deactivate \"{name}\"?}}",
@@ -103,7 +99,6 @@
     "deleteCampgroundTitle": "Delete campground?",
     "deleteCampgroundDescription": "Permanently delete \"{name}\", its sites, and park media from storage. Deactivate the park first. Parks with bookings cannot be deleted."
   },
-
   "AdminCampgroundsPage": {
     "pageHeader": {
       "title": "Manage campgrounds",
@@ -114,7 +109,6 @@
       "description": "Manage the campgrounds."
     }
   },
-
   "AdminCampgroundCreatePage": {
     "pageHeader": {
       "title": "Create new campground",
@@ -125,7 +119,6 @@
       "description": "Create campground."
     }
   },
-
   "parkOps": {
     "navLabel": "Park sections",
     "overview": "Overview",
@@ -140,6 +133,7 @@
     "ageBands": "Age bands",
     "petFees": "Pet fees",
     "assistant": "Assistant",
+    "seasonal": "Seasonal",
     "backToParks": "All campgrounds",
     "overviewTitle": "Park overview",
     "overviewHint": "Occupancy, revenue, and booking totals for {first} through {last}.",
@@ -159,7 +153,6 @@
     "openOccupancy": "Full occupancy readout",
     "occupancyUnavailable": "Occupancy totals could not be loaded. Open Occupancy to try again."
   },
-
   "AdminCampgroundDetailsPage": {
     "pageHeader": {
       "title": "Campground : {name}",
@@ -170,7 +163,6 @@
       "description": "Occupancy, revenue, and park status."
     }
   },
-
   "AdminCampgroundAmenitiesPage": {
     "pageHeader": {
       "title": "{name} - Manage campground's amenities",
@@ -181,7 +173,6 @@
       "description": "Manage the campground's amenities."
     }
   },
-
   "AdminCampgroundAgeBandsPage": {
     "pageHeader": {
       "title": "{name} - Child age bands",
@@ -192,7 +183,6 @@
       "description": "Configure child age-band pricing for this campground."
     }
   },
-
   "AdminCampgroundPetFeesPage": {
     "pageHeader": {
       "title": "{name} - Pet fees",
@@ -203,14 +193,12 @@
       "description": "Configure pet fees for this campground."
     }
   },
-
   "petFees": {
     "title": "Pet fees",
     "hint": "Pets are separate from guest counts. 0 means no pet fee. Site pet rules stay on each site.",
     "currencyHint": "The fee is charged per pet in this park's listing currency ({currency}).",
     "saved": "Pet fees saved."
   },
-
   "ageBands": {
     "manage": "Age bands",
     "title": "Child age bands",
@@ -241,7 +229,6 @@
       "invalidAmount": "Enter a nightly price of 0 or more, with at most 2 decimal places."
     }
   },
-
   "AdminCampgroundEditPage": {
     "pageHeader": {
       "title": "Edit {name}",
@@ -252,7 +239,6 @@
       "description": "Edit campground."
     }
   },
-
   "media": {
     "coverTitle": "Cover photo",
     "coverHint": "Shown on search cards and the guest campground page. JPEG, PNG, or WebP.",
@@ -275,7 +261,6 @@
     "galleryCount": "{current} of {max}",
     "galleryAtLimit": "This campground already has the maximum number of gallery photos."
   },
-
   "CampgroundDetailsPage": {
     "sitesHeading": "Sites",
     "sitePhotoAlt": "Photo of {name}",
@@ -406,7 +391,6 @@
       "descriptionFallback": "View campground details on Campy."
     }
   },
-
   "BookSitePage": {
     "pageHeader": {
       "title": "Book {site}",
@@ -504,7 +488,6 @@
       "overPetCapacity": "This site allows at most {max, plural, one {# pet} other {# pets}}."
     }
   },
-
   "AdminCampgroundBookingsPage": {
     "pageHeader": {
       "title": "Bookings — {name}",
@@ -692,6 +675,62 @@
       "too_many_columns": "That CSV has too many columns.",
       "empty": "That CSV has no data rows.",
       "invalid_csv": "That CSV could not be read."
+    }
+  },
+  "AdminCampgroundSeasonalPage": {
+    "pageHeader": {
+      "title": "{name} - Seasonal camping",
+      "description": "Owner: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Seasonal camping | Admin | Campy",
+      "description": "Configure seasons, seasonal rates, and renewals."
+    }
+  },
+  "seasonal": {
+    "stayModesTitle": "Site stay modes",
+    "stayModesHint": "Nightly sites stay on the usual calendar. Seasonal sites are reserved for season stays. Both accepts either stay, and a seasonal hold blocks nightly dates in that season.",
+    "noSites": "This campground has no sites yet.",
+    "saveStayMode": "Save mode",
+    "stayMode": {
+      "nightly": "Nightly",
+      "seasonal": "Seasonal",
+      "both": "Nightly and seasonal"
+    },
+    "seasonsTitle": "Seasons",
+    "seasonsHint": "The end date is the last occupied day. Active seasons on this campground cannot overlap. The seasonal rate is a total for the whole season, separate from nightly season prices.",
+    "seasonName": "Season name",
+    "startDate": "Start date",
+    "endDate": "Last occupied day",
+    "renewalDeadline": "Renewal deadline (optional)",
+    "active": "Active",
+    "inactive": "Inactive",
+    "createSeason": "Create season",
+    "saveSeason": "Save season",
+    "manageSeason": "Manage rates and roster",
+    "ratesTitle": "Season rates for {season}",
+    "ratesHint": "Enter the season total in {currency}. A site override replaces the site-type rate.",
+    "siteTypeRate": "{code} season total",
+    "siteOverride": "{name} override",
+    "saveRate": "Save rate",
+    "rosterTitle": "Roster for {season}",
+    "rosterHint": "Rollover copies confirmed guests from the most recent earlier season onto the same site as renewal holds. Confirm or release each hold here. On the renewal deadline, open holds are released.",
+    "rollover": "Roll over returning guests",
+    "rolloverDone": "{count, plural, one {# renewal hold created} other {# renewal holds created}}",
+    "rosterEmpty": "No seasonal stays or renewal holds for this season.",
+    "guestUnknown": "Guest name not set",
+    "confirmRenewal": "Confirm renewal",
+    "releaseRenewal": "Release hold",
+    "confirmed": "Renewal confirmed.",
+    "released": "Renewal hold released.",
+    "saved": "Seasonal settings saved.",
+    "rosterStatus": {
+      "pending": "Pending",
+      "confirmed": "Confirmed",
+      "renewal_hold": "Renewal hold"
+    },
+    "errors": {
+      "unexpected": "Seasonal settings could not be saved. Try again."
     }
   }
 }

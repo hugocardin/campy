@@ -44,6 +44,7 @@ export const PARK_OPS_BOOKING_DISPLAY_STATUSES = [
   "expired",
   "past",
   "staying",
+  "renewal_hold",
 ] as const;
 export type ParkOpsBookingDisplayStatus =
   (typeof PARK_OPS_BOOKING_DISPLAY_STATUSES)[number];
@@ -329,7 +330,9 @@ export function classifyParkOpsBooking(
   nowMs: number,
   today: string,
 ): ParkOpsBookingSection {
-  if (isLivePendingHold(booking, nowMs)) return "hold";
+  if (isLivePendingHold(booking, nowMs) || booking.status === "renewal_hold") {
+    return "hold";
+  }
   if (booking.status === "pending") return "cancelled";
   if (booking.status === "cancelled" || booking.status === "refunded") {
     return "cancelled";

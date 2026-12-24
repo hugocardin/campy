@@ -102,8 +102,8 @@
     },
     "groups": {
       "hold": {
-        "title": "Réservations en attente",
-        "description": "Ces emplacements sont retenus jusqu’à la fin de la retenue. Terminez le paiement avant l’expiration."
+        "title": "Retenues",
+        "description": "Les options en attente restent réservées jusqu’au paiement ou à la fin du délai. Les retenues de renouvellement saisonnier restent jusqu’à confirmation ou libération par le camping."
       },
       "upcoming": {
         "title": "Séjours à venir",
@@ -120,7 +120,8 @@
       "cancelled": "Annulée",
       "refunded": "Remboursée",
       "expired": "Expirée",
-      "past": "Passée"
+      "past": "Passée",
+      "renewal_hold": "Retenue de renouvellement"
     },
     "datesLabel": "Dates du séjour",
     "datesValue": "{checkIn} → {lastNight} (départ {checkOut})",

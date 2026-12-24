@@ -43,6 +43,7 @@ describe("parkOpsActiveTab", () => {
     assert.equal(parkOpsActiveTab(`${base}/age-bands`, id), "ageBands");
     assert.equal(parkOpsActiveTab(`${base}/pet-fees`, id), "petFees");
     assert.equal(parkOpsActiveTab(`${base}/assistant`, id), "assistant");
+    assert.equal(parkOpsActiveTab(`${base}/seasonal`, id), "seasonal");
     assert.equal(parkOpsActiveTab(`${base}/edit`, id), "edit");
   });
 

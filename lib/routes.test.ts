@@ -167,6 +167,16 @@ describe("routes.platformAdmin.campgroundAgeBands", () => {
   });
 });
 
+describe("routes.platformAdmin.campgroundSeasonal", () => {
+  it("is the park-ops seasonal camping page (#193)", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    assert.equal(
+      routes.platformAdmin.campgroundSeasonal(id),
+      `/platformAdmin/campgrounds/${id}/seasonal`,
+    );
+  });
+});
+
 describe("routes.platformAdmin.campgroundPetFees", () => {
   it("is the park-ops pet fee configuration page (#199)", () => {
     const id = "11111111-1111-4111-8111-111111111111";

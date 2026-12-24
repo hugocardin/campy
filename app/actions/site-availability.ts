@@ -287,7 +287,7 @@ export async function createBulkSiteAvailabilityBlocksAction(
         )
         .eq("sites.campground_id", campgroundId)
         .in("site_id", sitesParsed.siteIds)
-        .in("booking_statuses.name", ["pending", "confirmed"])
+        .in("booking_statuses.name", ["pending", "confirmed", "renewal_hold"])
         .lt("check_in", parsed.endsOn)
         .gt("check_out", parsed.startsOn),
     );

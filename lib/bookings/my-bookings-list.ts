@@ -27,6 +27,7 @@ export const MY_BOOKING_DISPLAY_STATUSES = [
   "refunded",
   "expired",
   "past",
+  "renewal_hold",
 ] as const;
 export type MyBookingDisplayStatus =
   (typeof MY_BOOKING_DISPLAY_STATUSES)[number];
@@ -222,7 +223,9 @@ export function classifyMyBooking(
   nowMs: number,
   todayUtc: string,
 ): MyBookingListGroup {
-  if (isLivePendingHold(booking, nowMs)) return "hold";
+  if (isLivePendingHold(booking, nowMs) || booking.status === "renewal_hold") {
+    return "hold";
+  }
   if (
     booking.status === "confirmed" &&
     booking.checkOut >= myBookingsUpcomingFloorUtcDate(todayUtc)

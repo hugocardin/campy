@@ -2,7 +2,6 @@
   "singular": "Camping",
   "plural": "Campings",
   "noResult": "Aucun camping",
-
   "form": {
     "nameLabel": "Nom",
     "namePlaceholder": "Entrez le nom du camping",
@@ -33,10 +32,10 @@
     "currencyChangeConfirm": "Changer la devise des tarifs de {from} à {to} ? Les prix des emplacements existants seront lus en {to}, sans conversion.",
     "latitudeLabel": "Latitude",
     "latitudePlaceholder": "ex. 45.4215",
-    "latitudeRange": "Intervalle\u00A0: -90° à +90°",
+    "latitudeRange": "Intervalle : -90° à +90°",
     "longitudeLabel": "Longitude",
     "longitudePlaceholder": "ex. -75.6972",
-    "longitudeRange": "Intervalle\u00A0: -180° à +180°",
+    "longitudeRange": "Intervalle : -180° à +180°",
     "locationLabel": "Emplacement",
     "commissionTypeLabel": "Type de commission",
     "commissionTypePlaceholder": "Sélectionnez un type de commission",
@@ -52,7 +51,7 @@
     "commissionValueHintNone": "Choisissez un type de commission pour définir une valeur.",
     "commissionValueHintUnknown": "Choisissez un type de commission pris en charge avant de modifier la valeur.",
     "commissionValuePercentHint": "Pourcentage du total de la réservation (0–100).",
-    "commissionValueFixedHint": "Montant fixe dans la devise des tarifs (0–999\u00A0999,99).",
+    "commissionValueFixedHint": "Montant fixe dans la devise des tarifs (0–999 999,99).",
     "commissionValueUnset": "—",
     "commissionManagedByPlatform": "Géré par Campy",
     "petFeeAmountLabel": "Frais par animal",
@@ -65,13 +64,11 @@
     "active": "Actif",
     "inactive": "Inactif"
   },
-
   "commissionTypes": {
     "percent": "Pourcentage",
     "fixed": "Montant fixe",
     "unknown": "Type inconnu"
   },
-
   "errors": {
     "nameRequired": "Le nom du camping est requis",
     "ownerRequired": "Le propriétaire du camping est requis",
@@ -88,22 +85,20 @@
     "commissionTypeInvalid": "Choisissez un type de commission valide, ou aucun.",
     "commissionValueInvalid": "Entrez une valeur de commission valide (jusqu’à 2 décimales, sans séparateurs de milliers).",
     "commissionValuePercentRange": "Le pourcentage de commission doit être entre 0 et 100.",
-    "commissionValueFixedRange": "La commission fixe doit être entre 0 et 999\u00A0999,99.",
+    "commissionValueFixedRange": "La commission fixe doit être entre 0 et 999 999,99.",
     "petFeeAmountInvalid": "Entrez des frais pour animaux de 0 à {max, number} avec au plus 2 décimales.",
     "petFeeModeInvalid": "Choisissez par nuit ou par séjour pour les frais pour animaux.",
     "timezoneInvalid": "Choisissez un fuseau horaire IANA valide.",
     "timezoneUnavailable": "Le fuseau horaire du camping ne peut pas être enregistré tant que la mise à jour du fuseau n’est pas appliquée. Choisissez America/Toronto pour enregistrer les autres réglages, ou réessayez après cette mise à jour."
   },
-
   "actions": {
     "createCampground": "Créer un camping",
-    "confirmDeActivateAction": "{action, select, activate {Voulez-vous vraiment activer «\u00A0{name}\u00A0»?} other {Voulez-vous vraiment désactiver «\u00A0{name}\u00A0»?}}",
+    "confirmDeActivateAction": "{action, select, activate {Voulez-vous vraiment activer « {name} »?} other {Voulez-vous vraiment désactiver « {name} »?}}",
     "activate": "Activer",
     "deactivate": "Désactiver",
     "deleteCampgroundTitle": "Supprimer le camping?",
-    "deleteCampgroundDescription": "Supprimer définitivement «\u00A0{name}\u00A0», ses emplacements et les médias park-media du stockage. Désactivez d'abord le camping. Les campings avec des réservations ne peuvent pas être supprimés."
+    "deleteCampgroundDescription": "Supprimer définitivement « {name} », ses emplacements et les médias park-media du stockage. Désactivez d'abord le camping. Les campings avec des réservations ne peuvent pas être supprimés."
   },
-
   "AdminCampgroundsPage": {
     "pageHeader": {
       "title": "Gérer les campings",
@@ -114,7 +109,6 @@
       "description": "Gérer les campings."
     }
   },
-
   "AdminCampgroundCreatePage": {
     "pageHeader": {
       "title": "Créer un nouveau camping",
@@ -125,7 +119,6 @@
       "description": "Créer un camping."
     }
   },
-
   "parkOps": {
     "navLabel": "Sections du camping",
     "overview": "Aperçu",
@@ -140,6 +133,7 @@
     "ageBands": "Tranches d’âge",
     "petFees": "Frais pour animaux",
     "assistant": "Assistant",
+    "seasonal": "Saisonnier",
     "backToParks": "Tous les campings",
     "overviewTitle": "Aperçu du camping",
     "overviewHint": "Occupation, revenus et totaux de réservation du {first} au {last} inclusivement.",
@@ -159,58 +153,52 @@
     "openOccupancy": "Détail de l’occupation",
     "occupancyUnavailable": "Impossible de charger les totaux d’occupation. Ouvrez Occupation pour réessayer."
   },
-
   "AdminCampgroundDetailsPage": {
     "pageHeader": {
-      "title": "Camping\u00A0: {name}",
-      "description": "Propriétaire\u00A0: {ownerName} ({ownerEmail})"
+      "title": "Camping : {name}",
+      "description": "Propriétaire : {ownerName} ({ownerEmail})"
     },
     "meta": {
       "title": "Aperçu du camping | Administration | Campy",
       "description": "Occupation, revenus et état du camping."
     }
   },
-
   "AdminCampgroundAmenitiesPage": {
     "pageHeader": {
       "title": "{name} - Gérer les commodités du camping",
-      "description": "Propriétaire\u00A0: {ownerName} ({ownerEmail})"
+      "description": "Propriétaire : {ownerName} ({ownerEmail})"
     },
     "meta": {
       "title": "Gérer les commodités du camping | Administration | Campy",
       "description": "Gérer les commodités du camping."
     }
   },
-
   "AdminCampgroundAgeBandsPage": {
     "pageHeader": {
       "title": "{name} - Tranches d’âge des enfants",
-      "description": "Propriétaire\u00A0: {ownerName} ({ownerEmail})"
+      "description": "Propriétaire : {ownerName} ({ownerEmail})"
     },
     "meta": {
       "title": "Tranches d’âge des enfants | Administration | Campy",
       "description": "Configurer la tarification par tranche d’âge pour ce camping."
     }
   },
-
   "AdminCampgroundPetFeesPage": {
     "pageHeader": {
       "title": "{name} - Frais pour animaux",
-      "description": "Propriétaire\u00A0: {ownerName} ({ownerEmail})"
+      "description": "Propriétaire : {ownerName} ({ownerEmail})"
     },
     "meta": {
       "title": "Frais pour animaux | Administration | Campy",
       "description": "Configurer les frais pour animaux de ce camping."
     }
   },
-
   "petFees": {
     "title": "Frais pour animaux",
     "hint": "Les animaux sont distincts du nombre de voyageurs. 0 signifie aucun frais. Les règles par emplacement restent sur chaque emplacement.",
     "currencyHint": "Les frais sont facturés par animal dans la devise des tarifs de ce camping ({currency}).",
     "saved": "Frais pour animaux enregistrés."
   },
-
   "ageBands": {
     "manage": "Tranches d’âge",
     "title": "Tranches d’âge des enfants",
@@ -228,7 +216,7 @@
     "addBand": "Ajouter une tranche",
     "removeBand": "Retirer",
     "clear": "Effacer les tranches",
-    "clearConfirm": "Effacer toutes les tranches d’âge\u00A0? Chaque voyageur sera tarifé comme un adulte jusqu’à ce que vous ajoutiez de nouveau des tranches.",
+    "clearConfirm": "Effacer toutes les tranches d’âge ? Chaque voyageur sera tarifé comme un adulte jusqu’à ce que vous ajoutiez de nouveau des tranches.",
     "saved": "Tranches d’âge enregistrées.",
     "errors": {
       "invalid": "Ces tranches d’âge ne sont pas valides. Vérifiez les âges, les prix et les options.",
@@ -241,18 +229,16 @@
       "invalidAmount": "Entrez un prix par nuit de 0 ou plus, avec au plus 2 décimales."
     }
   },
-
   "AdminCampgroundEditPage": {
     "pageHeader": {
       "title": "Modifier {name}",
-      "description": "Propriétaire\u00A0: {ownerName} ({ownerEmail})"
+      "description": "Propriétaire : {ownerName} ({ownerEmail})"
     },
     "meta": {
       "title": "Modifier le camping | Administration | Campy",
       "description": "Modifier le camping."
     }
   },
-
   "media": {
     "coverTitle": "Photo de couverture",
     "coverHint": "Affichée sur les cartes de recherche et la page du camping. JPEG, PNG ou WebP.",
@@ -275,7 +261,6 @@
     "galleryCount": "{current} sur {max}",
     "galleryAtLimit": "Ce camping a déjà le nombre maximal de photos de galerie."
   },
-
   "CampgroundDetailsPage": {
     "sitesHeading": "Emplacements",
     "sitePhotoAlt": "Photo de {name}",
@@ -344,7 +329,7 @@
       "ratingLabel": "Note",
       "ratingOption": "{rating} sur 5 étoiles",
       "bodyLabel": "Avis (facultatif)",
-      "bodyPlaceholder": "Qu'est-ce qui vous a marqué pendant votre séjour\u00A0?",
+      "bodyPlaceholder": "Qu'est-ce qui vous a marqué pendant votre séjour ?",
       "bodyHint": "Jusqu'à {max} caractères.",
       "submit": "Envoyer l'avis",
       "listHeading": "Avis des visiteurs",
@@ -355,7 +340,7 @@
       "noEligibleStay": "Les avis sont disponibles après un séjour confirmé terminé.",
       "signInToReview": "Connectez-vous pour laisser un avis",
       "flagOpen": "Signaler l'avis",
-      "flagReasonLabel": "Pourquoi signalez-vous cet avis\u00A0?",
+      "flagReasonLabel": "Pourquoi signalez-vous cet avis ?",
       "flagReasonPlaceholder": "Décrivez brièvement le problème",
       "flagSubmit": "Envoyer le signalement",
       "flaggedLabel": "Vous avez signalé cet avis",
@@ -378,7 +363,7 @@
       "ownerReplyEditedAfter": "Avis modifié après la réponse du camping",
       "ownerReplySubmit": "Enregistrer la réponse",
       "ownerReplyClear": "Supprimer la réponse",
-      "ownerReplyClearConfirm": "Supprimer la réponse définitivement\u00A0?",
+      "ownerReplyClearConfirm": "Supprimer la réponse définitivement ?",
       "errors": {
         "ratingRequired": "Choisissez une note de 1 à 5.",
         "bodyTooLong": "Limitez votre avis à {max} caractères.",
@@ -406,7 +391,6 @@
       "descriptionFallback": "Consultez les détails d'un camping sur Campy."
     }
   },
-
   "BookSitePage": {
     "pageHeader": {
       "title": "Réserver {site}",
@@ -504,7 +488,6 @@
       "overPetCapacity": "Cet emplacement accepte au plus {max, plural, one {# animal} many {# animaux} other {# animaux}}."
     }
   },
-
   "AdminCampgroundBookingsPage": {
     "pageHeader": {
       "title": "Réservations — {name}",
@@ -692,6 +675,62 @@
       "too_many_columns": "Ce CSV contient trop de colonnes.",
       "empty": "Ce CSV n’a aucune ligne de données.",
       "invalid_csv": "Ce CSV n’a pas pu être lu."
+    }
+  },
+  "AdminCampgroundSeasonalPage": {
+    "pageHeader": {
+      "title": "{name} - Camping saisonnier",
+      "description": "Propriétaire : {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Camping saisonnier | Administration | Campy",
+      "description": "Configurer les saisons, les tarifs saisonniers et les renouvellements."
+    }
+  },
+  "seasonal": {
+    "stayModesTitle": "Modes de séjour des emplacements",
+    "stayModesHint": "Les emplacements à la nuit restent sur le calendrier habituel. Les emplacements saisonniers sont réservés aux séjours de saison. Le mode mixte accepte les deux, et une retenue saisonnière bloque les nuits de cette saison.",
+    "noSites": "Ce camping n’a pas encore d’emplacements.",
+    "saveStayMode": "Enregistrer le mode",
+    "stayMode": {
+      "nightly": "À la nuit",
+      "seasonal": "Saisonnier",
+      "both": "À la nuit et saisonnier"
+    },
+    "seasonsTitle": "Saisons",
+    "seasonsHint": "La date de fin est le dernier jour occupé. Les saisons actives de ce camping ne peuvent pas se chevaucher. Le tarif saisonnier est un total pour toute la saison, distinct des prix de saison à la nuit.",
+    "seasonName": "Nom de la saison",
+    "startDate": "Date de début",
+    "endDate": "Dernier jour occupé",
+    "renewalDeadline": "Date limite de renouvellement (facultatif)",
+    "active": "Activée",
+    "inactive": "Désactivée",
+    "createSeason": "Créer la saison",
+    "saveSeason": "Enregistrer la saison",
+    "manageSeason": "Gérer les tarifs et le registre",
+    "ratesTitle": "Tarifs de saison pour {season}",
+    "ratesHint": "Saisissez le total de la saison en {currency}. Un tarif d’emplacement remplace le tarif du type.",
+    "siteTypeRate": "Total de saison {code}",
+    "siteOverride": "Tarif propre à {name}",
+    "saveRate": "Enregistrer le tarif",
+    "rosterTitle": "Registre pour {season}",
+    "rosterHint": "Le report reprend les clients confirmés de la saison précédente la plus récente, sur le même emplacement, sous forme de retenues de renouvellement. Confirmez ou libérez chaque retenue ici. À la date limite, les retenues encore ouvertes sont libérées.",
+    "rollover": "Reporter les clients qui reviennent",
+    "rolloverDone": "{count, plural, one {# retenue de renouvellement créée} many {# retenues de renouvellement créées} other {# retenues de renouvellement créées}}",
+    "rosterEmpty": "Aucun séjour saisonnier ni retenue de renouvellement pour cette saison.",
+    "guestUnknown": "Nom du client non indiqué",
+    "confirmRenewal": "Confirmer le renouvellement",
+    "releaseRenewal": "Libérer la retenue",
+    "confirmed": "Renouvellement confirmé.",
+    "released": "Retenue de renouvellement libérée.",
+    "saved": "Réglages saisonniers enregistrés.",
+    "rosterStatus": {
+      "pending": "En attente",
+      "confirmed": "Confirmé",
+      "renewal_hold": "Retenue de renouvellement"
+    },
+    "errors": {
+      "unexpected": "Les réglages saisonniers n’ont pas pu être enregistrés. Réessayez."
     }
   }
 }
