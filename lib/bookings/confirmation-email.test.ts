@@ -6,14 +6,15 @@ import {
 } from "./confirmation-email";
 
 describe("normalizeBookingConfirmationLocale", () => {
-  it("keeps en / fr", () => {
+  it("keeps en / fr / es", () => {
     assert.equal(normalizeBookingConfirmationLocale("en"), "en");
     assert.equal(normalizeBookingConfirmationLocale("fr"), "fr");
+    assert.equal(normalizeBookingConfirmationLocale("es"), "es");
   });
 
   it("defaults unknown to en", () => {
     assert.equal(normalizeBookingConfirmationLocale(undefined), "en");
-    assert.equal(normalizeBookingConfirmationLocale("es"), "en");
+    assert.equal(normalizeBookingConfirmationLocale("de"), "en");
   });
 });
 

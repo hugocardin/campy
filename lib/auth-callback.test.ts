@@ -40,6 +40,10 @@ describe("resolveAuthCallbackLocale", () => {
       resolveAuthCallbackLocale({ acceptLanguage: "fr-CA,fr;q=0.9" }),
       "fr",
     );
+    assert.equal(
+      resolveAuthCallbackLocale({ acceptLanguage: "es-MX,es;q=0.9" }),
+      "es",
+    );
     assert.equal(resolveAuthCallbackLocale({}), "en");
     assert.equal(
       resolveAuthCallbackLocale({ queryLocale: "de-DE", cookieLocale: "nope" }),

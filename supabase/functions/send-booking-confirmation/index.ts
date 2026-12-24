@@ -130,7 +130,9 @@ function isAuthorized(req: Request): boolean {
 }
 
 function resolveLocale(rowLocale: string | null | undefined): EmailLocale {
-  if (rowLocale === "fr" || rowLocale === "en") return rowLocale;
+  if (rowLocale === "fr" || rowLocale === "en" || rowLocale === "es") {
+    return rowLocale;
+  }
   return "en";
 }
 
@@ -286,7 +288,10 @@ Deno.serve(async (req) => {
   if (
     row.confirmation_locale !== "en" &&
     row.confirmation_locale !== "fr" &&
-    (record.locale === "en" || record.locale === "fr")
+    row.confirmation_locale !== "es" &&
+    (record.locale === "en" ||
+      record.locale === "fr" ||
+      record.locale === "es")
   ) {
     row.confirmation_locale = record.locale;
   }

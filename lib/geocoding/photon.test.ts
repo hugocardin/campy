@@ -4,9 +4,11 @@ import { buildPhotonSearchUrl, PHOTON_OSM_TAGS } from "./photon-url";
 import { photonLangFromLocale } from "./types";
 
 describe("photonLangFromLocale", () => {
-  it("maps fr-* to fr and everything else to en", () => {
+  it("maps fr-* to fr, es-* to es, and everything else to en", () => {
     assert.equal(photonLangFromLocale("fr-CA"), "fr");
     assert.equal(photonLangFromLocale("fr"), "fr");
+    assert.equal(photonLangFromLocale("es-MX"), "es");
+    assert.equal(photonLangFromLocale("es"), "es");
     assert.equal(photonLangFromLocale("en-GB"), "en");
     assert.equal(photonLangFromLocale("en"), "en");
   });

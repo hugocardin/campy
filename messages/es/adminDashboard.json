@@ -1,0 +1,33 @@
+{
+  "amenitiesDescription": "Gestione la lista de servicios disponibles",
+  "amenityCategoriesDescription": "Organice los servicios en grupos (Servicios, Instalaciones, etc.)",
+  "campgroundDescription": "Organice los campings",
+  "siteTypesDescription": "Gestione los códigos de tipo de sitio (TENT, RV, LODGING, etc.)",
+  "flaggedReviewsDescription": "Revise denuncias abiertas de huéspedes y propietarios, y luego oculte, muestre o descarte",
+  "usersDescription": "Vea cuentas y asigne roles de usuario, propietario, administrador o administrador de la plataforma",
+
+  "parkMediaSweep": {
+    "title": "Limpieza de medios del camping",
+    "description": "Elimine objetos de Storage park-media sin referencias y con más de 24 horas. Se aborta sin borrar si el listado o las comprobaciones de URL parecen incompletos. Las cargas recientes se omiten.",
+    "run": "Limpiar medios huérfanos",
+    "running": "Limpiando…",
+    "confirmTitle": "¿Limpiar medios huérfanos?",
+    "confirm": "¿Eliminar objetos de park-media que no estén referenciados por ninguna portada o foto de sitio y tengan más de 24 horas? Los medios referenciados se conservan. La limpieza se aborta si las comprobaciones parecen incompletas.",
+    "result": "Se revisaron {scanned, plural, one {# objeto} many {# objetos} other {# objetos}}. Se eliminaron {removed, number}. No se eliminaron {notRemoved, number}. Se omitieron recientes {skippedYoung, number}.",
+    "skippedUnknownAgeHint": "Se omitieron de edad desconocida {skippedUnknownAge, number}.",
+    "stoppedEarlyHint": "Se detuvo antes por un error de listado a mitad de la limpieza; las eliminaciones hasta ahora se conservan — ejecútela de nuevo.",
+    "stoppedEarlyNoRemovalsHint": "Se detuvo antes por un error de listado a mitad de la limpieza — ejecútela de nuevo.",
+    "hasMoreHint": "Quedan más huérfanos — ejecútela de nuevo."
+  },
+
+  "AdminDashboardPage": {
+    "pageHeader": {
+      "title": "Panel de administración",
+      "description": "Acceso rápido a las herramientas de administración"
+    },
+    "meta": {
+      "title": "Panel de administración | Admin | Campy",
+      "description": "Gestione datos como administrador"
+    }
+  }
+}

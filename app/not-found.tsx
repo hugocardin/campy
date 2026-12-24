@@ -1,18 +1,30 @@
 import en from "@/messages/en/common.json";
+import es from "@/messages/es/common.json";
 import fr from "@/messages/fr/common.json";
 import { routing } from "@/i18n/routing";
 import { cookies, headers } from "next/headers";
 
+const COPY = { en, fr, es } as const;
+
 function resolveRootNotFoundLocale(input: {
   cookieLocale?: string;
   acceptLanguage?: string | null;
-}): "en" | "fr" {
-  if (input.cookieLocale === "fr" || input.cookieLocale === "en") {
+}): "en" | "fr" | "es" {
+  if (
+    input.cookieLocale === "fr" ||
+    input.cookieLocale === "en" ||
+    input.cookieLocale === "es"
+  ) {
     return input.cookieLocale;
   }
   const accept = input.acceptLanguage?.split(",")[0]?.trim().toLowerCase() ?? "";
   if (accept === "fr" || accept.startsWith("fr-")) return "fr";
-  return routing.defaultLocale === "fr" ? "fr" : "en";
+  if (accept === "es" || accept.startsWith("es-")) return "es";
+  return routing.defaultLocale === "fr"
+    ? "fr"
+    : routing.defaultLocale === "es"
+      ? "es"
+      : "en";
 }
 
 /**
@@ -26,8 +38,8 @@ export default async function RootNotFound() {
     cookieLocale: cookieStore.get("NEXT_LOCALE")?.value,
     acceptLanguage: headerStore.get("accept-language"),
   });
-  const t = locale === "fr" ? fr : en;
-  const homeHref = locale === "fr" ? "/fr" : "/";
+  const t = COPY[locale];
+  const homeHref = locale === routing.defaultLocale ? "/" : `/${locale}`;
 
   return (
     <html lang={locale}>

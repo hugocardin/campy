@@ -8,7 +8,7 @@ import { routing } from "@/i18n/routing";
 export const BOOKING_CONFIRMATION_FUNCTION =
   "send-booking-confirmation" as const;
 
-export type BookingConfirmationLocale = "en" | "fr";
+export type BookingConfirmationLocale = "en" | "fr" | "es";
 
 export type BookingConfirmationInvokeBody = {
   booking_id: string;
@@ -21,10 +21,14 @@ export function normalizeBookingConfirmationLocale(
   locale: string | null | undefined,
 ): BookingConfirmationLocale {
   if (locale === "fr") return "fr";
+  if (locale === "es") return "es";
   if (locale === "en") return "en";
   const allowed = routing.locales as readonly string[];
   if (locale && allowed.includes(locale) && locale.startsWith("fr")) {
     return "fr";
+  }
+  if (locale && allowed.includes(locale) && locale.startsWith("es")) {
+    return "es";
   }
   return "en";
 }

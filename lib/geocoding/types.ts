@@ -33,7 +33,10 @@ export const SUGGEST_DEBOUNCE_MS = 250;
 export const SUGGEST_PLACE_LIMIT = 5;
 export const SUGGEST_CAMPGROUND_LIMIT = 5;
 
-/** Photon `lang` from next-intl locale (`fr` / `en`). */
-export function photonLangFromLocale(locale: string): "en" | "fr" {
-  return locale.toLowerCase().startsWith("fr") ? "fr" : "en";
+/** Photon `lang` from next-intl locale (`fr` / `es` / `en`). */
+export function photonLangFromLocale(locale: string): "en" | "fr" | "es" {
+  const lower = locale.toLowerCase();
+  if (lower.startsWith("fr")) return "fr";
+  if (lower.startsWith("es")) return "es";
+  return "en";
 }

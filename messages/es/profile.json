@@ -1,0 +1,157 @@
+{
+  "cardTitle": "Información de la cuenta",
+  "cardDescription": "Datos básicos de su cuenta",
+
+  "form": {
+    "fullname": "Nombre completo",
+    "namePlaceholder": "Su nombre",
+    "nameUnset": "Sin nombre",
+    "email": "Correo",
+    "emailReadOnlyHint": "El correo lo gestiona su cuenta de inicio de sesión.",
+    "role": "Rol",
+    "joined": "Fecha de registro",
+    "defaultRigLengthLabel": "Longitud de vehículo predeterminada",
+    "defaultRigLengthHint": "Se usa como longitud preferida en la búsqueda. Déjelo en blanco si no tiene un valor predeterminado.",
+    "rigLengthPlaceholderFt": "p. ej. 35",
+    "rigLengthPlaceholderM": "p. ej. 11",
+    "rigLengthUnitGroupLabel": "Unidad de longitud",
+    "rigLengthStoredHint": "Se guarda en pies.",
+    "notificationsLegend": "Notificaciones",
+    "emailBookingUpdatesLabel": "Enviarme las confirmaciones de reserva por correo",
+    "emailBookingUpdatesHint": "Si está desactivado, Campy no enviará correos de confirmación de sus reservas.",
+    "emailOnNewMessageLabel": "Enviarme un correo cuando reciba un mensaje nuevo",
+    "emailOnNewMessageHint": "Si está desactivado, Campy no enviará alertas por correo de mensajes nuevos de huéspedes o campings.",
+    "emailOnNewMessageOn": "Activado",
+    "emailOnNewMessageOff": "Desactivado"
+  },
+
+  "errors": {
+    "nameRequired": "Escriba su nombre",
+    "nameTooLong": "El nombre es demasiado largo (máximo {max, number} caracteres)",
+    "invalidRigLength": "Escriba una longitud positiva de hasta {max, number} {unit}, o déjelo en blanco",
+    "invalidRigUnit": "Elija una unidad de longitud válida (pies o m)",
+    "invalidNotificationPref": "Elija una preferencia de notificación válida",
+    "messageEmailPrefUnavailable": "Aún no se pueden guardar las alertas de mensaje nuevo. Inténtelo de nuevo en un momento."
+  },
+
+  "accountLinks": {
+    "title": "Cuenta"
+  },
+
+  "ProfilePage": {
+    "pageHeader": {
+      "title": "Su perfil",
+      "description": "Gestione la información y las preferencias de su cuenta"
+    },
+    "navLink": "Perfil",
+    "meta": {
+      "title": "Perfil | Campy",
+      "description": "Gestione sus reservas, preferencias y ajustes de cuenta en Campy."
+    }
+  },
+
+  "ProfileEditPage": {
+    "pageHeader": {
+      "title": "Editar perfil",
+      "description": "Actualice su nombre, la longitud del vehículo y las preferencias de notificación"
+    },
+    "meta": {
+      "title": "Editar perfil | Campy",
+      "description": "Edite el nombre, la longitud del vehículo y las preferencias de notificación de su perfil de Campy."
+    }
+  },
+
+  "BookmarksPage": {
+    "pageHeader": {
+      "title": "Campings guardados",
+      "description": "Campings que guardó en Campy"
+    },
+    "meta": {
+      "title": "Campings guardados | Campy",
+      "description": "Vea los campings que guardó en Campy."
+    },
+    "browseCta": "Explorar campings",
+    "empty": {
+      "title": "Aún no hay campings guardados",
+      "description": "Guarde un camping desde su página de detalle para encontrarlo aquí después."
+    },
+    "unavailable": {
+      "title": "No se pudieron cargar los campings guardados",
+      "description": "Algo salió mal al cargar sus campings guardados. Inténtelo de nuevo en un momento, o explore campings mientras tanto."
+    },
+    "navLink": "Guardados"
+  },
+
+  "BookingsPage": {
+    "pageHeader": {
+      "title": "Mis reservas",
+      "description": "Sus reservas en Campy"
+    },
+    "meta": {
+      "title": "Mis reservas | Campy",
+      "description": "Vea sus reservas en Campy."
+    },
+    "browseCta": "Explorar campings",
+    "empty": {
+      "title": "Aún no hay reservas",
+      "description": "Todavía no tiene reservas. Explore campings para reservar un sitio."
+    },
+    "unavailable": {
+      "title": "No se pudieron cargar sus reservas",
+      "description": "Algo salió mal al cargar las reservas. Inténtelo de nuevo en un momento, o explore campings mientras tanto."
+    },
+    "groups": {
+      "hold": {
+        "title": "Retenciones por completar",
+        "description": "Estos sitios están reservados hasta que termine la retención. Complete el pago antes de que se acabe el tiempo."
+      },
+      "upcoming": {
+        "title": "Estancias próximas",
+        "description": "Reservas confirmadas que aún no han hecho la salida."
+      },
+      "history": {
+        "title": "Pasadas, canceladas y expiradas",
+        "description": "Estancias terminadas y retenciones canceladas o vencidas."
+      }
+    },
+    "status": {
+      "pending": "Retención",
+      "confirmed": "Confirmada",
+      "cancelled": "Cancelada",
+      "refunded": "Reembolsada",
+      "expired": "Expirada",
+      "past": "Pasada"
+    },
+    "datesLabel": "Fechas",
+    "datesValue": "{checkIn} → {lastNight} (salida {checkOut})",
+    "datesValueOneNight": "{checkIn} (salida {checkOut})",
+    "nightsValue": "{count, plural, one {# noche} many {# noches} other {# noches}}",
+    "partyLabel": "Grupo",
+    "partyAdultsChildren": "{adults, plural, one {# adulto} many {# adultos} other {# adultos}}, {children, plural, one {# niño} many {# niños} other {# niños}}",
+    "partyWithAge": "{party} (edad {age})",
+    "partyWithAges": "{party} (edades {ages})",
+    "partyGuests": "{count, plural, one {# huésped} many {# huéspedes} other {# huéspedes}}",
+    "partyUnknown": "Grupo no registrado",
+    "petsNone": "Sin mascotas",
+    "petsUnknown": "Mascotas no registradas",
+    "petsCount": "{count, plural, one {# mascota} many {# mascotas} other {# mascotas}}",
+    "petsWithFee": "{count, plural, one {# mascota} many {# mascotas} other {# mascotas}} · cargo por mascota {fee}",
+    "amountLabel": "Importe",
+    "amountUnknown": "Importe no disponible",
+    "amountWithoutCurrency": "{amount} (moneda no disponible)",
+    "parkUnavailable": "Datos del camping no disponibles",
+    "siteUnavailable": "Datos del sitio no disponibles",
+    "viewParkCta": "Ver camping",
+    "messageBookingCta": "Escribir sobre esta reserva",
+    "checkoutCta": "Continuar el pago",
+    "holdCountdownLabel": "Tiempo restante de la retención",
+    "holdCountdownRemaining": "Complete el pago antes de que termine la retención.",
+    "holdCountdownExpired": "Esta retención expiró.",
+    "navLink": "Mis reservas"
+  },
+
+  "MessagesPage": {
+    "navLink": "Mensajes",
+    "unread": "{count, plural, one {# conversación no leída} many {# conversaciones no leídas} other {# conversaciones no leídas}}"
+  }
+}

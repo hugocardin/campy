@@ -47,7 +47,7 @@ function isNegativeCache(
   );
 }
 
-function normalizeSuggestLocale(locale: string): "en" | "fr" {
+function normalizeSuggestLocale(locale: string): "en" | "fr" | "es" {
   const allowed = routing.locales as readonly string[];
   const safe = allowed.includes(locale) ? locale : routing.defaultLocale;
   return photonLangFromLocale(safe);

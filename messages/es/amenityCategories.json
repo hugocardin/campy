@@ -1,0 +1,27 @@
+{
+  "singular": "Categoría",
+  "plural": "Categorías",
+  "noResult": "Ninguna categoría",
+
+  "form": {
+    "categoryLabel": "Categoría",
+    "selectAmenityCategoryPlaceholder": "Seleccione una categoría",
+    "createCategoryPlaceholder": "p. ej. Servicios, Instalaciones, Actividades"
+  },
+
+  "actions": {
+    "deleteAmenityCategoryTitle": "Eliminar categoría de servicio",
+    "confirmAmenityCategoryDeletion": "¿Eliminar la categoría de servicio \"{category}\"? Esta acción no se puede deshacer."
+  },
+
+  "AdminAmenityCategoryPage": {
+    "pageHeader": {
+      "title": "Gestionar categorías de servicios",
+      "description": "Agregar, editar o quitar categorías de servicios"
+    },
+    "meta": {
+      "title": "Categorías de servicios | Admin | Campy",
+      "description": "Gestione las categorías de servicios disponibles."
+    }
+  }
+}

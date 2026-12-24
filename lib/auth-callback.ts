@@ -66,6 +66,9 @@ export function resolveAuthCallbackLocale(input: {
     if (accept === "fr" || accept.startsWith("fr-")) {
       if (LOCALE_SET.has("fr")) return "fr";
     }
+    if (accept === "es" || accept.startsWith("es-")) {
+      if (LOCALE_SET.has("es")) return "es";
+    }
     if (accept === "en" || accept.startsWith("en-")) {
       if (LOCALE_SET.has("en")) return "en";
     }

@@ -32,5 +32,12 @@ describe("formatListingCampgroundLocation", () => {
       ),
       "Todos Santos, Baja California Sur, Mexico",
     );
+    assert.equal(
+      formatListingCampgroundLocation(
+        { city: "Squamish", province: "BC", country: "CA" },
+        "es",
+      ),
+      "Squamish, Columbia Británica, Canadá",
+    );
   });
 });

@@ -4,7 +4,7 @@
  * No Deno or Supabase imports so Node tests can load this file.
  */
 
-export type ParkOpsEmailLocale = "en" | "fr";
+export type ParkOpsEmailLocale = "en" | "fr" | "es";
 
 export const PARK_OPS_ADMIN_ROLE_CODES = ["admin", "platform_admin"] as const;
 
@@ -63,6 +63,7 @@ function localeFromUnknown(value: unknown): ParkOpsEmailLocale | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim().toLowerCase();
   if (trimmed === "fr" || trimmed.startsWith("fr-")) return "fr";
+  if (trimmed === "es" || trimmed.startsWith("es-")) return "es";
   if (trimmed === "en" || trimmed.startsWith("en-")) return "en";
   return null;
 }

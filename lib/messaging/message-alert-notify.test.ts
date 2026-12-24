@@ -37,6 +37,8 @@ describe("resolveMessageAlertLocale", () => {
   it("uses the recipient stored locale and otherwise defaults to en", () => {
     assert.equal(resolveMessageAlertLocale({ locale: "fr" }), "fr");
     assert.equal(resolveMessageAlertLocale({ email_locale: "fr-CA" }), "fr");
+    assert.equal(resolveMessageAlertLocale({ locale: "es" }), "es");
+    assert.equal(resolveMessageAlertLocale({ email_locale: "es-MX" }), "es");
     assert.equal(resolveMessageAlertLocale({}), "en");
     assert.equal(resolveMessageAlertLocale(null), "en");
   });

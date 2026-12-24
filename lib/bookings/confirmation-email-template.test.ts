@@ -273,6 +273,37 @@ describe("buildBookingConfirmationEmail", () => {
     assert.match(email.text, /Total: \$92/);
   });
 
+  it("renders Spanish party and fee copy", () => {
+    const email = buildBookingConfirmationEmail(
+      baseInput({
+        locale: "es",
+        childAges: [0, 8],
+        guestCount: 4,
+        petCount: 1,
+        totalPrice: 82,
+        petFeeSnapshot: {
+          pet_fee_amount: 5,
+          pet_fee_mode: "per_night",
+          pet_fee_total: 10,
+        },
+      }),
+    );
+    assert.match(email.subject, /Reserva confirmada — Alice Lake/);
+    assert.match(email.text, /Adultos: 2 adultos/);
+    assert.match(
+      email.text,
+      /Niños: menos de 1 año \(edades 0–5\), 8 años \(edades 6–15\)/,
+    );
+    assert.match(email.text, /Mascotas: 1 mascota/);
+    assert.match(email.text, /Alojamiento base:/);
+    assert.match(email.text, /Cargos por edad de los niños:/);
+    assert.match(email.text, /Cargos por mascotas:/);
+    assert.match(email.html, /lang="es"/);
+    assert.doesNotMatch(email.text, /Adults:/);
+    assert.doesNotMatch(email.text, /Child-age fees/);
+    assert.match(email.text, /10 de julio de 2026/);
+  });
+
   it("renders French party and fee copy", () => {
     const email = buildBookingConfirmationEmail(
       baseInput({
