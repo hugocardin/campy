@@ -10,6 +10,7 @@ import { Campground } from "@/entities/campground";
 import { Link } from "@/i18n/navigation";
 import { formatDistanceKm } from "@/lib/campground-search";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import { formatCanadianDateTime } from "@/lib/format-locale";
 import {
   formatAverageRating,
   roundAverageRating,
@@ -66,7 +67,7 @@ function CampgroundCard({
   const locale = useLocale();
   const distanceLabel = formatDistanceKm(campground.distanceMeters);
   const priceLabel = formatCampgroundPricePerNight(
-    campground.minPricePerNight,
+    campground.seasonalRate ?? campground.minPricePerNight,
     locale,
     campground.priceCurrency,
     { currencyDisplay: "narrowSymbol" },
@@ -216,7 +217,32 @@ function CampgroundCard({
         ) : null}
 
         <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3">
-          {priceLabel ? (
+          {campground.seasonalRate != null && priceLabel ? (
+            <div className="text-sm font-medium">
+              <p>
+                {t("seasonalFromPrice", {
+                  price: priceLabel,
+                  currency: campground.priceCurrency,
+                })}
+              </p>
+              {campground.seasonStart && campground.seasonEnd ? (
+                <p className="text-xs font-normal text-muted-foreground">
+                  {t("seasonDates", {
+                    start: formatCanadianDateTime(
+                      locale,
+                      new Date(`${campground.seasonStart}T00:00:00Z`),
+                      { dateStyle: "medium", timeZone: "UTC" },
+                    ),
+                    end: formatCanadianDateTime(
+                      locale,
+                      new Date(`${campground.seasonEnd}T00:00:00Z`),
+                      { dateStyle: "medium", timeZone: "UTC" },
+                    ),
+                  })}
+                </p>
+              ) : null}
+            </div>
+          ) : priceLabel ? (
             <p className="text-sm font-medium">
               {t("fromPrice", {
                 price: priceLabel,

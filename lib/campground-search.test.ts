@@ -375,6 +375,17 @@ describe("hookup URL filters", () => {
 });
 
 describe("site filters (dump / driveway / rig / stay / types / price)", () => {
+  it("parses the seasonal stay filter from stayType", () => {
+    assert.equal(
+      parseCampgroundSiteFilters({ stayType: "seasonal" }).stayType,
+      "seasonal",
+    );
+    assert.equal(
+      parseCampgroundSiteFilters({ stayType: "nightly" }).stayType,
+      "nightly",
+    );
+  });
+
   it("parses dump driveway rig stay URL params", () => {
     assert.deepEqual(
       parseCampgroundSiteFilters({
@@ -393,6 +404,7 @@ describe("site filters (dump / driveway / rig / stay / types / price)", () => {
         drivewayType: "PULL_THROUGH",
         rigLength: 35,
         stayKind: "camping",
+        stayType: undefined,
         siteTypes: [],
         maxPrice: undefined,
         priceCurrency: undefined,

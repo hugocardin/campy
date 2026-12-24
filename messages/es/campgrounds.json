@@ -284,6 +284,12 @@
     "siteGuestsChip": "Hasta {count, plural, one {# huésped} many {# huéspedes} other {# huéspedes}}",
     "siteMinStay": "Estancia mínima: {count, plural, one {# noche} many {# noches} other {# noches}}",
     "sitePriceCaption": "por noche",
+    "siteSeasonPriceCaption": "total de la temporada",
+    "siteSeasonDates": "Del {start} al {end}",
+    "seasonalStayHeading": "Temporada {name}",
+    "seasonalStayDates": "Fechas de la temporada: del {start} al {end}",
+    "seasonalStayRate": "Tarifa de temporada desde {price}",
+    "seasonalStayEmpty": "Ninguna temporada activa tiene un sitio de temporada disponible ahora.",
     "bookSite": "Reservar",
     "messageParkCta": "Escribir al camping",
     "galleryLabel": "Fotos del camping",
@@ -291,6 +297,7 @@
     "gallerySelectPhoto": "Mostrar foto {index} de {total}",
     "stayPanelTitle": "Su estancia y reserva",
     "stayPanelEmpty": "Elija un sitio abajo para seleccionar fechas y reservar.",
+    "seasonalStayPanelEmpty": "Elija un sitio de temporada abajo para reservar la temporada.",
     "stayPanelDates": "Fechas",
     "stayPanelGuests": "Huéspedes",
     "stayPanelAdults": "Adultos",
@@ -503,7 +510,14 @@
       "invalidPets": "Escriba un número de mascotas válido.",
       "petsNotAllowed": "Este sitio no admite mascotas.",
       "overPetCapacity": "Este sitio admite como máximo {max, plural, one {# mascota} many {# mascotas} other {# mascotas}}."
-    }
+    },
+    "seasonalTitle": "Reservar {site} para la temporada",
+    "seasonalSeason": "Temporada: {name}",
+    "seasonalDates": "Fechas de la temporada: del {start} al {end}",
+    "seasonalRate": "Tarifa de temporada: {price}",
+    "seasonalGuests": "Huéspedes",
+    "seasonalHoldCta": "Reservar este sitio de temporada",
+    "seasonalBack": "Volver a los sitios de temporada"
   },
 
   "AdminCampgroundBookingsPage": {

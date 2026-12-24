@@ -4,6 +4,7 @@ import Image from "next/image";
 import { Campground } from "@/entities/campground";
 import { Link } from "@/i18n/navigation";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import { formatCanadianDateTime } from "@/lib/format-locale";
 import {
   formatAverageRating,
   roundAverageRating,
@@ -29,7 +30,7 @@ export default function CampgroundMapPreview({
   const t = useTranslations("search.controls");
   const locale = useLocale();
   const priceLabel = formatCampgroundPricePerNight(
-    campground.minPricePerNight,
+    campground.seasonalRate ?? campground.minPricePerNight,
     locale,
     campground.priceCurrency,
     { currencyDisplay: "narrowSymbol" },
@@ -69,9 +70,32 @@ export default function CampgroundMapPreview({
         </p>
         {priceLabel ? (
           <p className="mt-1 text-xs font-medium">
-            {t("fromPrice", {
-              price: priceLabel,
-              currency: campground.priceCurrency,
+            {campground.seasonalRate != null
+              ? t("seasonalFromPrice", {
+                  price: priceLabel,
+                  currency: campground.priceCurrency,
+                })
+              : t("fromPrice", {
+                  price: priceLabel,
+                  currency: campground.priceCurrency,
+                })}
+          </p>
+        ) : null}
+        {campground.seasonalRate != null &&
+        campground.seasonStart &&
+        campground.seasonEnd ? (
+          <p className="text-xs text-muted-foreground">
+            {t("seasonDates", {
+              start: formatCanadianDateTime(
+                locale,
+                new Date(`${campground.seasonStart}T00:00:00Z`),
+                { dateStyle: "medium", timeZone: "UTC" },
+              ),
+              end: formatCanadianDateTime(
+                locale,
+                new Date(`${campground.seasonEnd}T00:00:00Z`),
+                { dateStyle: "medium", timeZone: "UTC" },
+              ),
             })}
           </p>
         ) : null}

@@ -44,6 +44,7 @@ import {
   type StayKind,
   parseStayKind,
 } from "@/lib/stay-kind";
+import { parseStayType, type StayType } from "@/lib/stay-type";
 
 /** Guest search stay URL keys — same as book page (D6/D8). */
 export const SEARCH_QUERY_CHECK_IN = BOOK_QUERY_CHECK_IN;
@@ -202,6 +203,8 @@ export type CampgroundSiteFilters = CampgroundHookupFilters & {
   /** Guest rig length in canonical feet; ignored when stay is lodging. */
   rigLength?: number;
   stayKind?: StayKind;
+  /** Nightly (default) or seasonal stay filter (#193). */
+  stayType?: StayType;
   /** Fine site types (TENT/RV/…); AND with stay when both set. */
   siteTypes: GuestSiteTypeCode[];
   /** Max nightly base price on a matching site (same currency). */
@@ -495,6 +498,7 @@ export function parseCampgroundSiteFilters(
     driveway?: string;
     rigLength?: string;
     stay?: string;
+    stayType?: string;
     types?: string;
     maxPrice?: string;
     currency?: string;
@@ -531,6 +535,7 @@ export function parseCampgroundSiteFilters(
       ? parseGuestRigLength(params.rigLength)
       : undefined,
     stayKind,
+    stayType: parseStayType(params.stayType),
     siteTypes,
     maxPrice: parseGuestMaxPrice(params.maxPrice),
     priceCurrency: parseGuestPriceCurrency(params.currency),

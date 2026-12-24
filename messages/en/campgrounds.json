@@ -284,6 +284,12 @@
     "siteGuestsChip": "Up to {count, plural, one {# guest} other {# guests}}",
     "siteMinStay": "Min stay: {count, plural, one {# night} other {# nights}}",
     "sitePriceCaption": "per night",
+    "siteSeasonPriceCaption": "season total",
+    "siteSeasonDates": "{start} to {end}",
+    "seasonalStayHeading": "Season {name}",
+    "seasonalStayDates": "Season dates: {start} to {end}",
+    "seasonalStayRate": "Seasonal rate from {price}",
+    "seasonalStayEmpty": "No active season has an available seasonal site right now.",
     "bookSite": "Book",
     "messageParkCta": "Message campground",
     "galleryLabel": "Campground photos",
@@ -291,6 +297,7 @@
     "gallerySelectPhoto": "Show photo {index} of {total}",
     "stayPanelTitle": "Your stay & book",
     "stayPanelEmpty": "Choose a site below to pick dates and book.",
+    "seasonalStayPanelEmpty": "Choose a seasonal site below to book the season.",
     "stayPanelDates": "Dates",
     "stayPanelGuests": "Guests",
     "stayPanelAdults": "Adults",
@@ -503,7 +510,14 @@
       "invalidPets": "Enter a valid pet count.",
       "petsNotAllowed": "This site does not allow pets.",
       "overPetCapacity": "This site allows at most {max, plural, one {# pet} other {# pets}}."
-    }
+    },
+    "seasonalTitle": "Book {site} for the season",
+    "seasonalSeason": "Season: {name}",
+    "seasonalDates": "Season dates: {start} to {end}",
+    "seasonalRate": "Seasonal rate: {price}",
+    "seasonalGuests": "Guests",
+    "seasonalHoldCta": "Hold this seasonal site",
+    "seasonalBack": "Back to seasonal sites"
   },
 
   "AdminCampgroundBookingsPage": {

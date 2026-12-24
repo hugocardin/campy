@@ -18,6 +18,7 @@ import {
   normalizePets,
 } from "@/lib/search-party";
 import { isIsoDateString } from "@/lib/site-availability-blocks";
+import { isUuid } from "@/lib/is-uuid";
 import {
   formatRigLengthUnitParam,
   type RigLengthUnit,
@@ -41,6 +42,10 @@ export type CampgroundDetailQuery = {
   childAges?: number[];
   /** Pets for site eligibility and checkout (#165). */
   pets?: number;
+  /** Seasonal stay browsing (#193). */
+  stayType?: "seasonal";
+  /** Season chosen for a seasonal self-book. */
+  seasonId?: string;
 };
 
 export type CampgroundSiteBookQuery = BookStayQuery;
@@ -79,6 +84,10 @@ export const routes = {
     const pets = normalizePets(query?.pets);
     if (pets != null && pets > 0) {
       params.set(SEARCH_QUERY_PETS, String(pets));
+    }
+    if (query?.stayType === "seasonal") params.set("stayType", "seasonal");
+    if (query?.seasonId && isUuid(query.seasonId)) {
+      params.set("seasonId", query.seasonId);
     }
     const qs = params.toString();
     return qs ? `/campgrounds/${id}?${qs}` : `/campgrounds/${id}`;

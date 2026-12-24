@@ -46,6 +46,10 @@ import { isIsoDateString } from "@/lib/site-availability-blocks";
 import type { StayKind } from "@/lib/stay-kind";
 import { formatStayKindParam } from "@/lib/stay-kind";
 import {
+  formatStayTypeParam,
+  type StayType,
+} from "@/lib/stay-type";
+import {
   DEFAULT_SEARCH_PARTY,
   SEARCH_QUERY_ADULTS,
   SEARCH_QUERY_CHILD_AGES,
@@ -102,6 +106,8 @@ export type CampgroundQueryState = {
    */
   rigUnit?: RigLengthUnit;
   stayKind?: StayKind;
+  /** Seasonal stay filter (URL `stayType=seasonal`). */
+  stayType?: StayType;
   /** Fine site types (URL `types`). */
   siteTypes: GuestSiteTypeCode[];
   /** Max nightly base price (URL `maxPrice`). */
@@ -215,6 +221,8 @@ export function withLatestCampgroundFilters(
     ...hookups,
     dumpStation: patch.dumpStation ?? latest.dumpStation,
     stayKind,
+    stayType:
+      "stayType" in patch ? patch.stayType : latest.stayType,
     // Drop fine types incompatible with coarse stay (#24).
     siteTypes,
     // Drop driveway when lodging; keep rigLength URL state (number or null)
@@ -270,6 +278,7 @@ export function siteFiltersFromQueryState(
     | "drivewayType"
     | "rigLength"
     | "stayKind"
+    | "stayType"
     | "siteTypes"
     | "maxPrice"
     | "priceCurrency"
@@ -297,6 +306,7 @@ export function siteFiltersFromQueryState(
     // null (explicit clear) → no RPC filter.
     rigLength: campingOk ? (state.rigLength ?? undefined) : undefined,
     stayKind: state.stayKind,
+    stayType: state.stayType,
     siteTypes,
     maxPrice: state.maxPrice,
     priceCurrency: state.priceCurrency,
@@ -340,6 +350,7 @@ export function siteFiltersKey(
     filters.drivewayType ?? "",
     filters.rigLength == null ? "" : String(filters.rigLength),
     filters.stayKind ?? "",
+    filters.stayType ?? "",
     formatGuestSiteTypesParam(filters.siteTypes) ?? "",
     formatGuestMaxPriceParam(filters.maxPrice) ?? "",
     formatGuestPriceCurrencyParam(filters.priceCurrency) ?? "",
@@ -409,6 +420,8 @@ export function buildCampgroundSearchParams(
   if (next.dumpStation) params.set("dump", "1");
   const stayParam = formatStayKindParam(next.stayKind);
   if (stayParam) params.set("stay", stayParam);
+  const stayTypeParam = formatStayTypeParam(next.stayType);
+  if (stayTypeParam) params.set("stayType", stayTypeParam);
   if (campingSiteAttrsAllowed(next.stayKind, next.siteTypes, lodgingCodes)) {
     const drivewayParam = formatDrivewayUrlParam(next.drivewayType);
     if (drivewayParam) params.set("driveway", drivewayParam);

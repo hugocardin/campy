@@ -18,7 +18,9 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 
 **Park-ops booking site move (#222):** `list_booking_site_move_candidates`, `move_booking_site`, and `booking_site_moves` audit rows in `migrations/20261224110000_park_ops_move_booking_site.sql`. Apply after merge; do not apply from the PR. SQL checks: `supabase/tests/booking_site_move_smoke.sql` (local/disposable DB only).
 
-**Seasonal camping (#193 slice 1):** site stay mode, `campground_seasons`, season-total rates, renewal holds, and an empty `booking_payment_schedules` table in `migrations/20261224120000_seasonal_camping_slice1.sql`. Apply after merge; do not apply from the PR. SQL checks: `supabase/tests/seasonal_smoke.sql` (local/disposable DB only). Guest seasonal search and self-booking are slice 2.
+**Seasonal camping (#193 slice 1):** site stay mode, `campground_seasons`, season-total rates, renewal holds, and an empty `booking_payment_schedules` table in `migrations/20261224120000_seasonal_camping_slice1.sql`. Apply after merge; do not apply from the PR. SQL checks: `supabase/tests/seasonal_smoke.sql` (local/disposable DB only).
+
+**Seasonal camping (#193 slice 2):** guest seasonal search, park seasonal view, and `create_seasonal_booking` in `migrations/20261224130000_seasonal_camping_slice2.sql`. Apply after merge; do not apply from the PR. SQL checks: `supabase/tests/seasonal_guest_smoke.sql` (local/disposable DB only). The seasonal rate is a season total. The season end date is inclusive.
 
 **New-message email alerts (#191 slice 2):** `profiles.email_on_new_message` (default true) in `migrations/20261224060000_message_email_alerts.sql`. After a guest or park manager sends a message, `send-message-alert` emails the other party only when that recipient's setting is on. Mail errors never block the send. App host does not need `RESEND_*`. Apply the migration and deploy `send-message-alert` after merge. SQL checks: `supabase/tests/message_email_alerts_smoke.sql` (local/disposable DB only).
 

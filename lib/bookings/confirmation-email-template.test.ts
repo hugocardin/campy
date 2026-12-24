@@ -384,6 +384,40 @@ describe("buildBookingConfirmationEmail", () => {
     assert.match(email.text, /Total: n\/a/);
   });
 
+  it("renders a seasonal stay with season dates in en, fr, and es", () => {
+    const seasonal = {
+      stayType: "seasonal" as const,
+      seasonName: "Summer 2027",
+      checkIn: "2027-05-01",
+      lastNight: "2027-09-30",
+      checkOut: "2027-10-01",
+      nights: 153,
+      totalPrice: 2600,
+    };
+    const english = buildBookingConfirmationEmail(baseInput(seasonal));
+    assert.match(english.text, /Stay type: Seasonal stay/);
+    assert.match(english.text, /Season: Summer 2027/);
+    assert.match(english.text, /Season start: May 1, 2027/);
+    assert.match(english.text, /Season end: September 30, 2027/);
+    assert.match(english.text, /Total: \$2,600/);
+
+    const french = buildBookingConfirmationEmail(
+      baseInput({ ...seasonal, locale: "fr" }),
+    );
+    assert.match(french.text, /Type de séjour: Séjour saisonnier/);
+    assert.match(french.text, /Saison: Summer 2027/);
+    assert.match(french.text, /Début de la saison:/);
+    assert.match(french.text, /Fin de la saison:/);
+
+    const spanish = buildBookingConfirmationEmail(
+      baseInput({ ...seasonal, locale: "es" }),
+    );
+    assert.match(spanish.text, /Tipo de estancia: Estancia de temporada/);
+    assert.match(spanish.text, /Temporada: Summer 2027/);
+    assert.match(spanish.text, /Inicio de la temporada:/);
+    assert.match(spanish.text, /Fin de la temporada:/);
+  });
+
   it("renders a one-year age band as a single age", () => {
     const email = buildBookingConfirmationEmail(
       baseInput({
