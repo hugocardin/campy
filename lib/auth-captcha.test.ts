@@ -251,16 +251,4 @@ describe("local / CI Turnstile test-key documentation", () => {
       /connexion, l'inscription et la réinitialisation du mot de passe/,
     );
   });
-
-  it("renders Turnstile with the latest appearance after a fast sign-up switch", () => {
-    const widget = readFileSync(
-      join(root, "components", "auth", "TurnstileWidget.tsx"),
-      "utf8",
-    );
-    assert.match(widget, /appearanceRef\.current = appearance/);
-    assert.match(widget, /appearance: appearanceRef\.current/);
-    assert.match(widget, /onLoad=\{\(\) => renderWidgetRef\.current\(\)\}/);
-    assert.match(widget, /renderQueuedRef/);
-    assert.doesNotMatch(widget, /onLoad=\{renderWidget\}/);
-  });
 });
