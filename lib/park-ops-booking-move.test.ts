@@ -91,6 +91,18 @@ describe("park-ops booking site move", () => {
     assert.equal(candidate?.quotedPrice, 60);
     assert.equal(candidate?.warnings.length, 4);
 
+    const futureWarning = parseBookingSiteMoveCandidate({
+      site_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      site_name: "A2",
+      site_type_code: "TENT",
+      max_rig_length: 25,
+      electricity_amps: [15],
+      max_guests: 2,
+      quoted_price: "60.00",
+      warnings: [{ code: "future_rule" }],
+    });
+    assert.equal(futureWarning?.warnings[0]?.code, "unknown");
+
     const history = parseBookingSiteMoveHistoryItem({
       id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
       booking_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
@@ -132,5 +144,11 @@ describe("park-ops booking site move", () => {
     assert.match(smoke, /keep-price override move failed/);
     assert.match(smoke, /re-quote want 110/);
     assert.match(smoke, /audit row missing/);
+    assert.match(smoke, /pending hold move did not keep status/);
+    assert.match(smoke, /expired hold want not_movable/);
+    assert.match(smoke, /ended stay want stay_ended/);
+    assert.match(smoke, /expired overlapping hold was not cancelled/);
+    assert.match(migration, /ON DELETE SET NULL/);
+    assert.match(migration, /other_campground/);
   });
 });

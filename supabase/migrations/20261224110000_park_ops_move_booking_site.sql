@@ -10,15 +10,19 @@ CREATE TABLE IF NOT EXISTS public.booking_site_moves (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   booking_id uuid NOT NULL REFERENCES public.bookings (id) ON DELETE CASCADE,
   campground_id uuid NOT NULL REFERENCES public.campgrounds (id) ON DELETE CASCADE,
-  from_site_id uuid NOT NULL REFERENCES public.sites (id) ON DELETE RESTRICT,
-  to_site_id uuid NOT NULL REFERENCES public.sites (id) ON DELETE RESTRICT,
+  from_site_id uuid REFERENCES public.sites (id) ON DELETE SET NULL,
+  to_site_id uuid REFERENCES public.sites (id) ON DELETE SET NULL,
   actor_id uuid NOT NULL REFERENCES public.profiles (id) ON DELETE RESTRICT,
   price_kept boolean NOT NULL,
   old_total numeric(10, 2) NOT NULL,
   new_total numeric(10, 2) NOT NULL,
   reason text,
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  CONSTRAINT booking_site_moves_sites_differ CHECK (from_site_id <> to_site_id),
+  CONSTRAINT booking_site_moves_sites_differ CHECK (
+    from_site_id IS NULL
+    OR to_site_id IS NULL
+    OR from_site_id <> to_site_id
+  ),
   CONSTRAINT booking_site_moves_reason_len CHECK (
     reason IS NULL OR char_length(reason) <= 500
   ),
@@ -30,7 +34,15 @@ CREATE TABLE IF NOT EXISTS public.booking_site_moves (
 COMMENT ON TABLE public.booking_site_moves IS
   'Append-only park-ops audit of booking site moves (#222). '
   'Written only by move_booking_site. Park managers may SELECT. '
-  'price_kept true = original total kept; false = re-quoted.';
+  'price_kept true = original total kept; false = re-quoted. '
+  'from_site_id and to_site_id SET NULL so a vacated site can still be '
+  'hard-deleted; bookings.site_id already RESTRICTs the site a booking is on. '
+  'actor_id RESTRICT matches bookings.user_id: accounts are anonymized, '
+  'not hard-deleted.';
+
+COMMENT ON COLUMN public.booking_site_moves.actor_id IS
+  'Live profile that moved the booking (auth.uid()). '
+  'FK ON DELETE RESTRICT matches bookings.user_id (#80).';
 
 CREATE INDEX IF NOT EXISTS booking_site_moves_booking_created_idx
   ON public.booking_site_moves (booking_id, created_at DESC, id DESC);
@@ -88,7 +100,9 @@ BEGIN
   SELECT st.code INTO v_to_type
   FROM public.site_types AS st WHERE st.id = v_to.site_type_id;
 
-  -- Shorter target max only. NULL max means no recorded limit.
+  -- Warn only when the target max is shorter than the current site max.
+  -- If either max is NULL, there is no recorded current limit to compare,
+  -- so do not invent an unrestricted-to-capped warning.
   IF v_from.max_rig_length IS NOT NULL
      AND v_to.max_rig_length IS NOT NULL
      AND v_to.max_rig_length < v_from.max_rig_length THEN
@@ -598,6 +612,33 @@ BEGIN
   v_from_site := v_booking.site_id;
   v_to_site := p_target_site_id;
 
+  -- Reject a missing, same, or other-campground target before taking its lock.
+  SELECT s.campground_id INTO v_campground_id
+  FROM public.sites AS s
+  WHERE s.id = v_from_site;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.sites AS s WHERE s.id = v_to_site
+  ) THEN
+    RAISE EXCEPTION 'target site not found'
+      USING ERRCODE = 'P0002',
+            DETAIL = 'site_not_found';
+  END IF;
+
+  IF v_to_site IS NOT DISTINCT FROM v_from_site THEN
+    RAISE EXCEPTION 'target site refused'
+      USING ERRCODE = '22023',
+            DETAIL = 'same_site';
+  END IF;
+
+  IF (
+    SELECT s.campground_id FROM public.sites AS s WHERE s.id = v_to_site
+  ) IS DISTINCT FROM v_campground_id THEN
+    RAISE EXCEPTION 'target site refused'
+      USING ERRCODE = '22023',
+            DETAIL = 'other_campground';
+  END IF;
+
   -- Lock sites in uuid order so two opposite moves cannot deadlock.
   IF v_from_site < v_to_site THEN
     v_lock_a := v_from_site;
@@ -655,10 +696,6 @@ BEGIN
   v_keep := coalesce(p_keep_price, true);
   v_old_total := v_booking.total_price;
   v_quote := public._campy_booking_site_move_quote(v_booking, v_to_site);
-
-  SELECT s.campground_id INTO v_campground_id
-  FROM public.sites AS s
-  WHERE s.id = v_to_site;
 
   IF v_keep THEN
     v_new_total := v_old_total;

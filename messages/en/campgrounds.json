@@ -612,11 +612,12 @@
       "warningAmps": "Target site is missing outlet amps the current site has: {amps}.",
       "warningSiteType": "Site type changes from {from} to {to}.",
       "warningParty": "Party size {party} is over this site’s maximum of {max}.",
+      "warningUnknown": "This site has a compatibility warning that needs confirmation.",
       "unknownType": "Unknown type",
       "historyTitle": "Site move history",
-      "historyItem": "{from} → {to} · {price}",
+      "historyItem": "{when} · {from} → {to} · {price}",
       "historyKept": "original price kept",
-      "historyRequoted": "price updated to {amount}"
+      "historyRequoted": "price updated from {previous} to {amount}"
     }
   },
   "AdminCampgroundAssistantPage": {

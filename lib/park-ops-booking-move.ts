@@ -36,6 +36,9 @@ export type BookingSiteMoveWarning =
       code: "party_size";
       party: number;
       maxGuests: number;
+    }
+  | {
+      code: "unknown";
     };
 
 export type BookingSiteMoveCandidate = {
@@ -52,9 +55,9 @@ export type BookingSiteMoveCandidate = {
 export type BookingSiteMoveHistoryItem = {
   id: string;
   bookingId: string;
-  fromSiteId: string;
+  fromSiteId: string | null;
   fromSiteName: string | null;
-  toSiteId: string;
+  toSiteId: string | null;
   toSiteName: string | null;
   actorId: string;
   priceKept: boolean;
@@ -135,8 +138,8 @@ export function parseBookingSiteMoveCandidate(
   const warnings: BookingSiteMoveWarning[] = [];
   for (const item of warningsRaw) {
     const warning = parseBookingSiteMoveWarning(item);
-    if (!warning) return undefined;
-    warnings.push(warning);
+    // Keep the site listed. An unrecognized warning still requires override.
+    warnings.push(warning ?? { code: "unknown" });
   }
   return {
     siteId,
@@ -161,13 +164,17 @@ export function parseBookingSiteMoveHistoryItem(
       ? row.booking_id
       : null;
   const fromSiteId =
-    typeof row.from_site_id === "string" && isUuid(row.from_site_id)
-      ? row.from_site_id
-      : null;
+    row.from_site_id == null
+      ? null
+      : typeof row.from_site_id === "string" && isUuid(row.from_site_id)
+        ? row.from_site_id
+        : undefined;
   const toSiteId =
-    typeof row.to_site_id === "string" && isUuid(row.to_site_id)
-      ? row.to_site_id
-      : null;
+    row.to_site_id == null
+      ? null
+      : typeof row.to_site_id === "string" && isUuid(row.to_site_id)
+        ? row.to_site_id
+        : undefined;
   const actorId =
     typeof row.actor_id === "string" && isUuid(row.actor_id) ? row.actor_id : null;
   const oldTotal = asFiniteNumber(row.old_total);
@@ -179,8 +186,8 @@ export function parseBookingSiteMoveHistoryItem(
   if (
     id == null ||
     bookingId == null ||
-    fromSiteId == null ||
-    toSiteId == null ||
+    fromSiteId === undefined ||
+    toSiteId === undefined ||
     actorId == null ||
     oldTotal == null ||
     newTotal == null ||

@@ -612,11 +612,12 @@
       "warningAmps": "Al sitio de destino le faltan amperajes que tiene el sitio actual: {amps}.",
       "warningSiteType": "El tipo de sitio cambia de {from} a {to}.",
       "warningParty": "El grupo de {party} supera el máximo de {max} de este sitio.",
+      "warningUnknown": "Este sitio tiene una advertencia de compatibilidad que hay que confirmar.",
       "unknownType": "Tipo desconocido",
       "historyTitle": "Historial de cambios de sitio",
-      "historyItem": "De {from} a {to} · {price}",
+      "historyItem": "{when} · de {from} a {to} · {price}",
       "historyKept": "se conservó el precio original",
-      "historyRequoted": "precio actualizado a {amount}"
+      "historyRequoted": "precio actualizado de {previous} a {amount}"
     }
   },
   "AdminCampgroundAssistantPage": {

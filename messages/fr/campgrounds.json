@@ -612,11 +612,12 @@
       "warningAmps": "Le nouvel emplacement n’a pas les prises en ampères de l’emplacement actuel : {amps}.",
       "warningSiteType": "Le type d’emplacement passe de {from} à {to}.",
       "warningParty": "Le groupe de {party} dépasse le maximum de {max} pour cet emplacement.",
+      "warningUnknown": "Cet emplacement a un avertissement de compatibilité à confirmer.",
       "unknownType": "Type inconnu",
       "historyTitle": "Historique des changements d’emplacement",
-      "historyItem": "De {from} à {to} · {price}",
+      "historyItem": "{when} · de {from} à {to} · {price}",
       "historyKept": "prix d’origine conservé",
-      "historyRequoted": "prix mis à jour à {amount}"
+      "historyRequoted": "prix mis à jour de {previous} à {amount}"
     }
   },
   "AdminCampgroundAssistantPage": {

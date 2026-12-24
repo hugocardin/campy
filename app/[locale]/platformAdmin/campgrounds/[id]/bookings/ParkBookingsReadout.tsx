@@ -301,6 +301,7 @@ function BookingCards({
                   originalTotal={booking.totalPrice}
                   currency={currency}
                   locale={locale}
+                  timeZone={timeZone}
                   history={movesByBooking.get(booking.id) ?? []}
                   canMove={isParkOpsBookingMovable(booking, nowMs, today)}
                 />
@@ -388,6 +389,7 @@ function BookingCards({
                         originalTotal={booking.totalPrice}
                         currency={currency}
                         locale={locale}
+                        timeZone={timeZone}
                         history={movesByBooking.get(booking.id) ?? []}
                         canMove={isParkOpsBookingMovable(booking, nowMs, today)}
                       />

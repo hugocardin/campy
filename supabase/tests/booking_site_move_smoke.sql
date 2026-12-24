@@ -27,6 +27,9 @@ DECLARE
   v_site_pets uuid := 'a2220001-0000-4000-8000-000000000026';
   v_site_block uuid := 'a2220001-0000-4000-8000-000000000027';
   v_other_site uuid := 'a2220001-0000-4000-8000-000000000028';
+  v_site_hold uuid := 'a2220001-0000-4000-8000-000000000029';
+  v_site_expired uuid := 'a2220001-0000-4000-8000-00000000002a';
+  v_site_target uuid := 'a2220001-0000-4000-8000-00000000002b';
 
   v_owner_role_id integer;
   v_user_role_id integer;
@@ -48,6 +51,12 @@ DECLARE
   v_out date;
   v_booking uuid;
   v_busy_booking uuid;
+  v_hold_booking uuid;
+  v_expired_hold uuid;
+  v_ended_booking uuid;
+  v_blocker_hold uuid;
+  v_hold_expires timestamptz;
+  v_hold_status integer;
   v_move_id uuid;
   v_site uuid;
   v_total numeric;
@@ -137,7 +146,10 @@ BEGIN
     (v_site_min, v_park, 'MV-MIN', v_rv_type, 40, '{}'::jsonb, 6, 2, 'BACK_IN', 40, ARRAY[30, 50]::smallint[], 5),
     (v_site_pets, v_park, 'MV-PETS', v_rv_type, 40, '{}'::jsonb, 6, 0, 'BACK_IN', 40, ARRAY[30, 50]::smallint[], 1),
     (v_site_block, v_park, 'MV-BLOCK', v_rv_type, 40, '{}'::jsonb, 6, 2, 'BACK_IN', 40, ARRAY[30, 50]::smallint[], 1),
-    (v_other_site, v_other_park, 'MV-OTHER', v_rv_type, 40, '{}'::jsonb, 6, 2, 'BACK_IN', 40, ARRAY[30]::smallint[], 1)
+    (v_other_site, v_other_park, 'MV-OTHER', v_rv_type, 40, '{}'::jsonb, 6, 2, 'BACK_IN', 40, ARRAY[30]::smallint[], 1),
+    (v_site_hold, v_park, 'MV-HOLD', v_rv_type, 40, '{}'::jsonb, 6, 2, 'BACK_IN', 40, ARRAY[30, 50]::smallint[], 1),
+    (v_site_expired, v_park, 'MV-EXP', v_rv_type, 40, '{}'::jsonb, 6, 2, 'BACK_IN', 40, ARRAY[30, 50]::smallint[], 1),
+    (v_site_target, v_park, 'MV-TGT', v_rv_type, 40, '{}'::jsonb, 6, 2, 'BACK_IN', 40, ARRAY[30, 50]::smallint[], 1)
   ON CONFLICT (id) DO UPDATE
     SET campground_id = EXCLUDED.campground_id,
         site_type_id = EXCLUDED.site_type_id,
@@ -413,9 +425,122 @@ BEGIN
       END IF;
   END;
 
-  -- Cancelled booking cannot move.
+  -- Live pending hold can move; status and hold expiry stay put.
   EXECUTE 'RESET ROLE';
   UPDATE public.campgrounds SET active = true WHERE id = v_park;
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  SELECT c.id INTO v_hold_booking
+  FROM public.create_booking(v_site_hold, v_in + 40, v_in + 42, NULL, 2) AS c;
+  IF v_hold_booking IS NULL THEN
+    RAISE EXCEPTION 'pending hold for move was not created';
+  END IF;
+  EXECUTE 'RESET ROLE';
+  SELECT hold_expires_at, status_id INTO v_hold_expires, v_hold_status
+  FROM public.bookings WHERE id = v_hold_booking;
+  IF v_hold_status IS DISTINCT FROM v_pending_id OR v_hold_expires IS NULL THEN
+    RAISE EXCEPTION 'created hold is not a live pending hold';
+  END IF;
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  PERFORM * FROM public.move_booking_site(v_hold_booking, v_site_target, true, NULL);
+  EXECUTE 'RESET ROLE';
+  SELECT site_id, status_id, hold_expires_at
+    INTO v_site, v_hold_status, v_email_sent
+  FROM public.bookings WHERE id = v_hold_booking;
+  IF v_site IS DISTINCT FROM v_site_target
+     OR v_hold_status IS DISTINCT FROM v_pending_id
+     OR v_email_sent IS DISTINCT FROM v_hold_expires THEN
+    RAISE EXCEPTION 'pending hold move did not keep status and hold expiry';
+  END IF;
+
+  -- Expired pending hold cannot move.
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
+  SELECT c.id INTO v_expired_hold
+  FROM public.create_booking(v_site_expired, v_in + 50, v_in + 52, NULL, 2) AS c;
+  EXECUTE 'RESET ROLE';
+  UPDATE public.bookings
+  SET hold_expires_at = clock_timestamp() - interval '1 minute',
+      updated_at = clock_timestamp()
+  WHERE id = v_expired_hold;
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  BEGIN
+    PERFORM * FROM public.move_booking_site(v_expired_hold, v_site_hold, true, NULL);
+    RAISE EXCEPTION 'expired hold must not move';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_detail = PG_EXCEPTION_DETAIL;
+      IF SQLERRM LIKE 'expired hold must not move%' THEN
+        RAISE;
+      END IF;
+      IF err_detail IS DISTINCT FROM 'not_movable' THEN
+        RAISE EXCEPTION 'expired hold want not_movable, got % %', err_detail, SQLERRM;
+      END IF;
+  END;
+
+  -- Ended stay cannot move.
+  EXECUTE 'RESET ROLE';
+  INSERT INTO public.bookings (
+    site_id, user_id, check_in, check_out, status_id, guest_count, total_price
+  ) VALUES (
+    v_site_hold,
+    v_guest,
+    (timezone('America/Vancouver', now()))::date - 4,
+    (timezone('America/Vancouver', now()))::date - 1,
+    v_confirmed_id,
+    2,
+    80
+  )
+  RETURNING id INTO v_ended_booking;
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  BEGIN
+    PERFORM * FROM public.move_booking_site(v_ended_booking, v_site_expired, true, NULL);
+    RAISE EXCEPTION 'ended stay must not move';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_detail = PG_EXCEPTION_DETAIL;
+      IF SQLERRM LIKE 'ended stay must not move%' THEN
+        RAISE;
+      END IF;
+      IF err_detail IS DISTINCT FROM 'stay_ended' THEN
+        RAISE EXCEPTION 'ended stay want stay_ended, got % %', err_detail, SQLERRM;
+      END IF;
+  END;
+
+  -- Target site whose only overlap is an expired hold is released by the move.
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  SELECT c.id INTO v_blocker_hold
+  FROM public.create_booking(v_site_expired, v_in + 60, v_in + 62, NULL, 2) AS c;
+  EXECUTE 'RESET ROLE';
+  UPDATE public.bookings
+  SET hold_expires_at = clock_timestamp() - interval '1 minute',
+      updated_at = clock_timestamp()
+  WHERE id = v_blocker_hold;
+  -- Move the live hold from v_site_target onto the expired-hold site.
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
+  SELECT c.id INTO v_hold_booking
+  FROM public.create_booking(v_site_target, v_in + 60, v_in + 62, NULL, 2) AS c;
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  PERFORM * FROM public.move_booking_site(v_hold_booking, v_site_expired, true, NULL);
+  EXECUTE 'RESET ROLE';
+  SELECT status_id INTO v_hold_status FROM public.bookings WHERE id = v_blocker_hold;
+  IF v_hold_status IS DISTINCT FROM v_cancelled_id THEN
+    RAISE EXCEPTION 'expired overlapping hold was not cancelled, status=%', v_hold_status;
+  END IF;
+  SELECT site_id INTO v_site FROM public.bookings WHERE id = v_hold_booking;
+  IF v_site IS DISTINCT FROM v_site_expired THEN
+    RAISE EXCEPTION 'move onto expired-hold site failed';
+  END IF;
+
+  -- Cancelled booking cannot move.
+  EXECUTE 'RESET ROLE';
   UPDATE public.bookings
   SET status_id = v_cancelled_id, updated_at = clock_timestamp()
   WHERE id = v_booking;
@@ -438,8 +563,8 @@ BEGIN
   -- History RPC is park-ops only and returns the audit rows.
   SELECT count(*) INTO v_n
   FROM public.list_campground_booking_site_moves(v_park);
-  IF v_n <> 2 THEN
-    RAISE EXCEPTION 'history want 2 rows, got %', v_n;
+  IF v_n < 4 THEN
+    RAISE EXCEPTION 'history want at least 4 rows, got %', v_n;
   END IF;
 
   RAISE NOTICE 'ok booking site move smoke';

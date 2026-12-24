@@ -11,7 +11,10 @@ import {
   formatCampgroundPricePerNight,
   parseGuestPriceCurrency,
 } from "@/lib/campground-price";
-import { canadianIntlLocale } from "@/lib/format-locale";
+import {
+  canadianIntlLocale,
+  formatCanadianDateTime,
+} from "@/lib/format-locale";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import {
   BOOKING_SITE_MOVE_REASON_MAX,
@@ -32,6 +35,7 @@ type Props = {
   originalTotal: number;
   currency: string | null;
   locale: string;
+  timeZone: string;
   history: BookingSiteMoveHistoryItem[];
   canMove: boolean;
 };
@@ -55,6 +59,16 @@ function formatAmount(
   );
 }
 
+function formatMoveTime(locale: string, iso: string, timeZone: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return formatCanadianDateTime(locale, date, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  });
+}
+
 export default function MoveBookingSiteDialog({
   campgroundId,
   bookingId,
@@ -62,6 +76,7 @@ export default function MoveBookingSiteDialog({
   originalTotal,
   currency,
   locale,
+  timeZone,
   history,
   canMove,
 }: Props) {
@@ -71,6 +86,8 @@ export default function MoveBookingSiteDialog({
   const tCommon = useTranslations("common");
   const router = useRouter();
   const titleId = useId();
+  const priceName = useId();
+  const reasonId = useId();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [candidates, setCandidates] = useState<BookingSiteMoveCandidate[]>([]);
@@ -84,6 +101,11 @@ export default function MoveBookingSiteDialog({
   const selected = candidates.find((row) => row.siteId === selectedId) ?? null;
   const quoted = selected?.quotedPrice ?? null;
   const delta = quoted == null ? null : quoted - originalTotal;
+
+  function closeDialog() {
+    if (pending) return;
+    setOpen(false);
+  }
 
   function openDialog() {
     setLoading(true);
@@ -99,8 +121,8 @@ export default function MoveBookingSiteDialog({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    void listBookingSiteMoveCandidatesAction({ campgroundId, bookingId }).then(
-      (result) => {
+    void listBookingSiteMoveCandidatesAction({ campgroundId, bookingId })
+      .then((result) => {
         if (cancelled) return;
         setLoading(false);
         if (!result.success) {
@@ -119,12 +141,26 @@ export default function MoveBookingSiteDialog({
           return;
         }
         setCandidates(result.data);
-      },
-    );
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setLoading(false);
+        setCandidates([]);
+        setError(t("move.loadError"));
+      });
     return () => {
       cancelled = true;
     };
   }, [open, campgroundId, bookingId, t, tErrors, tCommon]);
+
+  useEffect(() => {
+    if (!open || pending) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, pending]);
 
   function siteTypeLabel(code: string | null): string {
     if (code === "TENT" || code === "RV" || code === "RV_AND_TENT" || code === "LODGING") {
@@ -154,9 +190,20 @@ export default function MoveBookingSiteDialog({
       const toLabel = siteTypeLabel(warning.toCode);
       return t("move.warningSiteType", { from: fromLabel, to: toLabel });
     }
-    return t("move.warningParty", {
-      party: warning.party,
-      max: warning.maxGuests,
+    if (warning.code === "party_size") {
+      return t("move.warningParty", {
+        party: warning.party,
+        max: warning.maxGuests,
+      });
+    }
+    return t("move.warningUnknown");
+  }
+
+  function historyPrice(item: BookingSiteMoveHistoryItem): string {
+    if (item.priceKept) return t("move.historyKept");
+    return t("move.historyRequoted", {
+      amount: formatAmount(item.newTotal, locale, currency),
+      previous: formatAmount(item.oldTotal, locale, currency),
     });
   }
 
@@ -168,29 +215,33 @@ export default function MoveBookingSiteDialog({
     }
     startTransition(async () => {
       setError(null);
-      const result = await moveBookingSiteAction({
-        campgroundId,
-        bookingId,
-        targetSiteId: selected.siteId,
-        keepPrice,
-        reason,
-      });
-      if (!result.success) {
-        setError(
-          withErrorReference(
-            translateErrorCode(
-              result.errorCode,
-              tErrors,
-              t("move.submitError"),
+      try {
+        const result = await moveBookingSiteAction({
+          campgroundId,
+          bookingId,
+          targetSiteId: selected.siteId,
+          keepPrice,
+          reason,
+        });
+        if (!result.success) {
+          setError(
+            withErrorReference(
+              translateErrorCode(
+                result.errorCode,
+                tErrors,
+                t("move.submitError"),
+              ),
+              result.details,
+              (errorId) => tCommon("errorReference", { errorId }),
             ),
-            result.details,
-            (errorId) => tCommon("errorReference", { errorId }),
-          ),
-        );
-        return;
+          );
+          return;
+        }
+        setOpen(false);
+        router.refresh();
+      } catch {
+        setError(t("move.submitError"));
       }
-      setOpen(false);
-      router.refresh();
     });
   }
 
@@ -213,13 +264,10 @@ export default function MoveBookingSiteDialog({
             {history.map((item) => (
               <li key={item.id}>
                 {t("move.historyItem", {
+                  when: formatMoveTime(locale, item.createdAt, timeZone),
                   from: item.fromSiteName ?? t("siteUnavailable"),
                   to: item.toSiteName ?? t("siteUnavailable"),
-                  price: item.priceKept
-                    ? t("move.historyKept")
-                    : t("move.historyRequoted", {
-                        amount: formatAmount(item.newTotal, locale, currency),
-                      }),
+                  price: historyPrice(item),
                 })}
                 {item.reason ? ` — ${item.reason}` : ""}
               </li>
@@ -232,7 +280,7 @@ export default function MoveBookingSiteDialog({
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center"
           role="presentation"
-          onClick={() => setOpen(false)}
+          onClick={closeDialog}
         >
           <div
             role="dialog"
@@ -270,6 +318,7 @@ export default function MoveBookingSiteDialog({
                         onClick={() => {
                           setSelectedId(candidate.siteId);
                           setOverrideWarnings(false);
+                          setError(null);
                         }}
                         className={cn(
                           "w-full rounded-md border px-3 py-2 text-left text-sm",
@@ -288,13 +337,14 @@ export default function MoveBookingSiteDialog({
                             ),
                           })}
                         </span>
-                        {candidate.warnings.length > 0 ? (
-                          <ul className="mt-2 list-disc space-y-1 pl-4 text-warning">
-                            {candidate.warnings.map((warning) => (
-                              <li key={warning.code}>{warningText(warning)}</li>
-                            ))}
-                          </ul>
-                        ) : null}
+                        {candidate.warnings.map((warning, index) => (
+                          <span
+                            key={`${warning.code}-${index}`}
+                            className="mt-2 block text-warning"
+                          >
+                            {warningText(warning)}
+                          </span>
+                        ))}
                       </button>
                     </li>
                   );
@@ -304,23 +354,23 @@ export default function MoveBookingSiteDialog({
 
             {selected ? (
               <div className="mt-4 space-y-3">
-                <dl className="grid grid-cols-1 gap-1 text-sm">
-                  <div>
+                <div className="grid grid-cols-1 gap-1 text-sm">
+                  <p>
                     {t("move.originalTotal", {
                       amount: formatAmount(originalTotal, locale, currency),
                     })}
-                  </div>
-                  <div>
+                  </p>
+                  <p>
                     {t("move.newTotal", {
                       amount: formatAmount(selected.quotedPrice, locale, currency),
                     })}
-                  </div>
-                  <div>
+                  </p>
+                  <p>
                     {t("move.delta", {
                       amount: formatAmount(delta ?? 0, locale, currency),
                     })}
-                  </div>
-                </dl>
+                  </p>
+                </div>
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-medium">
                     {t("move.priceChoice")}
@@ -328,7 +378,7 @@ export default function MoveBookingSiteDialog({
                   <label className="flex items-center gap-2 text-sm">
                     <input
                       type="radio"
-                      name={`price-${bookingId}`}
+                      name={priceName}
                       checked={keepPrice}
                       onChange={() => setKeepPrice(true)}
                     />
@@ -337,7 +387,7 @@ export default function MoveBookingSiteDialog({
                   <label className="flex items-center gap-2 text-sm">
                     <input
                       type="radio"
-                      name={`price-${bookingId}`}
+                      name={priceName}
                       checked={!keepPrice}
                       onChange={() => setKeepPrice(false)}
                     />
@@ -358,11 +408,9 @@ export default function MoveBookingSiteDialog({
                   </label>
                 ) : null}
                 <div className="space-y-1">
-                  <Label htmlFor={`move-reason-${bookingId}`}>
-                    {t("move.reasonLabel")}
-                  </Label>
+                  <Label htmlFor={reasonId}>{t("move.reasonLabel")}</Label>
                   <Textarea
-                    id={`move-reason-${bookingId}`}
+                    id={reasonId}
                     value={reason}
                     maxLength={BOOKING_SITE_MOVE_REASON_MAX}
                     onChange={(event) => setReason(event.target.value)}
@@ -378,7 +426,8 @@ export default function MoveBookingSiteDialog({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setOpen(false)}
+                disabled={pending}
+                onClick={closeDialog}
               >
                 {t("move.cancel")}
               </Button>

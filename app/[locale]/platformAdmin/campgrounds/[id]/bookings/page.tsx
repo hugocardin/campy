@@ -61,8 +61,10 @@ export default async function CampgroundBookingsPage({
     arrivals: searchParams[PARK_OPS_BOOKING_QUERY_ARRIVALS],
   });
 
-  const bookingsResult = await listCampgroundBookings(params.id);
-  const movesResult = await listCampgroundBookingSiteMoves(params.id);
+  const [bookingsResult, movesResult] = await Promise.all([
+    listCampgroundBookings(params.id),
+    listCampgroundBookingSiteMoves(params.id),
+  ]);
 
   return (
     <div className="space-y-6">

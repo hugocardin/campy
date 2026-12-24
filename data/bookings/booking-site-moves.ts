@@ -13,6 +13,28 @@ import { mapMoveBookingRpcError } from "@/lib/bookings/move-rpc-error";
 import { requireParkOps } from "@/lib/supabase/require-park-ops";
 import { handleUnexpectedError } from "@/lib/supabase/db-utils";
 import { createClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+async function bookingBelongsToCampground(
+  supabase: SupabaseClient,
+  bookingId: string,
+  campgroundId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("bookings")
+    .select("id, sites!inner(campground_id)")
+    .eq("id", bookingId)
+    .maybeSingle();
+  if (error || !data) return false;
+  const site = data.sites as
+    | { campground_id?: string }
+    | { campground_id?: string }[]
+    | null;
+  const row = Array.isArray(site) ? site[0] : site;
+  return row?.campground_id === campgroundId;
+}
+
+export { bookingBelongsToCampground };
 
 export async function listBookingSiteMoveCandidates(
   campgroundId: string,
@@ -26,6 +48,14 @@ export async function listBookingSiteMoveCandidates(
     if (!access.success) return access;
 
     const supabase = await createClient();
+    const belongs = await bookingBelongsToCampground(
+      supabase,
+      bookingId,
+      campgroundId,
+    );
+    if (!belongs) {
+      return resultError(DbErrorCode.DB_NOT_FOUND);
+    }
     const { data, error } = await supabase.rpc(
       "list_booking_site_move_candidates",
       { p_booking_id: bookingId },

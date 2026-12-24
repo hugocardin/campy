@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  bookingBelongsToCampground,
   listBookingSiteMoveCandidates,
 } from "@/data/bookings/booking-site-moves";
 import { mapMoveBookingRpcError } from "@/lib/bookings/move-rpc-error";
@@ -51,6 +52,11 @@ export async function moveBookingSiteAction(input: {
     ) {
       return resultError(DbErrorCode.DB_NOT_FOUND);
     }
+    if (typeof input.keepPrice !== "boolean") {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "keepPrice",
+      });
+    }
     const access = await requireParkOps({ campgroundId: input.campgroundId });
     if (!access.success) return access;
 
@@ -60,6 +66,14 @@ export async function moveBookingSiteAction(input: {
     }
 
     const supabase = await createClient();
+    const belongs = await bookingBelongsToCampground(
+      supabase,
+      input.bookingId,
+      input.campgroundId,
+    );
+    if (!belongs) {
+      return resultError(DbErrorCode.DB_NOT_FOUND);
+    }
     const { data, error } = await supabase.rpc("move_booking_site", {
       p_booking_id: input.bookingId,
       p_target_site_id: input.targetSiteId,
