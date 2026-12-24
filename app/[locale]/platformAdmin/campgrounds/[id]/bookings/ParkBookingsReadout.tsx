@@ -1,5 +1,6 @@
 import MoveBookingSiteDialog from "@/components/park-ops/MoveBookingSiteDialog";
 import ParkCancelBookingDialog from "@/components/park-ops/ParkCancelBookingDialog";
+import ParkPayAtParkActions from "@/components/park-ops/ParkPayAtParkActions";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -59,6 +60,7 @@ const STATUS_BADGE_CLASS: Record<ParkOpsBookingDisplayStatus, string> = {
   expired: "border-destructive/40 bg-destructive/10 text-destructive",
   past: "border-border bg-secondary text-secondary-foreground",
   renewal_hold: "border-warning/40 bg-warning/15 text-warning",
+  no_show: "border-border bg-muted text-muted-foreground",
 };
 
 function formatStayDate(locale: string, iso: string): string {
@@ -320,6 +322,28 @@ function BookingCards({
                     : null
                 }
               />
+              {booking.paymentMode === "pay_at_park" ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("payAtParkDue", {
+                    amount:
+                      formatAmount(
+                        booking.amountDueAtPark ?? 0,
+                        locale,
+                        currency,
+                      ) ?? "",
+                  })}
+                </p>
+              ) : null}
+              <ParkPayAtParkActions
+                campgroundId={campgroundId}
+                bookingId={booking.id}
+                canMark={
+                  booking.paymentMode === "pay_at_park" &&
+                  booking.status === "confirmed"
+                }
+                paidAtPark={booking.paidAtParkAt != null}
+                canMarkNoShow={booking.checkIn <= today}
+              />
             </li>
           );
         })}
@@ -417,9 +441,31 @@ function BookingCards({
                           : null
                       }
                     />
+                    <ParkPayAtParkActions
+                      campgroundId={campgroundId}
+                      bookingId={booking.id}
+                      canMark={
+                        booking.paymentMode === "pay_at_park" &&
+                        booking.status === "confirmed"
+                      }
+                      paidAtPark={booking.paidAtParkAt != null}
+                      canMarkNoShow={booking.checkIn <= today}
+                    />
                   </TableCell>
                   <TableCell>
                     {amountLabel(t, booking, locale, currency)}
+                    {booking.paymentMode === "pay_at_park" ? (
+                      <div className="text-xs text-muted-foreground">
+                        {t("payAtParkDue", {
+                          amount:
+                            formatAmount(
+                              booking.amountDueAtPark ?? 0,
+                              locale,
+                              currency,
+                            ) ?? "",
+                        })}
+                      </div>
+                    ) : null}
                   </TableCell>
                   <TableCell>
                     {createdLabel(t, locale, booking.createdAt, timeZone)}

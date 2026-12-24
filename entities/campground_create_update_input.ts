@@ -32,4 +32,8 @@ export interface CampgroundCreateUpdateInput {
   pet_fee_mode?: "per_night" | "per_stay";
   /** IANA timezone for park calendar days. */
   timezone: string;
+  /** Owner plan (#231). Platform admin only. */
+  plan_code?: "starter" | "standard" | "pro";
+  /** Park payment mode (#231). Platform admin only. */
+  payment_mode?: "online" | "pay_at_park" | "both";
 }

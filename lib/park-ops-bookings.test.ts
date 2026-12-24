@@ -48,6 +48,11 @@ function item(
     guestEmail: "ada@example.com",
     guestDeleted: false,
     cancellation: null,
+    paymentMode: "online",
+    depositAmount: 0,
+    amountDueAtPark: 0,
+    paidAtParkAt: null,
+    depositRefundDue: false,
     ...overrides,
   };
 }

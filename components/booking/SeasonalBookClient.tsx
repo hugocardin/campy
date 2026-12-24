@@ -1,9 +1,12 @@
 "use client";
 
 import {
+  confirmPayAtParkBookingAction,
   createSeasonalBookingAction,
   simulateBookingPaymentAction,
 } from "@/app/actions/bookings";
+import { getBookingPaymentSnapshotAction } from "@/app/actions/booking-payment-snapshot";
+import { PayAtParkNotice } from "@/components/booking/PayAtParkNotice";
 import BookingHoldCountdown from "@/components/booking/BookingHoldCountdown";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,6 +18,8 @@ import { holdRemainingMs } from "@/lib/bookings/hold-countdown";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import { formatCanadianDateTime } from "@/lib/format-locale";
 import type { GuestPriceCurrency } from "@/lib/campground-price";
+import type { CampgroundBookingTerms } from "@/lib/owner-plans";
+import type { BookingPaymentSnapshot } from "@/data/bookings/get-booking-payment-snapshot";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -36,6 +41,8 @@ type Props = {
   maxGuests: number;
   serverNowMs: number;
   simulatedPaymentsEnabled: boolean;
+  bookingTerms?: CampgroundBookingTerms | null;
+  initialPayment?: BookingPaymentSnapshot | null;
 };
 
 function seededGuestCount(
@@ -66,6 +73,8 @@ export default function SeasonalBookClient({
   maxGuests,
   serverNowMs,
   simulatedPaymentsEnabled,
+  bookingTerms = null,
+  initialPayment = null,
 }: Props) {
   const t = useTranslations("campgrounds.BookSitePage");
   const tErrors = useTranslations("errors");
@@ -78,6 +87,17 @@ export default function SeasonalBookClient({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [nowMs, setNowMs] = useState(serverNowMs);
+  const [paymentChoice, setPaymentChoice] = useState<
+    "online" | "pay_at_park" | null
+  >(
+    bookingTerms?.paymentMode === "pay_at_park"
+      ? "pay_at_park"
+      : bookingTerms?.paymentMode === "online"
+        ? "online"
+        : (initialPayment?.paymentMode ?? null),
+  );
+  const [paymentSnapshot, setPaymentSnapshot] =
+    useState<BookingPaymentSnapshot | null>(initialPayment);
   const expiredHoldIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -142,6 +162,9 @@ export default function SeasonalBookClient({
     if (reason === "site_not_seasonal") return t("errors.siteNotSeasonal");
     if (reason === "missing_rate") return t("errors.missingRate");
     if (reason === "in_past") return t("errors.inPast");
+    if (reason === "payment_mode_required") {
+      return t("errors.paymentModeRequired");
+    }
     return translateErrorCode(errorCode, tErrors, tc("error"), details);
   }
 
@@ -155,6 +178,10 @@ export default function SeasonalBookClient({
     }
     const partyUnchanged =
       initialStay?.adults != null && guestCount === seededGuests;
+    if (bookingTerms?.paymentMode === "both" && paymentChoice == null) {
+      setError(t("errors.paymentModeRequired"));
+      return;
+    }
     startTransition(async () => {
       const result = await createSeasonalBookingAction({
         campgroundId,
@@ -164,6 +191,7 @@ export default function SeasonalBookClient({
         adults: partyUnchanged ? initialStay?.adults : null,
         childAges: partyUnchanged ? (initialStay?.childAges ?? []) : null,
         pets: initialStay?.pets ?? null,
+        paymentMode: paymentChoice,
       });
       if (!result.success) {
         setError(
@@ -175,8 +203,37 @@ export default function SeasonalBookClient({
         );
         return;
       }
+      setPaymentSnapshot(null);
+      const snapshot = await getBookingPaymentSnapshotAction(
+        result.data.booking.id,
+      );
+      if (snapshot.success) setPaymentSnapshot(snapshot.data);
       setHold(result.data.booking);
       setNowMs(result.data.serverNowMs);
+    });
+  }
+
+  function confirmPayAtPark() {
+    if (!hold || holdExpired) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await confirmPayAtParkBookingAction({
+        campgroundId,
+        siteId,
+        bookingId: hold.id,
+      });
+      if (!result.success) {
+        setError(
+          withErrorReference(
+            seasonalErrorMessage(result.errorCode, result.details),
+            result.details,
+            (errorId) => tc("errorReference", { errorId }),
+          ),
+        );
+        return;
+      }
+      router.push(routes.profileBookings());
+      router.refresh();
     });
   }
 
@@ -235,6 +292,41 @@ export default function SeasonalBookClient({
                 value={guests}
                 onChange={(event) => setGuests(event.target.value)}
               />
+              {bookingTerms?.paymentMode === "both" ? (
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">
+                    {t("paymentModeChoiceLabel")}
+                  </legend>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="seasonal-payment-mode"
+                      checked={paymentChoice === "online"}
+                      onChange={() => setPaymentChoice("online")}
+                    />
+                    {t("paymentModeOnline")}
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="seasonal-payment-mode"
+                      checked={paymentChoice === "pay_at_park"}
+                      onChange={() => setPaymentChoice("pay_at_park")}
+                    />
+                    {t("paymentModePayAtPark")}
+                  </label>
+                </fieldset>
+              ) : null}
+              <PayAtParkNotice
+                terms={bookingTerms}
+                stayTotal={seasonalRate}
+                requestedMode={paymentChoice}
+                formatMoney={(amount) =>
+                  formatCampgroundPricePerNight(amount, locale, currency, {
+                    fractionDigits: 2,
+                  }) ?? ""
+                }
+              />
               <Button type="button" onClick={createHold} disabled={pending}>
                 {t("seasonalHoldCta")}
               </Button>
@@ -247,23 +339,72 @@ export default function SeasonalBookClient({
                 remainingLabel={t("holdCountdownRemaining")}
                 expiredLabel={t("holdCountdownExpired")}
               />
+              <PayAtParkNotice
+                terms={bookingTerms}
+                stayTotal={Number(hold.total_price)}
+                requestedMode={paymentChoice}
+                formatMoney={(amount) =>
+                  formatCampgroundPricePerNight(amount, locale, currency, {
+                    fractionDigits: 2,
+                  }) ?? ""
+                }
+                depositAmount={paymentSnapshot?.depositAmount}
+                amountDueAtPark={paymentSnapshot?.amountDueAtPark}
+                paymentMode={paymentSnapshot?.paymentMode}
+              />
+              <p>
+                {paymentSnapshot?.paymentMode === "pay_at_park"
+                  ? t("payAmountNow", {
+                      total:
+                        formatCampgroundPricePerNight(
+                          Number(paymentSnapshot.depositAmount ?? 0),
+                          locale,
+                          currency,
+                          { fractionDigits: 2 },
+                        ) ?? "",
+                    })
+                  : t("payAmount", {
+                      total:
+                        formatCampgroundPricePerNight(
+                          Number(hold.total_price),
+                          locale,
+                          currency,
+                          { fractionDigits: 2 },
+                        ) ?? "",
+                    })}
+              </p>
               <p>{t("payStubNotice")}</p>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  onClick={() => pay(true)}
-                  disabled={pending || holdExpired}
-                >
-                  {t("paySuccessCta")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => pay(false)}
-                  disabled={pending || holdExpired}
-                >
-                  {t("payFailureCta")}
-                </Button>
+                {paymentSnapshot?.paymentMode === "pay_at_park" &&
+                (paymentSnapshot.depositAmount ?? 0) === 0 ? (
+                  <Button
+                    type="button"
+                    onClick={confirmPayAtPark}
+                    disabled={pending || holdExpired}
+                  >
+                    {t("confirmPayAtParkCta")}
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      type="button"
+                      onClick={() => pay(true)}
+                      disabled={pending || holdExpired}
+                    >
+                      {paymentSnapshot?.paymentMode === "pay_at_park"
+                        ? t("payDepositSuccessCta")
+                        : t("paySuccessCta")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => pay(false)}
+                      disabled={pending || holdExpired}
+                    >
+                      {t("payFailureCta")}
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
           )}

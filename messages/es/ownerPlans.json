@@ -1,0 +1,41 @@
+{
+  "plural": "Planes de propietarios",
+  "AdminOwnerPlansPage": {
+    "pageHeader": {
+      "title": "Planes de propietarios",
+      "description": "Defina la cuota mensual, la comisión y la tarifa mínima de cada plan por moneda, y las reglas de reembolso del depósito de pago en el camping."
+    },
+    "meta": {
+      "title": "Planes de propietarios | Admin | Campy",
+      "description": "Ajustes de la plataforma para planes de propietarios y reembolsos de depósito"
+    },
+    "loadError": "No se pudieron cargar los ajustes de planes. Inténtelo de nuevo en un momento.",
+    "placeholderBadge": "Valor provisional",
+    "placeholderHint": "Los importes iniciales son provisionales. Sustitúyalos antes del lanzamiento.",
+    "feesTitle": "Tarifas de los planes",
+    "planLabel": "Nombre del plan",
+    "currencyLabel": "Moneda",
+    "monthlyFeeLabel": "Cuota mensual",
+    "commissionPercentLabel": "Porcentaje de comisión",
+    "minimumFeeLabel": "Tarifa mínima",
+    "saveFee": "Guardar tarifa",
+    "feeSaved": "Tarifa del plan guardada.",
+    "refundTitle": "Reglas de reembolso del depósito",
+    "refundHint": "El depósito no es reembolsable por defecto. Una cancelación del huésped lo reembolsa solo dentro del periodo de gracia, y solo si la llegada es más adelante que el mínimo de días. Una cancelación del propietario siempre es reembolsable.",
+    "countryLabel": "País",
+    "graceHoursLabel": "Horas de gracia",
+    "minDaysLabel": "Días mínimos antes de la estancia",
+    "saveRule": "Guardar regla",
+    "ruleSaved": "Regla de reembolso guardada.",
+    "plans": {
+      "starter": "Starter",
+      "standard": "Standard",
+      "pro": "Pro"
+    },
+    "countries": {
+      "CA": "Canadá",
+      "US": "Estados Unidos",
+      "MX": "México"
+    }
+  }
+}

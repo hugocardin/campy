@@ -121,8 +121,12 @@
       "refunded": "Refunded",
       "expired": "Expired",
       "past": "Past",
-      "renewal_hold": "Renewal hold"
+      "renewal_hold": "Renewal hold",
+      "no_show": "No-show"
     },
+    "payAtParkSplit": "Paid {now} now, {park} due at the campground",
+    "payAtParkNoDeposit": "Pay at the campground",
+    "paidAtParkMarked": "Paid at the campground",
     "datesLabel": "Dates",
     "datesValue": "{checkIn} → {lastNight} (checkout {checkOut})",
     "datesValueOneNight": "{checkIn} (checkout {checkOut})",

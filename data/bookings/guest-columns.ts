@@ -34,6 +34,12 @@ export const BOOKING_GUEST_COLUMNS = [
   "pet_fee_snapshot",
   "stay_type",
   "season_id",
+  "payment_mode",
+  "plan_code",
+  "deposit_amount",
+  "amount_due_at_park",
+  "paid_at_park_at",
+  "deposit_refund_due",
   "created_at",
   "updated_at",
 ] as const;

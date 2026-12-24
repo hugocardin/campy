@@ -121,8 +121,12 @@
       "refunded": "Reembolsada",
       "expired": "Expirada",
       "past": "Pasada",
-      "renewal_hold": "Retención de renovación"
+      "renewal_hold": "Retención de renovación",
+      "no_show": "No presentado"
     },
+    "payAtParkSplit": "Pagó {now} ahora, {park} pendiente en el camping",
+    "payAtParkNoDeposit": "Pague en el camping",
+    "paidAtParkMarked": "Pagado en el camping",
     "datesLabel": "Fechas",
     "datesValue": "{checkIn} → {lastNight} (salida {checkOut})",
     "datesValueOneNight": "{checkIn} (salida {checkOut})",

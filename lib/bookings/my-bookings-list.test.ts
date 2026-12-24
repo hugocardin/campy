@@ -45,6 +45,11 @@ function item(
     createdAt: "2030-06-01T00:00:00.000Z",
     parkTimezone: "America/Toronto",
     cancellation: null,
+    paymentMode: "online",
+    depositAmount: 0,
+    amountDueAtPark: 0,
+    paidAtParkAt: null,
+    depositRefundDue: false,
     ...overrides,
   };
 }

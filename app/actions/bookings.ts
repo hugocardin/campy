@@ -110,6 +110,8 @@ export async function createBookingAction(input: {
   childAges?: number[] | null;
   /** Pets (#165). Separate from guests. Omitted or 0 keeps the prior total. */
   pets?: number | null;
+  /** Guest choice when the park payment mode is both (#231). */
+  paymentMode?: "online" | "pay_at_park" | null;
 }): Promise<ActionResult<{ booking: BookingRpcRow; serverNowMs: number }>> {
   try {
     if (!isSimulatedPaymentsEnabled()) {
@@ -201,6 +203,11 @@ export async function createBookingAction(input: {
       pets = normalizedPets;
     }
 
+    const paymentMode =
+      input.paymentMode === "online" || input.paymentMode === "pay_at_park"
+        ? input.paymentMode
+        : null;
+
     const { data, error } = await supabase.rpc("create_booking", {
       p_site_id: input.siteId,
       p_check_in: parsed.checkIn,
@@ -209,6 +216,7 @@ export async function createBookingAction(input: {
       p_adults: adults,
       p_child_ages: childAges,
       p_pets: pets,
+      p_payment_mode: paymentMode,
     });
 
     if (error) {
@@ -245,6 +253,7 @@ export async function createSeasonalBookingAction(input: {
   adults?: number | null;
   childAges?: number[] | null;
   pets?: number | null;
+  paymentMode?: "online" | "pay_at_park" | null;
 }): Promise<ActionResult<{ booking: BookingRpcRow; serverNowMs: number }>> {
   try {
     if (
@@ -313,6 +322,11 @@ export async function createSeasonalBookingAction(input: {
       pets = normalizedPets;
     }
 
+    const paymentMode =
+      input.paymentMode === "online" || input.paymentMode === "pay_at_park"
+        ? input.paymentMode
+        : null;
+
     const { data, error } = await supabase.rpc("create_seasonal_booking", {
       p_site_id: input.siteId,
       p_season_id: input.seasonId,
@@ -320,6 +334,7 @@ export async function createSeasonalBookingAction(input: {
       p_adults: adults,
       p_child_ages: childAges,
       p_pets: pets,
+      p_payment_mode: paymentMode,
     });
     if (error) {
       const mapped = mapCreateBookingRpcError(error);
@@ -446,6 +461,71 @@ export async function simulateBookingPaymentAction(input: {
       "[bookings] simulate_booking_payment missing/unknown outcome",
       { bookingId: row.id, outcome: row.outcome },
     );
+    return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export async function confirmPayAtParkBookingAction(input: {
+  campgroundId: string;
+  siteId: string;
+  bookingId: string;
+}): Promise<ActionResult<BookingRpcRow>> {
+  try {
+    if (
+      !isUuid(input.campgroundId) ||
+      !isUuid(input.siteId) ||
+      !isUuid(input.bookingId)
+    ) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "booking_id",
+      });
+    }
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+    }
+
+    const { data, error } = await supabase.rpc("confirm_pay_at_park_booking", {
+      p_booking_id: input.bookingId,
+    });
+    if (error) {
+      const mapped = mapSimulatePaymentRpcError(error);
+      return redirectIfAccountDeleted(mapped);
+    }
+    const row = parseBookingRpcRow(data);
+    if (!row) {
+      return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
+    }
+    revalidateBookingPages(input.campgroundId, input.siteId);
+    if (row.outcome === "hold_expired") {
+      return resultError(BookingErrorCode.BOOKING_HOLD_EXPIRED, {
+        bookingId: row.id,
+      });
+    }
+    if (row.outcome === "confirmed") {
+      const rawLocale = await getLocale().catch(() => null);
+      const locale = rawLocale
+        ? normalizeBookingConfirmationLocale(rawLocale)
+        : null;
+      after(async () => {
+        await notifyConfirmedBooking({
+          bookingId: row.id,
+          locale,
+          deps: {
+            stampLocale: locale
+              ? () => stampConfirmationLocaleIfNull(row.id, locale)
+              : undefined,
+          },
+        });
+      });
+      return resultSuccess(row);
+    }
     return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
   } catch (err) {
     return handleUnexpectedError(err);

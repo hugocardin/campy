@@ -35,6 +35,8 @@ export type CampgroundFormData = {
   /** Empty string = no commission type. */
   commission_type_id: string;
   commission_value: string;
+  plan_code: string;
+  payment_mode: string;
 };
 
 /**
@@ -75,6 +77,8 @@ export function toCampgroundFormData(
       campground.commission_type_id != null
         ? String(campground.commission_value ?? 0)
         : "",
+    plan_code: campground.planCode ?? "starter",
+    payment_mode: campground.paymentMode ?? "online",
   };
 }
 

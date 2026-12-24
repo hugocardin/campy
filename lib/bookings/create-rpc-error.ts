@@ -21,7 +21,8 @@ export type CreateBookingDetailReason =
   | "season_inactive"
   | "season_park_mismatch"
   | "site_not_seasonal"
-  | "missing_rate";
+  | "missing_rate"
+  | "payment_mode_required";
 
 const CREATE_DETAIL_REASONS = new Set<CreateBookingDetailReason>([
   "invalid_check_in",
@@ -41,6 +42,7 @@ const CREATE_DETAIL_REASONS = new Set<CreateBookingDetailReason>([
   "season_park_mismatch",
   "site_not_seasonal",
   "missing_rate",
+  "payment_mode_required",
 ]);
 
 function detailReason(

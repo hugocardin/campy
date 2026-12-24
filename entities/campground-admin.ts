@@ -34,4 +34,8 @@ export interface CampgroundAdmin {
   photos: string[];
   /** IANA timezone for park calendar days. Defaults to America/Toronto. */
   timezone: string;
+  /** Owner plan (#231). Default starter. */
+  planCode: "starter" | "standard" | "pro";
+  /** online | pay_at_park | both (#231). */
+  paymentMode: "online" | "pay_at_park" | "both";
 }

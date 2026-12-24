@@ -7,6 +7,8 @@ import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-ame
 import { getCampgroundAgeBands } from "@/data/campgrounds/get-campground-age-bands";
 import { getCampgroundById } from "@/data/campgrounds/get-campground";
 import { getCampgroundPetFees } from "@/data/campgrounds/get-campground-pet-fees";
+import { getCampgroundBookingTerms } from "@/data/campgrounds/get-campground-booking-terms";
+import { getBookingPaymentSnapshot } from "@/data/bookings/get-booking-payment-snapshot";
 import { getSiteOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { amenityCodeCanonicalKey } from "@/lib/guest-amenity-codes";
 import { DEFAULT_CAMPGROUND_PET_FEES } from "@/lib/pet-fees";
@@ -161,6 +163,13 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
   const pendingHold = await getMyLivePendingHoldForSite(user.id, siteId);
   const initialHold =
     pendingHold.success && pendingHold.data ? pendingHold.data : null;
+  const termsResult = await getCampgroundBookingTerms(campgroundId);
+  const bookingTerms = termsResult.success ? termsResult.data : null;
+  const paymentResult = initialHold
+    ? await getBookingPaymentSnapshot(initialHold.id)
+    : null;
+  const initialPayment =
+    paymentResult && paymentResult.success ? paymentResult.data : null;
 
   const seasonalHold =
     initialHold?.stay_type === "seasonal" && initialHold.season_id
@@ -222,6 +231,8 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
           maxGuests={site.max_guests}
           serverNowMs={readServerNowMs()}
           simulatedPaymentsEnabled={simulatedPaymentsEnabled}
+          bookingTerms={bookingTerms}
+          initialPayment={initialPayment}
         />
       </div>
     );
@@ -263,6 +274,8 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
         initialStay={stayQuery}
         ageBands={ageBandsResult.success ? ageBandsResult.data : []}
         simulatedPaymentsEnabled={simulatedPaymentsEnabled}
+        bookingTerms={bookingTerms}
+        initialPayment={initialPayment}
       />
     </div>
   );

@@ -167,6 +167,8 @@ export const routes = {
     amenities: () => "/platformAdmin/amenities",
     amenityCategory: () => "/platformAdmin/amenity-categories",
     siteTypes: () => "/platformAdmin/site-types",
+    /** Owner plan fees and deposit refund rules (#231). */
+    ownerPlans: () => "/platformAdmin/owner-plans",
     /** Platform-admin user list and role assignment (#185). */
     users: () => "/platformAdmin/users",
     /** Support admin queue: open flags grouped by review (L2.4). */

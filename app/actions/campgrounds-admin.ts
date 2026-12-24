@@ -30,6 +30,10 @@ import { CommonErrorCode } from "@/lib/errors/common";
 import { isUuid } from "@/lib/is-uuid";
 import { campgroundNumericOverflowField } from "@/lib/campground-write-overflow";
 import {
+  isOwnerPlanCode,
+  isParkPaymentMode,
+} from "@/lib/owner-plans";
+import {
   parsePetFeeModeInput,
   resolvePetFeeAmountWrite,
   type PetFeeMode,
@@ -523,6 +527,22 @@ export async function updateCampgroundAction(
       updatePayload.commission_type_id =
         commissionResult.data.commission_type_id;
       updatePayload.commission_value = commissionResult.data.commission_value;
+      if (input.plan_code != null) {
+        if (!isOwnerPlanCode(input.plan_code)) {
+          return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+            field: "campground.plan_code",
+          });
+        }
+        updatePayload.plan_code = input.plan_code;
+      }
+      if (input.payment_mode != null) {
+        if (!isParkPaymentMode(input.payment_mode)) {
+          return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+            field: "campground.payment_mode",
+          });
+        }
+        updatePayload.payment_mode = input.payment_mode;
+      }
     }
 
     let { data: updated, error: updateError } = await supabase
@@ -657,6 +677,10 @@ export async function createCampgroundAction(
       pet_fee_amount: petFeeResult.data.pet_fee_amount,
       pet_fee_mode: petFeeResult.data.pet_fee_mode,
       timezone: timeZoneResult.data,
+      plan_code: isOwnerPlanCode(input.plan_code) ? input.plan_code : "starter",
+      payment_mode: isParkPaymentMode(input.payment_mode)
+        ? input.payment_mode
+        : "online",
       location: `SRID=4326;${locationWKT}`,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),

@@ -55,6 +55,12 @@ import {
   parkTimeZoneOptions,
 } from "@/lib/park-timezone";
 import {
+  isOwnerPlanCode,
+  isParkPaymentMode,
+  OWNER_PLAN_CODES,
+  PARK_PAYMENT_MODES,
+} from "@/lib/owner-plans";
+import {
   ActionResult,
   translateErrorCode,
   withErrorReference,
@@ -154,6 +160,8 @@ export default function CampgroundFormClient({
     },
     commission_type_id: initialData?.commission_type_id ?? "",
     commission_value: initialData?.commission_value ?? "",
+    plan_code: initialData?.plan_code ?? "starter",
+    payment_mode: initialData?.payment_mode ?? "online",
   }));
 
   const isFormValid = Boolean(
@@ -301,6 +309,16 @@ export default function CampgroundFormClient({
       },
       commission_type_id: commissionTypeId,
       commission_value: commissionValue,
+      plan_code: allowPlatformFields
+        ? isOwnerPlanCode(form.plan_code)
+          ? form.plan_code
+          : "starter"
+        : undefined,
+      payment_mode: allowPlatformFields
+        ? isParkPaymentMode(form.payment_mode)
+          ? form.payment_mode
+          : "online"
+        : undefined,
     };
 
     startTransition(async () => {
@@ -855,6 +873,64 @@ export default function CampgroundFormClient({
                         : selectedCommissionTypeName === "percent"
                           ? t_campgrounds("form.commissionValuePercentHint")
                           : t_campgrounds("form.commissionValueFixedHint")}
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            {allowPlatformFields ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="plan_code">
+                    {t_campgrounds("form.planLabel")}
+                  </Label>
+                  <Select
+                    value={form.plan_code || "starter"}
+                    onValueChange={(value) =>
+                      setForm((current) => ({ ...current, plan_code: value }))
+                    }
+                  >
+                    <SelectTrigger id="plan_code" className="mt-1.5">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {OWNER_PLAN_CODES.map((code) => (
+                        <SelectItem key={code} value={code}>
+                          {t_campgrounds(`form.plan.${code}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t_campgrounds("form.planHint")}
+                  </p>
+                </div>
+                <div>
+                  <Label htmlFor="payment_mode">
+                    {t_campgrounds("form.paymentModeLabel")}
+                  </Label>
+                  <Select
+                    value={form.payment_mode || "online"}
+                    onValueChange={(value) =>
+                      setForm((current) => ({
+                        ...current,
+                        payment_mode: value,
+                      }))
+                    }
+                  >
+                    <SelectTrigger id="payment_mode" className="mt-1.5">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PARK_PAYMENT_MODES.map((mode) => (
+                        <SelectItem key={mode} value={mode}>
+                          {t_campgrounds(`form.paymentMode.${mode}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t_campgrounds("form.paymentModeHint")}
                   </p>
                 </div>
               </div>

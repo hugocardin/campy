@@ -2,9 +2,12 @@
 
 import {
   cancelPendingBookingHoldAction,
+  confirmPayAtParkBookingAction,
   createBookingAction,
   simulateBookingPaymentAction,
 } from "@/app/actions/bookings";
+import { getBookingPaymentSnapshotAction } from "@/app/actions/booking-payment-snapshot";
+import { PayAtParkNotice } from "@/components/booking/PayAtParkNotice";
 import BookingCheckoutStepper from "@/components/booking/BookingCheckoutStepper";
 import BookingHoldCountdown from "@/components/booking/BookingHoldCountdown";
 import BookingSummaryCard from "@/components/booking/BookingSummaryCard";
@@ -72,6 +75,8 @@ import {
   type SitePartyPriceContext,
 } from "@/lib/site-effective-price";
 import type { PricingRulesObject } from "@/lib/site-pricing-rules";
+import type { CampgroundBookingTerms } from "@/lib/owner-plans";
+import type { BookingPaymentSnapshot } from "@/data/bookings/get-booking-payment-snapshot";
 import { PASSWORD_MANAGER_IGNORE_PROPS } from "@/lib/password-manager-ignore";
 import { Link, getPathname, useRouter } from "@/i18n/navigation";
 import { Loader2 } from "lucide-react";
@@ -120,6 +125,8 @@ type Props = {
   ageBands?: CampgroundAgeBand[];
   /** App host must set CAMPY_SIMULATED_PAYMENTS=1 for D5 stub pay. */
   simulatedPaymentsEnabled: boolean;
+  bookingTerms?: CampgroundBookingTerms | null;
+  initialPayment?: BookingPaymentSnapshot | null;
 };
 
 type Step = "dates" | "pay" | "confirmed";
@@ -158,6 +165,8 @@ export default function BookSiteClient({
   initialStay = {},
   ageBands = [],
   simulatedPaymentsEnabled,
+  bookingTerms = null,
+  initialPayment = null,
 }: Props) {
   const t = useTranslations("campgrounds.BookSitePage");
   const tErrors = useTranslations("errors");
@@ -242,6 +251,17 @@ export default function BookSiteClient({
   const [hold, setHold] = useState<BookingRpcRow | null>(
     simulatedPaymentsEnabled ? initialHold : null,
   );
+  const [paymentChoice, setPaymentChoice] = useState<
+    "online" | "pay_at_park" | null
+  >(
+    bookingTerms?.paymentMode === "pay_at_park"
+      ? "pay_at_park"
+      : bookingTerms?.paymentMode === "online"
+        ? "online"
+        : (initialPayment?.paymentMode ?? null),
+  );
+  const [paymentSnapshot, setPaymentSnapshot] =
+    useState<BookingPaymentSnapshot | null>(initialPayment);
   const [nowMs, setNowMs] = useState<number | null>(null);
   const [clockStep, setClockStep] = useState<Step>(
     initialHold && simulatedPaymentsEnabled ? "pay" : "dates",
@@ -450,6 +470,10 @@ export default function BookSiteClient({
       showError(t("errors.petsNotAllowed"));
       return;
     }
+    if (details?.reason === "payment_mode_required") {
+      showError(t("errors.paymentModeRequired"));
+      return;
+    }
     if (details?.reason === "over_pet_capacity") {
       const liveMax =
         typeof details.max === "number" && Number.isInteger(details.max)
@@ -510,6 +534,7 @@ export default function BookSiteClient({
       setLastNight(inclusiveLastNight(row.check_out));
     }
     setHold(null);
+    setPaymentSnapshot(null);
     setStep("dates");
     const nextPets = petRulesUnavailable
       ? pets
@@ -580,6 +605,10 @@ export default function BookSiteClient({
       showError(t("petFeesLoadError"));
       return;
     }
+    if (bookingTerms?.paymentMode === "both" && paymentChoice == null) {
+      showError(t("errors.paymentModeRequired"));
+      return;
+    }
     startTransition(async () => {
       const result = await createBookingAction({
         campgroundId,
@@ -590,6 +619,7 @@ export default function BookSiteClient({
         adults: party?.adults ?? null,
         childAges: party?.childAges ?? null,
         pets: heldPets,
+        paymentMode: paymentChoice,
       });
       if (!result.success) {
         showActionError(result.errorCode, result.details);
@@ -601,7 +631,44 @@ export default function BookSiteClient({
       };
       setHold(result.data.booking);
       setNowMs(result.data.serverNowMs);
+      setPaymentSnapshot(null);
+      const snapshot = await getBookingPaymentSnapshotAction(
+        result.data.booking.id,
+      );
+      if (snapshot.success) setPaymentSnapshot(snapshot.data);
       setStep("pay");
+    });
+  };
+
+  const onConfirmPayAtPark = () => {
+    if (!hold) return;
+    if (holdExpired) {
+      showError(tErrors("BOOKING_HOLD_EXPIRED"));
+      resetToDates(hold);
+      router.refresh();
+      return;
+    }
+    clearBanner();
+    startTransition(async () => {
+      const currentHold = hold;
+      const result = await confirmPayAtParkBookingAction({
+        campgroundId,
+        siteId,
+        bookingId: currentHold.id,
+      });
+      if (!result.success) {
+        if (result.errorCode === "BOOKING_HOLD_EXPIRED") {
+          showActionError(result.errorCode, result.details);
+          resetToDates(currentHold);
+          router.refresh();
+          return;
+        }
+        showActionError(result.errorCode, result.details);
+        return;
+      }
+      setHold(result.data);
+      setStep("confirmed");
+      router.refresh();
     });
   };
 
@@ -1112,6 +1179,39 @@ export default function BookSiteClient({
                     })}
                   </p>
                 ) : null}
+                {bookingTerms?.paymentMode === "both" ? (
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">
+                      {t("paymentModeChoiceLabel")}
+                    </legend>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="payment-mode"
+                        checked={paymentChoice === "online"}
+                        onChange={() => setPaymentChoice("online")}
+                        disabled={isPending || !simulatedPaymentsEnabled}
+                      />
+                      {t("paymentModeOnline")}
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="payment-mode"
+                        checked={paymentChoice === "pay_at_park"}
+                        onChange={() => setPaymentChoice("pay_at_park")}
+                        disabled={isPending || !simulatedPaymentsEnabled}
+                      />
+                      {t("paymentModePayAtPark")}
+                    </label>
+                  </fieldset>
+                ) : null}
+                <PayAtParkNotice
+                  terms={bookingTerms}
+                  stayTotal={canShowEstimate ? estimate : null}
+                  requestedMode={paymentChoice}
+                  formatMoney={formatMoney}
+                />
                 {petFeesLoadFailed && formPets > 0 ? (
                   <p className="text-sm text-destructive">
                     {t("petFeesLoadError")}
@@ -1154,10 +1254,25 @@ export default function BookSiteClient({
                   {t("payStubNotice")}
                 </p>
                 <p className="text-sm">
-                  {t("payAmount", {
-                    total: formatMoney(Number(hold.total_price)),
-                  })}
+                  {paymentSnapshot?.paymentMode === "pay_at_park"
+                    ? t("payAmountNow", {
+                        total: formatMoney(
+                          Number(paymentSnapshot.depositAmount ?? 0),
+                        ),
+                      })
+                    : t("payAmount", {
+                        total: formatMoney(Number(hold.total_price)),
+                      })}
                 </p>
+                <PayAtParkNotice
+                  terms={bookingTerms}
+                  stayTotal={Number(hold.total_price)}
+                  requestedMode={paymentChoice}
+                  formatMoney={formatMoney}
+                  depositAmount={paymentSnapshot?.depositAmount}
+                  amountDueAtPark={paymentSnapshot?.amountDueAtPark}
+                  paymentMode={paymentSnapshot?.paymentMode}
+                />
                 <BookingHoldCountdown
                   remainingMs={holdRemaining}
                   label={t("holdCountdownLabel")}
@@ -1178,6 +1293,22 @@ export default function BookSiteClient({
                   </p>
                 ) : null}
                 <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                  {paymentSnapshot?.paymentMode === "pay_at_park" &&
+                  (paymentSnapshot.depositAmount ?? 0) === 0 ? (
+                    <Button
+                      onClick={onConfirmPayAtPark}
+                      disabled={isPending || holdExpired}
+                    >
+                      {isPending ? (
+                        <Loader2
+                          className="mr-2 h-4 w-4 animate-spin"
+                          aria-hidden
+                        />
+                      ) : null}
+                      {t("confirmPayAtParkCta")}
+                    </Button>
+                  ) : (
+                    <>
                   <Button
                     onClick={() => onPay(true)}
                     disabled={isPending || holdExpired}
@@ -1188,7 +1319,9 @@ export default function BookSiteClient({
                         aria-hidden
                       />
                     ) : null}
-                    {t("paySuccessCta")}
+                    {paymentSnapshot?.paymentMode === "pay_at_park"
+                      ? t("payDepositSuccessCta")
+                      : t("paySuccessCta")}
                   </Button>
                   <Button
                     variant="outline"
@@ -1197,6 +1330,8 @@ export default function BookSiteClient({
                   >
                     {t("payFailureCta")}
                   </Button>
+                    </>
+                  )}
                   <Button
                     variant="ghost"
                     onClick={onChangeDates}
@@ -1222,7 +1357,10 @@ export default function BookSiteClient({
               </CardHeader>
               <CardContent className="space-y-4">
                 <p className="text-sm text-muted-foreground">
-                  {t("confirmedDescription")}
+                  {paymentSnapshot?.paymentMode === "pay_at_park" &&
+                  Number(paymentSnapshot.depositAmount ?? 0) === 0
+                    ? t("confirmedPayAtParkDescription")
+                    : t("confirmedDescription")}
                 </p>
                 <p className="text-sm">
                   {t("confirmedTotal", {
@@ -1273,9 +1411,19 @@ export default function BookSiteClient({
             }
             holdTotal={
               hold != null && (step === "pay" || step === "confirmed")
-                ? t(step === "confirmed" ? "confirmedTotal" : "payAmount", {
-                    total: formatMoney(Number(hold.total_price)),
-                  })
+                ? step === "confirmed"
+                  ? t("confirmedTotal", {
+                      total: formatMoney(Number(hold.total_price)),
+                    })
+                  : paymentSnapshot?.paymentMode === "pay_at_park"
+                    ? t("payAmountNow", {
+                        total: formatMoney(
+                          Number(paymentSnapshot.depositAmount ?? 0),
+                        ),
+                      })
+                    : t("payAmount", {
+                        total: formatMoney(Number(hold.total_price)),
+                      })
                 : null
             }
           />

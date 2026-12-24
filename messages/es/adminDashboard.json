@@ -5,6 +5,7 @@
   "siteTypesDescription": "Gestione los códigos de tipo de sitio (TENT, RV, LODGING, etc.)",
   "flaggedReviewsDescription": "Revise denuncias abiertas de huéspedes y propietarios, y luego oculte, muestre o descarte",
   "usersDescription": "Vea cuentas y asigne roles de usuario, propietario, administrador o administrador de la plataforma",
+  "ownerPlansDescription": "Defina tarifas de planes, comisión y reglas de reembolso del depósito",
 
   "parkMediaSweep": {
     "title": "Limpieza de medios del camping",
