@@ -43,6 +43,7 @@ const IDENTICAL_VALUE_ALLOWLIST = new Set([
   // "Assistant" is the same loanword in en / fr
   "campgrounds.parkOps.assistant",
   "campgrounds.assistant.assistant",
+  "campgrounds.guestAssistant.assistant",
 
   // Official names identical in en / fr
   "search.provinces.AB",

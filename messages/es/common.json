@@ -59,6 +59,7 @@
     "messages": "Mensajes",
     "messagesUnread": "{count, plural, one {# conversación no leída} many {# conversaciones no leídas} other {# conversaciones no leídas}}",
     "savedCampgrounds": "Campings guardados",
+    "bookingAssistant": "Asistente de reservas",
     "parkOpsDashboard": "Panel de operaciones del camping",
     "plateformAdminDashboard": "Panel de administración de la plataforma",
     "flaggedReviews": "Reseñas denunciadas",

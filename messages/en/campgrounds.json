@@ -776,5 +776,33 @@
     "errors": {
       "unexpected": "Seasonal settings could not be saved. Try again."
     }
+  },
+  "GuestAssistantPage": {
+    "pageHeader": {
+      "title": "Booking assistant",
+      "description": "Search, check availability, and prepare a pending hold. Checkout stays on the booking page."
+    },
+    "meta": {
+      "title": "Booking assistant | Campy",
+      "description": "Ask the guest assistant to search campgrounds, quote a stay, and prepare a pending hold."
+    }
+  },
+  "guestAssistant": {
+    "title": "Booking assistant",
+    "hint": "Tell me where and when you want to camp. I can search, check a site, quote a price, and prepare a pending hold. I never confirm a booking or take payment.",
+    "you": "You",
+    "assistant": "Assistant",
+    "placeholder": "Where and when do you want to stay?",
+    "send": "Send",
+    "chatFailed": "The assistant could not reply. Try again in a moment.",
+    "xaiUnconfigured": "The booking assistant is not configured.",
+    "dailyCap": "You have reached today's booking assistant message limit.",
+    "capCheckFailed": "The daily message limit could not be checked. Try again later.",
+    "checkoutTitle": "Continue on the booking page",
+    "openCheckout": "Open checkout for this pending hold",
+    "openMatchingSite": "Open the booking page for this site",
+    "openCheckoutSite": "Open checkout for {site}",
+    "openMatchingSiteNamed": "Open the booking page for {site}",
+    "checkoutHint": "Finish or cancel the stay on the normal booking page. This assistant does not confirm bookings or take payment."
   }
 }

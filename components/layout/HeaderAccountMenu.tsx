@@ -155,6 +155,10 @@ export default function HeaderAccountMenu({
           </Link>
         </DropdownMenuItem>
 
+        <DropdownMenuItem asChild>
+          <Link href={routes.assistant()}>{tc("header.bookingAssistant")}</Link>
+        </DropdownMenuItem>
+
         {!roleLoading && isParkOpsRole(roleName) && (
           <DropdownMenuItem asChild>
             <Link href={routes.platformAdmin.campgrounds()}>

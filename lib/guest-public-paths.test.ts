@@ -44,6 +44,7 @@ describe("isPublicGuestPath", () => {
     );
     assert.equal(isPublicGuestPath(routes.profile()), false);
     assert.equal(isPublicGuestPath(routes.profileBookings()), false);
+    assert.equal(isPublicGuestPath(routes.assistant()), false);
     assert.equal(isPublicGuestPath(routes.platformAdmin.root()), false);
   });
 });
