@@ -23,6 +23,7 @@
   "DB_SESSION_EXPIRED": "Votre session a expiré. Veuillez vous reconnecter.",
   "DB_RESOURCE_IN_USE": "Cet élément est encore utilisé et ne peut pas être supprimé.",
   "DB_DATES_UNAVAILABLE": "Ces dates ne sont plus disponibles. Veuillez choisir d'autres dates.",
+  "DB_SAME_DAY_TURNOVER": "Ce camping n’autorise pas un départ et une nouvelle arrivée le même jour. Arrivez le lendemain du départ, ou partez la veille de la prochaine arrivée.",
   "DB_AVAILABILITY_BLOCK_OVERLAP": "Ce bloc chevauche une plage déjà bloquée sur cet emplacement. Ajustez les dates et réessayez.",
   "DB_SEASON_OVERLAP": "Cette saison chevauche une autre saison active de ce camping. Modifiez les dates ou désactivez l’une des saisons.",
   "DB_SEASON_RENEWAL_DEADLINE_PASSED": "La date limite de renouvellement de cette saison est passée. Les retenues de renouvellement non confirmées sont libérées ce jour-là.",

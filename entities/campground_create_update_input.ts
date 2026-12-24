@@ -36,4 +36,9 @@ export interface CampgroundCreateUpdateInput {
   plan_code?: "starter" | "standard" | "pro";
   /** Park payment mode (#231). Platform admin only. */
   payment_mode?: "online" | "pay_at_park" | "both";
+  /**
+   * Allow checkout and a new arrival on the same day. Default true.
+   * Owners, campground admins, and platform admin may change it.
+   */
+  same_day_turnover?: boolean;
 }

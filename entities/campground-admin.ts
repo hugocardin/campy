@@ -38,4 +38,9 @@ export interface CampgroundAdmin {
   planCode: "starter" | "standard" | "pro";
   /** online | pay_at_park | both (#231). */
   paymentMode: "online" | "pay_at_park" | "both";
+  /**
+   * When true (default), a site may have checkout and a new arrival on the
+   * same day. When false, no two bookings may share any calendar day.
+   */
+  sameDayTurnover: boolean;
 }

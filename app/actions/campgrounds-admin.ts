@@ -506,6 +506,7 @@ export async function updateCampgroundAction(
       website: websiteResult.data,
       phone: input.phone || null,
       timezone: timeZoneResult.data,
+      same_day_turnover: input.same_day_turnover !== false,
       updated_at: new Date().toISOString(),
 
       // This is the important part: convert to geography type
@@ -677,6 +678,7 @@ export async function createCampgroundAction(
       pet_fee_amount: petFeeResult.data.pet_fee_amount,
       pet_fee_mode: petFeeResult.data.pet_fee_mode,
       timezone: timeZoneResult.data,
+      same_day_turnover: input.same_day_turnover !== false,
       plan_code: isOwnerPlanCode(input.plan_code) ? input.plan_code : "starter",
       payment_mode: isParkPaymentMode(input.payment_mode)
         ? input.payment_mode

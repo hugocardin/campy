@@ -37,6 +37,8 @@ export type CampgroundFormData = {
   commission_value: string;
   plan_code: string;
   payment_mode: string;
+  /** Allow checkout and a new arrival on the same site the same day. */
+  same_day_turnover: boolean;
 };
 
 /**
@@ -79,6 +81,7 @@ export function toCampgroundFormData(
         : "",
     plan_code: campground.planCode ?? "starter",
     payment_mode: campground.paymentMode ?? "online",
+    same_day_turnover: campground.sameDayTurnover !== false,
   };
 }
 

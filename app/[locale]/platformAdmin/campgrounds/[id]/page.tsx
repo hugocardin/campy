@@ -1,6 +1,7 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCampgroundOccupancy } from "@/data/campgrounds/get-campground-occupancy";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
+import { getCampgroundHasSharedTurnoverDay } from "@/data/campgrounds/get-campground-shared-turnover";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { resolveOccupancyRangeFromSearchParams } from "@/lib/campground-occupancy";
 import { DbErrorCode } from "@/lib/errors";
@@ -43,9 +44,10 @@ export default async function CampgroundDetailPage({
     });
   }
 
-  const [campgroundResult, sitesResult] = await Promise.all([
+  const [campgroundResult, sitesResult, sharedTurnoverResult] = await Promise.all([
     getCampgroundAdminById(params.id),
     getSitesOfCampground(params.id),
+    getCampgroundHasSharedTurnoverDay(params.id),
   ]);
 
   if (!campgroundResult.success || !sitesResult.success) {
@@ -92,6 +94,9 @@ export default async function CampgroundDetailPage({
         occupancyError={!occupancyResult.success || !rangeResult.ok}
         allowDelete={isPlatformAdmin}
         allowActivate={isPlatformAdmin}
+        sharedTurnoverDay={
+          sharedTurnoverResult.success && sharedTurnoverResult.data === true
+        }
       />
     </Suspense>
   );

@@ -43,12 +43,22 @@ import { useMemo, useState, useTransition } from "react";
 
 type SiteOption = { id: string; name: string };
 
+/** Live stay used only to paint booked nights and turnover days. */
+export type AvailabilityStay = {
+  siteId: string;
+  checkIn: string;
+  checkOut: string;
+};
+
 type Props = {
   campgroundId: string;
   sites: SiteOption[];
   blocks: SiteAvailabilityBlock[];
   /** Same floor the server used when loading `blocks`. */
   listFloor: string;
+  /** False when checkout and a new arrival cannot share a day. */
+  sameDayTurnover: boolean;
+  stays: AvailabilityStay[];
 };
 
 function conflictNamesFromDetails(
@@ -76,6 +86,8 @@ export default function CampgroundAvailabilityClient({
   sites,
   blocks,
   listFloor,
+  sameDayTurnover,
+  stays,
 }: Props) {
   const tc = useTranslations("common");
   const t_errors = useTranslations("errors");
@@ -146,6 +158,39 @@ export default function CampgroundAvailabilityClient({
     }
     return map;
   }, [blocks, monthDays, sites]);
+
+  const bookedBySite = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const site of sites) {
+      map.set(site.id, new Set());
+    }
+    for (const stay of stays) {
+      const set = map.get(stay.siteId);
+      if (!set) continue;
+      for (const day of monthDays) {
+        if (day >= stay.checkIn && day < stay.checkOut) {
+          set.add(day);
+        }
+      }
+    }
+    return map;
+  }, [monthDays, sites, stays]);
+
+  const turnoverBySite = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const site of sites) {
+      map.set(site.id, new Set());
+    }
+    if (sameDayTurnover) return map;
+    for (const stay of stays) {
+      const set = map.get(stay.siteId);
+      if (!set) continue;
+      if (monthDays.includes(stay.checkOut)) {
+        set.add(stay.checkOut);
+      }
+    }
+    return map;
+  }, [monthDays, sameDayTurnover, sites, stays]);
 
   const monthLabel = formatCanadianDateTime(
     locale,
@@ -481,6 +526,8 @@ export default function CampgroundAvailabilityClient({
                 <tbody>
                   {sites.map((site) => {
                     const blockedDays = blockedBySite.get(site.id);
+                    const bookedDays = bookedBySite.get(site.id);
+                    const turnoverDays = turnoverBySite.get(site.id);
                     return (
                       <tr key={site.id} className="border-b last:border-0">
                         <td className="sticky left-0 z-10 max-w-40 truncate bg-background px-2 py-1.5 font-medium">
@@ -499,6 +546,15 @@ export default function CampgroundAvailabilityClient({
                           const notLoaded = day < listFloor;
                           const blocked =
                             !notLoaded && (blockedDays?.has(day) ?? false);
+                          const booked =
+                            !notLoaded &&
+                            !blocked &&
+                            (bookedDays?.has(day) ?? false);
+                          const turnover =
+                            !notLoaded &&
+                            !blocked &&
+                            !booked &&
+                            (turnoverDays?.has(day) ?? false);
                           const label = notLoaded
                             ? tb("cellNotLoaded", {
                                 site: site.name,
@@ -509,15 +565,29 @@ export default function CampgroundAvailabilityClient({
                                   site: site.name,
                                   day: dayLabel,
                                 })
-                              : tb("cellOpen", {
-                                  site: site.name,
-                                  day: dayLabel,
-                                });
+                              : booked
+                                ? tb("cellBooked", {
+                                    site: site.name,
+                                    day: dayLabel,
+                                  })
+                                : turnover
+                                  ? tb("cellTurnover", {
+                                      site: site.name,
+                                      day: dayLabel,
+                                    })
+                                  : tb("cellOpen", {
+                                      site: site.name,
+                                      day: dayLabel,
+                                    });
                           const cellClass = notLoaded
                             ? "mx-auto block h-4 w-4 rounded-sm bg-muted/40 ring-1 ring-inset ring-border"
                             : blocked
                               ? "mx-auto block h-4 w-4 rounded-sm bg-destructive/80"
-                              : "mx-auto block h-4 w-4 rounded-sm bg-muted";
+                              : booked
+                                ? "mx-auto block h-4 w-4 rounded-sm bg-amber-600/80"
+                                : turnover
+                                  ? "mx-auto block h-4 w-4 rounded-sm bg-amber-600/35 ring-1 ring-inset ring-amber-700"
+                                  : "mx-auto block h-4 w-4 rounded-sm bg-muted";
                           return (
                             <td key={day} className="px-0.5 py-1 text-center">
                               <span
@@ -541,6 +611,16 @@ export default function CampgroundAvailabilityClient({
               <span className="h-3 w-3 rounded-sm bg-destructive/80" />
               {tb("legendBlocked")}
             </span>
+            <span className="inline-flex items-center gap-2">
+              <span className="h-3 w-3 rounded-sm bg-amber-600/80" />
+              {tb("legendBooked")}
+            </span>
+            {sameDayTurnover ? null : (
+              <span className="inline-flex items-center gap-2">
+                <span className="h-3 w-3 rounded-sm bg-amber-600/35 ring-1 ring-inset ring-amber-700" />
+                {tb("legendTurnover")}
+              </span>
+            )}
             <span className="inline-flex items-center gap-2">
               <span className="h-3 w-3 rounded-sm bg-muted" />
               {tb("legendOpen")}

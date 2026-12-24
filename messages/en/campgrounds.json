@@ -26,6 +26,8 @@
     "currencyLabel": "Listing currency",
     "timezoneLabel": "Park timezone",
     "timezoneHint": "IANA timezone used for occupancy, arrivals, and the park calendar day.",
+    "sameDayTurnoverLabel": "Allow same-day turnover",
+    "sameDayTurnoverHint": "When on, a guest can arrive on another guest's checkout day. When off, the next guest can arrive the day after checkout at the earliest. The extra day is not charged, and existing bookings stay as they are.",
     "currencyHint": "Currency for site nightly base prices (no conversion).",
     "currencyLockedHintSites": "Locked — this park already has sites. Changing currency would reinterpret existing prices with no conversion.",
     "currencyLockedHintBookings": "Locked — this park already has bookings with stored amounts. Changing currency would reinterpret those amounts with no conversion.",
@@ -172,7 +174,8 @@
     "actionsTitle": "Quick actions",
     "viewGuestPage": "View guest page",
     "openOccupancy": "Full occupancy readout",
-    "occupancyUnavailable": "Occupancy totals could not be loaded. Open Occupancy to try again."
+    "occupancyUnavailable": "Occupancy totals could not be loaded. Open Occupancy to try again.",
+    "sharedTurnoverNote": "Some existing bookings already share a checkout and arrival day. They stay as they are. New bookings, holds, and site moves follow the current turnover setting."
   },
 
   "AdminCampgroundDetailsPage": {

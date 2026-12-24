@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { CampgroundCreateUpdateInput } from "@/entities/campground_create_update_input";
 import { CommissionType } from "@/entities/commission-type";
@@ -162,6 +163,7 @@ export default function CampgroundFormClient({
     commission_value: initialData?.commission_value ?? "",
     plan_code: initialData?.plan_code ?? "starter",
     payment_mode: initialData?.payment_mode ?? "online",
+    same_day_turnover: initialData?.same_day_turnover !== false,
   }));
 
   const isFormValid = Boolean(
@@ -319,6 +321,7 @@ export default function CampgroundFormClient({
           ? form.payment_mode
           : "online"
         : undefined,
+      same_day_turnover: form.same_day_turnover,
     };
 
     startTransition(async () => {
@@ -775,6 +778,33 @@ export default function CampgroundFormClient({
               >
                 {t_campgrounds("form.timezoneHint")}
               </p>
+            </div>
+
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="same_day_turnover"
+                checked={form.same_day_turnover}
+                onCheckedChange={(checked) => {
+                  setForm((prev) => ({
+                    ...prev,
+                    same_day_turnover: checked === true,
+                  }));
+                  setError(null);
+                }}
+                aria-describedby="same-day-turnover-hint"
+                className="mt-1"
+              />
+              <div>
+                <Label htmlFor="same_day_turnover">
+                  {t_campgrounds("form.sameDayTurnoverLabel")}
+                </Label>
+                <p
+                  id="same-day-turnover-hint"
+                  className="mt-1 text-xs text-muted-foreground"
+                >
+                  {t_campgrounds("form.sameDayTurnoverHint")}
+                </p>
+              </div>
             </div>
 
             {allowPlatformFields ? (

@@ -44,6 +44,7 @@ type CampgroundAdminRow = {
   timezone?: string | null;
   plan_code?: string | null;
   payment_mode?: string | null;
+  same_day_turnover?: boolean | null;
 };
 
 function toDomain(row: CampgroundAdminRow): CampgroundAdmin {
@@ -88,6 +89,7 @@ function toDomain(row: CampgroundAdminRow): CampgroundAdmin {
     timezone: resolveParkTimeZone(row.timezone),
     planCode: parseOwnerPlanCode(row.plan_code),
     paymentMode: parseParkPaymentMode(row.payment_mode),
+    sameDayTurnover: row.same_day_turnover !== false,
   };
 }
 

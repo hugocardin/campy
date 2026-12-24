@@ -127,7 +127,11 @@
     "bulk": {
       "manage": "Calendario",
       "calendarTitle": "Calendario de disponibilidad del camping",
-      "calendarHint": "Bloqueos de propietario o administrador en los sitios del mes seleccionado (UTC). Las reservas no se muestran en este calendario: abra Ocupación para los totales de noches por sitio. Abra el nombre de un sitio para editarlo. Los días anteriores al rango cargado aparecen en gris como no cargados.",
+      "calendarHint": "Bloqueos de propietario o administrador y estancias vigentes en los sitios del mes seleccionado (UTC). Una noche reservada no está disponible. Si la rotación el mismo día está desactivada, el día de salida tampoco está disponible para una nueva llegada. Abra Ocupación para los totales de noches por sitio. Abra el nombre de un sitio para editarlo. Los días anteriores al rango cargado aparecen en gris como no cargados.",
+      "cellBooked": "{site}: reservado el {day}",
+      "cellTurnover": "{site}: día de salida, sin llegada el {day}",
+      "legendBooked": "Reservado",
+      "legendTurnover": "Día de salida, sin llegada",
       "prevMonth": "Mes anterior",
       "nextMonth": "Mes siguiente",
       "siteColumn": "Sitio",

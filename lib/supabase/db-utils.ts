@@ -164,6 +164,9 @@ function postgrestErrorCode(error: PostgrestError): DbErrorCodeType {
     case "U0004": // booking overlaps availability block
       return DbErrorCode.DB_DATES_UNAVAILABLE;
 
+    case "U0007": // same-day turnover is off
+      return DbErrorCode.DB_SAME_DAY_TURNOVER;
+
     case "U0005": // campground review not eligible (L2) / flag refused
       if (typeof error.details === "string") {
         const detail = error.details.trim();

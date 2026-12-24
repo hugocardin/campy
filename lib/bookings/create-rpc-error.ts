@@ -123,5 +123,10 @@ export function mapCreateBookingRpcError(
     }
     return mapPostgrestError(error);
   }
+  if (error.code === "U0007") {
+    return mapPostgrestError(error, undefined, {
+      errorCode: DbErrorCode.DB_SAME_DAY_TURNOVER,
+    });
+  }
   return mapPostgrestError(error);
 }

@@ -23,6 +23,7 @@
   "DB_LAST_PLATFORM_ADMIN": "No se puede degradar al último administrador de la plataforma. Asigne otro administrador de la plataforma primero.",
   "DB_RESOURCE_IN_USE": "Este elemento sigue en uso y no se puede eliminar.",
   "DB_DATES_UNAVAILABLE": "Esas fechas ya no están disponibles. Elija otras fechas.",
+  "DB_SAME_DAY_TURNOVER": "Este camping no permite una salida y una nueva llegada el mismo día. Llegue al día siguiente de la salida, o salga el día anterior a la siguiente llegada.",
   "DB_AVAILABILITY_BLOCK_OVERLAP": "Ese bloqueo se superpone con un rango ya bloqueado en este sitio. Ajuste las fechas e inténtelo de nuevo.",
   "DB_SEASON_OVERLAP": "Esa temporada se solapa con otra temporada activa de este camping. Cambie las fechas o marque una temporada como inactiva.",
   "DB_SEASON_RENEWAL_DEADLINE_PASSED": "La fecha límite de renovación de esta temporada ya pasó. Las retenciones de renovación sin confirmar se liberan ese día.",

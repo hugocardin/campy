@@ -1,6 +1,8 @@
 import { BackHeader } from "@/components/layout/back-header";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
+import { listCampgroundBookings } from "@/data/bookings/list-campground-bookings";
+import { readServerNowMs } from "@/lib/bookings/server-now";
 import { getAvailabilityBlocksForCampground } from "@/data/sites/get-site-availability-blocks";
 import { Link, redirect } from "@/i18n/navigation";
 import { routes } from "@/lib/routes";
@@ -37,12 +39,14 @@ export default async function CampgroundAvailabilityPage({
     });
   }
 
-  const [sitesResult, blocksResult] = await Promise.all([
+  const [sitesResult, blocksResult, bookingsResult] = await Promise.all([
     getSitesOfCampground(params.id),
     getAvailabilityBlocksForCampground(params.id),
+    listCampgroundBookings(params.id),
   ]);
 
   const campground = campgroundResult.data;
+  const nowMs = readServerNowMs();
 
   if (!sitesResult.success || !blocksResult.success) {
     return (
@@ -79,6 +83,34 @@ export default async function CampgroundAvailabilityPage({
         }))}
         blocks={blocksResult.data.blocks}
         listFloor={blocksResult.data.listFloor}
+        sameDayTurnover={campground.sameDayTurnover}
+        stays={
+          bookingsResult.success
+            ? bookingsResult.data
+                .filter((booking) => {
+                  if (
+                    booking.status !== "pending" &&
+                    booking.status !== "confirmed" &&
+                    booking.status !== "renewal_hold"
+                  ) {
+                    return false;
+                  }
+                  if (
+                    booking.status === "pending" &&
+                    booking.holdExpiresAt != null &&
+                    Date.parse(booking.holdExpiresAt) <= nowMs
+                  ) {
+                    return false;
+                  }
+                  return true;
+                })
+                .map((booking) => ({
+                  siteId: booking.siteId,
+                  checkIn: booking.checkIn,
+                  checkOut: booking.checkOut,
+                }))
+            : []
+        }
       />
     </div>
   );

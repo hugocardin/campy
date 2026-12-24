@@ -127,7 +127,11 @@
     "bulk": {
       "manage": "Calendar",
       "calendarTitle": "Park availability calendar",
-      "calendarHint": "Owner/admin blocks across sites for the selected month (UTC). Bookings are not shown on this calendar — open Occupancy for site-night totals. Open a site name for single-site edits. Days before the loaded range are greyed as not loaded.",
+      "calendarHint": "Owner/admin blocks and live stays across sites for the selected month (UTC). A booked night is unavailable. When same-day turnover is off, the checkout day is also unavailable for a new arrival. Open Occupancy for site-night totals. Open a site name for single-site edits. Days before the loaded range are greyed as not loaded.",
+      "cellBooked": "{site}: booked on {day}",
+      "cellTurnover": "{site}: checkout day, not available for arrival on {day}",
+      "legendBooked": "Booked",
+      "legendTurnover": "Checkout day, no arrival",
       "prevMonth": "Previous month",
       "nextMonth": "Next month",
       "siteColumn": "Site",
