@@ -1873,4 +1873,320 @@ COMMENT ON FUNCTION public.preview_bulk_site_availability_blocks(uuid, jsonb) IS
   'Requires can_manage_campground. Returns structured booking/block conflicts, '
   'including live renewal holds. Writes nothing. Rejects cross-campground sites/blocks.';
 
+-- ---------------------------------------------------------------------------
+-- Site move (#222) must see seasonal stays and live renewal holds
+-- ---------------------------------------------------------------------------
+
+DROP FUNCTION IF EXISTS public.list_campground_bookings_for_ops(uuid);
+
+CREATE FUNCTION public.list_campground_bookings_for_ops(
+  p_campground_id uuid
+)
+RETURNS TABLE (
+  id uuid,
+  user_id uuid,
+  site_id uuid,
+  site_name text,
+  check_in date,
+  check_out date,
+  nights integer,
+  total_price numeric,
+  status_name text,
+  hold_expires_at timestamptz,
+  pending_since timestamptz,
+  guest_count integer,
+  adult_count integer,
+  child_ages smallint[],
+  age_bands_snapshot jsonb,
+  pet_count integer,
+  pet_fee_snapshot jsonb,
+  pricing_rules_snapshot jsonb,
+  stay_type text,
+  created_at timestamptz,
+  guest_full_name text,
+  guest_email text,
+  guest_deleted boolean
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF p_campground_id IS NULL OR NOT public.can_manage_campground(p_campground_id) THEN
+    RAISE EXCEPTION 'park_ops required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.campgrounds AS c
+    WHERE c.id = p_campground_id
+  ) THEN
+    RAISE EXCEPTION 'campground not found'
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    b.id,
+    b.user_id,
+    b.site_id,
+    s.name,
+    b.check_in,
+    b.check_out,
+    b.nights,
+    b.total_price,
+    bs.name,
+    b.hold_expires_at,
+    b.pending_since,
+    b.guest_count::integer,
+    b.adult_count::integer,
+    b.child_ages,
+    b.age_bands_snapshot,
+    b.pet_count::integer,
+    b.pet_fee_snapshot,
+    b.pricing_rules_snapshot,
+    b.stay_type,
+    b.created_at,
+    CASE
+      WHEN p.deleted_at IS NOT NULL THEN NULL
+      ELSE NULLIF(btrim(p.full_name), '')
+    END,
+    CASE
+      WHEN p.deleted_at IS NOT NULL THEN NULL
+      ELSE NULLIF(btrim(p.email), '')
+    END,
+    (p.deleted_at IS NOT NULL)
+  FROM public.bookings AS b
+  INNER JOIN public.sites AS s ON s.id = b.site_id
+  INNER JOIN public.booking_statuses AS bs ON bs.id = b.status_id
+  LEFT JOIN public.profiles AS p ON p.id = b.user_id
+  WHERE s.campground_id = p_campground_id
+  ORDER BY b.check_in DESC, b.created_at DESC, b.id DESC;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.list_campground_bookings_for_ops(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.list_campground_bookings_for_ops(uuid) FROM anon;
+GRANT EXECUTE ON FUNCTION public.list_campground_bookings_for_ops(uuid)
+  TO authenticated;
+
+COMMENT ON FUNCTION public.list_campground_bookings_for_ops(uuid) IS
+  'Park-ops booking list for one campground (#196, #193). Requires can_manage_campground. '
+  'Returns stay, party, amount snapshots, stay type, and guest name/email unless the profile is soft-deleted. '
+  'Profiles SELECT stays own-row.';
+
+CREATE OR REPLACE FUNCTION public._campy_booking_site_move_load(
+  p_booking_id uuid
+)
+RETURNS public.bookings
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_booking public.bookings%ROWTYPE;
+  v_campground_id uuid;
+  v_status text;
+  v_tz text;
+  v_today date;
+  v_pending integer;
+  v_confirmed integer;
+BEGIN
+  IF p_booking_id IS NULL OR (SELECT auth.uid()) IS NULL THEN
+    RAISE EXCEPTION 'park_ops required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT b.* INTO v_booking
+  FROM public.bookings AS b
+  WHERE b.id = p_booking_id;
+
+  IF v_booking.id IS NULL THEN
+    RAISE EXCEPTION 'booking not found'
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT s.campground_id INTO v_campground_id
+  FROM public.sites AS s
+  WHERE s.id = v_booking.site_id;
+
+  IF v_campground_id IS NULL
+     OR NOT public.can_manage_campground(v_campground_id) THEN
+    RAISE EXCEPTION 'park_ops required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT bs.name INTO v_status
+  FROM public.booking_statuses AS bs
+  WHERE bs.id = v_booking.status_id;
+
+  v_pending := public._campy_booking_status_id('pending');
+  v_confirmed := public._campy_booking_status_id('confirmed');
+
+  IF v_booking.status_id IS DISTINCT FROM v_pending
+     AND v_booking.status_id IS DISTINCT FROM v_confirmed THEN
+    RAISE EXCEPTION 'booking cannot be moved'
+      USING ERRCODE = '22023',
+            DETAIL = 'not_movable';
+  END IF;
+
+  -- Seasonal stays keep a season total and the rolled-over site. Slice 1
+  -- does not move them through the nightly site-move dialog.
+  IF v_booking.stay_type = 'seasonal' THEN
+    RAISE EXCEPTION 'booking cannot be moved'
+      USING ERRCODE = '22023',
+            DETAIL = 'not_movable';
+  END IF;
+
+  IF v_booking.status_id = v_pending
+     AND v_booking.hold_expires_at IS NOT NULL
+     AND v_booking.hold_expires_at <= clock_timestamp() THEN
+    RAISE EXCEPTION 'booking cannot be moved'
+      USING ERRCODE = '22023',
+            DETAIL = 'not_movable';
+  END IF;
+
+  SELECT c.timezone INTO v_tz
+  FROM public.campgrounds AS c
+  WHERE c.id = v_campground_id;
+
+  v_today := (timezone(coalesce(v_tz, 'America/Toronto'), clock_timestamp()))::date;
+  IF v_booking.check_out <= v_today THEN
+    RAISE EXCEPTION 'booking cannot be moved'
+      USING ERRCODE = '22023',
+            DETAIL = 'stay_ended';
+  END IF;
+
+  RETURN v_booking;
+END;
+$$;
+
+COMMENT ON FUNCTION public._campy_booking_site_move_load(uuid) IS
+  'Loads a booking the caller may manage and refuses stays that are not a live '
+  'pending hold or confirmed nightly stay still in progress or upcoming (#222, #193).';
+
+REVOKE ALL ON FUNCTION public._campy_booking_site_move_load(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public._campy_booking_site_move_load(uuid)
+  FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._campy_booking_site_move_load(uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public._campy_booking_site_move_block_reason(
+  p_booking public.bookings,
+  p_site_id uuid
+)
+RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_site public.sites%ROWTYPE;
+  v_park public.campgrounds%ROWTYPE;
+  v_pending integer;
+  v_confirmed integer;
+  v_renewal integer;
+  v_nights integer;
+  v_pets integer;
+  v_quote numeric;
+BEGIN
+  SELECT * INTO v_site FROM public.sites WHERE id = p_site_id;
+  IF v_site.id IS NULL THEN
+    RETURN 'site_not_found';
+  END IF;
+
+  SELECT * INTO v_park FROM public.campgrounds WHERE id = v_site.campground_id;
+  IF v_park.id IS NULL OR v_park.active IS NOT TRUE THEN
+    RETURN 'inactive_park';
+  END IF;
+
+  IF v_site.campground_id IS DISTINCT FROM (
+    SELECT s.campground_id FROM public.sites AS s WHERE s.id = p_booking.site_id
+  ) THEN
+    RETURN 'other_campground';
+  END IF;
+
+  IF p_site_id IS NOT DISTINCT FROM p_booking.site_id THEN
+    RETURN 'same_site';
+  END IF;
+
+  IF p_booking.stay_type = 'nightly' AND v_site.stay_mode = 'seasonal' THEN
+    RETURN 'unavailable';
+  END IF;
+
+  IF v_site.price_per_night_base IS NULL OR v_site.price_per_night_base < 0 THEN
+    RETURN 'missing_price';
+  END IF;
+
+  v_nights := p_booking.check_out - p_booking.check_in;
+  IF v_site.min_stay_nights IS NULL
+     OR v_nights < GREATEST(v_site.min_stay_nights, 1) THEN
+    RETURN 'below_min_stay';
+  END IF;
+
+  v_pets := coalesce(p_booking.pet_count, 0);
+  IF v_pets > 0 AND public.campground_is_pet_friendly(v_park.id) IS NOT TRUE THEN
+    RETURN 'pets_not_allowed';
+  END IF;
+  IF v_pets > 0 AND v_site.max_pets IS NOT NULL AND v_pets > v_site.max_pets THEN
+    RETURN 'over_pet_capacity';
+  END IF;
+
+  v_pending := public._campy_booking_status_id('pending');
+  v_confirmed := public._campy_booking_status_id('confirmed');
+  v_renewal := public._campy_booking_status_id('renewal_hold');
+
+  IF public.site_dates_blocked(p_site_id, p_booking.check_in, p_booking.check_out) THEN
+    RETURN 'unavailable';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.bookings AS b
+    WHERE b.site_id = p_site_id
+      AND b.id IS DISTINCT FROM p_booking.id
+      AND (
+        (
+          b.status_id IN (v_pending, v_confirmed)
+          AND (
+            b.status_id = v_confirmed
+            OR b.hold_expires_at IS NULL
+            OR b.hold_expires_at > clock_timestamp()
+          )
+        )
+        OR (
+          b.status_id = v_renewal
+          AND public.seasonal_renewal_hold_is_live(b.id)
+        )
+      )
+      AND daterange(b.check_in, b.check_out, '[)')
+          && daterange(p_booking.check_in, p_booking.check_out, '[)')
+  ) THEN
+    RETURN 'unavailable';
+  END IF;
+
+  v_quote := public._campy_booking_site_move_quote(p_booking, p_site_id);
+  IF v_quote IS NULL THEN
+    RETURN 'missing_price';
+  END IF;
+
+  RETURN NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION public._campy_booking_site_move_block_reason(public.bookings, uuid) IS
+  'NULL when a target site may receive this booking (#222, #193). Hard blocks match '
+  'create_booking except party-over-capacity, which is a warning only. Live renewal '
+  'holds and seasonal-only sites block a nightly move. service_role / DEFINER callers only.';
+
+REVOKE ALL ON FUNCTION public._campy_booking_site_move_block_reason(public.bookings, uuid)
+  FROM PUBLIC;
+REVOKE ALL ON FUNCTION public._campy_booking_site_move_block_reason(public.bookings, uuid)
+  FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._campy_booking_site_move_block_reason(public.bookings, uuid)
+  TO service_role;
+
 COMMIT;

@@ -277,6 +277,103 @@ BEGIN
     RAISE EXCEPTION 'bulk preview must conflict with the live renewal hold, got %', v_preview;
   END IF;
 
+  -- A nightly stay cannot be moved onto a live renewal hold or a seasonal-only site.
+  -- A confirmed seasonal stay is not movable. Clear these fixtures afterwards so
+  -- later checks still see the original site occupancy.
+  EXECUTE 'RESET ROLE';
+  INSERT INTO public.bookings (
+    id, user_id, site_id, check_in, check_out, total_price, status_id,
+    stay_type, guest_count
+  ) VALUES (
+    'a1930001-0000-4000-8000-000000000051', v_guest, v_site_nightly,
+    '2027-06-01', '2027-06-03', 80, v_confirmed, 'nightly', 2
+  );
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  BEGIN
+    PERFORM public.move_booking_site(
+      'a1930001-0000-4000-8000-000000000051',
+      v_site_both,
+      true,
+      NULL
+    );
+    RAISE EXCEPTION 'move onto a live renewal hold must be refused';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_detail = PG_EXCEPTION_DETAIL;
+      IF err_detail IS DISTINCT FROM 'unavailable' THEN
+        RAISE EXCEPTION 'renewal-hold move want unavailable, got %', err_detail;
+      END IF;
+  END;
+  BEGIN
+    PERFORM public.move_booking_site(
+      'a1930001-0000-4000-8000-000000000051',
+      v_site_seasonal,
+      true,
+      NULL
+    );
+    RAISE EXCEPTION 'move onto a seasonal-only site must be refused';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_detail = PG_EXCEPTION_DETAIL;
+      IF err_detail IS DISTINCT FROM 'unavailable' THEN
+        RAISE EXCEPTION 'seasonal-only move want unavailable, got %', err_detail;
+      END IF;
+  END;
+  IF EXISTS (
+    SELECT 1
+    FROM public.list_booking_site_move_candidates(
+      'a1930001-0000-4000-8000-000000000051'
+    ) AS c
+    WHERE c.site_id IN (v_site_both, v_site_seasonal)
+  ) THEN
+    RAISE EXCEPTION 'move candidates must hide the renewal hold and the seasonal-only site';
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  INSERT INTO public.bookings (
+    id, user_id, site_id, check_in, check_out, total_price, status_id,
+    stay_type, season_id, guest_count
+  ) VALUES (
+    'a1930001-0000-4000-8000-000000000052', v_guest, v_site_seasonal,
+    '2027-05-01', '2027-10-01', 2600, v_confirmed, 'seasonal', v_target, 2
+  );
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.list_campground_bookings_for_ops(v_park) AS ops
+    WHERE ops.id = 'a1930001-0000-4000-8000-000000000052'
+      AND ops.stay_type = 'seasonal'
+  ) THEN
+    RAISE EXCEPTION 'ops booking list must return the seasonal stay type';
+  END IF;
+  BEGIN
+    PERFORM public.move_booking_site(
+      'a1930001-0000-4000-8000-000000000052',
+      v_site_nightly,
+      true,
+      NULL
+    );
+    RAISE EXCEPTION 'seasonal stay must not be movable';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_detail = PG_EXCEPTION_DETAIL;
+      IF err_detail IS DISTINCT FROM 'not_movable' THEN
+        RAISE EXCEPTION 'seasonal move want not_movable, got %', err_detail;
+      END IF;
+  END;
+
+  EXECUTE 'RESET ROLE';
+  UPDATE public.bookings
+  SET status_id = v_cancelled
+  WHERE id IN (
+    'a1930001-0000-4000-8000-000000000051',
+    'a1930001-0000-4000-8000-000000000052'
+  );
+
   -- Switching the site back to nightly must not block releasing the hold.
   UPDATE public.sites SET stay_mode = 'nightly' WHERE id = v_site_both;
   PERFORM public.release_seasonal_renewal(v_hold);

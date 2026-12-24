@@ -59,6 +59,7 @@ export type ParkOpsBookingListItem = {
   nights: number;
   totalPrice: number;
   status: BookingStatusName;
+  stayType: "nightly" | "seasonal";
   holdExpiresAt: string | null;
   guestCount: number | null;
   adultCount: number | null;
@@ -165,6 +166,7 @@ export function parseParkOpsBookingRow(
   const holdExpiresAt = asNullableTimestamp(row.hold_expires_at);
   const createdAt = asNullableTimestamp(row.created_at);
   const status = parseBookingStatusName(row.status_name);
+  const stayType = row.stay_type === "seasonal" ? "seasonal" : "nightly";
 
   if (
     id == null ||
@@ -220,6 +222,7 @@ export function parseParkOpsBookingRow(
     nights,
     totalPrice,
     status,
+    stayType,
     holdExpiresAt,
     guestCount: guestCountRaw == null ? null : asFiniteNumber(guestCountRaw),
     adultCount,
