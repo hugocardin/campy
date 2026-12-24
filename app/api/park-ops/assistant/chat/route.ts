@@ -10,6 +10,7 @@ import {
 } from "ai";
 import { z } from "zod";
 import { csvMappingConfirmed } from "@/lib/park-ops-assistant/apply-gate";
+import { chatMessagesWithinLimits } from "@/lib/park-ops-assistant/chat-limits";
 import {
   inspectCsvUpload,
   mapCsvRows,
@@ -18,9 +19,6 @@ import {
   type CsvKind,
 } from "@/lib/park-ops-assistant/csv";
 import {
-  PARK_OPS_ASSISTANT_MAX_HISTORY_CHARS,
-  PARK_OPS_ASSISTANT_MAX_MESSAGE_CHARS,
-  PARK_OPS_ASSISTANT_MAX_MESSAGES,
   PARK_OPS_CSV_MAX_BYTES,
   PARK_OPS_CSV_MAX_ROWS,
   resolveOwnerAssistantDailyCap,
@@ -50,18 +48,6 @@ function localeName(locale: string | undefined): string {
   if (locale === "fr") return "French";
   if (locale === "es") return "Spanish";
   return "English";
-}
-
-function messageChars(messages: UIMessage[]): number {
-  let total = 0;
-  for (const message of messages) {
-    const encoded = JSON.stringify(message);
-    if (encoded.length > PARK_OPS_ASSISTANT_MAX_MESSAGE_CHARS) {
-      return PARK_OPS_ASSISTANT_MAX_HISTORY_CHARS + 1;
-    }
-    total += encoded.length;
-  }
-  return total;
 }
 
 export async function POST(request: Request) {
@@ -104,11 +90,7 @@ export async function POST(request: Request) {
   }
 
   const messages = Array.isArray(body.messages) ? body.messages : [];
-  if (
-    messages.length === 0 ||
-    messages.length > PARK_OPS_ASSISTANT_MAX_MESSAGES ||
-    messageChars(messages) > PARK_OPS_ASSISTANT_MAX_HISTORY_CHARS
-  ) {
+  if (!chatMessagesWithinLimits(messages)) {
     return Response.json({ ok: false, code: "messages_too_large" }, { status: 400 });
   }
 

@@ -4,12 +4,15 @@ import { requireParkOps } from "@/lib/supabase/require-park-ops";
 import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/is-uuid";
 import type { SiteRef } from "@/lib/park-ops-assistant/csv";
+import { isAssistantJsonObject } from "@/lib/park-ops-assistant/json-body";
 
 export async function readAssistantJson(
   request: Request,
-): Promise<{ ok: true; body: unknown } | { ok: false }> {
+): Promise<{ ok: true; body: Record<string, unknown> } | { ok: false }> {
   try {
-    return { ok: true, body: await request.json() };
+    const body: unknown = await request.json();
+    if (!isAssistantJsonObject(body)) return { ok: false };
+    return { ok: true, body };
   } catch {
     return { ok: false };
   }

@@ -438,6 +438,7 @@ export default function AssistantClient({ campgroundId, locale }: Props) {
                 const text = input.trim();
                 if (!text) return;
                 clearError();
+                setCsvPreview(null);
                 setCsvWorkflow(false);
                 void sendMessage(
                   { text },

@@ -11,8 +11,16 @@ export const PARK_OPS_ASSISTANT_DAILY_CAP_MAX = 500;
 export const PARK_OPS_ASSISTANT_MODEL_DEFAULT = "grok-4.7";
 
 export const PARK_OPS_ASSISTANT_MAX_MESSAGES = 40;
-export const PARK_OPS_ASSISTANT_MAX_MESSAGE_CHARS = 8_000;
-export const PARK_OPS_ASSISTANT_MAX_HISTORY_CHARS = 32_000;
+/** Tight cap on owner-typed text. Tool payloads are bounded separately. */
+export const PARK_OPS_ASSISTANT_MAX_USER_TEXT_CHARS = 8_000;
+/** Serialized user UIMessage, including JSON wrappers around the typed text. */
+export const PARK_OPS_ASSISTANT_MAX_USER_MESSAGE_CHARS = 16_000;
+/**
+ * Serialized assistant UIMessage. Tool parts resend list_sites and up to
+ * 200-row preview inputs and outputs on the next chat turn.
+ */
+export const PARK_OPS_ASSISTANT_MAX_ASSISTANT_MESSAGE_CHARS = 2 * 1024 * 1024;
+export const PARK_OPS_ASSISTANT_MAX_HISTORY_CHARS = 3 * 1024 * 1024;
 
 export function resolveOwnerAssistantModel(
   raw: string | undefined,
