@@ -52,10 +52,9 @@ function localeFromUnknown(value: unknown): MessageAlertLocale | null {
   return null;
 }
 
-/** Recipient preference if stored; otherwise the invoke fallback, else en. */
+/** Recipient stored locale if present; otherwise en. */
 export function resolveMessageAlertLocale(
   notificationPreferences: unknown,
-  fallback: MessageAlertLocale | null,
 ): MessageAlertLocale {
   if (
     notificationPreferences != null &&
@@ -69,7 +68,34 @@ export function resolveMessageAlertLocale(
       localeFromUnknown(prefs.preferred_locale);
     if (stored) return stored;
   }
-  return fallback ?? "en";
+  return "en";
+}
+
+/** Missing-column only: column name plus a schema-miss signal. */
+export function isMissingEmailPrefColumn(error: {
+  code?: string;
+  message?: string;
+  details?: string | null;
+}): boolean {
+  const text = `${error.message ?? ""} ${error.details ?? ""} ${error.code ?? ""}`;
+  if (!/email_on_new_message/i.test(text)) return false;
+  return (
+    error.code === "PGRST204" ||
+    error.code === "42703" ||
+    /could not find/i.test(text) ||
+    /does not exist/i.test(text)
+  );
+}
+
+/** 429 and 5xx retry; other 4xx do not. 409 retries only when concurrent. */
+export function retryableResendStatus(
+  status: number,
+  bodyName?: unknown,
+): boolean {
+  if (status === 409) return bodyName === "concurrent_idempotent_requests";
+  if (status === 429 || status >= 500) return true;
+  if (status >= 400 && status < 500) return false;
+  return true;
 }
 
 export function roleCodeFromJoin(raw: unknown): string | null {
@@ -106,7 +132,6 @@ export function selectMessageAlertRecipients(input: {
   guest: MessageAlertRecipientSource | null;
   owner: MessageAlertRecipientSource | null;
   admins: MessageAlertRecipientSource[];
-  localeFallback: MessageAlertLocale | null;
 }): MessageAlertRecipient[] {
   const seenIds = new Set<string>();
   const seenEmails = new Set<string>();
@@ -130,10 +155,7 @@ export function selectMessageAlertRecipients(input: {
       id: row.id,
       email,
       fullName: row.fullName?.trim() || null,
-      locale: resolveMessageAlertLocale(
-        row.notificationPreferences,
-        input.localeFallback,
-      ),
+      locale: resolveMessageAlertLocale(row.notificationPreferences),
       inbox,
     });
   };

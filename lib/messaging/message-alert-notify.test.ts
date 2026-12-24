@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  isMissingEmailPrefColumn,
+  resolveMessageAlertLocale,
+  retryableResendStatus,
   selectMessageAlertRecipients,
   truncateMessagePreview,
   wantsMessageAlert,
@@ -30,6 +33,70 @@ describe("wantsMessageAlert", () => {
   });
 });
 
+describe("resolveMessageAlertLocale", () => {
+  it("uses the recipient stored locale and otherwise defaults to en", () => {
+    assert.equal(resolveMessageAlertLocale({ locale: "fr" }), "fr");
+    assert.equal(resolveMessageAlertLocale({ email_locale: "fr-CA" }), "fr");
+    assert.equal(resolveMessageAlertLocale({}), "en");
+    assert.equal(resolveMessageAlertLocale(null), "en");
+  });
+});
+
+describe("isMissingEmailPrefColumn", () => {
+  it("requires a missing-column signal for email_on_new_message", () => {
+    assert.equal(
+      isMissingEmailPrefColumn({
+        code: "PGRST204",
+        message:
+          "Could not find the 'email_on_new_message' column of 'profiles' in the schema cache",
+      }),
+      true,
+    );
+    assert.equal(
+      isMissingEmailPrefColumn({
+        code: "42703",
+        message: "column profiles.email_on_new_message does not exist",
+      }),
+      true,
+    );
+  });
+
+  it("does not fail open on unrelated errors that mention the column", () => {
+    assert.equal(
+      isMissingEmailPrefColumn({
+        code: "42501",
+        message: "permission denied for column email_on_new_message",
+      }),
+      false,
+    );
+    assert.equal(
+      isMissingEmailPrefColumn({
+        code: "PGRST204",
+        message: "Could not find the 'email_booking_updates' column",
+      }),
+      false,
+    );
+  });
+});
+
+describe("retryableResendStatus", () => {
+  it("retries 429 and 5xx, not other 4xx", () => {
+    assert.equal(retryableResendStatus(429), true);
+    assert.equal(retryableResendStatus(500), true);
+    assert.equal(retryableResendStatus(400), false);
+    assert.equal(retryableResendStatus(422), false);
+    assert.equal(retryableResendStatus(403), false);
+  });
+
+  it("retries concurrent 409 conflicts only", () => {
+    assert.equal(
+      retryableResendStatus(409, "concurrent_idempotent_requests"),
+      true,
+    );
+    assert.equal(retryableResendStatus(409, "invalid_idempotent_request"), false);
+  });
+});
+
 describe("selectMessageAlertRecipients", () => {
   const guest = source({ id: "guest-1", roleCode: "user" });
   const owner = source({ id: "owner-1", roleCode: "owner" });
@@ -42,23 +109,25 @@ describe("selectMessageAlertRecipients", () => {
       guest,
       owner,
       admins: [admin],
-      localeFallback: "en",
     });
     assert.deepEqual(
       recipients.map((row) => row.id).sort(),
       ["admin-1", "owner-1"],
     );
     assert.equal(recipients[0]?.inbox, "park");
+    assert.equal(recipients[0]?.locale, "en");
   });
 
   it("emails the guest when a park manager sends", () => {
     const recipients = selectMessageAlertRecipients({
       senderUserId: owner.id,
       senderIsGuest: false,
-      guest,
+      guest: source({
+        id: "guest-1",
+        notificationPreferences: { locale: "fr" },
+      }),
       owner,
       admins: [admin],
-      localeFallback: "fr",
     });
     assert.deepEqual(
       recipients.map((row) => row.id),
@@ -79,7 +148,6 @@ describe("selectMessageAlertRecipients", () => {
         source({ id: "admin-2", email: "gone@no-email.invalid" }),
         source({ id: guest.id, email: "guest-1@example.test" }),
       ],
-      localeFallback: "en",
     });
     assert.deepEqual(recipients, []);
   });

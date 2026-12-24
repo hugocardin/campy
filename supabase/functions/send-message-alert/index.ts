@@ -13,10 +13,11 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { buildMessageAlertEmail } from "./email.ts";
 import {
+  isMissingEmailPrefColumn,
+  retryableResendStatus,
   roleCodeFromJoin,
   selectMessageAlertRecipients,
   truncateMessagePreview,
-  type MessageAlertLocale,
   type MessageAlertRecipient,
   type MessageAlertRecipientSource,
 } from "./notify.ts";
@@ -104,16 +105,6 @@ function isUuid(value: unknown): value is string {
   );
 }
 
-function resolveFallbackLocale(value: unknown): MessageAlertLocale | null {
-  if (value === "fr" || value === "en") return value;
-  return null;
-}
-
-function isMissingPrefColumn(error: { message?: string; code?: string }): boolean {
-  const text = `${error.message ?? ""} ${error.code ?? ""}`;
-  return /email_on_new_message/i.test(text);
-}
-
 function mapProfileSource(
   raw: unknown,
   prefPresent: boolean,
@@ -145,7 +136,7 @@ async function loadProfile(
   if (!withPref.error) {
     return mapProfileSource(withPref.data, true);
   }
-  if (!isMissingPrefColumn(withPref.error)) throw withPref.error;
+  if (!isMissingEmailPrefColumn(withPref.error)) throw withPref.error;
   const withoutPref = await admin
     .from("profiles")
     .select(PROFILE_SELECT_WITHOUT_PREF)
@@ -174,7 +165,7 @@ async function loadAdminSources(
     .select("email_on_new_message")
     .limit(1);
   if (probe.error) {
-    if (!isMissingPrefColumn(probe.error)) throw probe.error;
+    if (!isMissingEmailPrefColumn(probe.error)) throw probe.error;
     prefPresent = false;
   }
 
@@ -242,10 +233,14 @@ async function sendResendEmail(input: {
       return {
         ok: false,
         error: "resend_idempotency_conflict",
-        retryable: name === "concurrent_idempotent_requests",
+        retryable: retryableResendStatus(resendRes.status, name),
       };
     }
-    return { ok: false, error: "resend_failed", retryable: true };
+    return {
+      ok: false,
+      error: "resend_failed",
+      retryable: retryableResendStatus(resendRes.status),
+    };
   }
   return { ok: true };
 }
@@ -253,7 +248,6 @@ async function sendResendEmail(input: {
 async function handleMessageAlert(
   admin: AdminClient,
   messageId: string,
-  localeFallback: MessageAlertLocale | null,
 ): Promise<Response> {
   const { data, error } = await admin
     .from("messages")
@@ -329,7 +323,6 @@ async function handleMessageAlert(
     guest,
     owner,
     admins,
-    localeFallback,
   });
 
   if (recipients.length === 0) {
@@ -359,6 +352,7 @@ async function handleMessageAlert(
   let sent = 0;
   let failed = 0;
   let lastError: string | null = null;
+  let anyRetryable = false;
   for (const recipient of recipients) {
     const content = buildMessageAlertEmail({
       locale: recipient.locale,
@@ -379,6 +373,7 @@ async function handleMessageAlert(
     else {
       failed += 1;
       lastError = result.error;
+      anyRetryable ||= result.retryable;
     }
   }
 
@@ -386,7 +381,7 @@ async function handleMessageAlert(
     return json(502, {
       ok: false,
       error: lastError ?? "resend_failed",
-      retryable: true,
+      retryable: anyRetryable,
       message_id: row.id,
       sent,
       failed,
@@ -419,7 +414,7 @@ Deno.serve(async (req) => {
     return json(400, { ok: false, error: "invalid_json" });
   }
 
-  const record = body as { message_id?: unknown; locale?: unknown };
+  const record = body as { message_id?: unknown };
   if (!isUuid(record.message_id)) {
     return json(400, { ok: false, error: "invalid_message_id" });
   }
@@ -429,11 +424,7 @@ Deno.serve(async (req) => {
   });
 
   try {
-    return await handleMessageAlert(
-      admin,
-      record.message_id,
-      resolveFallbackLocale(record.locale),
-    );
+    return await handleMessageAlert(admin, record.message_id);
   } catch (err) {
     console.error("[send-message-alert] unexpected throw", err);
     return json(502, { ok: false, error: "unexpected", retryable: true });

@@ -3,18 +3,23 @@ import { isUuid } from "@/lib/is-uuid";
 
 export type NotifyNewMessageDeps = {
   requestAlert?: typeof requestMessageAlertEmail;
-  resolveLatestMessageId?: (threadId: string) => Promise<string | null>;
+  resolveLatestMessageId?: (
+    threadId: string,
+    senderUserId: string,
+  ) => Promise<string | null>;
 };
 
 async function defaultResolveLatestMessageId(
   threadId: string,
+  senderUserId: string,
 ): Promise<string | null> {
-  const { createClient } = await import("@/lib/supabase/server");
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const { getSupabaseAdmin } = await import("@/lib/supabase/admin_server");
+  const admin = getSupabaseAdmin();
+  const { data, error } = await admin
     .from("messages")
     .select("id")
     .eq("thread_id", threadId)
+    .eq("sender_user_id", senderUserId)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(1)
@@ -22,6 +27,7 @@ async function defaultResolveLatestMessageId(
   if (error) {
     console.error("[messaging] latest message lookup failed", {
       threadId,
+      senderUserId,
       error,
     });
     return null;
@@ -32,11 +38,12 @@ async function defaultResolveLatestMessageId(
 /**
  * After a message is stored: email the other party.
  * Never throws — sending must succeed even if mail fails.
+ * Recipient locale comes from the recipient profile, not the sender UI.
  */
 export async function notifyNewMessage(input: {
   messageId?: string | null;
   threadId?: string | null;
-  locale?: string | null;
+  senderUserId?: string | null;
   deps?: NotifyNewMessageDeps;
 }): Promise<void> {
   const requestAlert = input.deps?.requestAlert ?? requestMessageAlertEmail;
@@ -48,24 +55,31 @@ export async function notifyNewMessage(input: {
       typeof input.messageId === "string" && isUuid(input.messageId)
         ? input.messageId
         : null;
-    if (!messageId && typeof input.threadId === "string" && isUuid(input.threadId)) {
-      messageId = await resolveLatest(input.threadId);
+    const threadId =
+      typeof input.threadId === "string" && isUuid(input.threadId)
+        ? input.threadId
+        : null;
+    const senderUserId =
+      typeof input.senderUserId === "string" && isUuid(input.senderUserId)
+        ? input.senderUserId
+        : null;
+    if (!messageId && threadId && senderUserId) {
+      messageId = await resolveLatest(threadId, senderUserId);
     }
     if (!messageId) {
       console.warn("[messaging] message alert skipped: no message id", {
-        threadId: input.threadId ?? null,
+        threadId,
+        senderUserId,
       });
       return;
     }
 
-    await requestAlert({
-      messageId,
-      locale: input.locale,
-    });
+    await requestAlert({ messageId });
   } catch (err) {
     console.error("[messaging] message alert threw", {
       messageId: input.messageId ?? null,
       threadId: input.threadId ?? null,
+      senderUserId: input.senderUserId ?? null,
       err,
     });
   }

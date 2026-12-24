@@ -21,7 +21,7 @@ ALTER TABLE public.profiles
 
 COMMENT ON COLUMN public.profiles.email_on_new_message IS
   'User wants email alerts for new guest ↔ park messages (#191). Default true; '
-  'send-message-alert skips a recipient when false (skipped=email_pref_opt_out).';
+  'send-message-alert skips a recipient when false (skipped=no_recipients when none remain).';
 
 SELECT private.grant_profiles_authenticated_update_allowlist(
   ARRAY[

@@ -19,12 +19,10 @@ import {
   handleUnexpectedError,
   mapPostgrestError,
 } from "@/lib/supabase/db-utils";
-import { normalizeMessageAlertLocale } from "@/lib/messaging/message-alert-email";
 import { notifyNewMessage } from "@/lib/messaging/notify-new-message";
 import { createClient } from "@/lib/supabase/server";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { after } from "next/server";
-import { getLocale } from "next-intl/server";
 
 function mapMessagingError(error: PostgrestError): ActionResult<never> {
   if (error.code === "22023") {
@@ -109,11 +107,9 @@ export async function startMessageThreadAction(input: {
     }
 
     revalidateMessagingPaths(input.campgroundId, data);
-    const rawLocale = await getLocale().catch(() => null);
-    const locale = rawLocale ? normalizeMessageAlertLocale(rawLocale) : null;
     after(async () => {
       // Mail errors never fail the stored message.
-      await notifyNewMessage({ threadId: data, locale });
+      await notifyNewMessage({ threadId: data, senderUserId: user.id });
     });
     return resultSuccess({ threadId: data });
   } catch (err) {
@@ -166,11 +162,9 @@ export async function postMessageAction(input: {
         ? input.campgroundId
         : undefined;
     revalidateMessagingPaths(campgroundId, input.threadId);
-    const rawLocale = await getLocale().catch(() => null);
-    const locale = rawLocale ? normalizeMessageAlertLocale(rawLocale) : null;
     after(async () => {
       // Mail errors never fail the stored message.
-      await notifyNewMessage({ messageId: data, locale });
+      await notifyNewMessage({ messageId: data, senderUserId: user.id });
     });
     return resultSuccess({ messageId: data });
   } catch (err) {
