@@ -75,9 +75,9 @@ function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function intlLocale(locale: EmailLocale): "en-CA" | "fr-CA" | "es-CA" {
+function intlLocale(locale: EmailLocale): "en-CA" | "fr-CA" | "es-419" {
   if (locale === "fr") return "fr-CA";
-  if (locale === "es") return "es-CA";
+  if (locale === "es") return "es-419";
   return "en-CA";
 }
 

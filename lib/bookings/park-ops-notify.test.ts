@@ -277,6 +277,7 @@ describe("park-ops email templates", () => {
     assert.match(es.text, /Hola Pat/);
     assert.match(es.text, /2 adultos/);
     assert.match(es.text, /23 de diciembre de 2026/);
+    assert.match(es.text, /CAD\s*80/);
   });
 
   it("renders the arrivals digest in en, fr, and es", () => {

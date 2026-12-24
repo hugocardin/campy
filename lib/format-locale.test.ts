@@ -12,9 +12,9 @@ describe("canadianIntlLocale", () => {
     assert.equal(canadianIntlLocale("fr-CA"), "fr-CA");
   });
 
-  it("maps Spanish UI locales onto es-CA", () => {
-    assert.equal(canadianIntlLocale("es"), "es-CA");
-    assert.equal(canadianIntlLocale("es-MX"), "es-CA");
+  it("maps Spanish UI locales onto es-419", () => {
+    assert.equal(canadianIntlLocale("es"), "es-419");
+    assert.equal(canadianIntlLocale("es-MX"), "es-419");
   });
 });
 
@@ -31,15 +31,19 @@ describe("Spanish date, number, and currency formatting", () => {
     );
   });
 
-  it("uses a Spanish decimal comma and CAD currency", () => {
-    assert.equal(new Intl.NumberFormat(canadianIntlLocale("es")).format(1234.5), "1234,5");
+  it("uses Latin American Spanish grouping, decimal point, and CAD currency", () => {
+    assert.equal(
+      new Intl.NumberFormat(canadianIntlLocale("es")).format(1234.5),
+      "1,234.5",
+    );
     const cad = new Intl.NumberFormat(canadianIntlLocale("es"), {
       style: "currency",
       currency: "CAD",
       minimumFractionDigits: 0,
       maximumFractionDigits: 2,
     }).format(48);
+    assert.match(cad, /CAD/);
     assert.match(cad, /48/);
-    assert.match(cad, /CAD|\$/);
+    assert.doesNotMatch(cad, /48,/);
   });
 });

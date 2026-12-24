@@ -302,6 +302,7 @@ describe("buildBookingConfirmationEmail", () => {
     assert.doesNotMatch(email.text, /Adults:/);
     assert.doesNotMatch(email.text, /Child-age fees/);
     assert.match(email.text, /10 de julio de 2026/);
+    assert.match(email.text, /CAD\s*82/);
   });
 
   it("renders French party and fee copy", () => {
