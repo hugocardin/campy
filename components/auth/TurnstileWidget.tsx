@@ -1,27 +1,19 @@
 "use client";
 
 import Script from "next/script";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
-type TurnstileApi = {
-  render: (
-    container: HTMLElement,
-    options: {
-      sitekey: string;
-      language?: string;
-      appearance?: "always" | "execute" | "interaction-only";
-      callback?: (token: string) => void;
-      "error-callback"?: () => void;
-      "expired-callback"?: () => void;
-    },
-  ) => string;
-  reset: (widgetId?: string) => void;
-  remove: (widgetId: string) => void;
-};
+import {
+  createTurnstileWidgetController,
+  type TurnstileAppearance,
+  type TurnstileRenderApi,
+  type TurnstileRenderOptions,
+  type TurnstileWidgetController,
+} from "@/lib/turnstile-widget";
 
 declare global {
   interface Window {
-    turnstile?: TurnstileApi;
+    turnstile?: TurnstileRenderApi;
   }
 }
 
@@ -33,7 +25,7 @@ type TurnstileWidgetProps = {
   language: string;
   resetNonce: number;
   /** Managed/low-friction on sign-in; default visible challenge on sign-up. */
-  appearance?: "always" | "execute" | "interaction-only";
+  appearance?: TurnstileAppearance;
   onToken: (token: string | null) => void;
   onError: () => void;
 };
@@ -47,49 +39,44 @@ export function TurnstileWidget({
   onError,
 }: TurnstileWidgetProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const widgetIdRef = useRef<string | null>(null);
   const onTokenRef = useRef(onToken);
   const onErrorRef = useRef(onError);
+  const controllerRef = useRef<TurnstileWidgetController | null>(null);
+  // Script onLoad can fire after a sign-in → sign-up switch. Read the latest
+  // widget options so that late load does not keep the sign-in hidden challenge.
+  const optionsRef = useRef<TurnstileRenderOptions>({
+    siteKey,
+    language,
+    appearance,
+    resetNonce,
+  });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    optionsRef.current = { siteKey, language, appearance, resetNonce };
     onTokenRef.current = onToken;
     onErrorRef.current = onError;
-  }, [onToken, onError]);
+  }, [siteKey, language, appearance, resetNonce, onToken, onError]);
 
-  const renderWidget = () => {
-    const container = containerRef.current;
-    const api = window.turnstile;
-    if (!container || !api) return;
-
-    if (widgetIdRef.current) {
-      api.remove(widgetIdRef.current);
-      widgetIdRef.current = null;
+  const getController = () => {
+    if (!controllerRef.current) {
+      controllerRef.current = createTurnstileWidgetController({
+        getApi: () => window.turnstile,
+        getContainer: () => containerRef.current,
+        getOptions: () => optionsRef.current,
+        onToken: (token) => onTokenRef.current(token),
+        onError: () => onErrorRef.current(),
+      });
     }
-
-    widgetIdRef.current = api.render(container, {
-      sitekey: siteKey,
-      language,
-      appearance,
-      callback: (token) => onTokenRef.current(token),
-      "error-callback": () => {
-        onTokenRef.current(null);
-        onErrorRef.current();
-      },
-      "expired-callback": () => onTokenRef.current(null),
-    });
+    return controllerRef.current;
   };
 
   useEffect(() => {
-    renderWidget();
+    const controller = getController();
+    controller.render();
     return () => {
-      const api = window.turnstile;
-      if (api && widgetIdRef.current) {
-        api.remove(widgetIdRef.current);
-        widgetIdRef.current = null;
-      }
+      controller.remove();
     };
-    // Re-render when the site key, locale, or reset nonce changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Re-render when the site key, locale, appearance, or reset nonce changes.
   }, [siteKey, language, resetNonce, appearance]);
 
   return (
@@ -97,7 +84,7 @@ export function TurnstileWidget({
       <Script
         src={TURNSTILE_SCRIPT_SRC}
         strategy="afterInteractive"
-        onLoad={renderWidget}
+        onLoad={() => getController().render()}
         onError={() => {
           onTokenRef.current(null);
           onErrorRef.current();
