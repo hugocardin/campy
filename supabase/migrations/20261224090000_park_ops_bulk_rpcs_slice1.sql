@@ -6,6 +6,24 @@
 
 BEGIN;
 
+-- Adjacent bulk updates need the overlap check deferred until commit.
+-- INITIALLY IMMEDIATE keeps single-row writes checking immediately.
+ALTER TABLE public.site_availability_blocks
+  DROP CONSTRAINT IF EXISTS site_availability_blocks_no_overlap;
+ALTER TABLE public.site_availability_blocks
+  ADD CONSTRAINT site_availability_blocks_no_overlap
+  EXCLUDE USING gist (
+    site_id WITH =,
+    daterange(starts_on, ends_on, '[)') WITH &&
+  )
+  DEFERRABLE INITIALLY IMMEDIATE;
+
+COMMENT ON CONSTRAINT site_availability_blocks_no_overlap
+  ON public.site_availability_blocks IS
+  'No overlapping blocks on the same site (D4). Half-open daterange [starts_on, ends_on). '
+  'Adjacent ranges OK. DEFERRABLE so bulk updates can shift adjacent blocks (#90). '
+  'Map 23P01 → DB_AVAILABILITY_BLOCK_OVERLAP in the app.';
+
 -- ---------------------------------------------------------------------------
 -- Audit log
 -- ---------------------------------------------------------------------------
@@ -38,7 +56,9 @@ COMMENT ON TABLE public.park_ops_bulk_audit IS
   'no client writes.';
 
 COMMENT ON COLUMN public.park_ops_bulk_audit.applied_by IS
-  'Live profile that applied the bulk change (auth.uid()).';
+  'Live profile that applied the bulk change (auth.uid()). '
+  'FK ON DELETE RESTRICT matches bookings.user_id (#80): accounts are '
+  'anonymized, not hard-deleted, so the audit row keeps who applied it.';
 
 COMMENT ON COLUMN public.park_ops_bulk_audit.action_type IS
   'bulk_pricing_rules or bulk_availability_blocks.';
@@ -66,8 +86,13 @@ GRANT SELECT ON TABLE public.park_ops_bulk_audit TO authenticated;
 -- ---------------------------------------------------------------------------
 -- Internal helpers (no client EXECUTE)
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public._campy_jsonb_has_forbidden_key(p_value jsonb)
-RETURNS boolean
+-- Match lib/site-pricing-rules.ts PRICING_RULES_MAX_DEPTH: root container is
+-- depth 0, and a container deeper than 32 is rejected before recursion.
+CREATE OR REPLACE FUNCTION public._campy_pricing_rules_issue(
+  p_value jsonb,
+  p_depth integer DEFAULT 0
+)
+RETURNS text
 LANGUAGE plpgsql
 IMMUTABLE
 SET search_path = ''
@@ -75,9 +100,14 @@ AS $$
 DECLARE
   v_key text;
   v_child jsonb;
+  v_issue text;
 BEGIN
   IF p_value IS NULL THEN
-    RETURN false;
+    RETURN NULL;
+  END IF;
+
+  IF jsonb_typeof(p_value) IN ('object', 'array') AND p_depth > 32 THEN
+    RETURN 'pricing_rules_too_deep';
   END IF;
 
   IF jsonb_typeof(p_value) = 'object' THEN
@@ -85,32 +115,35 @@ BEGIN
       SELECT e.key, e.value FROM jsonb_each(p_value) AS e
     LOOP
       IF v_key IN ('__proto__', 'constructor', 'prototype') THEN
-        RETURN true;
+        RETURN 'pricing_rules_forbidden_key';
       END IF;
-      IF public._campy_jsonb_has_forbidden_key(v_child) THEN
-        RETURN true;
+      v_issue := public._campy_pricing_rules_issue(v_child, p_depth + 1);
+      IF v_issue IS NOT NULL THEN
+        RETURN v_issue;
       END IF;
     END LOOP;
   ELSIF jsonb_typeof(p_value) = 'array' THEN
     FOR v_child IN
       SELECT e.value FROM jsonb_array_elements(p_value) AS e
     LOOP
-      IF public._campy_jsonb_has_forbidden_key(v_child) THEN
-        RETURN true;
+      v_issue := public._campy_pricing_rules_issue(v_child, p_depth + 1);
+      IF v_issue IS NOT NULL THEN
+        RETURN v_issue;
       END IF;
     END LOOP;
   END IF;
 
-  RETURN false;
+  RETURN NULL;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public._campy_jsonb_has_forbidden_key(jsonb) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public._campy_jsonb_has_forbidden_key(jsonb) FROM anon;
-REVOKE ALL ON FUNCTION public._campy_jsonb_has_forbidden_key(jsonb) FROM authenticated;
+REVOKE ALL ON FUNCTION public._campy_pricing_rules_issue(jsonb, integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public._campy_pricing_rules_issue(jsonb, integer) FROM anon;
+REVOKE ALL ON FUNCTION public._campy_pricing_rules_issue(jsonb, integer) FROM authenticated;
 
-COMMENT ON FUNCTION public._campy_jsonb_has_forbidden_key(jsonb) IS
-  'True when a jsonb tree contains __proto__, constructor, or prototype (#90).';
+COMMENT ON FUNCTION public._campy_pricing_rules_issue(jsonb, integer) IS
+  'Return pricing_rules_too_deep or pricing_rules_forbidden_key for a jsonb '
+  'tree, else NULL. Depth cap 32 matches lib/site-pricing-rules.ts (#90).';
 
 CREATE OR REPLACE FUNCTION public._campy_require_managed_campground(
   p_campground_id uuid
@@ -277,7 +310,7 @@ BEGIN
     WHERE s.id = v_site_id
       AND s.campground_id = p_campground_id;
 
-    IF v_site_name IS NULL THEN
+    IF NOT FOUND THEN
       IF EXISTS (SELECT 1 FROM public.sites AS s WHERE s.id = v_site_id) THEN
         v_invalid := v_invalid || jsonb_build_array(
           public._campy_bulk_invalid(v_index, 'cross_campground', v_site_id)
@@ -341,9 +374,13 @@ BEGIN
         v_index := v_index + 1;
         CONTINUE;
       END IF;
-      IF public._campy_jsonb_has_forbidden_key(v_row->'pricing_rules') THEN
+      IF public._campy_pricing_rules_issue(v_row->'pricing_rules') IS NOT NULL THEN
         v_invalid := v_invalid || jsonb_build_array(
-          public._campy_bulk_invalid(v_index, 'pricing_rules_forbidden_key', v_site_id)
+          public._campy_bulk_invalid(
+            v_index,
+            public._campy_pricing_rules_issue(v_row->'pricing_rules'),
+            v_site_id
+          )
         );
         v_index := v_index + 1;
         CONTINUE;
@@ -420,23 +457,16 @@ DECLARE
   v_batch_sites uuid[] := ARRAY[]::uuid[];
   v_batch_blocks uuid[] := ARRAY[]::uuid[];
   v_batch_ops text[] := ARRAY[]::text[];
+  v_batch_indices integer[] := ARRAY[]::integer[];
   v_i integer;
+  v_j integer;
   v_replaced_blocks uuid[] := ARRAY[]::uuid[];
+  v_change jsonb;
 BEGIN
   PERFORM public._campy_require_managed_campground(p_campground_id);
 
   SELECT public._campy_booking_status_id('pending') INTO v_pending;
   SELECT public._campy_booking_status_id('confirmed') INTO v_confirmed;
-
-  -- Blocks this batch deletes or rewrites are ignored when checking
-  -- existing overlaps; their replacement ranges are checked separately.
-  IF p_ops IS NOT NULL AND jsonb_typeof(p_ops) = 'array' THEN
-    SELECT coalesce(array_agg(DISTINCT (e.value->>'block_id')::uuid), ARRAY[]::uuid[])
-      INTO v_replaced_blocks
-    FROM jsonb_array_elements(p_ops) AS e
-    WHERE e.value->>'op' IN ('update', 'delete')
-      AND (e.value->>'block_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
-  END IF;
 
   IF p_ops IS NULL OR jsonb_typeof(p_ops) IS DISTINCT FROM 'array' THEN
     RETURN jsonb_build_object(
@@ -525,7 +555,7 @@ BEGIN
       WHERE b.id = v_block_id
         AND s.campground_id = p_campground_id;
 
-      IF v_site_id IS NULL THEN
+      IF NOT FOUND THEN
         IF EXISTS (
           SELECT 1 FROM public.site_availability_blocks AS b WHERE b.id = v_block_id
         ) THEN
@@ -562,7 +592,7 @@ BEGIN
       WHERE s.id = v_site_id
         AND s.campground_id = p_campground_id;
 
-      IF v_site_name IS NULL THEN
+      IF NOT FOUND THEN
         IF EXISTS (SELECT 1 FROM public.sites AS s WHERE s.id = v_site_id) THEN
           v_invalid := v_invalid || jsonb_build_array(
             public._campy_bulk_invalid(v_index, 'cross_campground', v_site_id)
@@ -624,76 +654,35 @@ BEGIN
         CONTINUE;
       END IF;
 
-      IF v_row ? 'note' AND jsonb_typeof(v_row->'note') IS DISTINCT FROM 'null' THEN
-        IF jsonb_typeof(v_row->'note') IS DISTINCT FROM 'string' THEN
-          v_invalid := v_invalid || jsonb_build_array(
-            public._campy_bulk_invalid(v_index, 'invalid_note', v_site_id, v_block_id)
-          );
-          v_index := v_index + 1;
-          CONTINUE;
-        END IF;
-        v_note := btrim(v_row->>'note');
-        IF v_note = '' THEN
+      IF v_row ? 'note' THEN
+        IF jsonb_typeof(v_row->'note') = 'null' THEN
           v_note := NULL;
-        ELSIF char_length(v_note) > 500 OR v_note ~ '[[:cntrl:]]'::text THEN
+        ELSIF jsonb_typeof(v_row->'note') IS DISTINCT FROM 'string' THEN
           v_invalid := v_invalid || jsonb_build_array(
             public._campy_bulk_invalid(v_index, 'invalid_note', v_site_id, v_block_id)
           );
           v_index := v_index + 1;
           CONTINUE;
+        ELSE
+          v_note := btrim(v_row->>'note');
+          IF v_note = '' THEN
+            v_note := NULL;
+          ELSIF char_length(v_note) > 500 OR v_note ~ '[[:cntrl:]]'::text THEN
+            v_invalid := v_invalid || jsonb_build_array(
+              public._campy_bulk_invalid(v_index, 'invalid_note', v_site_id, v_block_id)
+            );
+            v_index := v_index + 1;
+            CONTINUE;
+          END IF;
         END IF;
       ELSIF v_op = 'update' THEN
         v_note := v_old_note;
       END IF;
     END IF;
 
-    -- Existing block overlap, ignoring this block and earlier deletes/updates
-    -- of the same block in this batch (validated later against remaining ranges).
-    IF v_op IN ('create', 'update') THEN
-      IF EXISTS (
-        SELECT 1
-        FROM public.site_availability_blocks AS b
-        WHERE b.site_id = v_site_id
-          AND NOT (b.id = ANY (v_replaced_blocks))
-          AND daterange(b.starts_on, b.ends_on, '[)')
-              && daterange(v_starts, v_ends, '[)')
-      ) THEN
-        v_conflicts := v_conflicts || jsonb_build_array(
-          jsonb_build_object(
-            'kind', 'block',
-            'index', v_index,
-            'site_id', v_site_id,
-            'site_name', v_site_name,
-            'starts_on', v_starts,
-            'ends_on', v_ends
-          )
-        );
-      END IF;
-
-      FOR rec IN
-        SELECT b.id, bs.name AS status_name, b.check_in, b.check_out
-        FROM public.bookings AS b
-        INNER JOIN public.booking_statuses AS bs ON bs.id = b.status_id
-        WHERE b.site_id = v_site_id
-          AND b.status_id IN (v_pending, v_confirmed)
-          AND daterange(b.check_in, b.check_out, '[)')
-              && daterange(v_starts, v_ends, '[)')
-      LOOP
-        v_conflicts := v_conflicts || jsonb_build_array(
-          jsonb_build_object(
-            'kind', 'booking',
-            'index', v_index,
-            'site_id', v_site_id,
-            'site_name', v_site_name,
-            'starts_on', v_starts,
-            'ends_on', v_ends,
-            'booking_id', rec.id,
-            'status', rec.status_name,
-            'check_in', rec.check_in,
-            'check_out', rec.check_out
-          )
-        );
-      END LOOP;
+    -- Only fully validated update/delete rows hide their current range.
+    IF v_op IN ('update', 'delete') THEN
+      v_replaced_blocks := v_replaced_blocks || v_block_id;
     END IF;
 
     v_batch_ops := v_batch_ops || v_op;
@@ -701,6 +690,7 @@ BEGIN
     v_batch_blocks := v_batch_blocks || v_block_id;
     v_batch_starts := v_batch_starts || v_starts;
     v_batch_ends := v_batch_ends || v_ends;
+    v_batch_indices := v_batch_indices || v_index;
 
     v_changes := v_changes || jsonb_build_array(
       jsonb_strip_nulls(
@@ -723,29 +713,90 @@ BEGIN
     v_index := v_index + 1;
   END LOOP;
 
+  -- Overlap checks run after validation so only successful update/delete
+  -- rows are excluded from the existing-block scan.
+  FOR v_change IN
+    SELECT e.value FROM jsonb_array_elements(v_changes) AS e
+  LOOP
+    IF v_change->>'op' NOT IN ('create', 'update') THEN
+      CONTINUE;
+    END IF;
+    v_site_id := (v_change->>'site_id')::uuid;
+    v_site_name := v_change->>'site_name';
+    v_starts := (v_change->>'new_starts_on')::date;
+    v_ends := (v_change->>'new_ends_on')::date;
+    v_index := (v_change->>'index')::integer;
+
+    IF EXISTS (
+      SELECT 1
+      FROM public.site_availability_blocks AS b
+      WHERE b.site_id = v_site_id
+        AND NOT (b.id = ANY (v_replaced_blocks))
+        AND daterange(b.starts_on, b.ends_on, '[)')
+            && daterange(v_starts, v_ends, '[)')
+    ) THEN
+      v_conflicts := v_conflicts || jsonb_build_array(
+        jsonb_build_object(
+          'kind', 'block',
+          'index', v_index,
+          'site_id', v_site_id,
+          'site_name', v_site_name,
+          'starts_on', v_starts,
+          'ends_on', v_ends
+        )
+      );
+    END IF;
+
+    FOR rec IN
+      SELECT b.id, bs.name AS status_name, b.check_in, b.check_out
+      FROM public.bookings AS b
+      INNER JOIN public.booking_statuses AS bs ON bs.id = b.status_id
+      WHERE b.site_id = v_site_id
+        AND b.status_id IN (v_pending, v_confirmed)
+        AND daterange(b.check_in, b.check_out, '[)')
+            && daterange(v_starts, v_ends, '[)')
+    LOOP
+      v_conflicts := v_conflicts || jsonb_build_array(
+        jsonb_build_object(
+          'kind', 'booking',
+          'index', v_index,
+          'site_id', v_site_id,
+          'site_name', v_site_name,
+          'starts_on', v_starts,
+          'ends_on', v_ends,
+          'booking_id', rec.id,
+          'status', rec.status_name,
+          'check_in', rec.check_in,
+          'check_out', rec.check_out
+        )
+      );
+    END LOOP;
+  END LOOP;
+
   -- Intra-batch overlap among create/update ranges on the same site.
+  -- Report the original p_ops indexes, not positions in the filtered arrays.
   IF v_batch_ops IS NOT NULL THEN
     FOR v_i IN 1..coalesce(array_length(v_batch_ops, 1), 0)
     LOOP
       IF v_batch_ops[v_i] NOT IN ('create', 'update') THEN
         CONTINUE;
       END IF;
-      FOR v_index IN (v_i + 1)..coalesce(array_length(v_batch_ops, 1), 0)
+      FOR v_j IN (v_i + 1)..coalesce(array_length(v_batch_ops, 1), 0)
       LOOP
-        IF v_batch_ops[v_index] NOT IN ('create', 'update') THEN
+        IF v_batch_ops[v_j] NOT IN ('create', 'update') THEN
           CONTINUE;
         END IF;
-        IF v_batch_sites[v_i] = v_batch_sites[v_index]
+        IF v_batch_sites[v_i] = v_batch_sites[v_j]
            AND daterange(v_batch_starts[v_i], v_batch_ends[v_i], '[)')
-               && daterange(v_batch_starts[v_index], v_batch_ends[v_index], '[)') THEN
+               && daterange(v_batch_starts[v_j], v_batch_ends[v_j], '[)') THEN
           v_conflicts := v_conflicts || jsonb_build_array(
             jsonb_build_object(
               'kind', 'batch_overlap',
-              'index', v_index - 1,
-              'other_index', v_i - 1,
+              'index', v_batch_indices[v_j],
+              'other_index', v_batch_indices[v_i],
               'site_id', v_batch_sites[v_i],
-              'starts_on', v_batch_starts[v_index],
-              'ends_on', v_batch_ends[v_index]
+              'starts_on', v_batch_starts[v_j],
+              'ends_on', v_batch_ends[v_j]
             )
           );
         END IF;
@@ -841,6 +892,14 @@ DECLARE
 BEGIN
   PERFORM public._campy_require_managed_campground(p_campground_id);
 
+  -- Reject a bad payload before scanning rows or locking sites.
+  IF p_rows IS NULL
+     OR jsonb_typeof(p_rows) IS DISTINCT FROM 'array'
+     OR jsonb_array_length(p_rows) < 1
+     OR jsonb_array_length(p_rows) > 200 THEN
+    RETURN public._campy_preview_bulk_site_pricing(p_campground_id, p_rows);
+  END IF;
+
   -- Lock target sites in id order so concurrent applies cannot interleave.
   PERFORM 1
   FROM public.sites AS s
@@ -930,8 +989,18 @@ DECLARE
   v_audit_id uuid;
   v_uid uuid := (SELECT auth.uid());
   v_note text;
+  v_changes jsonb;
+  v_i integer;
 BEGIN
   PERFORM public._campy_require_managed_campground(p_campground_id);
+
+  -- Reject a bad payload before scanning rows or taking availability locks.
+  IF p_ops IS NULL
+     OR jsonb_typeof(p_ops) IS DISTINCT FROM 'array'
+     OR jsonb_array_length(p_ops) < 1
+     OR jsonb_array_length(p_ops) > 200 THEN
+    RETURN public._campy_preview_bulk_availability(p_campground_id, p_ops);
+  END IF;
 
   -- Lock every site in the park that this batch can touch, in id order.
   FOR v_site_id IN
@@ -974,6 +1043,10 @@ BEGIN
     RETURN v_preview;
   END IF;
 
+  -- Adjacent block updates can overlap an old range mid-batch. Check the
+  -- exclusion constraint at commit so a valid final layout can apply.
+  SET CONSTRAINTS public.site_availability_blocks_no_overlap DEFERRED;
+
   -- Deletes first so later creates/updates can reuse freed nights.
   FOR v_change IN
     SELECT e.value
@@ -1014,11 +1087,13 @@ BEGIN
     END IF;
   END LOOP;
 
-  FOR v_change IN
-    SELECT e.value
-    FROM jsonb_array_elements(v_preview->'changes') AS e
-    WHERE e.value->>'op' = 'create'
+  v_changes := v_preview->'changes';
+  FOR v_i IN 0..jsonb_array_length(v_changes) - 1
   LOOP
+    v_change := v_changes->v_i;
+    IF v_change->>'op' IS DISTINCT FROM 'create' THEN
+      CONTINUE;
+    END IF;
     v_site_id := (v_change->>'site_id')::uuid;
     v_note := v_change->>'new_note';
     INSERT INTO public.site_availability_blocks (
@@ -1028,8 +1103,15 @@ BEGIN
       (v_change->>'new_starts_on')::date,
       (v_change->>'new_ends_on')::date,
       v_note
+    )
+    RETURNING id INTO v_block_id;
+    v_changes := jsonb_set(
+      v_changes,
+      ARRAY[v_i::text],
+      v_change || jsonb_build_object('block_id', v_block_id)
     );
   END LOOP;
+  v_preview := jsonb_set(v_preview, '{changes}', v_changes);
 
   INSERT INTO public.park_ops_bulk_audit (
     applied_by, campground_id, action_type, summary, payload

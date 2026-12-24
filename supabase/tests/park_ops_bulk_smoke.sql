@@ -22,6 +22,7 @@ DECLARE
   v_site_a uuid := 'a0900001-0000-4000-8000-000000000021';
   v_site_b uuid := 'a0900001-0000-4000-8000-000000000022';
   v_other_site uuid := 'a0900001-0000-4000-8000-000000000023';
+  v_site_c uuid := 'a0900001-0000-4000-8000-000000000024';
 
   v_owner_role_id integer;
   v_user_role_id integer;
@@ -47,6 +48,11 @@ DECLARE
   v_n bigint;
   v_audit uuid;
   v_block uuid;
+  v_block_2 uuid;
+  v_pending_booking uuid;
+  v_shift_in date;
+  v_deep jsonb;
+  v_i integer;
   err_state text;
   err_msg text;
 BEGIN
@@ -109,6 +115,7 @@ BEGIN
   ) VALUES
     (v_site_a, v_park, 'BK-A', v_site_type_id, 40, '{}'::jsonb, 4, 'BACK_IN', 40),
     (v_site_b, v_park, 'BK-B', v_site_type_id, 50, '{}'::jsonb, 4, 'BACK_IN', 40),
+    (v_site_c, v_park, 'BK-C', v_site_type_id, 55, '{}'::jsonb, 4, 'BACK_IN', 40),
     (v_other_site, v_other_park, 'BK-X', v_site_type_id, 60, '{}'::jsonb, 4, 'BACK_IN', 40)
   ON CONFLICT (id) DO UPDATE
     SET campground_id = EXCLUDED.campground_id,
@@ -332,6 +339,22 @@ BEGIN
   END IF;
   RAISE NOTICE 'ok pricing atomic rollback';
 
+  v_deep := '{}'::jsonb;
+  FOR v_i IN 1..40 LOOP
+    v_deep := jsonb_build_object('n', v_deep);
+  END LOOP;
+  v_apply := public.apply_bulk_site_pricing_rules(
+    v_park,
+    jsonb_build_array(
+      jsonb_build_object('site_id', v_site_a, 'pricing_rules', v_deep)
+    )
+  );
+  IF coalesce((v_apply->>'ok')::boolean, true) IS NOT FALSE
+     OR v_apply->'invalid'->0->>'reason' IS DISTINCT FROM 'pricing_rules_too_deep' THEN
+    RAISE EXCEPTION 'deep pricing_rules want pricing_rules_too_deep, got %', v_apply;
+  END IF;
+  RAISE NOTICE 'ok deep pricing_rules rejected';
+
   -- -------------------------------------------------------------------------
   -- Confirmed booking conflict is refused with structured details.
   -- -------------------------------------------------------------------------
@@ -404,6 +427,10 @@ BEGIN
   IF v_block IS NULL THEN
     RAISE EXCEPTION 'owner availability apply did not insert the block';
   END IF;
+  IF (v_apply->'changes'->0->>'block_id')::uuid IS DISTINCT FROM v_block THEN
+    RAISE EXCEPTION 'owner availability apply want created block_id %, got %',
+      v_block, v_apply;
+  END IF;
   SELECT count(*) INTO v_n
   FROM public.park_ops_bulk_audit AS a
   WHERE a.id = (v_apply->>'audit_id')::uuid
@@ -443,6 +470,166 @@ BEGIN
   END IF;
   RAISE NOTICE 'ok availability atomic rollback';
 
+  -- Pending hold also conflicts, with structured details.
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
+  SELECT c.id INTO v_pending_booking
+  FROM public.create_booking(v_site_c, v_in, v_out, NULL, 2) AS c;
+  IF v_pending_booking IS NULL THEN
+    RAISE EXCEPTION 'pending create_booking returned no row';
+  END IF;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  v_apply := public.apply_bulk_site_availability_blocks(
+    v_park,
+    jsonb_build_array(
+      jsonb_build_object(
+        'op', 'create',
+        'site_id', v_site_c,
+        'starts_on', v_in,
+        'ends_on', v_out
+      )
+    )
+  );
+  IF coalesce((v_apply->>'ok')::boolean, true) IS NOT FALSE
+     OR v_apply->'conflicts'->0->>'kind' IS DISTINCT FROM 'booking'
+     OR v_apply->'conflicts'->0->>'status' IS DISTINCT FROM 'pending'
+     OR (v_apply->'conflicts'->0->>'booking_id')::uuid IS DISTINCT FROM v_pending_booking THEN
+    RAISE EXCEPTION 'pending booking conflict want structured details, got %', v_apply;
+  END IF;
+  RAISE NOTICE 'ok pending booking conflict refused';
+
+  -- Update may clear a note with explicit null, and a later delete removes the row.
+  v_apply := public.apply_bulk_site_availability_blocks(
+    v_park,
+    jsonb_build_array(
+      jsonb_build_object(
+        'op', 'update',
+        'block_id', v_block,
+        'starts_on', v_block_in,
+        'ends_on', v_block_out,
+        'note', NULL
+      )
+    )
+  );
+  IF coalesce((v_apply->>'applied')::boolean, false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'note-clearing update want applied, got %', v_apply;
+  END IF;
+  SELECT b.note INTO err_msg
+  FROM public.site_availability_blocks AS b
+  WHERE b.id = v_block;
+  IF err_msg IS NOT NULL THEN
+    RAISE EXCEPTION 'explicit note null must clear the note, got %', err_msg;
+  END IF;
+
+  -- Shift two adjacent blocks on one site; mid-batch ranges overlap old rows.
+  v_shift_in := v_block_in + 20;
+  v_apply := public.apply_bulk_site_availability_blocks(
+    v_park,
+    jsonb_build_array(
+      jsonb_build_object(
+        'op', 'create',
+        'site_id', v_site_c,
+        'starts_on', v_shift_in,
+        'ends_on', v_shift_in + 4,
+        'note', 'first'
+      ),
+      jsonb_build_object(
+        'op', 'create',
+        'site_id', v_site_c,
+        'starts_on', v_shift_in + 4,
+        'ends_on', v_shift_in + 9,
+        'note', 'second'
+      )
+    )
+  );
+  IF coalesce((v_apply->>'applied')::boolean, false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'adjacent block create want applied, got %', v_apply;
+  END IF;
+  v_block := (v_apply->'changes'->0->>'block_id')::uuid;
+  v_block_2 := (v_apply->'changes'->1->>'block_id')::uuid;
+  IF v_block IS NULL OR v_block_2 IS NULL THEN
+    RAISE EXCEPTION 'adjacent create missing block ids, got %', v_apply;
+  END IF;
+
+  v_apply := public.apply_bulk_site_availability_blocks(
+    v_park,
+    jsonb_build_array(
+      jsonb_build_object(
+        'op', 'update',
+        'block_id', v_block,
+        'starts_on', v_shift_in + 2,
+        'ends_on', v_shift_in + 7
+      ),
+      jsonb_build_object(
+        'op', 'update',
+        'block_id', v_block_2,
+        'starts_on', v_shift_in + 7,
+        'ends_on', v_shift_in + 11
+      )
+    )
+  );
+  IF coalesce((v_apply->>'applied')::boolean, false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'adjacent block shift want applied, got %', v_apply;
+  END IF;
+  SELECT count(*) INTO v_n
+  FROM public.site_availability_blocks AS b
+  WHERE b.site_id = v_site_c
+    AND (
+      (b.id = v_block AND b.starts_on = v_shift_in + 2 AND b.ends_on = v_shift_in + 7)
+      OR (b.id = v_block_2 AND b.starts_on = v_shift_in + 7 AND b.ends_on = v_shift_in + 11)
+    );
+  IF v_n IS DISTINCT FROM 2 THEN
+    RAISE EXCEPTION 'adjacent block shift did not land final ranges, got %', v_n;
+  END IF;
+
+  v_apply := public.apply_bulk_site_availability_blocks(
+    v_park,
+    jsonb_build_array(
+      jsonb_build_object('op', 'delete', 'block_id', v_block),
+      jsonb_build_object('op', 'delete', 'block_id', v_block_2)
+    )
+  );
+  IF coalesce((v_apply->>'applied')::boolean, false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'availability delete want applied, got %', v_apply;
+  END IF;
+  SELECT count(*) INTO v_n
+  FROM public.site_availability_blocks AS b
+  WHERE b.id IN (v_block, v_block_2);
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'availability delete left rows, got %', v_n;
+  END IF;
+  RAISE NOTICE 'ok availability update, adjacent shift, and delete';
+
+  -- batch_overlap indexes refer to the original ops array, even after an invalid row.
+  v_preview := public.preview_bulk_site_availability_blocks(
+    v_park,
+    jsonb_build_array(
+      jsonb_build_object('op', 'create', 'site_id', 'not-a-uuid'),
+      jsonb_build_object(
+        'op', 'create',
+        'site_id', v_site_c,
+        'starts_on', v_shift_in,
+        'ends_on', v_shift_in + 3
+      ),
+      jsonb_build_object(
+        'op', 'create',
+        'site_id', v_site_c,
+        'starts_on', v_shift_in + 1,
+        'ends_on', v_shift_in + 4
+      )
+    )
+  );
+  IF coalesce((v_preview->>'ok')::boolean, true) IS NOT FALSE THEN
+    RAISE EXCEPTION 'batch overlap preview want ok false, got %', v_preview;
+  END IF;
+  IF v_preview->'conflicts'->0->>'kind' IS DISTINCT FROM 'batch_overlap'
+     OR (v_preview->'conflicts'->0->>'index')::integer IS DISTINCT FROM 2
+     OR (v_preview->'conflicts'->0->>'other_index')::integer IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'batch overlap want original indexes 2 and 1, got %', v_preview;
+  END IF;
+  RAISE NOTICE 'ok batch_overlap original indexes';
+
   -- -------------------------------------------------------------------------
   -- Audit RLS: other owner and guest cannot read this park's rows.
   -- -------------------------------------------------------------------------
@@ -466,7 +653,7 @@ BEGIN
   SELECT count(*) INTO v_n
   FROM public.park_ops_bulk_audit AS a
   WHERE a.campground_id = v_park;
-  IF v_n < 3 THEN
+  IF v_n < 4 THEN
     RAISE EXCEPTION 'support admin must read park bulk audit, got %', v_n;
   END IF;
   RAISE NOTICE 'ok audit RLS';
