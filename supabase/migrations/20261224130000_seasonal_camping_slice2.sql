@@ -390,6 +390,13 @@ GRANT EXECUTE ON FUNCTION public.list_guest_campground_seasonal(uuid)
 -- Seasonal search
 -- ---------------------------------------------------------------------------
 
+-- Replace the pre-review signature if a local database already applied it.
+DROP FUNCTION IF EXISTS public.search_seasonal_campgrounds(
+  text, text[], smallint[], boolean, boolean, boolean, text, numeric, text,
+  text[], numeric, text[], text, text, integer, integer, integer, smallint[],
+  integer, text
+);
+
 CREATE OR REPLACE FUNCTION public.search_seasonal_campgrounds(
   q text DEFAULT NULL,
   province_aliases text[] DEFAULT NULL,
@@ -410,7 +417,10 @@ CREATE OR REPLACE FUNCTION public.search_seasonal_campgrounds(
   p_adults integer DEFAULT NULL,
   p_child_ages smallint[] DEFAULT NULL,
   p_pets integer DEFAULT NULL,
-  filter_country text DEFAULT NULL
+  filter_country text DEFAULT NULL,
+  p_lat double precision DEFAULT NULL,
+  p_lng double precision DEFAULT NULL,
+  p_radius_m double precision DEFAULT NULL
 )
 RETURNS TABLE (
   id uuid,
@@ -449,8 +459,23 @@ DECLARE
   v_child_ages smallint[];
   v_guest_total integer;
   v_pets integer;
+  v_geog public.geography;
+  v_radius double precision;
+  v_geo boolean;
 BEGIN
   PERFORM public.campground_search_prepare();
+
+  v_geo := p_lat IS NOT NULL AND p_lng IS NOT NULL AND p_radius_m IS NOT NULL
+    AND p_lat NOT IN ('NaN'::float8, 'Infinity'::float8, '-Infinity'::float8)
+    AND p_lng NOT IN ('NaN'::float8, 'Infinity'::float8, '-Infinity'::float8)
+    AND p_radius_m NOT IN ('NaN'::float8, 'Infinity'::float8, '-Infinity'::float8)
+    AND p_lat >= -90 AND p_lat <= 90
+    AND p_lng >= -180 AND p_lng <= 180
+    AND NOT (p_lat = 0 AND p_lng = 0);
+  IF v_geo THEN
+    v_geog := public.ST_SetSRID(public.ST_MakePoint(p_lng, p_lat), 4326)::public.geography;
+    v_radius := least(greatest(p_radius_m, 0), 1000000);
+  END IF;
 
   SELECT p.ok, p.party_set, p.adults, p.child_ages, p.guest_total
   INTO v_party_ok, v_party_set, v_adults, v_child_ages, v_guest_total
@@ -551,6 +576,17 @@ BEGIN
     JOIN public.sites AS s ON s.campground_id = c.id
     JOIN public.site_types AS st ON st.id = s.site_type_id
     WHERE c.active
+      AND (
+        v_geog IS NULL
+        OR (
+          c.location IS NOT NULL
+          AND public.ST_DWithin(
+            c.location,
+            v_geog,
+            coalesce(v_radius, 0)
+          )
+        )
+      )
       AND se.active
       AND se.start_date >= ((timezone('utc', now()))::date - 1)
       AND s.stay_mode IN ('seasonal', 'both')
@@ -645,7 +681,15 @@ BEGIN
           OR st.code = ANY (p.site_types_filter)
         )
       )
-      AND (v_guest_total IS NULL OR s.max_guests >= v_guest_total)
+      AND (
+        NOT v_party_set
+        OR s.max_guests >= public.stay_party_capacity_count(
+          search_seasonal_campgrounds.guest_count,
+          v_adults,
+          v_child_ages,
+          public.campground_age_bands_snapshot(c.id)
+        )
+      )
       AND (
         v_pets = 0
         OR (
@@ -708,26 +752,26 @@ $$;
 COMMENT ON FUNCTION public.search_seasonal_campgrounds(
   text, text[], smallint[], boolean, boolean, boolean, text, numeric, text,
   text[], numeric, text[], text, text, integer, integer, integer, smallint[],
-  integer, text
+  integer, text, double precision, double precision, double precision
 ) IS
   'Guest seasonal search (#193 slice 2). Parks with a bookable active season and '
   'at least one available seasonal-eligible site. seasonal_rate is the season total. '
-  'Nightly stay dates are not applied.';
+  'Nightly stay dates are not applied. Optional lat/lng/radius filter before LIMIT.';
 
 REVOKE ALL ON FUNCTION public.search_seasonal_campgrounds(
   text, text[], smallint[], boolean, boolean, boolean, text, numeric, text,
   text[], numeric, text[], text, text, integer, integer, integer, smallint[],
-  integer, text
+  integer, text, double precision, double precision, double precision
 ) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.search_seasonal_campgrounds(
   text, text[], smallint[], boolean, boolean, boolean, text, numeric, text,
   text[], numeric, text[], text, text, integer, integer, integer, smallint[],
-  integer, text
+  integer, text, double precision, double precision, double precision
 ) FROM anon;
 GRANT EXECUTE ON FUNCTION public.search_seasonal_campgrounds(
   text, text[], smallint[], boolean, boolean, boolean, text, numeric, text,
   text[], numeric, text[], text, text, integer, integer, integer, smallint[],
-  integer, text
+  integer, text, double precision, double precision, double precision
 ) TO anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.search_seasonal_campgrounds_near(
@@ -840,7 +884,8 @@ BEGIN
     require_site_types, max_price, require_amenity_codes, filter_currency,
     CASE WHEN v_sort = 'distance' THEN 'name' ELSE v_sort END,
     500,
-    guest_count, p_adults, p_child_ages, p_pets, filter_country
+    guest_count, p_adults, p_child_ages, p_pets, filter_country,
+    lat, lng, radius_m
   ) AS s
   JOIN public.campgrounds AS c ON c.id = s.id
   WHERE c.location IS NOT NULL

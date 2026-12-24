@@ -591,13 +591,15 @@ export function buildBookingConfirmationEmail(
       label: labels.checkOut,
       value: formatDay(input.checkOut, input.locale),
     },
-    {
-      kind: "row",
-      label: labels.nights,
-      value: seasonal
-        ? `${formatDay(input.checkIn, input.locale)} – ${formatDay(input.lastNight, input.locale)}`
-        : String(input.nights),
-    },
+    ...(seasonal
+      ? []
+      : [
+          {
+            kind: "row" as const,
+            label: labels.nights,
+            value: String(input.nights),
+          },
+        ]),
     { kind: "section", label: labels.party },
     {
       kind: "row",

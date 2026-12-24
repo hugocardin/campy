@@ -132,6 +132,12 @@ BEGIN
     v_confirmed, 'seasonal', v_season_full, 2
   );
 
+  INSERT INTO public.campground_age_bands (
+    campground_id, code, age_range, nightly_amount, counts_toward_capacity
+  ) VALUES
+    (v_park, 'infant', int4range(0, 6, '[)'), 0, false),
+    (v_park, 'child', int4range(6, 16, '[)'), 8, true);
+
   -- Seasonal search returns the park with an available seasonal site, rate, and dates.
   EXECUTE 'SET LOCAL ROLE anon';
   PERFORM set_config('request.jwt.claims', '', true);
@@ -146,6 +152,30 @@ BEGIN
   IF v_check_in IS DISTINCT FROM v_start OR v_check_out IS DISTINCT FROM v_end THEN
     RAISE EXCEPTION 'seasonal search dates want % to %, got % to %',
       v_start, v_end, v_check_in, v_check_out;
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.search_seasonal_campgrounds_near(49.71, -123.16, 50000)
+  WHERE id = v_park;
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'seasonal near search want the nearby park, got %', v_count;
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.search_seasonal_campgrounds_near(43.65, -79.38, 10000)
+  WHERE id = v_park;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'seasonal near search must drop parks outside the radius, got %', v_count;
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.search_seasonal_campgrounds(
+    p_adults => 2,
+    p_child_ages => ARRAY[1, 1, 1]::smallint[]
+  )
+  WHERE id = v_park;
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'non-counting infants must not hide a seasonal park, got %', v_count;
   END IF;
 
   SELECT count(*) INTO v_count

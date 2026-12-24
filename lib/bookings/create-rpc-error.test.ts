@@ -122,6 +122,27 @@ describe("mapCreateBookingRpcError", () => {
     assert.equal(result.details?.max, 2);
   });
 
+  it("maps seasonal booking detail codes", () => {
+    for (const reason of [
+      "season_inactive",
+      "season_park_mismatch",
+      "site_not_seasonal",
+      "missing_rate",
+    ] as const) {
+      const result = mapCreateBookingRpcError(
+        pgError({
+          code: "22023",
+          message: "create_seasonal_booking",
+          details: reason,
+        }),
+      );
+      assert.equal(result.success, false);
+      if (result.success) return;
+      assert.equal(result.errorCode, CommonErrorCode.COMMON_INVALID_FIELD);
+      assert.equal(result.details?.reason, reason);
+    }
+  });
+
   it("maps pets_not_allowed and invalid_pets to the pets field", () => {
     for (const reason of ["pets_not_allowed", "invalid_pets"] as const) {
       const result = mapCreateBookingRpcError(

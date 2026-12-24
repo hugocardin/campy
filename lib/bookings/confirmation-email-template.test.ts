@@ -399,6 +399,7 @@ describe("buildBookingConfirmationEmail", () => {
     assert.match(english.text, /Season: Summer 2027/);
     assert.match(english.text, /Season start: May 1, 2027/);
     assert.match(english.text, /Season end: September 30, 2027/);
+    assert.doesNotMatch(english.text, /Season length:/);
     assert.match(english.text, /Total: \$2,600/);
 
     const french = buildBookingConfirmationEmail(

@@ -188,8 +188,10 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
     if (!season || !seasonalSite) {
       notFound();
     }
-    // An unavailable site can still resume its own live hold.
-    if (!seasonalSite.available && seasonalHold == null) {
+    const matchingHold =
+      seasonalHold?.season_id === season.seasonId ? seasonalHold : null;
+    // An unavailable site can still resume its own live hold for this season.
+    if (!seasonalSite.available && matchingHold == null) {
       notFound();
     }
 
@@ -215,10 +217,9 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
           endDate={season.endDate}
           seasonalRate={seasonalSite.seasonalRate}
           currency={currency}
-          initialHold={
-            seasonalHold ??
-            (initialHold?.stay_type === "seasonal" ? initialHold : null)
-          }
+          initialHold={matchingHold}
+          initialStay={stayQuery}
+          maxGuests={site.max_guests}
           serverNowMs={readServerNowMs()}
           simulatedPaymentsEnabled={simulatedPaymentsEnabled}
         />

@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { BookingRpcRow } from "@/lib/bookings/rpc-row";
+import type { BookStayQuery } from "@/lib/bookings/book-query";
 import { holdRemainingMs } from "@/lib/bookings/hold-countdown";
 import { formatCampgroundPricePerNight } from "@/lib/campground-price";
 import { formatCanadianDateTime } from "@/lib/format-locale";
@@ -18,7 +19,7 @@ import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { Link, useRouter } from "@/i18n/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 type Props = {
   campgroundId: string;
@@ -31,9 +32,24 @@ type Props = {
   seasonalRate: number;
   currency: GuestPriceCurrency;
   initialHold: BookingRpcRow | null;
+  initialStay?: BookStayQuery;
+  maxGuests: number;
   serverNowMs: number;
   simulatedPaymentsEnabled: boolean;
 };
+
+function seededGuestCount(
+  stay: BookStayQuery | undefined,
+  maxGuests: number,
+): number {
+  const party =
+    stay?.adults != null
+      ? stay.adults + (stay.childAges?.length ?? 0)
+      : stay?.guests;
+  const fallback = Math.min(2, Math.max(1, maxGuests));
+  const raw = party ?? fallback;
+  return Math.min(Math.max(1, raw), Math.max(1, maxGuests));
+}
 
 export default function SeasonalBookClient({
   campgroundId,
@@ -46,6 +62,8 @@ export default function SeasonalBookClient({
   seasonalRate,
   currency,
   initialHold,
+  initialStay,
+  maxGuests,
   serverNowMs,
   simulatedPaymentsEnabled,
 }: Props) {
@@ -54,11 +72,13 @@ export default function SeasonalBookClient({
   const tc = useTranslations("common");
   const locale = useLocale();
   const router = useRouter();
+  const seededGuests = seededGuestCount(initialStay, maxGuests);
   const [hold, setHold] = useState<BookingRpcRow | null>(initialHold);
-  const [guests, setGuests] = useState("2");
+  const [guests, setGuests] = useState(String(seededGuests));
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [nowMs, setNowMs] = useState(serverNowMs);
+  const expiredHoldIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const anchor = { serverMs: serverNowMs, clientMs: Date.now() };
@@ -72,6 +92,16 @@ export default function SeasonalBookClient({
   const holdRemaining = hold?.hold_expires_at
     ? holdRemainingMs(hold.hold_expires_at, nowMs)
     : null;
+  const holdExpired = holdRemaining === 0;
+
+  useEffect(() => {
+    if (!holdExpired || !hold || pending) return;
+    if (expiredHoldIdRef.current === hold.id) return;
+    expiredHoldIdRef.current = hold.id;
+    setError(tErrors("BOOKING_HOLD_EXPIRED"));
+    setHold(null);
+    router.refresh();
+  }, [holdExpired, hold, pending, router, tErrors]);
 
   const priceLabel =
     formatCampgroundPricePerNight(seasonalRate, locale, currency, {
@@ -83,25 +113,62 @@ export default function SeasonalBookClient({
       timeZone: "UTC",
     });
 
+  function seasonalErrorMessage(
+    errorCode: string | undefined,
+    details: Record<string, unknown> | undefined,
+  ): string {
+    const reason = typeof details?.reason === "string" ? details.reason : null;
+    if (reason === "invalid_guests" || reason === "invalid_party") {
+      return t("errors.invalidGuests");
+    }
+    if (reason === "over_capacity") {
+      const liveMax =
+        typeof details?.max === "number" && Number.isInteger(details.max)
+          ? details.max
+          : maxGuests;
+      return t("errors.overCapacity", { max: liveMax });
+    }
+    if (reason === "invalid_pets") return t("errors.invalidPets");
+    if (reason === "pets_not_allowed") return t("errors.petsNotAllowed");
+    if (reason === "over_pet_capacity") {
+      const liveMax =
+        typeof details?.max === "number" && Number.isInteger(details.max)
+          ? details.max
+          : 0;
+      return t("errors.overPetCapacity", { max: liveMax });
+    }
+    if (reason === "season_inactive") return t("errors.seasonInactive");
+    if (reason === "season_park_mismatch") return t("errors.seasonParkMismatch");
+    if (reason === "site_not_seasonal") return t("errors.siteNotSeasonal");
+    if (reason === "missing_rate") return t("errors.missingRate");
+    if (reason === "in_past") return t("errors.inPast");
+    return translateErrorCode(errorCode, tErrors, tc("error"), details);
+  }
+
   function createHold() {
     setError(null);
-    const guestCount = Number(guests);
+    const trimmed = guests.trim();
+    const guestCount = trimmed === "" ? Number.NaN : Number(trimmed);
+    if (!Number.isInteger(guestCount) || guestCount < 1) {
+      setError(t("errors.invalidGuests"));
+      return;
+    }
+    const partyUnchanged =
+      initialStay?.adults != null && guestCount === seededGuests;
     startTransition(async () => {
       const result = await createSeasonalBookingAction({
         campgroundId,
         siteId,
         seasonId,
-        guests: Number.isInteger(guestCount) ? guestCount : null,
+        guests: partyUnchanged ? null : guestCount,
+        adults: partyUnchanged ? initialStay?.adults : null,
+        childAges: partyUnchanged ? (initialStay?.childAges ?? []) : null,
+        pets: initialStay?.pets ?? null,
       });
       if (!result.success) {
         setError(
           withErrorReference(
-            translateErrorCode(
-              result.errorCode,
-              tErrors,
-              tc("error"),
-              result.details,
-            ),
+            seasonalErrorMessage(result.errorCode, result.details),
             result.details,
             (errorId) => tc("errorReference", { errorId }),
           ),
@@ -114,7 +181,7 @@ export default function SeasonalBookClient({
   }
 
   function pay(success: boolean) {
-    if (!hold) return;
+    if (!hold || holdExpired) return;
     setError(null);
     startTransition(async () => {
       const result = await simulateBookingPaymentAction({
@@ -126,12 +193,7 @@ export default function SeasonalBookClient({
       if (!result.success) {
         setError(
           withErrorReference(
-            translateErrorCode(
-              result.errorCode,
-              tErrors,
-              tc("error"),
-              result.details,
-            ),
+            seasonalErrorMessage(result.errorCode, result.details),
             result.details,
             (errorId) => tc("errorReference", { errorId }),
           ),
@@ -187,14 +249,18 @@ export default function SeasonalBookClient({
               />
               <p>{t("payStubNotice")}</p>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" onClick={() => pay(true)} disabled={pending}>
+                <Button
+                  type="button"
+                  onClick={() => pay(true)}
+                  disabled={pending || holdExpired}
+                >
                   {t("paySuccessCta")}
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => pay(false)}
-                  disabled={pending}
+                  disabled={pending || holdExpired}
                 >
                   {t("payFailureCta")}
                 </Button>

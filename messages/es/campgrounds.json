@@ -509,7 +509,11 @@
       "overCapacity": "Este sitio admite como máximo {max, plural, one {# huésped} many {# huéspedes} other {# huéspedes}}.",
       "invalidPets": "Escriba un número de mascotas válido.",
       "petsNotAllowed": "Este sitio no admite mascotas.",
-      "overPetCapacity": "Este sitio admite como máximo {max, plural, one {# mascota} many {# mascotas} other {# mascotas}}."
+      "overPetCapacity": "Este sitio admite como máximo {max, plural, one {# mascota} many {# mascotas} other {# mascotas}}.",
+      "seasonInactive": "Esta temporada ya no está abierta para reservar.",
+      "seasonParkMismatch": "Esa temporada no pertenece a este camping.",
+      "siteNotSeasonal": "Este sitio no está disponible para una estancia de temporada.",
+      "missingRate": "Este sitio no tiene tarifa de temporada para la temporada elegida."
     },
     "seasonalTitle": "Reservar {site} para la temporada",
     "seasonalSeason": "Temporada: {name}",

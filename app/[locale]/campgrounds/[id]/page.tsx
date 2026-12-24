@@ -483,8 +483,15 @@ export default async function CampgroundDetailsPage({
       : sites.length === 0
         ? t("stayPanelNoMatchingSites")
         : t("stayPanelNoPrice");
+  const seasonalSiteRates =
+    sites
+      ?.map((site) => seasonalSiteById.get(site.id)?.seasonalRate)
+      .filter((rate): rate is number => rate != null && Number.isFinite(rate)) ??
+    [];
+  const startingSeasonal =
+    seasonalSiteRates.length > 0 ? Math.min(...seasonalSiteRates) : null;
   const startingPriceLabel = formatCampgroundPricePerNight(
-    seasonalBrowse ? (selectedSeason?.seasonalRate ?? null) : startingNightly,
+    seasonalBrowse ? startingSeasonal : startingNightly,
     locale,
     campground.priceCurrency,
     { fractionDigits: 2 },

@@ -509,7 +509,11 @@
       "overCapacity": "This site holds at most {max, plural, one {# guest} other {# guests}}.",
       "invalidPets": "Enter a valid pet count.",
       "petsNotAllowed": "This site does not allow pets.",
-      "overPetCapacity": "This site allows at most {max, plural, one {# pet} other {# pets}}."
+      "overPetCapacity": "This site allows at most {max, plural, one {# pet} other {# pets}}.",
+      "seasonInactive": "This season is no longer open for booking.",
+      "seasonParkMismatch": "That season does not belong to this campground.",
+      "siteNotSeasonal": "This site is not available for a seasonal stay.",
+      "missingRate": "This site has no seasonal rate for the selected season."
     },
     "seasonalTitle": "Book {site} for the season",
     "seasonalSeason": "Season: {name}",
