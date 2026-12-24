@@ -629,6 +629,18 @@
     "applyBlocked": "Apply was blocked because the preview is no longer clean.",
     "applyFailed": "Apply failed. Nothing was saved.",
     "applied": "Changes applied.",
+    "priceChange": "Nightly price {old} → {next}",
+    "rulesChange": "Pricing rules {old} → {next}",
+    "availabilityChange": "{op} on {site}",
+    "dateChange": "{oldStart}–{oldEnd} → {nextStart}–{nextEnd}",
+    "noteChange": "Note {old} → {next}",
+    "conflictLine": "{kind} conflict on {site}, {start} to {end} ({status})",
+    "invalidLine": "Row {row}: {reason}",
+    "previewRowError": {
+      "unresolved_site": "Row {row}: the site could not be matched.",
+      "invalid_price": "Row {row}: the nightly price is not a number.",
+      "invalid_pricing_rules": "Row {row}: pricing rules must be a JSON object."
+    },
     "field": {
       "site_id": "Site id",
       "site_name": "Site name",

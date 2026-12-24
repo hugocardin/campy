@@ -164,7 +164,9 @@ BEGIN
     total_tokens = p_total_tokens,
     cost_in_usd_ticks = p_cost_in_usd_ticks
   WHERE u.id = p_usage_id
-    AND u.user_id = v_uid;
+    AND u.user_id = v_uid
+    AND u.model IS NULL
+    AND u.total_tokens IS NULL;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'usage row not found'

@@ -629,6 +629,18 @@
     "applyBlocked": "La aplicación se bloqueó porque la vista previa ya no es válida.",
     "applyFailed": "La aplicación falló. No se guardó nada.",
     "applied": "Cambios aplicados.",
+    "priceChange": "Precio por noche {old} → {next}",
+    "rulesChange": "Reglas de precio {old} → {next}",
+    "availabilityChange": "{op} en {site}",
+    "dateChange": "De {oldStart} a {oldEnd} → de {nextStart} a {nextEnd}",
+    "noteChange": "Nota {old} → {next}",
+    "conflictLine": "Conflicto {kind} en {site}, del {start} al {end} ({status})",
+    "invalidLine": "Fila {row}: {reason}",
+    "previewRowError": {
+      "unresolved_site": "Fila {row}: no se pudo asociar el sitio.",
+      "invalid_price": "Fila {row}: el precio por noche no es un número.",
+      "invalid_pricing_rules": "Fila {row}: las reglas de precio deben ser un objeto JSON."
+    },
     "field": {
       "site_id": "Id del sitio",
       "site_name": "Nombre del sitio",

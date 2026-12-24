@@ -21,6 +21,14 @@ export function previewCanApply(preview: BulkPreview | null | undefined): boolea
   return true;
 }
 
+export function applyWrote(result: unknown): boolean {
+  return Boolean(
+    result &&
+      typeof result === "object" &&
+      (result as { applied?: unknown }).applied === true,
+  );
+}
+
 export function applyBlockedReason(
   preview: BulkPreview | null | undefined,
 ): "missing_preview" | "conflicts" | "invalid" | null {

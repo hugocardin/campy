@@ -91,6 +91,19 @@ BEGIN
   PERFORM public.record_park_ops_assistant_usage(
     v_usage, 'grok-4.7', 11, 5, 16, 42
   );
+  BEGIN
+    PERFORM public.record_park_ops_assistant_usage(
+      v_usage, 'overwrite', 0, 0, 0, 0
+    );
+    RAISE EXCEPTION 'usage metadata must be write-once';
+  EXCEPTION
+    WHEN no_data_found THEN
+      NULL;
+    WHEN OTHERS THEN
+      IF SQLSTATE <> 'P0002' THEN
+        RAISE;
+      END IF;
+  END;
   v_claim := public.claim_park_ops_assistant_message(v_park, 2);
   IF coalesce((v_claim->>'ok')::boolean, false) IS NOT TRUE THEN
     RAISE EXCEPTION 'second owner claim want ok, got %', v_claim;

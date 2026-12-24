@@ -107,12 +107,30 @@ export function isCsvFilename(filename: string): boolean {
 }
 
 export function looksLikeSpreadsheet(bytes: Uint8Array): boolean {
-  // ZIP local-file header used by .xlsx / .xls containers.
+  if (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    const third = bytes[2];
+    const fourth = bytes[3];
+    // ZIP local file, empty archive, or spanned archive. "PK" alone is text.
+    if (
+      (third === 0x03 && fourth === 0x04) ||
+      (third === 0x05 && fourth === 0x06) ||
+      (third === 0x07 && fourth === 0x08)
+    ) {
+      return true;
+    }
+  }
+  // Legacy OLE compound document used by .xls.
   return (
-    bytes.length >= 2 &&
-    bytes[0] === 0x50 &&
-    bytes[1] === 0x4b
+    bytes.length >= 4 &&
+    bytes[0] === 0xd0 &&
+    bytes[1] === 0xcf &&
+    bytes[2] === 0x11 &&
+    bytes[3] === 0xe0
   );
+}
+
+export function looksLikeBinaryText(text: string): boolean {
+  return text.includes("\u0000") || text.includes("\uFFFD");
 }
 
 /** Parse RFC 4180-style CSV. Returns null when quotes are unbalanced. */
@@ -139,7 +157,10 @@ export function parseCsv(text: string): CsvTable | null {
       continue;
     }
     if (char === '"') {
-      inQuotes = true;
+      // RFC 4180 starts a quoted field only at the beginning of the field.
+      // A quote inside an unquoted cell, such as 12" pad, stays literal.
+      if (field.length === 0) inQuotes = true;
+      else field += char;
       continue;
     }
     if (char === ",") {
@@ -209,7 +230,7 @@ export function inspectCsvUpload(input: {
     return { ok: false, reason: "too_large" };
   }
   const encoded = new TextEncoder().encode(input.text);
-  if (looksLikeSpreadsheet(encoded)) {
+  if (looksLikeSpreadsheet(encoded) || looksLikeBinaryText(input.text)) {
     return { ok: false, reason: "not_csv" };
   }
   if (encoded.byteLength > PARK_OPS_CSV_MAX_BYTES) {

@@ -5,6 +5,16 @@ import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/is-uuid";
 import type { SiteRef } from "@/lib/park-ops-assistant/csv";
 
+export async function readAssistantJson(
+  request: Request,
+): Promise<{ ok: true; body: unknown } | { ok: false }> {
+  try {
+    return { ok: true, body: await request.json() };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export async function requireAssistantPark(campgroundId: string) {
   if (!isUuid(campgroundId)) {
     return { ok: false as const, status: 400, code: "invalid_campground" };

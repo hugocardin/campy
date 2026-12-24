@@ -9,6 +9,7 @@ import { csvMappingConfirmed } from "@/lib/park-ops-assistant/apply-gate";
 import { PARK_OPS_CSV_MAX_ROWS } from "@/lib/park-ops-assistant/limits";
 import {
   listAssistantSites,
+  readAssistantJson,
   requireAssistantPark,
 } from "@/lib/park-ops-assistant/session";
 
@@ -25,7 +26,11 @@ type PreviewBody = {
 };
 
 export async function POST(request: Request) {
-  const body = (await request.json()) as PreviewBody;
+  const parsed = await readAssistantJson(request);
+  if (!parsed.ok) {
+    return Response.json({ ok: false, code: "invalid_json" }, { status: 400 });
+  }
+  const body = parsed.body as PreviewBody;
   const campgroundId = body.campgroundId ?? "";
   const gate = await requireAssistantPark(campgroundId);
   if (!gate.ok) {

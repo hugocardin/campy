@@ -47,7 +47,11 @@ export default async function CampgroundAssistantPage({
           ownerEmail: campground.owner_email,
         })}
       />
-      <AssistantClient campgroundId={campground.id} locale={locale} />
+      <AssistantClient
+        key={campground.id}
+        campgroundId={campground.id}
+        locale={locale}
+      />
     </div>
   );
 }

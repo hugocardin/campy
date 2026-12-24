@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   applyBlockedReason,
+  applyWrote,
   csvMappingConfirmed,
   previewCanApply,
 } from "./apply-gate";
@@ -29,6 +30,8 @@ describe("owner assistant preview and cap", () => {
     assert.equal(applyBlockedReason({ ok: false, conflicts: [{ kind: "booking" }] }), "conflicts");
     assert.equal(applyBlockedReason({ ok: false, invalid: [{ reason: "invalid_price" }] }), "invalid");
     assert.equal(applyBlockedReason(null), "missing_preview");
+    assert.equal(applyWrote({ ok: false, conflicts: [{ kind: "booking" }] }), false);
+    assert.equal(applyWrote({ ok: true, applied: true }), true);
   });
 
   it("enforces the owner daily message cap", () => {

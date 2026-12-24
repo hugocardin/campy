@@ -19,6 +19,8 @@ describe("owner assistant CSV", () => {
     assert.deepEqual(table?.headers, ["site", "note"]);
     assert.deepEqual(table?.rows, [["A1", "hold, west"]]);
     assert.equal(parseCsv('site,note\nA1,"hold\n'), null);
+    const inches = parseCsv('site,note\nA1,12" pad\n');
+    assert.deepEqual(inches?.rows, [["A1", '12" pad']]);
   });
 
   it("rejects non-csv names, spreadsheets, and oversized row counts", () => {
@@ -36,6 +38,12 @@ describe("owner assistant CSV", () => {
       byteLength: 12,
     });
     assert.equal(zip.ok, false);
+    const pkHeader = inspectCsvUpload({
+      filename: "rates.csv",
+      text: "PK,price\nA1,40\n",
+      byteLength: 16,
+    });
+    assert.equal(pkHeader.ok, true);
 
     const lines = ["site_name,price"];
     for (let i = 0; i < PARK_OPS_CSV_MAX_ROWS + 1; i += 1) {

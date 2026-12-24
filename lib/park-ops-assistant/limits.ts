@@ -10,6 +10,10 @@ export const PARK_OPS_ASSISTANT_DAILY_CAP_MAX = 500;
 
 export const PARK_OPS_ASSISTANT_MODEL_DEFAULT = "grok-4.7";
 
+export const PARK_OPS_ASSISTANT_MAX_MESSAGES = 40;
+export const PARK_OPS_ASSISTANT_MAX_MESSAGE_CHARS = 8_000;
+export const PARK_OPS_ASSISTANT_MAX_HISTORY_CHARS = 32_000;
+
 export function resolveOwnerAssistantModel(
   raw: string | undefined,
 ): string {

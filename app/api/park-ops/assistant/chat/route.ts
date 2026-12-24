@@ -18,12 +18,17 @@ import {
   type CsvKind,
 } from "@/lib/park-ops-assistant/csv";
 import {
+  PARK_OPS_ASSISTANT_MAX_HISTORY_CHARS,
+  PARK_OPS_ASSISTANT_MAX_MESSAGE_CHARS,
+  PARK_OPS_ASSISTANT_MAX_MESSAGES,
   PARK_OPS_CSV_MAX_BYTES,
+  PARK_OPS_CSV_MAX_ROWS,
   resolveOwnerAssistantDailyCap,
   resolveOwnerAssistantModel,
 } from "@/lib/park-ops-assistant/limits";
 import {
   listAssistantSites,
+  readAssistantJson,
   requireAssistantPark,
 } from "@/lib/park-ops-assistant/session";
 
@@ -47,8 +52,24 @@ function localeName(locale: string | undefined): string {
   return "English";
 }
 
+function messageChars(messages: UIMessage[]): number {
+  let total = 0;
+  for (const message of messages) {
+    const encoded = JSON.stringify(message);
+    if (encoded.length > PARK_OPS_ASSISTANT_MAX_MESSAGE_CHARS) {
+      return PARK_OPS_ASSISTANT_MAX_HISTORY_CHARS + 1;
+    }
+    total += encoded.length;
+  }
+  return total;
+}
+
 export async function POST(request: Request) {
-  const body = (await request.json()) as ChatBody;
+  const parsed = await readAssistantJson(request);
+  if (!parsed.ok) {
+    return Response.json({ ok: false, code: "invalid_json" }, { status: 400 });
+  }
+  const body = parsed.body as ChatBody;
   const campgroundId = body.campgroundId ?? "";
   const gate = await requireAssistantPark(campgroundId);
   if (!gate.ok) {
@@ -80,6 +101,22 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+  }
+
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  if (
+    messages.length === 0 ||
+    messages.length > PARK_OPS_ASSISTANT_MAX_MESSAGES ||
+    messageChars(messages) > PARK_OPS_ASSISTANT_MAX_HISTORY_CHARS
+  ) {
+    return Response.json({ ok: false, code: "messages_too_large" }, { status: 400 });
+  }
+
+  let modelMessages;
+  try {
+    modelMessages = await convertToModelMessages(messages);
+  } catch {
+    return Response.json({ ok: false, code: "invalid_messages" }, { status: 400 });
   }
 
   const cap = resolveOwnerAssistantDailyCap(
@@ -122,7 +159,7 @@ export async function POST(request: Request) {
       "Use list_sites before referring to site ids. Do not invent site ids.",
       "If a preview reports booking conflicts or invalid rows, explain them and do not suggest Apply.",
     ].join(" "),
-    messages: await convertToModelMessages(body.messages ?? []),
+    messages: modelMessages,
     stopWhen: isStepCount(6),
     tools: {
       list_sites: tool({
@@ -220,13 +257,16 @@ export async function POST(request: Request) {
         description:
           "Preview bulk pricing changes for this campground. Writes nothing.",
         inputSchema: z.object({
-          rows: z.array(
-            z.object({
-              site_id: z.string(),
-              price_per_night_base: z.number().optional(),
-              pricing_rules: z.record(z.string(), z.unknown()).optional(),
-            }),
-          ),
+          rows: z
+            .array(
+              z.object({
+                site_id: z.string(),
+                price_per_night_base: z.number().optional(),
+                pricing_rules: z.record(z.string(), z.unknown()).optional(),
+              }),
+            )
+            .min(1)
+            .max(PARK_OPS_CSV_MAX_ROWS),
         }),
         execute: async ({ rows }) => {
           const preview = await gate.supabase.rpc(
@@ -241,16 +281,19 @@ export async function POST(request: Request) {
         description:
           "Preview bulk availability-block create, update, or delete. Writes nothing. Conflicts with pending or confirmed bookings are returned.",
         inputSchema: z.object({
-          rows: z.array(
-            z.object({
-              op: z.enum(["create", "update", "delete"]),
-              site_id: z.string().optional(),
-              block_id: z.string().optional(),
-              starts_on: z.string().optional(),
-              ends_on: z.string().optional(),
-              note: z.string().nullable().optional(),
-            }),
-          ),
+          rows: z
+            .array(
+              z.object({
+                op: z.enum(["create", "update", "delete"]),
+                site_id: z.string().optional(),
+                block_id: z.string().optional(),
+                starts_on: z.string().optional(),
+                ends_on: z.string().optional(),
+                note: z.string().nullable().optional(),
+              }),
+            )
+            .min(1)
+            .max(PARK_OPS_CSV_MAX_ROWS),
         }),
         execute: async ({ rows }) => {
           const preview = await gate.supabase.rpc(
@@ -274,7 +317,7 @@ export async function POST(request: Request) {
         typeof ticksRaw === "number" && Number.isFinite(ticksRaw)
           ? Math.trunc(ticksRaw)
           : null;
-      await gate.supabase.rpc("record_park_ops_assistant_usage", {
+      const recorded = await gate.supabase.rpc("record_park_ops_assistant_usage", {
         p_usage_id: usageId,
         p_model: modelId,
         p_prompt_tokens: usage.inputTokens ?? null,
@@ -282,6 +325,9 @@ export async function POST(request: Request) {
         p_total_tokens: usage.totalTokens ?? null,
         p_cost_in_usd_ticks: ticks,
       });
+      if (recorded.error) {
+        console.error("park ops assistant usage log failed", recorded.error.message);
+      }
     },
   });
 

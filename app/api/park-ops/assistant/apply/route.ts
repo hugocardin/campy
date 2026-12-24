@@ -1,11 +1,25 @@
-import { previewCanApply } from "@/lib/park-ops-assistant/apply-gate";
+import { applyWrote, previewCanApply } from "@/lib/park-ops-assistant/apply-gate";
 import { PARK_OPS_CSV_MAX_ROWS } from "@/lib/park-ops-assistant/limits";
-import { requireAssistantPark } from "@/lib/park-ops-assistant/session";
+import {
+  readAssistantJson,
+  requireAssistantPark,
+} from "@/lib/park-ops-assistant/session";
 
 export const runtime = "nodejs";
 
+function blocked(preview: unknown) {
+  return Response.json(
+    { ok: false, code: "preview_blocked", preview },
+    { status: 409 },
+  );
+}
+
 export async function POST(request: Request) {
-  const body = (await request.json()) as {
+  const parsed = await readAssistantJson(request);
+  if (!parsed.ok) {
+    return Response.json({ ok: false, code: "invalid_json" }, { status: 400 });
+  }
+  const body = parsed.body as {
     campgroundId?: string;
     kind?: string;
     rows?: unknown;
@@ -34,10 +48,7 @@ export async function POST(request: Request) {
       );
     }
     if (!previewCanApply(preview.data)) {
-      return Response.json(
-        { ok: false, code: "preview_blocked", preview: preview.data },
-        { status: 409 },
-      );
+      return blocked(preview.data);
     }
     const applied = await gate.supabase.rpc("apply_bulk_site_pricing_rules", {
       p_campground_id: campgroundId,
@@ -48,6 +59,9 @@ export async function POST(request: Request) {
         { ok: false, code: "apply_failed", details: applied.error.message },
         { status: 400 },
       );
+    }
+    if (!applyWrote(applied.data)) {
+      return blocked(applied.data);
     }
     return Response.json({ ok: true, result: applied.data });
   }
@@ -67,10 +81,7 @@ export async function POST(request: Request) {
       );
     }
     if (!previewCanApply(preview.data)) {
-      return Response.json(
-        { ok: false, code: "preview_blocked", preview: preview.data },
-        { status: 409 },
-      );
+      return blocked(preview.data);
     }
     const applied = await gate.supabase.rpc(
       "apply_bulk_site_availability_blocks",
@@ -84,6 +95,9 @@ export async function POST(request: Request) {
         { ok: false, code: "apply_failed", details: applied.error.message },
         { status: 400 },
       );
+    }
+    if (!applyWrote(applied.data)) {
+      return blocked(applied.data);
     }
     return Response.json({ ok: true, result: applied.data });
   }

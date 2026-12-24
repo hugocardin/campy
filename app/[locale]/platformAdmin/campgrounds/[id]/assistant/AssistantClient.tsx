@@ -59,6 +59,27 @@ function latestPreview(messages: { parts: { type: string; output?: unknown }[] }
   return null;
 }
 
+const CSV_ERROR_REASONS = new Set([
+  "not_csv",
+  "too_large",
+  "too_many_rows",
+  "too_many_columns",
+  "empty",
+  "invalid_csv",
+]);
+
+const PREVIEW_ROW_ERRORS = new Set([
+  "unresolved_site",
+  "invalid_price",
+  "invalid_pricing_rules",
+]);
+
+function textValue(value: unknown): string {
+  if (value == null || value === "") return "—";
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  return JSON.stringify(value);
+}
+
 function chatErrorKey(code: string): "xaiUnconfigured" | "dailyCap" | "capCheckFailed" | "chatFailed" {
   if (code.includes("xai_unconfigured")) return "xaiUnconfigured";
   if (code.includes("daily_cap")) return "dailyCap";
@@ -78,21 +99,13 @@ export default function AssistantClient({ campgroundId, locale }: Props) {
   const [csvPreview, setCsvPreview] = useState<PreviewState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [dismissedPreviewKey, setDismissedPreviewKey] = useState<string | null>(null);
-
+  const [appliedPreviewKeys, setAppliedPreviewKeys] = useState<string[]>([]);
+  const [csvWorkflow, setCsvWorkflow] = useState(false);
   const transport = useMemo(
     () =>
       new DefaultChatTransport({
         api: "/api/park-ops/assistant/chat",
-        body: {
-          campgroundId,
-          locale,
-          csvFilename,
-          csvText,
-          kind,
-          mapping,
-          mappingConfirmed,
-        },
+        body: { campgroundId, locale },
         fetch: async (input, init) => {
           const response = await fetch(input, init);
           if (!response.ok) {
@@ -104,50 +117,63 @@ export default function AssistantClient({ campgroundId, locale }: Props) {
           return response;
         },
       }),
-    [campgroundId, locale, csvFilename, csvText, kind, mapping, mappingConfirmed],
+    [campgroundId, locale],
   );
 
-  const { messages, sendMessage, status, error } = useChat({ transport });
-  const chatPreview = latestPreview(messages);
+  const { messages, sendMessage, status, error, clearError } = useChat({ transport });
+  const chatPreview = csvWorkflow ? null : latestPreview(messages);
   const candidatePreview = csvPreview ?? chatPreview;
   const candidateKey = candidatePreview ? JSON.stringify(candidatePreview) : null;
   const preview =
-    candidatePreview && candidateKey !== dismissedPreviewKey ? candidatePreview : null;
+    candidatePreview && candidateKey && !appliedPreviewKeys.includes(candidateKey)
+      ? candidatePreview
+      : null;
+  const chatBusy = status === "submitted" || status === "streaming";
   const fields = kind === "pricing" ? PRICING_FIELDS : AVAILABILITY_FIELDS;
 
   async function onFile(file: File | undefined) {
     setNotice(null);
     setCsvPreview(null);
-    setDismissedPreviewKey(null);
+    setCsvWorkflow(true);
     setMappingConfirmed(false);
     if (!file) return;
     if (file.size > PARK_OPS_CSV_MAX_BYTES) {
       setNotice(t("csvTooLarge", { maxKb: Math.round(PARK_OPS_CSV_MAX_BYTES / 1024) }));
       return;
     }
-    const text = await file.text();
-    const response = await fetch("/api/park-ops/assistant/inspect", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ campgroundId, filename: file.name, text }),
-    });
-    const payload = (await response.json()) as InspectState & {
-      ok?: boolean;
-      reason?: string;
-      suggestedMapping?: Record<string, string>;
-    };
-    if (!response.ok || payload.ok === false) {
+    try {
+      const text = await file.text();
+      const response = await fetch("/api/park-ops/assistant/inspect", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ campgroundId, filename: file.name, text }),
+      });
+      const payload = (await response.json()) as InspectState & {
+        ok?: boolean;
+        reason?: string;
+        suggestedMapping?: Record<string, string>;
+      };
+      if (!response.ok || payload.ok === false) {
+        setInspect(null);
+        setCsvFilename("");
+        setCsvText("");
+        const reason = payload.reason && CSV_ERROR_REASONS.has(payload.reason)
+          ? payload.reason
+          : "invalid_csv";
+        setNotice(t(`csvError.${reason}`));
+        return;
+      }
+      setCsvFilename(file.name);
+      setCsvText(text);
+      setInspect(payload);
+      setKind(payload.suggestedKind);
+      setMapping(payload.suggestedMapping ?? {});
+    } catch {
       setInspect(null);
       setCsvFilename("");
       setCsvText("");
-      setNotice(t(`csvError.${payload.reason ?? "invalid_csv"}`));
-      return;
+      setNotice(t("csvError.invalid_csv"));
     }
-    setCsvFilename(file.name);
-    setCsvText(text);
-    setInspect(payload);
-    setKind(payload.suggestedKind);
-    setMapping(payload.suggestedMapping ?? {});
   }
 
   async function previewCsv() {
@@ -169,15 +195,21 @@ export default function AssistantClient({ campgroundId, locale }: Props) {
       const payload = (await response.json()) as PreviewState & {
         ok?: boolean;
         code?: string;
+        row?: number;
       };
       if (!response.ok || !payload.preview) {
         setCsvPreview(null);
-        setNotice(
-          payload.code === "mapping_unconfirmed" ? t("mappingNeeded") : t("previewFailed"),
-        );
+        const row = typeof payload.row === "number" ? payload.row + 1 : null;
+        if (payload.code === "mapping_unconfirmed") {
+          setNotice(t("mappingNeeded"));
+        } else if (payload.code && PREVIEW_ROW_ERRORS.has(payload.code) && row != null) {
+          setNotice(t(`previewRowError.${payload.code}`, { row }));
+        } else {
+          setNotice(t("previewFailed"));
+        }
         return;
       }
-      setDismissedPreviewKey(null);
+      setCsvWorkflow(true);
       setCsvPreview({
         kind: payload.kind,
         rows: payload.rows,
@@ -223,7 +255,12 @@ export default function AssistantClient({ campgroundId, locale }: Props) {
         return;
       }
       setNotice(t("applied"));
-      setDismissedPreviewKey(JSON.stringify(preview));
+      const appliedChat = latestPreview(messages);
+      setAppliedPreviewKeys((current) => {
+        const next = [...current, JSON.stringify(preview)];
+        if (appliedChat) next.push(JSON.stringify(appliedChat));
+        return next;
+      });
       setCsvPreview(null);
     } finally {
       setBusy(false);
@@ -298,6 +335,7 @@ export default function AssistantClient({ campgroundId, locale }: Props) {
                     setMapping(suggestMapping(inspect.headers, "pricing"));
                     setMappingConfirmed(false);
                     setCsvPreview(null);
+                    setCsvWorkflow(true);
                   }}
                 >
                   {t("kindPricing")}
@@ -310,6 +348,7 @@ export default function AssistantClient({ campgroundId, locale }: Props) {
                     setMapping(suggestMapping(inspect.headers, "availability"));
                     setMappingConfirmed(false);
                     setCsvPreview(null);
+                    setCsvWorkflow(true);
                   }}
                 >
                   {t("kindAvailability")}
@@ -332,6 +371,7 @@ export default function AssistantClient({ campgroundId, locale }: Props) {
                         });
                         setMappingConfirmed(false);
                         setCsvPreview(null);
+                        setCsvWorkflow(true);
                       }}
                     >
                       <option value="">{t("unmapped")}</option>
@@ -397,8 +437,22 @@ export default function AssistantClient({ campgroundId, locale }: Props) {
                 event.preventDefault();
                 const text = input.trim();
                 if (!text) return;
-                setDismissedPreviewKey(null);
-                void sendMessage({ text });
+                clearError();
+                setCsvWorkflow(false);
+                void sendMessage(
+                  { text },
+                  {
+                    body: {
+                      campgroundId,
+                      locale,
+                      csvFilename,
+                      csvText,
+                      kind,
+                      mapping,
+                      mappingConfirmed,
+                    },
+                  },
+                );
                 setInput("");
               }}
             >
@@ -406,9 +460,9 @@ export default function AssistantClient({ campgroundId, locale }: Props) {
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
                 placeholder={t("placeholder")}
-                disabled={status !== "ready"}
+                disabled={chatBusy}
               />
-              <Button type="submit" disabled={status !== "ready"}>
+              <Button type="submit" disabled={chatBusy}>
                 {t("send")}
               </Button>
             </form>
@@ -425,26 +479,86 @@ export default function AssistantClient({ campgroundId, locale }: Props) {
             <ul className="space-y-2 text-sm">
               {(preview.preview.changes ?? []).map((change, index) => (
                 <li key={index} className="rounded-md border border-border p-2">
-                  <pre className="whitespace-pre-wrap">
-                    {JSON.stringify(change, null, 2)}
-                  </pre>
+                  {preview.kind === "pricing" ? (
+                    <div className="space-y-1">
+                      <p className="font-medium">{textValue(change.site_name)}</p>
+                      <p>
+                        {t("priceChange", {
+                          old: textValue(change.old_price_per_night_base),
+                          next: textValue(change.new_price_per_night_base),
+                        })}
+                      </p>
+                      <p>
+                        {t("rulesChange", {
+                          old: textValue(change.old_pricing_rules),
+                          next: textValue(change.new_pricing_rules),
+                        })}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <p className="font-medium">
+                        {t("availabilityChange", {
+                          op: textValue(change.op),
+                          site: textValue(change.site_name),
+                        })}
+                      </p>
+                      <p>
+                        {t("dateChange", {
+                          oldStart: textValue(change.old_starts_on),
+                          oldEnd: textValue(change.old_ends_on),
+                          nextStart: textValue(change.new_starts_on),
+                          nextEnd: textValue(change.new_ends_on),
+                        })}
+                      </p>
+                      <p>
+                        {t("noteChange", {
+                          old: textValue(change.old_note),
+                          next: textValue(change.new_note),
+                        })}
+                      </p>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
             {(preview.preview.conflicts?.length ?? 0) > 0 ? (
               <div className="space-y-2">
                 <p className="text-sm font-medium">{t("conflicts")}</p>
-                <pre className="whitespace-pre-wrap text-sm">
-                  {JSON.stringify(preview.preview.conflicts, null, 2)}
-                </pre>
+                <ul className="space-y-1 text-sm">
+                  {(preview.preview.conflicts ?? []).map((conflict, index) => {
+                    const row = conflict as Record<string, unknown>;
+                    return (
+                      <li key={index}>
+                        {t("conflictLine", {
+                          kind: textValue(row.kind),
+                          site: textValue(row.site_name ?? row.site_id),
+                          start: textValue(row.starts_on ?? row.check_in),
+                          end: textValue(row.ends_on ?? row.check_out),
+                          status: textValue(row.status),
+                        })}
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             ) : null}
             {(preview.preview.invalid?.length ?? 0) > 0 ? (
               <div className="space-y-2">
                 <p className="text-sm font-medium">{t("invalidRows")}</p>
-                <pre className="whitespace-pre-wrap text-sm">
-                  {JSON.stringify(preview.preview.invalid, null, 2)}
-                </pre>
+                <ul className="space-y-1 text-sm">
+                  {(preview.preview.invalid ?? []).map((invalid, index) => {
+                    const row = invalid as Record<string, unknown>;
+                    return (
+                      <li key={index}>
+                        {t("invalidLine", {
+                          row: textValue(row.index ?? row.row),
+                          reason: textValue(row.reason),
+                        })}
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             ) : null}
             <Button

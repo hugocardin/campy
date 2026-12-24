@@ -629,6 +629,18 @@
     "applyBlocked": "L’application a été bloquée parce que l’aperçu n’est plus valide.",
     "applyFailed": "L’application a échoué. Rien n’a été enregistré.",
     "applied": "Changements appliqués.",
+    "priceChange": "Prix par nuit {old} → {next}",
+    "rulesChange": "Règles tarifaires {old} → {next}",
+    "availabilityChange": "{op} sur {site}",
+    "dateChange": "Du {oldStart} au {oldEnd} → du {nextStart} au {nextEnd}",
+    "noteChange": "Remarque {old} → {next}",
+    "conflictLine": "Conflit {kind} sur {site}, du {start} au {end} ({status})",
+    "invalidLine": "Ligne {row} : {reason}",
+    "previewRowError": {
+      "unresolved_site": "Ligne {row} : l’emplacement n’a pas pu être associé.",
+      "invalid_price": "Ligne {row} : le prix par nuit n’est pas un nombre.",
+      "invalid_pricing_rules": "Ligne {row} : les règles tarifaires doivent être un objet JSON."
+    },
     "field": {
       "site_id": "Identifiant d’emplacement",
       "site_name": "Nom d’emplacement",
