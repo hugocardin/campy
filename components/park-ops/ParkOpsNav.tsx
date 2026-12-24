@@ -71,7 +71,7 @@ export default function ParkOpsNav({
             href={TAB_HREF[tab.id](campgroundId)}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "shrink-0 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+              "shrink-0 rounded-lg px-1.5 py-2 text-sm font-medium transition-colors",
               isActive
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:bg-secondary hover:text-secondary-foreground",
