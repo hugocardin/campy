@@ -22,7 +22,7 @@ import { useRouter } from "@/i18n/navigation";
 import { routes } from "@/lib/routes";
 import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 type Props = {
   campgroundId: string;
@@ -38,6 +38,12 @@ export default function SeasonalClient({ campgroundId, currency, data }: Props) 
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (!error && !notice) return;
+    statusRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error, notice]);
 
   const selected = data.seasons.find((season) => season.id === data.selectedSeasonId);
   const siteTypes = useMemo(() => {
@@ -77,8 +83,20 @@ export default function SeasonalClient({ campgroundId, currency, data }: Props) 
 
   return (
     <div className="space-y-6">
-      {error ? <p className="text-sm text-destructive whitespace-pre-line">{error}</p> : null}
-      {notice ? <p className="text-sm text-primary">{notice}</p> : null}
+      {error ? (
+        <p
+          ref={statusRef}
+          role="alert"
+          className="text-sm text-destructive whitespace-pre-line"
+        >
+          {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p ref={statusRef} role="status" className="text-sm text-primary">
+          {notice}
+        </p>
+      ) : null}
 
       <Card>
         <CardHeader>
