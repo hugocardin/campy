@@ -78,7 +78,10 @@ export default function NotificationBell() {
   const openItem = (item: BellItem) => {
     startTransition(async () => {
       if (!item.readAt) {
-        await markNotificationReadAction({ notificationId: item.id });
+        const result = await markNotificationReadAction({
+          notificationId: item.id,
+        });
+        if (!result.success) return;
         setUnread((count) => Math.max(0, count - 1));
       }
       setOpen(false);
@@ -88,7 +91,8 @@ export default function NotificationBell() {
 
   const markAll = () => {
     startTransition(async () => {
-      await markAllNotificationsReadAction();
+      const result = await markAllNotificationsReadAction();
+      if (!result.success) return;
       setUnread(0);
       setItems((current) =>
         current.map((item) => ({ ...item, readAt: item.readAt ?? "read" })),

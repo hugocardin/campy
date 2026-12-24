@@ -186,14 +186,17 @@ Deno.serve(async (req) => {
 
   let fromSite = "";
   let toSite = row.sites?.name?.trim() || "Site";
+  let moveId = "";
   if (record.event_key === "booking_moved_site") {
     const { data: move } = await admin
       .from("booking_site_moves")
-      .select("from_site_id, to_site_id")
+      .select("id, from_site_id, to_site_id")
       .eq("booking_id", record.booking_id)
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(1)
       .maybeSingle();
+    if (typeof move?.id === "string") moveId = move.id;
     const ids = [move?.from_site_id, move?.to_site_id].filter(
       (id): id is string => typeof id === "string",
     );
@@ -247,7 +250,10 @@ Deno.serve(async (req) => {
       headers: {
         Authorization: `Bearer ${RESEND_API_KEY}`,
         "Content-Type": "application/json",
-        "Idempotency-Key": `${record.event_key}/${row.id}/${record.recipient_user_id}`,
+        "Idempotency-Key":
+          record.event_key === "booking_moved_site" && moveId
+            ? `${record.event_key}/${row.id}/${moveId}/${record.recipient_user_id}`
+            : `${record.event_key}/${row.id}/${record.recipient_user_id}`,
       },
       body: JSON.stringify({
         from: RESEND_FROM,

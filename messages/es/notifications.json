@@ -60,6 +60,9 @@
     "loadError": "No se pudo cargar la configuración de eventos de notificación.",
     "auditTitle": "Cambios recientes",
     "auditEmpty": "Aún no hay cambios.",
-    "auditLine": "{event} actualizado"
+    "auditLine": "El {when}, {event}: {changes}",
+    "auditOn": "activado",
+    "auditOff": "desactivado",
+    "auditChange": "{field}: {from} → {to}"
   }
 }

@@ -8,7 +8,8 @@ import type {
   AdminNotificationAuditRow,
   AdminNotificationEventRow,
 } from "@/data/notifications/get-admin-event-settings";
-import { useTranslations } from "next-intl";
+import { useRouter } from "@/i18n/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 
 type Props = {
@@ -19,6 +20,8 @@ type Props = {
 export default function NotificationEventsClient({ events, audit }: Props) {
   const t = useTranslations("notifications.AdminNotificationEventsPage");
   const tEvents = useTranslations("notifications");
+  const locale = useLocale();
+  const router = useRouter();
   const [rows, setRows] = useState(events);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +43,32 @@ export default function NotificationEventsClient({ events, audit }: Props) {
         return;
       }
       setMessage(t("saved"));
+      router.refresh();
     });
+  };
+
+  const flag = (value: boolean | null) =>
+    value === true ? t("auditOn") : t("auditOff");
+
+  const auditChanges = (row: AdminNotificationAuditRow) => {
+    const parts: string[] = [];
+    const fields = [
+      ["critical", row.oldCritical, row.newCritical],
+      ["enabled", row.oldEnabled, row.newEnabled],
+      ["defaultInApp", row.oldDefaultInApp, row.newDefaultInApp],
+      ["defaultEmail", row.oldDefaultEmail, row.newDefaultEmail],
+    ] as const;
+    for (const [field, before, after] of fields) {
+      if (before === after) continue;
+      parts.push(
+        t("auditChange", {
+          field: t(field),
+          from: flag(before),
+          to: flag(after),
+        }),
+      );
+    }
+    return parts.join(", ");
   };
 
   const patch = (
@@ -114,6 +142,7 @@ export default function NotificationEventsClient({ events, audit }: Props) {
             {audit.map((row) => (
               <li key={row.id}>
                 {t("auditLine", {
+                  when: new Date(row.changedAt).toLocaleString(locale),
                   event:
                     tEvents(
                       `events.${
@@ -121,6 +150,7 @@ export default function NotificationEventsClient({ events, audit }: Props) {
                           ?.copyKey ?? row.eventKey
                       }.label`,
                     ),
+                  changes: auditChanges(row),
                 })}
               </li>
             ))}

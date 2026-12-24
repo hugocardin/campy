@@ -60,6 +60,9 @@
     "loadError": "Les paramètres des événements de notification n'ont pas pu être chargés.",
     "auditTitle": "Modifications récentes",
     "auditEmpty": "Aucune modification pour le moment.",
-    "auditLine": "{event} mis à jour"
+    "auditLine": "{when} — {event} : {changes}",
+    "auditOn": "activé",
+    "auditOff": "désactivé",
+    "auditChange": "{field} : {from} → {to}"
   }
 }

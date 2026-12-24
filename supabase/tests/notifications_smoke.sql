@@ -69,6 +69,51 @@ BEGIN
     RAISE EXCEPTION 'new_message email must default on';
   END IF;
 
+  -- Admin default_email off must win over the legacy column default of true.
+  UPDATE public.notification_event_types
+  SET default_email = false
+  WHERE event_key = 'new_message';
+  SELECT public.notification_channel_enabled(v_guest, 'new_message', 'email')
+    INTO v_allowed;
+  IF v_allowed IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'new_message default_email false must stop email';
+  END IF;
+  UPDATE public.notification_event_types
+  SET default_email = true
+  WHERE event_key = 'new_message';
+
+  -- Legacy opt-out still forces email off when no preference row exists.
+  UPDATE public.profiles
+  SET email_on_new_message = false
+  WHERE id = v_guest;
+  SELECT public.notification_channel_enabled(v_guest, 'new_message', 'email')
+    INTO v_allowed;
+  IF v_allowed IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'legacy new_message email opt-out must still apply';
+  END IF;
+  UPDATE public.profiles
+  SET email_on_new_message = true
+  WHERE id = v_guest;
+
+  -- A critical new_message event still emails a legacy opt-out.
+  UPDATE public.notification_event_types
+  SET critical = true
+  WHERE event_key = 'new_message';
+  UPDATE public.profiles
+  SET email_on_new_message = false
+  WHERE id = v_guest;
+  SELECT public.notification_channel_enabled(v_guest, 'new_message', 'email')
+    INTO v_allowed;
+  IF v_allowed IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'critical new_message must email a legacy opt-out';
+  END IF;
+  UPDATE public.notification_event_types
+  SET critical = false
+  WHERE event_key = 'new_message';
+  UPDATE public.profiles
+  SET email_on_new_message = true
+  WHERE id = v_guest;
+
   -- Guest cannot receive owner-only events.
   SELECT public.notification_channel_enabled(v_guest, 'new_booking', 'in_app')
     INTO v_allowed;

@@ -213,8 +213,8 @@ export async function loadBookingNotifyContext(bookingId: string): Promise<{
       typeof row.user_id === "string" && isUuid(row.user_id) ? row.user_id : null,
     campgroundId:
       row.sites?.campgrounds?.id ?? row.sites?.campground_id ?? null,
-    parkName: row.sites?.campgrounds?.name?.trim() || "Campground",
-    siteName: row.sites?.name?.trim() || "Site",
+    parkName: row.sites?.campgrounds?.name?.trim() || "",
+    siteName: row.sites?.name?.trim() || "",
     guestName: guestDeleted ? null : row.profiles?.full_name?.trim() || null,
   };
 }

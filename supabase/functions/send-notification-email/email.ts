@@ -41,7 +41,9 @@ export function localeFromPreferences(value: unknown): EmailLocale {
   const prefs = value as Record<string, unknown>;
   for (const key of ["locale", "email_locale", "preferred_locale"]) {
     const candidate = prefs[key];
-    if (typeof candidate === "string") return resolveEmailLocale(candidate);
+    if (typeof candidate === "string" && candidate.trim()) {
+      return resolveEmailLocale(candidate);
+    }
   }
   return "en";
 }

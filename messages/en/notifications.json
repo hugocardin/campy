@@ -60,6 +60,9 @@
     "loadError": "Notification event settings could not be loaded.",
     "auditTitle": "Recent changes",
     "auditEmpty": "No setting changes yet.",
-    "auditLine": "{event} updated"
+    "auditLine": "{when} — {event}: {changes}",
+    "auditOn": "on",
+    "auditOff": "off",
+    "auditChange": "{field} {from} → {to}"
   }
 }

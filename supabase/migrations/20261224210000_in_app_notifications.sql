@@ -353,8 +353,10 @@ BEGIN
     RETURN v_pref.email IS TRUE;
   END IF;
 
-  IF p_event_key = 'new_message' AND p_channel = 'email' THEN
-    RETURN COALESCE(v_legacy, true);
+  -- Legacy #191 opt-out only forces email off. A true/default column must not
+  -- override the event default_email chosen by a platform admin.
+  IF p_event_key = 'new_message' AND p_channel = 'email' AND v_legacy IS FALSE THEN
+    RETURN false;
   END IF;
 
   IF p_channel = 'in_app' THEN
@@ -467,7 +469,7 @@ BEGIN
     CASE
       WHEN e.critical THEN true
       WHEN pref.user_id IS NOT NULL THEN pref.email
-      WHEN e.event_key = 'new_message' THEN COALESCE(p.email_on_new_message, true)
+      WHEN e.event_key = 'new_message' AND p.email_on_new_message IS FALSE THEN false
       ELSE e.default_email
     END AS email
   FROM public.notification_event_types AS e

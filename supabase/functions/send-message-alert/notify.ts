@@ -27,6 +27,8 @@ export type MessageAlertRecipient = {
   fullName: string | null;
   locale: MessageAlertLocale;
   inbox: "guest" | "park";
+  /** Legacy #191 flag. Used only when notification_channel_enabled is unavailable. */
+  emailOnNewMessage: boolean | null;
 };
 
 export function isSendableEmail(
@@ -125,7 +127,9 @@ export function truncateMessagePreview(body: string, max = 140): string {
 /**
  * Guest sender → park owner plus campground admins.
  * Park-manager sender → the thread guest.
- * Always skips the sender, deleted rows, unsendable emails, and opt-outs.
+ * Always skips the sender, deleted rows, and unsendable emails.
+ * Opt-outs are applied later by notification_channel_enabled so a critical
+ * new_message event can still email a user who turned the legacy flag off.
  */
 export function selectMessageAlertRecipients(input: {
   senderUserId: string;
@@ -145,7 +149,6 @@ export function selectMessageAlertRecipients(input: {
     if (!row) return;
     if (row.id === input.senderUserId) return;
     if (row.deletedAt) return;
-    if (!wantsMessageAlert(row.emailOnNewMessage)) return;
     if (!isSendableEmail(row.email)) return;
     const email = row.email.trim();
     const emailKey = email.toLowerCase();
@@ -158,6 +161,7 @@ export function selectMessageAlertRecipients(input: {
       fullName: row.fullName?.trim() || null,
       locale: resolveMessageAlertLocale(row.notificationPreferences),
       inbox,
+      emailOnNewMessage: row.emailOnNewMessage,
     });
   };
 

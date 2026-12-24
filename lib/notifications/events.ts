@@ -110,17 +110,22 @@ export async function notifyBookingMovedSiteEvent(input: {
   if (!ctx?.guestUserId) return;
   let fromSite = input.fromSiteName?.trim() || "";
   let toSite = input.toSiteName?.trim() || ctx.siteName;
-  if (!fromSite || !toSite) {
-    try {
-      const { getSupabaseAdmin } = await import("@/lib/supabase/admin_server");
-      const admin = getSupabaseAdmin();
-      const { data } = await admin
-        .from("booking_site_moves")
-        .select("from_site_id, to_site_id")
-        .eq("booking_id", input.bookingId)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+  let moveId = "";
+  try {
+    const { getSupabaseAdmin } = await import("@/lib/supabase/admin_server");
+    const admin = getSupabaseAdmin();
+    const { data } = await admin
+      .from("booking_site_moves")
+      .select("id, from_site_id, to_site_id")
+      .eq("booking_id", input.bookingId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (typeof data?.id === "string" && isUuid(data.id)) {
+      moveId = data.id;
+    }
+    if (!fromSite || !toSite) {
       const ids = [data?.from_site_id, data?.to_site_id].filter(
         (id): id is string => typeof id === "string" && isUuid(id),
       );
@@ -142,17 +147,19 @@ export async function notifyBookingMovedSiteEvent(input: {
           toSite = names.get(data.to_site_id) || toSite;
         }
       }
-    } catch (err) {
-      console.error("[notifications] site move lookup failed", {
-        bookingId: input.bookingId,
-        err,
-      });
     }
+  } catch (err) {
+    console.error("[notifications] site move lookup failed", {
+      bookingId: input.bookingId,
+      err,
+    });
   }
+
+  const dedupeKey = moveId || `${input.bookingId}:${toSite}`.slice(0, 200);
 
   await emitInAppNotifications({
     eventKey: "booking_moved_site",
-    dedupeKey: `${input.bookingId}:${toSite}`,
+    dedupeKey,
     payload: {
       parkName: ctx.parkName,
       fromSite,

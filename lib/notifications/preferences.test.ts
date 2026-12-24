@@ -49,6 +49,25 @@ describe("notification delivery channels", () => {
     });
   });
 
+  it("lets a new_message email default of off win unless the legacy flag is false", () => {
+    assert.deepEqual(
+      resolveDeliveryChannels({
+        eventKey: "new_message",
+        settings: { defaultEmail: false },
+        legacyEmailOnNewMessage: true,
+      }),
+      { inApp: true, email: false },
+    );
+    assert.deepEqual(
+      resolveDeliveryChannels({
+        eventKey: "new_message",
+        settings: { defaultEmail: true },
+        legacyEmailOnNewMessage: false,
+      }),
+      { inApp: true, email: false },
+    );
+  });
+
   it("always sends both channels for critical events", () => {
     assert.deepEqual(
       resolveDeliveryChannels({

@@ -18,6 +18,7 @@ export default function NotificationSettingsGrid({ rows }: Props) {
   const [pending, startTransition] = useTransition();
 
   const save = (key: string, inApp: boolean, email: boolean) => {
+    const previous = items.find((row) => row.key === key);
     setError(null);
     setItems((current) =>
       current.map((row) =>
@@ -31,6 +32,15 @@ export default function NotificationSettingsGrid({ rows }: Props) {
         email,
       });
       if (!result.success) {
+        if (previous) {
+          setItems((current) =>
+            current.map((row) =>
+              row.key === key
+                ? { ...row, inApp: previous.inApp, email: previous.email }
+                : row,
+            ),
+          );
+        }
         setError(t("settingsSaveError"));
       }
     });

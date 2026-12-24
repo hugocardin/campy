@@ -18,6 +18,7 @@ import {
   roleCodeFromJoin,
   selectMessageAlertRecipients,
   truncateMessagePreview,
+  wantsMessageAlert,
   type MessageAlertRecipient,
   type MessageAlertRecipientSource,
 } from "./notify.ts";
@@ -336,6 +337,7 @@ async function handleMessageAlert(
     );
     if (prefError) {
       // Schema not applied yet: keep the #191 email_on_new_message filter.
+      if (!wantsMessageAlert(recipient.emailOnNewMessage)) continue;
       recipients.push(recipient);
       continue;
     }

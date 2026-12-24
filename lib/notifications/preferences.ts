@@ -61,9 +61,8 @@ export function resolveDeliveryChannels(input: {
   }
 
   const emailDefault =
-    input.eventKey === "new_message" &&
-    typeof input.legacyEmailOnNewMessage === "boolean"
-      ? input.legacyEmailOnNewMessage
+    input.eventKey === "new_message" && input.legacyEmailOnNewMessage === false
+      ? false
       : runtime.defaultEmail;
 
   return {
@@ -108,9 +107,9 @@ export function buildNotificationSettingsGrid(input: {
       email = saved.email;
     } else if (
       event.key === "new_message" &&
-      typeof input.legacyEmailOnNewMessage === "boolean"
+      input.legacyEmailOnNewMessage === false
     ) {
-      email = input.legacyEmailOnNewMessage;
+      email = false;
     }
     if (locked) {
       inApp = true;
