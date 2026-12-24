@@ -18,7 +18,11 @@
     "rigLengthStoredHint": "Enregistrée en pieds.",
     "notificationsLegend": "Préférences de notification",
     "emailBookingUpdatesLabel": "M'envoyer les confirmations de réservation par courriel",
-    "emailBookingUpdatesHint": "Si désactivé, Campy n'enverra pas de courriel de confirmation pour vos réservations."
+    "emailBookingUpdatesHint": "Si désactivé, Campy n'enverra pas de courriel de confirmation pour vos réservations.",
+    "emailOnNewMessageLabel": "M'envoyer un courriel quand je reçois un nouveau message",
+    "emailOnNewMessageHint": "Si désactivé, Campy n'enverra pas d'alerte par courriel pour les nouveaux messages des voyageurs ou des campings.",
+    "emailOnNewMessageOn": "Activé",
+    "emailOnNewMessageOff": "Désactivé"
   },
 
   "errors": {
@@ -26,7 +30,8 @@
     "nameTooLong": "Le nom est trop long ({max, number} caractères maximum)",
     "invalidRigLength": "Entrez une longueur positive jusqu'à {max, number} {unit}, ou laissez vide",
     "invalidRigUnit": "Choisissez une unité de longueur valide (pi ou m)",
-    "invalidNotificationPref": "Choisissez une préférence de notification valide"
+    "invalidNotificationPref": "Choisissez une préférence de notification valide",
+    "messageEmailPrefUnavailable": "Les alertes de nouveau message ne peuvent pas encore être enregistrées. Réessayez dans un moment."
   },
 
   "accountLinks": {

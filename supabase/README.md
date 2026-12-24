@@ -12,7 +12,9 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 
 **Park-ops booking notifications (#196 slice 2):** On confirm, `send-park-ops-email` emails the park owner and campground admins (`en`/`fr` by `notification_preferences` locale if set). Daily `/api/cron/arrivals-digest` lists that day's confirmed arrivals and skips parks with none. Mail errors never block confirmation. Guest confirmation mail and its retry cron are unchanged. See `probes/park-ops-booking-notifications-196.md`.
 
-**Guest ↔ park messaging (#191 slice 1):** `message_threads` + `messages` with RLS and start/post/list RPCs in `migrations/20261224030000_messaging_slice1.sql`. Apply after merge; do not apply from the PR. SQL checks: `supabase/tests/messaging_smoke.sql` (local/disposable DB only). Email alerts are slice 2.
+**Guest ↔ park messaging (#191 slice 1):** `message_threads` + `messages` with RLS and start/post/list RPCs in `migrations/20261224030000_messaging_slice1.sql`. Apply after merge; do not apply from the PR. SQL checks: `supabase/tests/messaging_smoke.sql` (local/disposable DB only).
+
+**New-message email alerts (#191 slice 2):** `profiles.email_on_new_message` (default true) in `migrations/20261224060000_message_email_alerts.sql`. After a guest or park manager sends a message, `send-message-alert` emails the other party only when that recipient's setting is on. Mail errors never block the send. App host does not need `RESEND_*`. Apply the migration and deploy `send-message-alert` after merge. SQL checks: `supabase/tests/message_email_alerts_smoke.sql` (local/disposable DB only).
 
 **Per-park timezone (#199 slice 2):** `campgrounds.timezone` (IANA, default `America/Toronto`, DB check) in `migrations/20261224050000_campground_timezone.sql`. Apply after merge; do not apply from the PR.
 

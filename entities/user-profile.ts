@@ -17,6 +17,8 @@ export interface UserProfile {
   preferred_rig_unit: RigLengthUnit | null;
   /** Guest wants booking confirmation emails (B6); default true. */
   email_booking_updates: boolean;
+  /** User wants email alerts for new messages (#191); default true. */
+  email_on_new_message: boolean;
 }
 
 export interface UserProfileNoRole {
