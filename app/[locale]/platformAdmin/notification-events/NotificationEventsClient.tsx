@@ -9,6 +9,7 @@ import type {
   AdminNotificationEventRow,
 } from "@/data/notifications/get-admin-event-settings";
 import { useRouter } from "@/i18n/navigation";
+import { formatCanadianDateTime } from "@/lib/format-locale";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 
@@ -142,7 +143,15 @@ export default function NotificationEventsClient({ events, audit }: Props) {
             {audit.map((row) => (
               <li key={row.id}>
                 {t("auditLine", {
-                  when: new Date(row.changedAt).toLocaleString(locale),
+                  when: formatCanadianDateTime(locale, new Date(row.changedAt), {
+                    year: "numeric",
+                    month: "short",
+                    day: "numeric",
+                    hour: "numeric",
+                    minute: "2-digit",
+                    timeZone: "UTC",
+                    timeZoneName: "short",
+                  }),
                   event:
                     tEvents(
                       `events.${
