@@ -248,6 +248,20 @@ describe("mapCreateBookingRpcError", () => {
     assert.equal(JSON.stringify(result).includes("caller not allowed"), false);
   });
 
+  it("maps same-day turnover U0007 to DB_SAME_DAY_TURNOVER", () => {
+    const result = mapCreateBookingRpcError(
+      pgError({
+        code: "U0007",
+        message: "create_booking: same-day turnover is off",
+        details: "same_day_turnover",
+      }),
+    );
+    assert.equal(result.success, false);
+    if (result.success) return;
+    assert.equal(result.errorCode, DbErrorCode.DB_SAME_DAY_TURNOVER);
+    assert.equal(JSON.stringify(result).includes("same-day turnover is off"), false);
+  });
+
   it("maps soft-deleted guest U0001 to DB_ACCOUNT_DELETED", () => {
     const result = mapCreateBookingRpcError(
       pgError({

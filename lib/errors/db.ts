@@ -14,6 +14,11 @@ export const DbErrorCode = {
   DB_RESOURCE_IN_USE: "DB_RESOURCE_IN_USE",
   /** Overlapping pending/confirmed booking (EXCLUDE 23P01). */
   DB_DATES_UNAVAILABLE: "DB_DATES_UNAVAILABLE",
+  /**
+   * Same-day turnover is off and the stay shares a checkout or arrival day
+   * with another live booking (U0007).
+   */
+  DB_SAME_DAY_TURNOVER: "DB_SAME_DAY_TURNOVER",
   /** Overlapping site availability block (EXCLUDE 23P01 on site_availability_blocks_no_overlap). */
   DB_AVAILABILITY_BLOCK_OVERLAP: "DB_AVAILABILITY_BLOCK_OVERLAP",
   /** Active seasons on one campground cannot overlap (EXCLUDE 23P01). */

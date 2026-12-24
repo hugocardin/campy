@@ -512,6 +512,10 @@ export async function updateCampgroundAction(
       location: `SRID=4326;${locationWKT}`,
     };
 
+    if (typeof input.same_day_turnover === "boolean") {
+      updatePayload.same_day_turnover = input.same_day_turnover;
+    }
+
     if (petFeeResult?.success) {
       updatePayload.pet_fee_amount = petFeeResult.data.pet_fee_amount;
       updatePayload.pet_fee_mode = petFeeResult.data.pet_fee_mode;
@@ -677,6 +681,7 @@ export async function createCampgroundAction(
       pet_fee_amount: petFeeResult.data.pet_fee_amount,
       pet_fee_mode: petFeeResult.data.pet_fee_mode,
       timezone: timeZoneResult.data,
+      same_day_turnover: input.same_day_turnover !== false,
       plan_code: isOwnerPlanCode(input.plan_code) ? input.plan_code : "starter",
       payment_mode: isParkPaymentMode(input.payment_mode)
         ? input.payment_mode

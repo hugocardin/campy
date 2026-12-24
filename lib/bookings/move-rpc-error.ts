@@ -5,6 +5,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 const MOVE_DETAIL_CODES: Record<string, (typeof DbErrorCode)[keyof typeof DbErrorCode]> =
   {
     unavailable: DbErrorCode.DB_DATES_UNAVAILABLE,
+    same_day_turnover: DbErrorCode.DB_SAME_DAY_TURNOVER,
     not_movable: DbErrorCode.DB_CHECK_VIOLATION,
     stay_ended: DbErrorCode.DB_CHECK_VIOLATION,
     below_min_stay: DbErrorCode.DB_CHECK_VIOLATION,
@@ -36,6 +37,11 @@ export function mapMoveBookingRpcError(
   if (error.code === "U0004" || error.code === "23P01") {
     return mapPostgrestError(error, undefined, {
       errorCode: DbErrorCode.DB_DATES_UNAVAILABLE,
+    });
+  }
+  if (error.code === "U0007") {
+    return mapPostgrestError(error, undefined, {
+      errorCode: DbErrorCode.DB_SAME_DAY_TURNOVER,
     });
   }
   const detail = typeof error.details === "string" ? error.details.trim() : "";

@@ -26,6 +26,8 @@
     "currencyLabel": "Devise des tarifs",
     "timezoneLabel": "Fuseau horaire du camping",
     "timezoneHint": "Fuseau IANA utilisé pour l’occupation, les arrivées et le jour civil du camping.",
+    "sameDayTurnoverLabel": "Autoriser le roulement le jour même",
+    "sameDayTurnoverHint": "Activé, un visiteur peut arriver le jour du départ d’un autre visiteur. Désactivé, le prochain visiteur arrive au plus tôt le lendemain du départ. Ce jour supplémentaire n’est pas facturé, et les réservations existantes restent inchangées.",
     "currencyHint": "Devise des tarifs de nuitée de base (pas de conversion).",
     "currencyLockedHintSites": "Verrouillée — ce camping a déjà des emplacements. Changer la devise réinterpréterait les prix existants, sans conversion.",
     "currencyLockedHintBookings": "Verrouillée — ce camping a déjà des réservations avec des montants enregistrés. Changer la devise réinterpréterait ces montants, sans conversion.",
@@ -172,7 +174,8 @@
     "actionsTitle": "Actions rapides",
     "viewGuestPage": "Voir la page visiteurs",
     "openOccupancy": "Détail de l’occupation",
-    "occupancyUnavailable": "Impossible de charger les totaux d’occupation. Ouvrez Occupation pour réessayer."
+    "occupancyUnavailable": "Impossible de charger les totaux d’occupation. Ouvrez Occupation pour réessayer.",
+    "sharedTurnoverNote": "Certaines réservations existantes partagent déjà un jour de départ et d’arrivée. Elles restent inchangées. Les nouvelles réservations, retenues et changements d’emplacement suivent le réglage de roulement actuel."
   },
 
   "AdminCampgroundDetailsPage": {

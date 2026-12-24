@@ -4,6 +4,7 @@ import CampgroundFormClient from "@/components/campground/CampgroundFormClient";
 import { BackHeader } from "@/components/layout/back-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCampgroundCurrencyLockReason } from "@/data/campgrounds/get-campground-currency-lock";
+import { getCampgroundHasSharedTurnoverDay } from "@/data/campgrounds/get-campground-shared-turnover";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { getAllCommissionTypes } from "@/data/commission-types/get-commission-types";
 import { getOwners } from "@/data/profile/get-owners";
@@ -32,6 +33,7 @@ export default async function CampgroundEditPage({
   params: Promise<{ id: string }>;
 }) {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const tParkOps = await getTranslations("campgrounds.parkOps");
   const locale = await getLocale();
 
   const params = await paramsPromise;
@@ -58,15 +60,21 @@ export default async function CampgroundEditPage({
   const campground = campgroundresult.data!;
   const allowPlatformFields = auth.data.isPlatformAdmin;
 
-  const [ownersResult, lockResult, commissionTypesResult] = await Promise.all([
-    allowPlatformFields
-      ? getOwners()
-      : Promise.resolve({ success: true as const, data: [] }),
-    getCampgroundCurrencyLockReason(params.id),
-    allowPlatformFields
-      ? getAllCommissionTypes()
-      : Promise.resolve({ success: true as const, data: [] }),
-  ]);
+  const [sharedTurnoverResult, ownersResult, lockResult, commissionTypesResult] =
+    await Promise.all([
+      getCampgroundHasSharedTurnoverDay(params.id),
+      allowPlatformFields
+        ? getOwners()
+        : Promise.resolve({ success: true as const, data: [] }),
+      getCampgroundCurrencyLockReason(params.id),
+      allowPlatformFields
+        ? getAllCommissionTypes()
+        : Promise.resolve({ success: true as const, data: [] }),
+    ]);
+  const sharedTurnoverDay =
+    campground.sameDayTurnover === false &&
+    sharedTurnoverResult.success &&
+    sharedTurnoverResult.data === true;
 
   if (!ownersResult.success || !commissionTypesResult.success) {
     return redirect({
@@ -92,6 +100,12 @@ export default async function CampgroundEditPage({
           ownerEmail: campground.owner_email,
         })}
       />
+
+      {sharedTurnoverDay ? (
+        <p className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm">
+          {tParkOps("sharedTurnoverNote")}
+        </p>
+      ) : null}
 
       <Suspense
         fallback={

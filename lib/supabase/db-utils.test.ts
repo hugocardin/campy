@@ -412,6 +412,18 @@ describe("mapPostgrestError", () => {
     );
   });
 
+  it("maps same-day turnover U0007 to DB_SAME_DAY_TURNOVER", () => {
+    const result = mapPostgrestError(
+      new PostgrestError({
+        message: "bookings share a turnover day on this site",
+        details: "same_day_turnover",
+        hint: "This campground does not allow a checkout and a new arrival on the same day.",
+        code: "U0007",
+      }),
+    );
+    assertSafeFailure(result, DbErrorCode.DB_SAME_DAY_TURNOVER);
+  });
+
   it("maps pending hold cap U0002 to DB_TOO_MANY_PENDING_HOLDS", () => {
     const result = mapPostgrestError(
       new PostgrestError({

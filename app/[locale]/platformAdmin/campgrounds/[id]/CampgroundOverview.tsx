@@ -25,6 +25,7 @@ type Props = {
   occupancyError: boolean;
   allowDelete: boolean;
   allowActivate: boolean;
+  sharedTurnoverDay: boolean;
 };
 
 export default async function CampgroundOverview({
@@ -36,6 +37,7 @@ export default async function CampgroundOverview({
   occupancyError,
   allowDelete,
   allowActivate,
+  sharedTurnoverDay,
 }: Props) {
   const t = await getTranslations("campgrounds.parkOps");
   const tCampgrounds = await getTranslations("campgrounds");
@@ -104,6 +106,12 @@ export default async function CampgroundOverview({
           />
         ) : null}
       </div>
+
+      {sharedTurnoverDay ? (
+        <p className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm">
+          {t("sharedTurnoverNote")}
+        </p>
+      ) : null}
 
       {occupancyError ? (
         <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
