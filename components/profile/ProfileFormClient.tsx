@@ -40,6 +40,9 @@ export default function ProfileFormClient({ profile, onSubmit }: Props) {
   const [emailBookingUpdates, setEmailBookingUpdates] = useState(
     profile.email_booking_updates,
   );
+  const [emailOnNewMessage, setEmailOnNewMessage] = useState(
+    profile.email_on_new_message,
+  );
   const {
     draft: rigDraft,
     setDraft: setRigDraft,
@@ -94,6 +97,7 @@ export default function ProfileFormClient({ profile, onSubmit }: Props) {
         ? { preferred_rig_unit: rigUnit }
         : {}),
       email_booking_updates: emailBookingUpdates,
+      email_on_new_message: emailOnNewMessage,
     };
 
     startTransition(async () => {
@@ -115,6 +119,10 @@ export default function ProfileFormClient({ profile, onSubmit }: Props) {
                   email_booking_updates: t_profile(
                     "errors.invalidNotificationPref",
                   ),
+                  email_on_new_message:
+                    result.details?.reason === "message_email_pref_unavailable"
+                      ? t_profile("errors.messageEmailPrefUnavailable")
+                      : t_profile("errors.invalidNotificationPref"),
                 },
                 fieldTooLongMessages: {
                   full_name: t_profile("errors.nameTooLong", {
@@ -231,6 +239,28 @@ export default function ProfileFormClient({ profile, onSubmit }: Props) {
                 </Label>
                 <p className="text-xs text-muted-foreground">
                   {t_profile("form.emailBookingUpdatesHint")}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="email_on_new_message"
+                checked={emailOnNewMessage}
+                onCheckedChange={(checked) => {
+                  setEmailOnNewMessage(checked === true);
+                  setError(null);
+                }}
+                className="mt-0.5"
+              />
+              <div className="space-y-1">
+                <Label
+                  htmlFor="email_on_new_message"
+                  className="font-normal cursor-pointer"
+                >
+                  {t_profile("form.emailOnNewMessageLabel")}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {t_profile("form.emailOnNewMessageHint")}
                 </p>
               </div>
             </div>

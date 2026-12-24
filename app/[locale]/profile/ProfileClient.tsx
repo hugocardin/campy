@@ -91,6 +91,17 @@ export default function ProfileClient({ profile, user }: Props) {
                     <FormattedRigLength feet={profile.default_rig_length} />
                   </dd>
                 </div>
+
+                <div className="space-y-1">
+                  <dt className="text-sm font-medium text-muted-foreground">
+                    {t_profile("form.emailOnNewMessageLabel")}
+                  </dt>
+                  <dd className="text-base font-medium">
+                    {profile.email_on_new_message
+                      ? t_profile("form.emailOnNewMessageOn")
+                      : t_profile("form.emailOnNewMessageOff")}
+                  </dd>
+                </div>
               </dl>
             </div>
           </div>

@@ -19,8 +19,10 @@ import {
   handleUnexpectedError,
   mapPostgrestError,
 } from "@/lib/supabase/db-utils";
+import { notifyNewMessage } from "@/lib/messaging/notify-new-message";
 import { createClient } from "@/lib/supabase/server";
 import type { PostgrestError } from "@supabase/supabase-js";
+import { after } from "next/server";
 
 function mapMessagingError(error: PostgrestError): ActionResult<never> {
   if (error.code === "22023") {
@@ -105,6 +107,10 @@ export async function startMessageThreadAction(input: {
     }
 
     revalidateMessagingPaths(input.campgroundId, data);
+    after(async () => {
+      // Mail errors never fail the stored message.
+      await notifyNewMessage({ threadId: data, senderUserId: user.id });
+    });
     return resultSuccess({ threadId: data });
   } catch (err) {
     return handleUnexpectedError(err);
@@ -156,6 +162,10 @@ export async function postMessageAction(input: {
         ? input.campgroundId
         : undefined;
     revalidateMessagingPaths(campgroundId, input.threadId);
+    after(async () => {
+      // Mail errors never fail the stored message.
+      await notifyNewMessage({ messageId: data, senderUserId: user.id });
+    });
     return resultSuccess({ messageId: data });
   } catch (err) {
     return handleUnexpectedError(err);

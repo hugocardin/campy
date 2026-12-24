@@ -9,3 +9,7 @@ verify_jwt = true
 [functions.send-park-ops-email]
 # Same JWT pin as guest confirmation mail.
 verify_jwt = true
+
+[functions.send-message-alert]
+# Same JWT pin as guest confirmation mail.
+verify_jwt = true

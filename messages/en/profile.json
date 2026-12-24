@@ -18,7 +18,11 @@
     "rigLengthStoredHint": "Saved in feet.",
     "notificationsLegend": "Notifications",
     "emailBookingUpdatesLabel": "Email me booking confirmations",
-    "emailBookingUpdatesHint": "When off, Campy will not send booking confirmation emails for your reservations."
+    "emailBookingUpdatesHint": "When off, Campy will not send booking confirmation emails for your reservations.",
+    "emailOnNewMessageLabel": "Email me when I receive a new message",
+    "emailOnNewMessageHint": "When off, Campy will not send email alerts for new guest or park messages.",
+    "emailOnNewMessageOn": "On",
+    "emailOnNewMessageOff": "Off"
   },
 
   "errors": {
@@ -26,7 +30,8 @@
     "nameTooLong": "Name is too long ({max, number} characters max)",
     "invalidRigLength": "Enter a positive length up to {max, number} {unit}, or leave blank",
     "invalidRigUnit": "Choose a valid length unit (ft or m)",
-    "invalidNotificationPref": "Choose a valid notification preference"
+    "invalidNotificationPref": "Choose a valid notification preference",
+    "messageEmailPrefUnavailable": "New-message email alerts cannot be saved yet. Try again in a moment."
   },
 
   "accountLinks": {

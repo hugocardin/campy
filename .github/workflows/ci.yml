@@ -68,6 +68,7 @@ jobs:
         run: |
           (cd supabase/functions/send-booking-confirmation && deno check --no-lock index.ts)
           (cd supabase/functions/send-park-ops-email && deno check --no-lock index.ts)
+          (cd supabase/functions/send-message-alert && deno check --no-lock index.ts)
 
       - name: Test
         run: npm test
