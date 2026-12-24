@@ -40,6 +40,9 @@ const IDENTICAL_VALUE_ALLOWLIST = new Set([
   "common.units.m",
   // Stepper label is the same loanword in en / fr
   "campgrounds.BookSitePage.stepDates",
+  // "Assistant" is the same loanword in en / fr
+  "campgrounds.parkOps.assistant",
+  "campgrounds.assistant.assistant",
 
   // Official names identical in en / fr
   "search.provinces.AB",

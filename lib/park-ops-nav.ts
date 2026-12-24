@@ -12,6 +12,7 @@ export const PARK_OPS_TABS = [
   "amenities",
   "ageBands",
   "petFees",
+  "assistant",
   "edit",
 ] as const;
 
@@ -52,6 +53,12 @@ export function parkOpsActiveTab(
     pathname.startsWith(`${base}/pet-fees/`)
   ) {
     return "petFees";
+  }
+  if (
+    pathname === `${base}/assistant` ||
+    pathname.startsWith(`${base}/assistant/`)
+  ) {
+    return "assistant";
   }
   if (
     pathname === `${base}/occupancy` ||
