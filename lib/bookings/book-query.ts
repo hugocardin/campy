@@ -23,6 +23,8 @@ import {
   partyPeopleCount,
 } from "@/lib/search-party";
 import { isIsoDateString } from "@/lib/site-availability-blocks";
+import { isUuid } from "@/lib/is-uuid";
+import { parseStayType } from "@/lib/stay-type";
 
 export const BOOK_QUERY_CHECK_IN = "checkIn";
 export const BOOK_QUERY_LAST_NIGHT = "lastNight";
@@ -44,6 +46,10 @@ export type BookStayQuery = {
   childAges?: number[];
   /** Pets (#165). Separate from guests / child ages. Omitted when 0. */
   pets?: number;
+  /** Seasonal self-book (#193). */
+  stayType?: "seasonal";
+  /** Season id for a seasonal self-book. */
+  seasonId?: string;
 };
 
 function singleSearchValue(
@@ -91,7 +97,15 @@ export function parseBookStayQuery(
   const adultsRaw = readSearchValue(search, BOOK_QUERY_ADULTS);
   const childAgesRaw = readSearchValue(search, BOOK_QUERY_CHILD_AGES);
   const petsRaw = readSearchValue(search, BOOK_QUERY_PETS);
+  const stayTypeRaw = readSearchValue(search, "stayType");
+  const seasonIdRaw = readSearchValue(search, "seasonId");
   const out: BookStayQuery = {};
+  if (parseStayType(stayTypeRaw) === "seasonal") {
+    out.stayType = "seasonal";
+  }
+  if (seasonIdRaw && isUuid(seasonIdRaw)) {
+    out.seasonId = seasonIdRaw;
+  }
   if (isIsoDateString(checkInRaw)) {
     out.checkIn = checkInRaw;
   }
@@ -151,6 +165,12 @@ export function buildBookStaySearchParams(
   if (pets != null && pets > 0) {
     params.set(BOOK_QUERY_PETS, String(pets));
   }
+  if (query?.stayType === "seasonal") {
+    params.set("stayType", "seasonal");
+  }
+  if (query?.seasonId && isUuid(query.seasonId)) {
+    params.set("seasonId", query.seasonId);
+  }
   return params;
 }
 
@@ -161,7 +181,9 @@ export function bookStayQueryEquals(a: BookStayQuery, b: BookStayQuery): boolean
     (a.guests ?? null) === (b.guests ?? null) &&
     (a.adults ?? null) === (b.adults ?? null) &&
     childAgesEqual(a.childAges, b.childAges) &&
-    (a.pets ?? 0) === (b.pets ?? 0)
+    (a.pets ?? 0) === (b.pets ?? 0) &&
+    (a.stayType ?? "") === (b.stayType ?? "") &&
+    (a.seasonId ?? "") === (b.seasonId ?? "")
   );
 }
 

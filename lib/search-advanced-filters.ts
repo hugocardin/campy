@@ -5,12 +5,14 @@ import type { ElectricityAmpFilterOption } from "@/lib/electricity-amps";
 import type { SearchSiteBucket } from "@/lib/search-site-buckets";
 import type { RigLengthUnit } from "@/lib/site-rig-length";
 import type { StayKind } from "@/lib/stay-kind";
+import type { StayType } from "@/lib/stay-type";
 
 /** Drawer fields used to decide whether Show should keep the applied count. */
 export type AdvancedFiltersDraftSnapshot = {
   province: string;
   country: string;
   stayKind?: StayKind;
+  stayType?: StayType;
   siteBuckets: readonly SearchSiteBucket[];
   amps: readonly ElectricityAmpFilterOption[];
   water: boolean;
@@ -41,6 +43,7 @@ export function advancedFiltersDraftEqual(
     a.province === b.province &&
     a.country === b.country &&
     (a.stayKind ?? "") === (b.stayKind ?? "") &&
+    (a.stayType ?? "") === (b.stayType ?? "") &&
     a.siteBuckets.join(",") === b.siteBuckets.join(",") &&
     a.amps.join(",") === b.amps.join(",") &&
     a.water === b.water &&
@@ -104,6 +107,7 @@ export function advancedFilterCount(options: {
   if (country) count += 1;
   if (province) count += 1;
   if (filters.stayKind) count += 1;
+  if (filters.stayType === "seasonal") count += 1;
   if (
     filters.fullHookup ||
     filters.amps.length > 0 ||

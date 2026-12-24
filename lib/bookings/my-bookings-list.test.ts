@@ -40,6 +40,8 @@ function item(
     childAges: [],
     petCount: 0,
     petFeeTotal: null,
+    stayType: "nightly",
+    seasonId: null,
     createdAt: "2030-06-01T00:00:00.000Z",
     ...overrides,
   };
@@ -74,6 +76,30 @@ describe("parseMyBookingListRow", () => {
     assert.equal(parsed.campgroundId, PARK_ID);
     assert.deepEqual(parsed.childAges, [7]);
     assert.equal(parsed.petFeeTotal, 10);
+    assert.equal(parsed.stayType, "nightly");
+    assert.equal(parsed.seasonId, null);
+  });
+
+  it("keeps a seasonal stay type and season id", () => {
+    const seasonId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const parsed = parseMyBookingListRow({
+      ...baseRow,
+      stay_type: "seasonal",
+      season_id: seasonId,
+    });
+    assert.ok(parsed);
+    assert.equal(parsed.stayType, "seasonal");
+    assert.equal(parsed.seasonId, seasonId);
+    assert.deepEqual(bookStayQueryFromMyBooking(parsed), {
+      checkIn: "2030-07-01",
+      lastNight: "2030-07-03",
+      guests: 3,
+      adults: 2,
+      childAges: [7],
+      pets: 1,
+      stayType: "seasonal",
+      seasonId,
+    });
   });
 
   it("keeps the booking when the site embed is hidden", () => {

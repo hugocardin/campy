@@ -284,6 +284,12 @@
     "siteGuestsChip": "Jusqu’à {count, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}",
     "siteMinStay": "Séjour min. : {count, plural, one {# nuit} many {# nuits} other {# nuits}}",
     "sitePriceCaption": "par nuit",
+    "siteSeasonPriceCaption": "total de la saison",
+    "siteSeasonDates": "Du {start} au {end}",
+    "seasonalStayHeading": "Saison {name}",
+    "seasonalStayDates": "Dates de la saison : du {start} au {end}",
+    "seasonalStayRate": "Tarif saisonnier à partir de {price}",
+    "seasonalStayEmpty": "Aucune saison active n’a d’emplacement saisonnier disponible pour le moment.",
     "bookSite": "Réserver",
     "messageParkCta": "Écrire au camping",
     "galleryLabel": "Photos du camping",
@@ -291,6 +297,7 @@
     "gallerySelectPhoto": "Afficher la photo {index} sur {total}",
     "stayPanelTitle": "Votre séjour et réservation",
     "stayPanelEmpty": "Choisissez un emplacement ci-dessous pour les dates et la réservation.",
+    "seasonalStayPanelEmpty": "Choisissez un emplacement saisonnier ci-dessous pour réserver la saison.",
     "stayPanelDates": "Dates du séjour",
     "stayPanelGuests": "Voyageurs",
     "stayPanelAdults": "Adultes",
@@ -502,8 +509,19 @@
       "overCapacity": "Cet emplacement accueille au plus {max, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}.",
       "invalidPets": "Indiquez un nombre d’animaux valide.",
       "petsNotAllowed": "Cet emplacement n’accepte pas les animaux.",
-      "overPetCapacity": "Cet emplacement accepte au plus {max, plural, one {# animal} many {# animaux} other {# animaux}}."
-    }
+      "overPetCapacity": "Cet emplacement accepte au plus {max, plural, one {# animal} many {# animaux} other {# animaux}}.",
+      "seasonInactive": "Cette saison n’est plus ouverte à la réservation.",
+      "seasonParkMismatch": "Cette saison n’appartient pas à ce camping.",
+      "siteNotSeasonal": "Cet emplacement n’est pas offert en séjour saisonnier.",
+      "missingRate": "Cet emplacement n’a pas de tarif saisonnier pour la saison choisie."
+    },
+    "seasonalTitle": "Réserver {site} pour la saison",
+    "seasonalSeason": "Saison : {name}",
+    "seasonalDates": "Dates de la saison : du {start} au {end}",
+    "seasonalRate": "Tarif saisonnier : {price}",
+    "seasonalGuests": "Voyageurs",
+    "seasonalHoldCta": "Réserver cet emplacement saisonnier",
+    "seasonalBack": "Retour aux emplacements saisonniers"
   },
 
   "AdminCampgroundBookingsPage": {

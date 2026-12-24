@@ -16,6 +16,9 @@ import { getCampgroundAgeBands } from "@/data/campgrounds/get-campground-age-ban
 import { getCampgroundGalleryPhotos } from "@/data/campgrounds/get-campground-gallery-photos";
 import { getCampgroundPetFees } from "@/data/campgrounds/get-campground-pet-fees";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
+import { getCampgroundGuestSeasonal } from "@/data/campgrounds/get-campground-guest-seasonal";
+import { parseStayType } from "@/lib/stay-type";
+import { isUuid as isSeasonUuid } from "@/lib/is-uuid";
 import { canModerateCampgroundReviews } from "@/data/reviews/can-moderate-campground-reviews";
 import { canOwnerReplyCampgroundReviews } from "@/data/reviews/can-owner-reply-campground-reviews";
 import { getCampgroundReviewStats } from "@/data/reviews/get-campground-review-stats";
@@ -150,6 +153,16 @@ export default async function CampgroundDetailsPage({
   );
   // Stay nights / guests from search → detail → book (#97).
   const stayQuery = parseBookStayQuery(query);
+  const seasonalBrowse = parseStayType(
+    Array.isArray(query.stayType) ? query.stayType[0] : query.stayType,
+  ) === "seasonal";
+  const requestedSeasonIdRaw = Array.isArray(query.seasonId)
+    ? query.seasonId[0]
+    : query.seasonId;
+  const requestedSeasonId =
+    requestedSeasonIdRaw && isSeasonUuid(requestedSeasonIdRaw)
+      ? requestedSeasonIdRaw
+      : undefined;
   // Same earliest check-in as search cards so past/stale dates fall back to
   // undated (+ guests) pricing instead of a dated average (#97 round-3).
   const earliestCheckInUtc = bookingEarliestCheckInUtcDate();
@@ -223,6 +236,7 @@ export default async function CampgroundDetailsPage({
     ageBandsResult,
     petFeesResult,
     galleryResult,
+    seasonalResult,
   ] = await Promise.all([
     getCampgroundById(id),
     getSitesOfCampground(id),
@@ -233,6 +247,9 @@ export default async function CampgroundDetailsPage({
     getCampgroundAgeBands(id),
     getCampgroundPetFees(id),
     getCampgroundGalleryPhotos(id),
+    seasonalBrowse
+      ? getCampgroundGuestSeasonal(id)
+      : Promise.resolve({ success: true as const, data: [] }),
   ]);
 
   if (!campgroundResult.success) {
@@ -285,6 +302,10 @@ export default async function CampgroundDetailsPage({
     ...(stayQuery.adults != null ? { adults: stayQuery.adults } : {}),
     ...(stayQuery.childAges != null ? { childAges: stayQuery.childAges } : {}),
     ...(stayQuery.pets != null ? { pets: stayQuery.pets } : {}),
+    ...(seasonalBrowse ? { stayType: "seasonal" as const } : {}),
+    ...(seasonalBrowse && requestedSeasonId
+      ? { seasonId: requestedSeasonId }
+      : {}),
   });
 
   const t = await getTranslations(PAGE_NAMESPACE);
@@ -363,10 +384,27 @@ export default async function CampgroundDetailsPage({
     ) ?? false;
   // A25 / #162: when the party is set, hide sites below capacity (same as search RPC).
   // #165: pets > 0 also hide sites that disallow that pet count, once amenities loaded.
+  const seasonalSeasons = seasonalResult.success ? seasonalResult.data : [];
+  const selectedSeason =
+    seasonalSeasons.find((season) => season.seasonId === requestedSeasonId) ??
+    seasonalSeasons.find((season) =>
+      season.sites.some((site) => site.available),
+    ) ??
+    seasonalSeasons[0] ??
+    null;
+  const seasonalSiteById = new Map(
+    (selectedSeason?.sites ?? []).map((site) => [site.siteId, site]),
+  );
   const sites =
     allSites == null
       ? null
       : allSites.filter((site) => {
+          if (seasonalBrowse) {
+            const seasonalSite = seasonalSiteById.get(site.id);
+            if (!seasonalSite?.available) return false;
+          } else if (site.stay_mode === "seasonal") {
+            return false;
+          }
           if (capacityFilter != null && site.max_guests < capacityFilter) {
             return false;
           }
@@ -445,8 +483,15 @@ export default async function CampgroundDetailsPage({
       : sites.length === 0
         ? t("stayPanelNoMatchingSites")
         : t("stayPanelNoPrice");
+  const seasonalSiteRates =
+    sites
+      ?.map((site) => seasonalSiteById.get(site.id)?.seasonalRate)
+      .filter((rate): rate is number => rate != null && Number.isFinite(rate)) ??
+    [];
+  const startingSeasonal =
+    seasonalSiteRates.length > 0 ? Math.min(...seasonalSiteRates) : null;
   const startingPriceLabel = formatCampgroundPricePerNight(
-    startingNightly,
+    seasonalBrowse ? startingSeasonal : startingNightly,
     locale,
     campground.priceCurrency,
     { fractionDigits: 2 },
@@ -459,7 +504,12 @@ export default async function CampgroundDetailsPage({
     });
 
   const stayLines: { label: string; value: string }[] = [];
-  if (stay) {
+  if (seasonalBrowse && selectedSeason) {
+    stayLines.push({
+      label: t("stayPanelDates"),
+      value: `${formatStayNight(selectedSeason.startDate)} – ${formatStayNight(selectedSeason.endDate)}`,
+    });
+  } else if (stay) {
     stayLines.push({
       label: t("stayPanelDates"),
       value: `${formatStayNight(stay.checkIn)} – ${formatStayNight(stay.lastNight)}`,
@@ -651,6 +701,37 @@ export default async function CampgroundDetailsPage({
             <h2 className="text-xl font-semibold tracking-tight">
               {t("sitesHeading")}
             </h2>
+            {seasonalBrowse && selectedSeason ? (
+              <div className="rounded-md border border-border bg-muted/40 p-3 text-sm">
+                <p className="font-medium">
+                  {t("seasonalStayHeading", { name: selectedSeason.seasonName })}
+                </p>
+                <p className="text-muted-foreground">
+                  {t("seasonalStayDates", {
+                    start: formatStayNight(selectedSeason.startDate),
+                    end: formatStayNight(selectedSeason.endDate),
+                  })}
+                </p>
+                {selectedSeason.seasonalRate != null ? (
+                  <p>
+                    {t("seasonalStayRate", {
+                      price:
+                        formatCampgroundPricePerNight(
+                          selectedSeason.seasonalRate,
+                          locale,
+                          campground.priceCurrency,
+                          { fractionDigits: 2 },
+                        ) ?? "",
+                    })}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            {seasonalBrowse && !selectedSeason ? (
+              <p className="text-sm text-muted-foreground">
+                {t("seasonalStayEmpty")}
+              </p>
+            ) : null}
             {petsFilterActive && !petEligibilityKnown ? (
               <p className="text-sm text-destructive">{t("amenitiesLoadError")}</p>
             ) : null}
@@ -758,19 +839,39 @@ export default async function CampgroundDetailsPage({
                         noPhotoLabel={t("siteNoPhoto")}
                         chips={chips}
                         priceLabel={formatCampgroundPricePerNight(
-                          siteNightlyPrice(site),
+                          seasonalBrowse
+                            ? (seasonalSiteById.get(site.id)?.seasonalRate ??
+                              null)
+                            : siteNightlyPrice(site),
                           locale,
                           campground.priceCurrency,
                           { fractionDigits: 2 },
                         )}
-                        priceCaption={t("sitePriceCaption")}
-                        minStayLabel={t("siteMinStay", {
-                          count: site.min_stay_nights,
-                        })}
+                        priceCaption={
+                          seasonalBrowse
+                            ? t("siteSeasonPriceCaption")
+                            : t("sitePriceCaption")
+                        }
+                        minStayLabel={
+                          seasonalBrowse && selectedSeason
+                            ? t("siteSeasonDates", {
+                                start: formatStayNight(selectedSeason.startDate),
+                                end: formatStayNight(selectedSeason.endDate),
+                              })
+                            : t("siteMinStay", {
+                                count: site.min_stay_nights,
+                              })
+                        }
                         bookHref={routes.campgroundSiteBook(
                           campground.id,
                           site.id,
-                          stayQuery,
+                          seasonalBrowse
+                            ? {
+                                ...stayQuery,
+                                stayType: "seasonal",
+                                seasonId: selectedSeason?.seasonId,
+                              }
+                            : stayQuery,
                         )}
                         bookLabel={t("bookSite")}
                         bookingEnabled={bookingEnabled}
@@ -810,13 +911,19 @@ export default async function CampgroundDetailsPage({
           <CampgroundStayPanel
             title={t("stayPanelTitle")}
             lines={stayLines}
-            emptyStay={t("stayPanelEmpty")}
+            emptyStay={
+              seasonalBrowse ? t("seasonalStayPanelEmpty") : t("stayPanelEmpty")
+            }
             startingLabel={
               startingPriceLabel ? t("stayPanelStarting") : null
             }
             startingValue={startingPriceLabel}
             startingCaption={
-              startingPriceLabel ? t("sitePriceCaption") : null
+              startingPriceLabel
+                ? seasonalBrowse
+                  ? t("siteSeasonPriceCaption")
+                  : t("sitePriceCaption")
+                : null
             }
             noPriceLabel={stayPanelNoPriceLabel}
             ctaLabel={t("stayPanelSeeSites")}

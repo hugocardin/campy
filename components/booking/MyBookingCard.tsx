@@ -197,20 +197,32 @@ export default async function MyBookingCard({
               {t("datesLabel")}
             </dt>
             <dd className="text-sm font-medium">
-              {booking.nights === 1
-                ? t("datesValueOneNight", {
-                    checkIn: formatStayDate(locale, booking.checkIn),
-                    checkOut: formatStayDate(locale, booking.checkOut),
+              {booking.stayType === "seasonal"
+                ? t("seasonDatesValue", {
+                    start: formatStayDate(locale, booking.checkIn),
+                    end: formatStayDate(locale, lastNight),
                   })
-                : t("datesValue", {
-                    checkIn: formatStayDate(locale, booking.checkIn),
-                    lastNight: formatStayDate(locale, lastNight),
-                    checkOut: formatStayDate(locale, booking.checkOut),
-                  })}
+                : booking.nights === 1
+                  ? t("datesValueOneNight", {
+                      checkIn: formatStayDate(locale, booking.checkIn),
+                      checkOut: formatStayDate(locale, booking.checkOut),
+                    })
+                  : t("datesValue", {
+                      checkIn: formatStayDate(locale, booking.checkIn),
+                      lastNight: formatStayDate(locale, lastNight),
+                      checkOut: formatStayDate(locale, booking.checkOut),
+                    })}
             </dd>
             <dd className="text-xs text-muted-foreground">
-              {t("nightsValue", { count: booking.nights })}
+              {booking.stayType === "seasonal"
+                ? t("stayTypeSeasonal")
+                : t("stayTypeNightly")}
             </dd>
+            {booking.stayType === "seasonal" ? null : (
+              <dd className="text-xs text-muted-foreground">
+                {t("nightsValue", { count: booking.nights })}
+              </dd>
+            )}
           </div>
           <div>
             <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

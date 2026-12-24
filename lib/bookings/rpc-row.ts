@@ -33,6 +33,10 @@ export type BookingRpcRow = {
   pet_count?: number | null;
   /** Pet fee amount, mode, and total frozen at create (#165). */
   pet_fee_snapshot?: unknown;
+  /** nightly | seasonal (#193). */
+  stay_type?: "nightly" | "seasonal" | null;
+  /** Season for a seasonal hold. */
+  season_id?: string | null;
   created_at: string | null;
   updated_at: string | null;
   /** Present on simulate / cancel RPCs; absent on create_booking. */
@@ -181,6 +185,12 @@ export function parseBookingRpcRow(raw: unknown): BookingRpcRow | undefined {
       : {}),
     ...(r.pet_fee_snapshot !== undefined
       ? { pet_fee_snapshot: r.pet_fee_snapshot }
+      : {}),
+    ...(r.stay_type === "nightly" || r.stay_type === "seasonal"
+      ? { stay_type: r.stay_type }
+      : {}),
+    ...(typeof r.season_id === "string" || r.season_id === null
+      ? { season_id: r.season_id }
       : {}),
     ...(outcome != null ? { outcome } : {}),
   };

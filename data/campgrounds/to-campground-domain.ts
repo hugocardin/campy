@@ -23,6 +23,10 @@ export type CampgroundRow = {
   price_currency?: string | null;
   average_rating?: number | string | null;
   review_count?: number | null;
+  seasonal_rate?: number | string | null;
+  season_start?: string | null;
+  season_end?: string | null;
+  season_name?: string | null;
 };
 
 function toFiniteNumber(value: number | null | undefined): number | null {
@@ -77,5 +81,17 @@ export function toCampgroundDomain(row: CampgroundRow): Campground {
     coverPhoto: normalizeParkMediaUrl(row.cover_photo),
     averageRating,
     reviewCount,
+    seasonalRate:
+      row.seasonal_rate == null
+        ? undefined
+        : toFiniteNumber(Number(row.seasonal_rate)),
+    seasonStart:
+      typeof row.season_start === "string" ? row.season_start.slice(0, 10) : null,
+    seasonEnd:
+      typeof row.season_end === "string" ? row.season_end.slice(0, 10) : null,
+    seasonName:
+      typeof row.season_name === "string" && row.season_name.trim() !== ""
+        ? row.season_name.trim()
+        : null,
   };
 }

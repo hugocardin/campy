@@ -1,4 +1,6 @@
 import BookSiteClient from "@/components/booking/BookSiteClient";
+import SeasonalBookClient from "@/components/booking/SeasonalBookClient";
+import { getCampgroundGuestSeasonal } from "@/data/campgrounds/get-campground-guest-seasonal";
 import { BackHeader } from "@/components/layout/back-header";
 import { getMyLivePendingHoldForSite } from "@/data/bookings/get-my-live-pending-hold";
 import { getAmenitiesForCampground } from "@/data/campgrounds/get-campground-amenities";
@@ -159,6 +161,75 @@ export default async function BookSitePage({ params, searchParams }: PageProps) 
   const pendingHold = await getMyLivePendingHoldForSite(user.id, siteId);
   const initialHold =
     pendingHold.success && pendingHold.data ? pendingHold.data : null;
+
+  const seasonalHold =
+    initialHold?.stay_type === "seasonal" && initialHold.season_id
+      ? initialHold
+      : null;
+  const wantsSeasonal =
+    stayQuery.stayType === "seasonal" ||
+    site.stay_mode === "seasonal" ||
+    seasonalHold != null;
+
+  if (wantsSeasonal) {
+    if (site.stay_mode === "nightly") {
+      notFound();
+    }
+    const seasonalResult = await getCampgroundGuestSeasonal(campgroundId);
+    const seasons = seasonalResult.success ? seasonalResult.data : [];
+    const seasonId = stayQuery.seasonId ?? seasonalHold?.season_id ?? null;
+    const season =
+      (seasonId
+        ? seasons.find((item) => item.seasonId === seasonId)
+        : seasons.find((item) =>
+            item.sites.some((row) => row.siteId === siteId && row.available),
+          )) ?? null;
+    const seasonalSite = season?.sites.find((row) => row.siteId === siteId);
+    if (!season || !seasonalSite) {
+      notFound();
+    }
+    const matchingHold =
+      seasonalHold?.season_id === season.seasonId ? seasonalHold : null;
+    // An unavailable site can still resume its own live hold for this season.
+    if (!seasonalSite.available && matchingHold == null) {
+      notFound();
+    }
+
+    return (
+      <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
+        <BackHeader
+          title={t("pageHeader.title", { site: site.name })}
+          description={t("pageHeader.description", {
+            campground: campground.name,
+          })}
+          backTo={routes.campgroundDetail(campgroundId, {
+            stayType: "seasonal",
+            seasonId: season.seasonId,
+          })}
+        />
+        <SeasonalBookClient
+          campgroundId={campgroundId}
+          siteId={siteId}
+          siteName={site.name}
+          seasonId={season.seasonId}
+          seasonName={season.seasonName}
+          startDate={season.startDate}
+          endDate={season.endDate}
+          seasonalRate={seasonalSite.seasonalRate}
+          currency={currency}
+          initialHold={matchingHold}
+          initialStay={stayQuery}
+          maxGuests={site.max_guests}
+          serverNowMs={readServerNowMs()}
+          simulatedPaymentsEnabled={simulatedPaymentsEnabled}
+        />
+      </div>
+    );
+  }
+
+  if (site.stay_mode === "seasonal") {
+    notFound();
+  }
 
   return (
     <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8">

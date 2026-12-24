@@ -17,7 +17,11 @@ export type CreateBookingDetailReason =
   | "invalid_party"
   | "invalid_pets"
   | "pets_not_allowed"
-  | "over_pet_capacity";
+  | "over_pet_capacity"
+  | "season_inactive"
+  | "season_park_mismatch"
+  | "site_not_seasonal"
+  | "missing_rate";
 
 const CREATE_DETAIL_REASONS = new Set<CreateBookingDetailReason>([
   "invalid_check_in",
@@ -33,6 +37,10 @@ const CREATE_DETAIL_REASONS = new Set<CreateBookingDetailReason>([
   "invalid_pets",
   "pets_not_allowed",
   "over_pet_capacity",
+  "season_inactive",
+  "season_park_mismatch",
+  "site_not_seasonal",
+  "missing_rate",
 ]);
 
 function detailReason(

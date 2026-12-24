@@ -38,6 +38,8 @@ export interface Site {
    * select the column.
    */
   max_pets?: number | null;
+  /** nightly | seasonal | both (#193). Omitted when the loader did not select it. */
+  stay_mode?: "nightly" | "seasonal" | "both";
   /** Available pedestal amps; empty = no electricity. */
   electricity_amps: ElectricityAmp[];
   /** Pull-through / back-in; null = unknown. */

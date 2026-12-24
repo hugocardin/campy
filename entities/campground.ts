@@ -58,4 +58,9 @@ export interface Campground {
    * Omitted when bookmark extras were not loaded.
    */
   bookmarked?: boolean | null;
+  /** Season-total rate when the seasonal stay filter is active (#193). */
+  seasonalRate?: number | null;
+  seasonStart?: string | null;
+  seasonEnd?: string | null;
+  seasonName?: string | null;
 }

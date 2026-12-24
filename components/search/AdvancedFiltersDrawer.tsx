@@ -62,6 +62,7 @@ import {
   type RigLengthUnit,
 } from "@/lib/site-rig-length";
 import type { StayKind } from "@/lib/stay-kind";
+import type { StayType } from "@/lib/stay-type";
 import { translateCode } from "@/lib/translate-code";
 import { X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -95,6 +96,7 @@ export type AdvancedFiltersDraft = {
   province: string;
   country: string;
   stayKind?: StayKind;
+  stayType?: StayType;
   siteBuckets: SearchSiteBucket[];
   amps: ElectricityAmpFilterOption[];
   water: boolean;
@@ -427,6 +429,26 @@ export default function AdvancedFiltersDrawer({
                 </SelectContent>
               </Select>
             </div>
+            <div>
+              <Label htmlFor="drawer-stay-type">{t("stayTypeLabel")}</Label>
+              <Select
+                value={draft.stayType === "seasonal" ? "seasonal" : "nightly"}
+                disabled={disabled}
+                onValueChange={(value) => {
+                  patch({
+                    stayType: value === "seasonal" ? "seasonal" : undefined,
+                  });
+                }}
+              >
+                <SelectTrigger id="drawer-stay-type" className="mt-1.5">
+                  <SelectValue placeholder={t("stayTypeLabel")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="nightly">{t("stayTypeNightly")}</SelectItem>
+                  <SelectItem value="seasonal">{t("stayTypeSeasonal")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <fieldset className="m-0 border-0 p-0 pb-1" disabled={disabled}>
@@ -741,6 +763,7 @@ export function draftFromApplied(options: {
     province: options.province,
     country: options.country,
     stayKind: options.filters.stayKind,
+    stayType: options.filters.stayType,
     siteBuckets: [...options.siteBuckets],
     amps: [...options.filters.amps],
     water: options.filters.water,

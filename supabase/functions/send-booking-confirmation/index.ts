@@ -33,6 +33,8 @@ type BookingRow = {
   pet_count: number | string | null;
   pet_fee_snapshot: unknown;
   pricing_rules_snapshot: unknown;
+  stay_type: string | null;
+  season_id: string | null;
   confirmation_email_sent_at: string | null;
   confirmation_email_claimed_at: string | null;
   confirmation_locale: string | null;
@@ -183,6 +185,8 @@ const BOOKING_SELECT = `
   pet_count,
   pet_fee_snapshot,
   pricing_rules_snapshot,
+  stay_type,
+  season_id,
   confirmation_email_sent_at,
   confirmation_email_claimed_at,
   confirmation_locale,
@@ -395,6 +399,18 @@ Deno.serve(async (req) => {
     }
   }
 
+  let seasonName: string | null = null;
+  if (row.stay_type === "seasonal" && row.season_id) {
+    const season = await admin
+      .from("campground_seasons")
+      .select("name")
+      .eq("id", row.season_id)
+      .maybeSingle();
+    if (!season.error && typeof season.data?.name === "string") {
+      seasonName = season.data.name.trim() || null;
+    }
+  }
+
   const content = buildBookingConfirmationEmail({
     locale,
     guestName: row.profiles?.full_name?.trim() || null,
@@ -408,6 +424,8 @@ Deno.serve(async (req) => {
     totalPrice: row.total_price,
     currency,
     bookingId: row.id,
+    stayType: row.stay_type === "seasonal" ? "seasonal" : "nightly",
+    seasonName,
     adultCount: row.adult_count,
     childAges: row.child_ages,
     guestCount: row.guest_count,

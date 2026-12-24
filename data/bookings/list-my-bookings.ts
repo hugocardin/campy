@@ -17,7 +17,7 @@ import { createClient } from "@/lib/supabase/server";
  * Keep aligned with `BOOKING_GUEST_COLUMNS`. Never `select('*')`.
  */
 const MY_BOOKINGS_LIST_SELECT =
-  "id, user_id, site_id, check_in, check_out, nights, total_price, status_id, hold_expires_at, pending_since, guest_count, adult_count, child_ages, age_bands_snapshot, pet_count, pet_fee_snapshot, created_at, updated_at, booking_statuses(name), sites(id, name, campground_id)";
+  "id, user_id, site_id, check_in, check_out, nights, total_price, status_id, hold_expires_at, pending_since, guest_count, adult_count, child_ages, age_bands_snapshot, pet_count, pet_fee_snapshot, stay_type, season_id, created_at, updated_at, booking_statuses(name), sites(id, name, campground_id)";
 
 type ParkNameRow = {
   id: string;

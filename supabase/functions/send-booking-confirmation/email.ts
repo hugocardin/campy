@@ -54,6 +54,9 @@ export type BookingConfirmationEmailInput = {
   ageBandsSnapshot: unknown;
   pricingRulesSnapshot: unknown;
   petFeeSnapshot: unknown;
+  /** nightly stays omit this or pass "nightly". */
+  stayType?: "nightly" | "seasonal";
+  seasonName?: string | null;
 };
 
 function asFiniteNumber(value: unknown): number | undefined {
@@ -448,15 +451,21 @@ export function buildBookingConfirmationEmail(
     es: "Su reserva de Campy está confirmada.",
   });
 
+  const seasonal = input.stayType === "seasonal";
   const labels = pickLocale(input.locale, {
     en: {
       park: "Park",
       site: "Site",
       location: "Location",
-      checkIn: "Check-in (first night)",
-      lastNight: "Last night",
+      stayType: "Stay type",
+      stayTypeNightly: "Nightly stay",
+      stayTypeSeasonal: "Seasonal stay",
+      season: "Season",
+      seasonDates: "Season dates",
+      checkIn: seasonal ? "Season start" : "Check-in (first night)",
+      lastNight: seasonal ? "Season end" : "Last night",
       checkOut: "Check-out (morning)",
-      nights: "Nights",
+      nights: seasonal ? "Season length" : "Nights",
       party: "Party",
       adults: "Adults",
       children: "Children",
@@ -473,10 +482,15 @@ export function buildBookingConfirmationEmail(
       park: "Camping",
       site: "Emplacement",
       location: "Lieu",
-      checkIn: "Arrivée (première nuit)",
-      lastNight: "Dernière nuit",
+      stayType: "Type de séjour",
+      stayTypeNightly: "Séjour à la nuit",
+      stayTypeSeasonal: "Séjour saisonnier",
+      season: "Saison",
+      seasonDates: "Dates de la saison",
+      checkIn: seasonal ? "Début de la saison" : "Arrivée (première nuit)",
+      lastNight: seasonal ? "Fin de la saison" : "Dernière nuit",
       checkOut: "Départ (matin)",
-      nights: "Nuits",
+      nights: seasonal ? "Durée de la saison" : "Nuits",
       party: "Groupe",
       adults: "Adultes",
       children: "Enfants",
@@ -493,10 +507,15 @@ export function buildBookingConfirmationEmail(
       park: "Camping",
       site: "Sitio",
       location: "Ubicación",
-      checkIn: "Llegada (primera noche)",
-      lastNight: "Última noche",
+      stayType: "Tipo de estancia",
+      stayTypeNightly: "Estancia por noche",
+      stayTypeSeasonal: "Estancia de temporada",
+      season: "Temporada",
+      seasonDates: "Fechas de la temporada",
+      checkIn: seasonal ? "Inicio de la temporada" : "Llegada (primera noche)",
+      lastNight: seasonal ? "Fin de la temporada" : "Última noche",
       checkOut: "Salida (mañana)",
-      nights: "Noches",
+      nights: seasonal ? "Duración de la temporada" : "Noches",
       party: "Grupo",
       adults: "Adultos",
       children: "Niños",
@@ -520,14 +539,16 @@ export function buildBookingConfirmationEmail(
   const bands = parseConfirmationAgeBands(input.ageBandsSnapshot);
   const childLines = confirmationChildLines(party.childAges, bands);
   const fees = confirmationFeeBreakdown({
-    nights: input.nights,
+    nights: seasonal ? 0 : input.nights,
     totalPrice: input.totalPrice,
     adultCount: input.adultCount,
     childAges: input.childAges,
     guestCount: input.guestCount,
     ageBandsSnapshot: input.ageBandsSnapshot,
     pricingRulesSnapshot: input.pricingRulesSnapshot,
-    petFeeSnapshot: input.petFeeSnapshot,
+    petFeeSnapshot: seasonal
+      ? { pet_fee_total: 0 }
+      : input.petFeeSnapshot,
   });
   const currency = input.currency;
   const totalLabel =
@@ -541,6 +562,18 @@ export function buildBookingConfirmationEmail(
   ];
   if (input.locationLine) {
     rows.push({ kind: "row", label: labels.location, value: input.locationLine });
+  }
+  rows.push({
+    kind: "row",
+    label: labels.stayType,
+    value: seasonal ? labels.stayTypeSeasonal : labels.stayTypeNightly,
+  });
+  if (seasonal && input.seasonName) {
+    rows.push({
+      kind: "row",
+      label: labels.season,
+      value: input.seasonName,
+    });
   }
   rows.push(
     {
@@ -558,7 +591,15 @@ export function buildBookingConfirmationEmail(
       label: labels.checkOut,
       value: formatDay(input.checkOut, input.locale),
     },
-    { kind: "row", label: labels.nights, value: String(input.nights) },
+    ...(seasonal
+      ? []
+      : [
+          {
+            kind: "row" as const,
+            label: labels.nights,
+            value: String(input.nights),
+          },
+        ]),
     { kind: "section", label: labels.party },
     {
       kind: "row",

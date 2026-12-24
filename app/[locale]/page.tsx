@@ -116,6 +116,7 @@ export default async function Home({ searchParams }: PageProps) {
       driveway: firstParam(params.driveway),
       rigLength: firstParam(params.rigLength),
       stay: firstParam(params.stay),
+      stayType: firstParam(params.stayType),
       types: typesParamRaw,
       siteTypes: firstParam(params.siteTypes),
       maxPrice: firstParam(params.maxPrice),
@@ -185,6 +186,7 @@ export default async function Home({ searchParams }: PageProps) {
     adults: siteFilters.adults,
     childAges: siteFilters.childAges,
     pets: siteFilters.pets,
+    ...(siteFilters.stayType === "seasonal" ? { stayType: "seasonal" as const } : {}),
   };
 
   if (!campgroundsResult.success) {

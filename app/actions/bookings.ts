@@ -237,6 +237,112 @@ export async function createBookingAction(input: {
   }
 }
 
+export async function createSeasonalBookingAction(input: {
+  campgroundId: string;
+  siteId: string;
+  seasonId: string;
+  guests?: number | null;
+  adults?: number | null;
+  childAges?: number[] | null;
+  pets?: number | null;
+}): Promise<ActionResult<{ booking: BookingRpcRow; serverNowMs: number }>> {
+  try {
+    if (
+      !isUuid(input.campgroundId) ||
+      !isUuid(input.siteId) ||
+      !isUuid(input.seasonId)
+    ) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "site_id",
+      });
+    }
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return resultError(DbErrorCode.DB_SESSION_EXPIRED);
+    }
+
+    const siteCheck = await supabase
+      .from("sites")
+      .select("id, stay_mode")
+      .eq("id", input.siteId)
+      .eq("campground_id", input.campgroundId)
+      .maybeSingle();
+    if (siteCheck.error) return mapPostgrestError(siteCheck.error);
+    if (!siteCheck.data) {
+      return resultError(DbErrorCode.DB_NOT_FOUND);
+    }
+
+    let guests: number | null = null;
+    let adults: number | null = null;
+    let childAges: number[] | null = null;
+    if (input.adults != null || input.childAges != null) {
+      const party = normalizeStayParty(input.adults, input.childAges);
+      if (party == null) {
+        return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+          field: "guests",
+          reason: "invalid_party",
+        });
+      }
+      adults = party.adults;
+      childAges = party.childAges;
+      guests = party.adults + party.childAges.length;
+    } else if (input.guests != null) {
+      const normalized = normalizeGuestCount(input.guests);
+      if (normalized == null) {
+        return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+          field: "guests",
+          reason: "invalid_guests",
+        });
+      }
+      guests = normalized;
+    }
+
+    let pets: number | null = null;
+    if (input.pets != null) {
+      const normalizedPets = normalizePets(input.pets);
+      if (normalizedPets == null) {
+        return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+          field: "pets",
+          reason: "invalid_pets",
+        });
+      }
+      pets = normalizedPets;
+    }
+
+    const { data, error } = await supabase.rpc("create_seasonal_booking", {
+      p_site_id: input.siteId,
+      p_season_id: input.seasonId,
+      p_guests: guests,
+      p_adults: adults,
+      p_child_ages: childAges,
+      p_pets: pets,
+    });
+    if (error) {
+      const mapped = mapCreateBookingRpcError(error);
+      return redirectIfAccountDeleted(mapped);
+    }
+    const row = parseBookingRpcRow(data);
+    if (!row) {
+      return resultError(DbErrorCode.DB_UNHANDLED_DATABASE_ERROR);
+    }
+
+    const rawLocale = await getLocale().catch(() => null);
+    if (rawLocale) {
+      const locale = normalizeBookingConfirmationLocale(rawLocale);
+      after(() => stampConfirmationLocaleIfNull(row.id, locale));
+    }
+
+    revalidateBookingPages(input.campgroundId, input.siteId);
+    return resultSuccess({ booking: row, serverNowMs: Date.now() });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
 export async function simulateBookingPaymentAction(input: {
   campgroundId: string;
   siteId: string;

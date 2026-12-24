@@ -220,6 +220,7 @@ export function buildCampgroundSiteFiltersCacheKey(
   if (driveway) params.set("driveway", driveway);
   const stay = formatStayKindParam(filters.stayKind);
   if (stay) params.set("stay", stay);
+  if (filters.stayType === "seasonal") params.set("stayType", "seasonal");
   const rig = formatGuestRigLengthParam(filters.rigLength);
   if (rig) params.set("rigLength", rig);
   const types = formatGuestSiteTypesParam(filters.siteTypes);
@@ -262,6 +263,7 @@ function parseSiteFiltersCacheKey(key: string): CampgroundSiteFilters {
     driveway: params.get("driveway") ?? undefined,
     rigLength: params.get("rigLength") ?? undefined,
     stay: params.get("stay") ?? undefined,
+    stayType: params.get("stayType") ?? undefined,
     types: params.get("types") ?? undefined,
     maxPrice: params.get("maxPrice") ?? undefined,
     currency: params.get("currency") ?? undefined,
@@ -333,6 +335,29 @@ export const getCampgrounds = cache(
         provinceAliases = listingRegionMatchValues(provinceCode, rawDb);
       }
 
+      const seasonal = siteFilters.stayType === "seasonal";
+      const rpcArgs = siteFilterRpcArgs(
+        siteFilters,
+        geo ? resolvedSort : resolvedSort === "distance" ? "name" : resolvedSort,
+      );
+      const seasonalArgs = {
+        require_amps: rpcArgs.require_amps,
+        require_water: rpcArgs.require_water,
+        require_sewer: rpcArgs.require_sewer,
+        require_dump_station: rpcArgs.require_dump_station,
+        require_driveway_type: rpcArgs.require_driveway_type,
+        min_rig_length: rpcArgs.min_rig_length,
+        stay_kind: rpcArgs.stay_kind,
+        require_site_types: rpcArgs.require_site_types,
+        max_price: rpcArgs.max_price,
+        require_amenity_codes: rpcArgs.require_amenity_codes,
+        filter_currency: rpcArgs.filter_currency,
+        guest_count: rpcArgs.guest_count,
+        p_adults: rpcArgs.p_adults,
+        p_child_ages: rpcArgs.p_child_ages,
+        p_pets: rpcArgs.p_pets,
+      };
+
       if (geo) {
         // Near RPC ORDER BY + LIMIT via sort_key (#24 §4). Truncation means
         // more matches within the radius under the active sort (not only
@@ -340,18 +365,23 @@ export const getCampgrounds = cache(
         // must stay inside CAMPGROUND_SORT_KEYS (SQL whitelist; unknown →
         // distance).
         const result = await handleDbResponse(
-          supabase.rpc("search_campgrounds_near", {
-            lat: geo.lat,
-            lng: geo.lng,
-            radius_m: campgroundRadiusMeters(geo.radiusKm),
-            q: term || null,
-            province_aliases:
-              provinceAliases.length > 0 ? provinceAliases : null,
-            ...siteFilterRpcArgs(siteFilters, resolvedSort),
-            sort_key: resolvedSort,
-            result_limit: SEARCH_CAMPGROUNDS_LIMIT + 1,
-            filter_country: countryCode,
-          }),
+          supabase.rpc(
+            seasonal
+              ? "search_seasonal_campgrounds_near"
+              : "search_campgrounds_near",
+            {
+              lat: geo.lat,
+              lng: geo.lng,
+              radius_m: campgroundRadiusMeters(geo.radiusKm),
+              q: term || null,
+              province_aliases:
+                provinceAliases.length > 0 ? provinceAliases : null,
+              ...(seasonal ? seasonalArgs : rpcArgs),
+              sort_key: resolvedSort,
+              result_limit: SEARCH_CAMPGROUNDS_LIMIT + 1,
+              filter_country: countryCode,
+            },
+          ),
         );
 
         if (!result.success) {
@@ -378,15 +408,18 @@ export const getCampgrounds = cache(
       // (sites already indexed on campground_id). Trust SQL order (no JS re-sort).
       // Fetch limit+1 to detect truncation.
       const result = await handleDbResponse(
-        supabase.rpc("search_campgrounds", {
-          q: term || null,
-          province_aliases:
-            provinceAliases.length > 0 ? provinceAliases : null,
-          ...siteFilterRpcArgs(siteFilters, nonGeoSort),
-          sort_key: nonGeoSort,
-          result_limit: SEARCH_CAMPGROUNDS_LIMIT + 1,
-          filter_country: countryCode,
-        }),
+        supabase.rpc(
+          seasonal ? "search_seasonal_campgrounds" : "search_campgrounds",
+          {
+            q: term || null,
+            province_aliases:
+              provinceAliases.length > 0 ? provinceAliases : null,
+            ...(seasonal ? seasonalArgs : siteFilterRpcArgs(siteFilters, nonGeoSort)),
+            sort_key: nonGeoSort,
+            result_limit: SEARCH_CAMPGROUNDS_LIMIT + 1,
+            filter_country: countryCode,
+          },
+        ),
       );
 
       if (!result.success) {

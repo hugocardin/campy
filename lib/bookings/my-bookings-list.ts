@@ -52,6 +52,8 @@ export type MyBookingListItem = {
   childAges: number[] | null;
   petCount: number | null;
   petFeeTotal: number | null;
+  stayType: "nightly" | "seasonal";
+  seasonId: string | null;
   createdAt: string | null;
 };
 
@@ -190,6 +192,11 @@ export function parseMyBookingListRow(raw: unknown): MyBookingListItem | undefin
     childAges: parseChildAgesSnapshot(row.child_ages),
     petCount: petCountRaw == null ? null : asFiniteNumber(petCountRaw),
     petFeeTotal: parsePetFeeTotal(row.pet_fee_snapshot),
+    stayType: row.stay_type === "seasonal" ? "seasonal" : "nightly",
+    seasonId:
+      typeof row.season_id === "string" && isUuid(row.season_id)
+        ? row.season_id
+        : null,
     createdAt,
   };
 }
@@ -313,6 +320,8 @@ export function bookStayQueryFromMyBooking(
     | "adultCount"
     | "childAges"
     | "petCount"
+    | "stayType"
+    | "seasonId"
   >,
 ): BookStayQuery {
   const lastNight = inclusiveLastNight(booking.checkOut);
@@ -320,6 +329,10 @@ export function bookStayQueryFromMyBooking(
     checkIn: booking.checkIn,
     lastNight,
   };
+  if (booking.stayType === "seasonal") {
+    query.stayType = "seasonal";
+    if (booking.seasonId) query.seasonId = booking.seasonId;
+  }
   const people = partyPeopleCount(booking);
   if (people != null && people > 0) {
     query.guests = people;
