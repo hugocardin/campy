@@ -59,6 +59,7 @@
     "messages": "Messages",
     "messagesUnread": "{count, plural, one {# unread conversation} other {# unread conversations}}",
     "savedCampgrounds": "Saved campgrounds",
+    "bookingAssistant": "Booking assistant",
     "parkOpsDashboard": "Park ops dashboard",
     "plateformAdminDashboard": "Plateform Admin Dashboard",
     "flaggedReviews": "Flagged reviews",

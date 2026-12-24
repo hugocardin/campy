@@ -14,6 +14,10 @@ export function isProtectedAppPath(pathnameWithoutLocale: string): boolean {
     return true;
   }
 
+  if (pathnameWithoutLocale === routes.assistant()) {
+    return true;
+  }
+
   if (
     pathnameWithoutLocale === routes.platformAdmin.root() ||
     pathnameWithoutLocale.startsWith(`${routes.platformAdmin.root()}/`)

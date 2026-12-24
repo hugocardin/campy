@@ -776,5 +776,31 @@
     "errors": {
       "unexpected": "Les réglages saisonniers n’ont pas pu être enregistrés. Réessayez."
     }
+  },
+  "GuestAssistantPage": {
+    "pageHeader": {
+      "title": "Assistant de réservation",
+      "description": "Cherchez, vérifiez la disponibilité et préparez une retenue. Le paiement reste sur la page de réservation."
+    },
+    "meta": {
+      "title": "Assistant de réservation | Campy",
+      "description": "Demandez à l’assistant de chercher un camping, d’établir un prix et de préparer une retenue."
+    }
+  },
+  "guestAssistant": {
+    "title": "Assistant de réservation",
+    "hint": "Dites-moi où et quand vous voulez camper. Je peux chercher, vérifier un emplacement, établir un prix et préparer une retenue. Je ne confirme jamais une réservation et je n’encaisse aucun paiement.",
+    "you": "Vous",
+    "assistant": "Assistant",
+    "placeholder": "Où et quand voulez-vous séjourner?",
+    "send": "Envoyer",
+    "chatFailed": "L’assistant n’a pas pu répondre. Réessayez dans un moment.",
+    "xaiUnconfigured": "L’assistant de réservation n’est pas configuré.",
+    "dailyCap": "Vous avez atteint la limite quotidienne de messages de l’assistant de réservation.",
+    "capCheckFailed": "La limite quotidienne n’a pas pu être vérifiée. Réessayez plus tard.",
+    "checkoutTitle": "Continuer sur la page de réservation",
+    "openCheckout": "Ouvrir le paiement pour cette retenue",
+    "openMatchingSite": "Ouvrir la page de réservation pour cet emplacement",
+    "checkoutHint": "Terminez ou annulez le séjour sur la page de réservation habituelle. Cet assistant ne confirme pas les réservations et n’encaisse aucun paiement."
   }
 }

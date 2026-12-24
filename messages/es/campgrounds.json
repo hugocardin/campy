@@ -776,5 +776,31 @@
     "errors": {
       "unexpected": "No se pudieron guardar los ajustes de temporada. Inténtalo de nuevo."
     }
+  },
+  "GuestAssistantPage": {
+    "pageHeader": {
+      "title": "Asistente de reservas",
+      "description": "Busca, comprueba disponibilidad y prepara una retención. El pago sigue en la página de reserva."
+    },
+    "meta": {
+      "title": "Asistente de reservas | Campy",
+      "description": "Pide al asistente que busque campings, cotice una estancia y prepare una retención pendiente."
+    }
+  },
+  "guestAssistant": {
+    "title": "Asistente de reservas",
+    "hint": "Dime dónde y cuándo quieres acampar. Puedo buscar, comprobar un sitio, cotizar un precio y preparar una retención pendiente. Nunca confirmo una reserva ni cobro un pago.",
+    "you": "Tú",
+    "assistant": "Asistente",
+    "placeholder": "¿Dónde y cuándo quieres quedarte?",
+    "send": "Enviar",
+    "chatFailed": "El asistente no pudo responder. Inténtalo de nuevo en un momento.",
+    "xaiUnconfigured": "El asistente de reservas no está configurado.",
+    "dailyCap": "Has alcanzado el límite diario de mensajes del asistente de reservas.",
+    "capCheckFailed": "No se pudo comprobar el límite diario de mensajes. Inténtalo más tarde.",
+    "checkoutTitle": "Continuar en la página de reserva",
+    "openCheckout": "Abrir el pago de esta retención pendiente",
+    "openMatchingSite": "Abrir la página de reserva de este sitio",
+    "checkoutHint": "Termina o cancela la estancia en la página de reserva habitual. Este asistente no confirma reservas ni cobra pagos."
   }
 }

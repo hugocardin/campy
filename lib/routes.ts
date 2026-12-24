@@ -58,6 +58,8 @@ export type AuthQuery = {
 export const routes = {
   home: () => "/",
   campgrounds: () => "/campgrounds",
+  /** Signed-in guest booking assistant (#90 slice 3). */
+  assistant: () => "/assistant",
   /**
    * Guest campground detail. Optional `rigUnit` so the sites table can lead
    * with metres when the guest filtered in m (#34). Optional stay/guests so

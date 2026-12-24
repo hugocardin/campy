@@ -71,6 +71,7 @@ describe("unit test discovery", () => {
     assert.ok(smokes.includes("country_config_smoke.sql"));
     assert.ok(smokes.includes("messaging_smoke.sql"));
     assert.ok(smokes.includes("message_email_alerts_smoke.sql"));
+    assert.ok(smokes.includes("guest_assistant_smoke.sql"));
     const runner = readFileSync(path.join(root, "scripts/sql-smoke.sh"), "utf8");
     assert.match(runner, /\*_smoke\.sql/);
     const ci = readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8");
