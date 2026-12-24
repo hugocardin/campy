@@ -2,6 +2,7 @@ import en from "@/messages/en/common.json";
 import es from "@/messages/es/common.json";
 import fr from "@/messages/fr/common.json";
 import { routing } from "@/i18n/routing";
+import { localeFromAcceptLanguage } from "@/lib/locale-from-accept-language";
 import { cookies, headers } from "next/headers";
 
 const COPY = { en, fr, es } as const;
@@ -17,9 +18,10 @@ function resolveRootNotFoundLocale(input: {
   ) {
     return input.cookieLocale;
   }
-  const accept = input.acceptLanguage?.split(",")[0]?.trim().toLowerCase() ?? "";
-  if (accept === "fr" || accept.startsWith("fr-")) return "fr";
-  if (accept === "es" || accept.startsWith("es-")) return "es";
+  const acceptLocale = localeFromAcceptLanguage(input.acceptLanguage);
+  if (acceptLocale === "fr" || acceptLocale === "es" || acceptLocale === "en") {
+    return acceptLocale;
+  }
   return routing.defaultLocale === "fr"
     ? "fr"
     : routing.defaultLocale === "es"
