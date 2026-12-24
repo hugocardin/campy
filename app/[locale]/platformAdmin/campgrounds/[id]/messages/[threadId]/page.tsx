@@ -73,6 +73,8 @@ export default async function CampgroundMessageThreadPage({
       <MessageThreadPanel
         header={result.data.header}
         initialMessages={result.data.messages}
+        initialHasOlder={result.data.hasOlder}
+        initialOlderCursor={result.data.olderCursor}
       />
     </div>
   );

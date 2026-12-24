@@ -1,9 +1,18 @@
 "use server";
 
-import { listMessageThreadMessagesAfter } from "@/data/messages/get-message-thread";
+import { listCampgroundMessageThreads } from "@/data/messages/list-campground-message-threads";
+import {
+  listMessageThreadMessagesAfter,
+  listOlderMessageThreadMessages,
+} from "@/data/messages/get-message-thread";
+import { listMyMessageThreads } from "@/data/messages/list-my-message-threads";
 import {
   parseMessageBody,
+  type GuestMessageThread,
+  type MessageInboxPage,
   type MessageThreadMessage,
+  type MessageThreadPage,
+  type ParkMessageThread,
 } from "@/lib/messaging";
 import {
   ActionResult,
@@ -23,6 +32,16 @@ import { notifyNewMessage } from "@/lib/messaging/notify-new-message";
 import { createClient } from "@/lib/supabase/server";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { after } from "next/server";
+
+function parseInboxBeforeLastMessageAt(
+  value: unknown,
+): { ok: true; value: string | null } | { ok: false } {
+  if (value == null) return { ok: true, value: null };
+  if (typeof value === "string" && value.trim() !== "") {
+    return { ok: true, value };
+  }
+  return { ok: false };
+}
 
 function mapMessagingError(error: PostgrestError): ActionResult<never> {
   if (error.code === "22023") {
@@ -227,6 +246,90 @@ export async function pollMessageThreadAction(input: {
       input.threadId,
       afterCreatedAt,
       afterId,
+    );
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export async function loadMoreMyMessageThreadsAction(input: {
+  beforeLastMessageAt?: unknown;
+  beforeId?: unknown;
+}): Promise<ActionResult<MessageInboxPage<GuestMessageThread>>> {
+  try {
+    if (typeof input.beforeId !== "string" || !isUuid(input.beforeId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "cursor",
+      });
+    }
+    const beforeLastMessageAt = parseInboxBeforeLastMessageAt(
+      input.beforeLastMessageAt,
+    );
+    if (!beforeLastMessageAt.ok) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "cursor",
+      });
+    }
+    return listMyMessageThreads({
+      lastMessageAt: beforeLastMessageAt.value,
+      id: input.beforeId,
+    });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export async function loadMoreCampgroundMessageThreadsAction(input: {
+  campgroundId?: unknown;
+  beforeLastMessageAt?: unknown;
+  beforeId?: unknown;
+}): Promise<ActionResult<MessageInboxPage<ParkMessageThread>>> {
+  try {
+    if (
+      typeof input.campgroundId !== "string" ||
+      !isUuid(input.campgroundId)
+    ) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "campgroundId",
+      });
+    }
+    if (typeof input.beforeId !== "string" || !isUuid(input.beforeId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "cursor",
+      });
+    }
+    const beforeLastMessageAt = parseInboxBeforeLastMessageAt(
+      input.beforeLastMessageAt,
+    );
+    if (!beforeLastMessageAt.ok) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "cursor",
+      });
+    }
+    return listCampgroundMessageThreads(input.campgroundId, {
+      lastMessageAt: beforeLastMessageAt.value,
+      id: input.beforeId,
+    });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export async function loadOlderMessageThreadMessagesAction(input: {
+  threadId?: unknown;
+  beforeCreatedAt?: unknown;
+  beforeId?: unknown;
+}): Promise<ActionResult<MessageThreadPage>> {
+  try {
+    if (typeof input.threadId !== "string" || !isUuid(input.threadId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "threadId",
+      });
+    }
+    return listOlderMessageThreadMessages(
+      input.threadId,
+      input.beforeCreatedAt,
+      input.beforeId,
     );
   } catch (err) {
     return handleUnexpectedError(err);

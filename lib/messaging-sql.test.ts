@@ -10,6 +10,10 @@ const migrationPath = join(
   root,
   "supabase/migrations/20261224030000_messaging_slice1.sql",
 );
+const paginationPath = join(
+  root,
+  "supabase/migrations/20261224080000_messaging_pagination.sql",
+);
 const smokePath = join(root, "supabase/tests/messaging_smoke.sql");
 
 describe("messaging SQL (issue 191 slice 1)", () => {
@@ -57,5 +61,45 @@ describe("messaging SQL (issue 191 slice 1)", () => {
 
   it("uses a migration timestamp after the countries postal-code migration", () => {
     assert.match(migrationPath, /20261224030000_messaging_slice1\.sql$/);
+  });
+});
+
+describe("messaging SQL pagination (issue 216)", () => {
+  const pagination = readFileSync(paginationPath, "utf8");
+  const smoke = readFileSync(smokePath, "utf8");
+
+  it("replaces unbounded list RPCs with keyset cursors and a hard limit", () => {
+    assert.match(paginationPath, /20261224080000_messaging_pagination\.sql$/);
+    assert.match(pagination, /DROP FUNCTION IF EXISTS public\.list_my_message_threads\(\)/);
+    assert.match(
+      pagination,
+      /p_before_last_message_at timestamptz DEFAULT NULL/,
+    );
+    assert.match(pagination, /p_limit integer DEFAULT 25/);
+    assert.match(pagination, /p_limit integer DEFAULT 50/);
+    assert.match(pagination, /p_before_created_at timestamptz DEFAULT NULL/);
+    assert.match(pagination, /p_limit must be between 1 and 100/);
+    assert.match(pagination, /ORDER BY t\.last_message_at DESC NULLS LAST, t\.id DESC/);
+    assert.match(pagination, /p_after_created_at/);
+    assert.match(
+      pagination,
+      /\(m\.created_at, m\.id\) > \(p_after_created_at, p_after_id\)/,
+    );
+    assert.match(
+      pagination,
+      /\(m\.created_at, m\.id\) < \(p_before_created_at, p_before_id\)/,
+    );
+  });
+
+  it("covers inbox cursor boundaries, ties, end-of-list, and message cursors", () => {
+    assert.match(smoke, /inbox pagination cursor boundary/);
+    assert.match(smoke, /inbox pagination tie-break/);
+    assert.match(smoke, /inbox pagination end of list/);
+    assert.match(smoke, /inbox NULL cursor/);
+    assert.match(smoke, /before timestamp without id/);
+    assert.match(smoke, /partial after cursor/);
+    assert.match(smoke, /combined forward and backward cursors/);
+    assert.match(smoke, /thread messages backward cursor/);
+    assert.match(smoke, /thread messages forward cursor/);
   });
 });

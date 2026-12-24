@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   MESSAGE_BODY_MAX,
+  appendInboxThreads,
+  firstMessageCursor,
   guestComposeHref,
   lastMessageCursor,
   mergeThreadMessages,
+  takeInboxPage,
+  takeMessagePage,
   parseGuestMessageThread,
   parseMessageBody,
   parseMessageThreadHeader,
@@ -146,6 +150,83 @@ describe("mergeThreadMessages", () => {
       merged.map((row) => row.id),
       [earlier.id, later.id],
     );
+  });
+});
+
+describe("inbox and thread pagination helpers", () => {
+  it("detects hasMore on an inbox page and builds the next cursor", () => {
+    const rows = Array.from({ length: 26 }, (_, i) => ({
+      id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(i).padStart(12, "0")}`,
+      lastMessageAt: `2026-12-23T20:${String(59 - i).padStart(2, "0")}:00Z`,
+    }));
+    const page = takeInboxPage(rows, 25);
+    assert.equal(page.threads.length, 25);
+    assert.equal(page.hasMore, true);
+    assert.deepEqual(page.nextCursor, {
+      lastMessageAt: rows[24]!.lastMessageAt,
+      id: rows[24]!.id,
+    });
+  });
+
+  it("hides inbox hasMore at the end of the list, including ties", () => {
+    const sameTs = "2026-12-23T20:00:00.123456Z";
+    const newerId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const olderId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const page = takeInboxPage(
+      [
+        { id: newerId, lastMessageAt: sameTs },
+        { id: olderId, lastMessageAt: sameTs },
+      ],
+      25,
+    );
+    assert.equal(page.hasMore, false);
+    assert.equal(page.nextCursor, null);
+    const tied = takeInboxPage(
+      [
+        { id: newerId, lastMessageAt: sameTs },
+        { id: olderId, lastMessageAt: sameTs },
+        { id: threadId, lastMessageAt: "2026-12-22T20:00:00Z" },
+      ],
+      2,
+    );
+    assert.equal(tied.hasMore, true);
+    assert.deepEqual(tied.nextCursor, {
+      lastMessageAt: sameTs,
+      id: olderId,
+    });
+  });
+
+  it("appends inbox pages without duplicate thread ids", () => {
+    const first = [{ id: threadId }, { id: parkId }];
+    const next = appendInboxThreads(first, [{ id: parkId }, { id: guestId }]);
+    assert.deepEqual(
+      next.map((row) => row.id),
+      [threadId, parkId, guestId],
+    );
+  });
+
+  it("keeps the latest chronological messages and points the older cursor at the oldest kept row", () => {
+    const rows = Array.from({ length: 51 }, (_, i) => {
+      const parsed = parseMessageThreadMessage({
+        id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(i).padStart(12, "0")}`,
+        thread_id: threadId,
+        sender_user_id: guestId,
+        sender_is_guest: true,
+        body: `m${i}`,
+        created_at: `2026-12-23T20:00:${String(i).padStart(2, "0")}Z`,
+      });
+      assert.ok(parsed);
+      return parsed;
+    });
+    const page = takeMessagePage(rows, 50);
+    assert.equal(page.messages.length, 50);
+    assert.equal(page.hasMore, true);
+    assert.equal(page.messages[0]?.body, "m1");
+    assert.equal(page.messages[49]?.body, "m50");
+    assert.deepEqual(page.nextCursor, firstMessageCursor(page.messages));
+    const end = takeMessagePage(rows.slice(1), 50);
+    assert.equal(end.hasMore, false);
+    assert.equal(end.nextCursor, null);
   });
 });
 

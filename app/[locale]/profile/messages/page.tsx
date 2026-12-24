@@ -1,15 +1,14 @@
 import { BackHeader } from "@/components/layout/back-header";
-import { Badge } from "@/components/ui/badge";
+import MessageInboxList from "@/components/messaging/MessageInboxList";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { listMyMessageThreads } from "@/data/messages/list-my-message-threads";
 import { requireCurrentProfile } from "@/data/profile/require-current-profile";
 import { Link } from "@/i18n/navigation";
-import { formatCanadianDateTime } from "@/lib/format-locale";
 import { generatePageMetadata } from "@/lib/page-metadata";
 import { routes } from "@/lib/routes";
 import { MessageSquare } from "lucide-react";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 
 const PAGE_NAMESPACE = "messaging.GuestInboxPage" as const;
 
@@ -18,8 +17,6 @@ export const generateMetadata = () =>
 
 export default async function ProfileMessagesPage() {
   const t = await getTranslations(PAGE_NAMESPACE);
-  const tMessaging = await getTranslations("messaging");
-  const locale = await getLocale();
   await requireCurrentProfile();
   const result = await listMyMessageThreads();
 
@@ -37,7 +34,7 @@ export default async function ProfileMessagesPage() {
             <p className="text-sm text-muted-foreground">{t("loadError")}</p>
           </CardContent>
         </Card>
-      ) : result.data.length === 0 ? (
+      ) : result.data.threads.length === 0 ? (
         <Card className="border-border/60 shadow-sm">
           <CardContent className="flex flex-col items-center gap-4 px-6 py-16 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -57,46 +54,12 @@ export default async function ProfileMessagesPage() {
           </CardContent>
         </Card>
       ) : (
-        <ul className="space-y-3">
-          {result.data.map((thread) => (
-            <li key={thread.id}>
-              <Link
-                href={routes.profileMessageThread(thread.id)}
-                className="block rounded-xl border border-border bg-card p-4 shadow-sm transition-colors hover:bg-secondary/40"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    <p className="truncate font-semibold tracking-tight">
-                      {thread.campgroundName}
-                    </p>
-                    <p className="truncate text-sm text-muted-foreground">
-                      {thread.lastMessagePreview ?? tMessaging("noPreview")}
-                    </p>
-                    {thread.lastMessageAt ? (
-                      <p className="text-xs text-muted-foreground">
-                        {formatCanadianDateTime(
-                          locale,
-                          new Date(thread.lastMessageAt),
-                          { dateStyle: "medium", timeStyle: "short" },
-                        )}
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-2">
-                    {thread.unread ? (
-                      <Badge className="border-primary-border bg-primary-soft text-primary">
-                        {tMessaging("unread")}
-                      </Badge>
-                    ) : null}
-                    {thread.bookingId ? (
-                      <Badge variant="outline">{tMessaging("bookingLinked")}</Badge>
-                    ) : null}
-                  </div>
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <MessageInboxList
+          variant="guest"
+          initialThreads={result.data.threads}
+          initialHasMore={result.data.hasMore}
+          initialCursor={result.data.nextCursor}
+        />
       )}
     </div>
   );

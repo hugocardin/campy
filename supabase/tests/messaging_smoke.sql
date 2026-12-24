@@ -1,8 +1,11 @@
--- Messaging SQL smoke (#191 slice 1).
+-- Messaging SQL smoke (#191 slice 1, #216 pagination).
 --
 -- Guest ↔ park threads, optional booking link, RLS (other guests and other
 -- parks' owners cannot read or post), park owner / support admin reply.
--- Needs 20261224030000_messaging_slice1.sql.
+-- Inbox and thread keyset pagination (cursor boundary, ties, end of list,
+-- backward + forward message cursors).
+-- Needs 20261224030000_messaging_slice1.sql and
+-- 20261224080000_messaging_pagination.sql.
 -- Seeds rows inside one transaction, then ROLLBACKs.
 --
 -- Run via: npm run test:sql-smoke
@@ -43,6 +46,20 @@ DECLARE
   v_other_thread uuid;
   v_n bigint;
   v_unread boolean;
+  v_page1_id uuid;
+  v_page1_at timestamptz;
+  v_page2_id uuid;
+  v_tie_at timestamptz := clock_timestamp() + interval '2 hours';
+  v_tie_msg_at timestamptz;
+  v_msg_ids uuid[];
+  v_first_id uuid;
+  v_first_at timestamptz;
+  v_last_id uuid;
+  v_last_at timestamptz;
+  v_oldest_kept_id uuid;
+  v_oldest_kept_at timestamptz;
+  v_tied_lo uuid;
+  v_tied_hi uuid;
   err_state text;
   err_msg text;
 BEGIN
@@ -463,7 +480,413 @@ BEGIN
       END IF;
   END;
 
-  RAISE NOTICE 'messaging smoke passed (guest start, booking link, RLS, park reply)';
+  -- Pagination (#216). Uses the three park threads already created above
+  -- (guest park, guest booking, other guest) plus extra messages.
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+
+  SELECT count(*) INTO v_n FROM public.list_campground_message_threads(v_park);
+  IF v_n < 3 THEN
+    RAISE EXCEPTION 'park inbox needs at least 3 threads for pagination, got %', v_n;
+  END IF;
+
+  SELECT t.id, t.last_message_at
+  INTO v_page1_id, v_page1_at
+  FROM public.list_campground_message_threads(
+    v_park, NULL, NULL, 1
+  ) AS t
+  ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC
+  LIMIT 1;
+  IF v_page1_id IS NULL THEN
+    RAISE EXCEPTION 'inbox pagination cursor boundary: first page empty';
+  END IF;
+
+  SELECT t.id INTO v_page2_id
+  FROM public.list_campground_message_threads(
+    v_park, v_page1_at, v_page1_id, 1
+  ) AS t
+  ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC
+  LIMIT 1;
+  IF v_page2_id IS NULL OR v_page2_id = v_page1_id THEN
+    RAISE EXCEPTION 'inbox pagination cursor boundary: second page missing or duplicate';
+  END IF;
+
+  -- inbox pagination cursor boundary: page 2 must be strictly older than page 1.
+  SELECT count(*) INTO v_n
+  FROM public.list_campground_message_threads(v_park, v_page1_at, v_page1_id, 100) AS t
+  WHERE t.id = v_page1_id;
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'inbox pagination cursor boundary: page 1 id leaked into page 2';
+  END IF;
+
+  -- inbox pagination tie-break: equal last_message_at orders by id DESC.
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  UPDATE public.message_threads
+  SET last_message_at = v_tie_at
+  WHERE id IN (v_thread, v_booking_thread);
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+
+  SELECT t.id INTO v_page1_id
+  FROM public.list_campground_message_threads(v_park, NULL, NULL, 1) AS t
+  WHERE t.last_message_at = v_tie_at;
+  -- The newest remaining thread may still sort first if other_guest is newer.
+  -- Force the two tied threads to the top by parking the other-guest thread.
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  UPDATE public.message_threads
+  SET last_message_at = v_tie_at - interval '1 hour'
+  WHERE id = v_other_thread;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+
+  SELECT t.id INTO v_tied_hi
+  FROM public.list_campground_message_threads(v_park, NULL, NULL, 1) AS t
+  ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC
+  LIMIT 1;
+  SELECT t.id INTO v_tied_lo
+  FROM public.list_campground_message_threads(
+    v_park, v_tie_at, v_tied_hi, 1
+  ) AS t
+  ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC
+  LIMIT 1;
+  IF v_tied_hi IS NULL OR v_tied_lo IS NULL OR v_tied_hi = v_tied_lo THEN
+    RAISE EXCEPTION 'inbox pagination tie-break: expected two tied ids';
+  END IF;
+  IF v_tied_hi < v_tied_lo THEN
+    RAISE EXCEPTION 'inbox pagination tie-break: want id DESC, got % then %',
+      v_tied_hi, v_tied_lo;
+  END IF;
+  IF v_tied_hi NOT IN (v_thread, v_booking_thread)
+     OR v_tied_lo NOT IN (v_thread, v_booking_thread) THEN
+    RAISE EXCEPTION 'inbox pagination tie-break: tied page ids unexpected';
+  END IF;
+
+  -- inbox pagination end of list: asking past the last cursor returns no rows.
+  SELECT count(*) INTO v_n
+  FROM public.list_campground_message_threads(v_park, NULL, NULL, 100) AS all_rows;
+  SELECT t.id, t.last_message_at
+  INTO v_page2_id, v_page1_at
+  FROM public.list_campground_message_threads(v_park, NULL, NULL, 100) AS t
+  ORDER BY t.last_message_at ASC NULLS FIRST, t.id ASC
+  LIMIT 1;
+  SELECT count(*) INTO v_n
+  FROM public.list_campground_message_threads(
+    v_park, v_page1_at, v_page2_id, 25
+  ) AS t;
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'inbox pagination end of list: want 0 rows after last cursor, got %', v_n;
+  END IF;
+
+  -- Guest inbox uses the same keyset.
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
+  SELECT count(*) INTO v_n FROM public.list_my_message_threads();
+  IF v_n < 2 THEN
+    RAISE EXCEPTION 'guest inbox pagination seed want >=2, got %', v_n;
+  END IF;
+  SELECT t.id, t.last_message_at INTO v_page1_id, v_page1_at
+  FROM public.list_my_message_threads(NULL, NULL, 1) AS t
+  ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC
+  LIMIT 1;
+  SELECT count(*) INTO v_n
+  FROM public.list_my_message_threads(v_page1_at, v_page1_id, 25) AS t
+  WHERE t.id = v_page1_id;
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'guest inbox pagination cursor must exclude the previous id';
+  END IF;
+
+  BEGIN
+    PERFORM * FROM public.list_my_message_threads(NULL, NULL, 101);
+    RAISE EXCEPTION 'p_limit 101 must be rejected';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '22023' THEN
+        RAISE EXCEPTION 'p_limit 101 want 22023, got % / %', err_state, err_msg;
+      END IF;
+  END;
+
+  -- thread messages: post enough rows, then check latest page, backward, forward.
+  PERFORM public.post_message(v_thread, 'page-a');
+  PERFORM public.post_message(v_thread, 'page-b');
+  PERFORM public.post_message(v_thread, 'page-c');
+  PERFORM public.post_message(v_thread, 'page-d');
+
+  SELECT array_agg(m.id ORDER BY m.created_at, m.id)
+  INTO v_msg_ids
+  FROM public.list_message_thread_messages(v_thread, NULL, NULL) AS m;
+  IF v_msg_ids IS NULL OR array_length(v_msg_ids, 1) < 5 THEN
+    RAISE EXCEPTION 'thread messages seed too small';
+  END IF;
+
+  SELECT m.id, m.created_at INTO v_last_id, v_last_at
+  FROM public.list_message_thread_messages(v_thread, NULL, NULL, NULL, NULL, 2) AS m
+  ORDER BY m.created_at DESC, m.id DESC
+  LIMIT 1;
+  SELECT count(*) INTO v_n
+  FROM public.list_message_thread_messages(v_thread, NULL, NULL, NULL, NULL, 2) AS m;
+  IF v_n IS DISTINCT FROM 2 THEN
+    RAISE EXCEPTION 'latest thread page want 2, got %', v_n;
+  END IF;
+
+  SELECT m.id, m.created_at INTO v_oldest_kept_id, v_oldest_kept_at
+  FROM public.list_message_thread_messages(v_thread, NULL, NULL, NULL, NULL, 2) AS m
+  ORDER BY m.created_at, m.id
+  LIMIT 1;
+
+  -- thread messages backward cursor: older page is strictly before the oldest kept.
+  SELECT count(*) INTO v_n
+  FROM public.list_message_thread_messages(
+    v_thread, NULL, NULL, v_oldest_kept_at, v_oldest_kept_id, 50
+  ) AS m
+  WHERE m.id = v_oldest_kept_id OR m.id = v_last_id;
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'thread messages backward cursor leaked a newer id';
+  END IF;
+  SELECT count(*) INTO v_n
+  FROM public.list_message_thread_messages(
+    v_thread, NULL, NULL, v_oldest_kept_at, v_oldest_kept_id, 50
+  ) AS m;
+  IF v_n < 1 THEN
+    RAISE EXCEPTION 'thread messages backward cursor returned no older rows';
+  END IF;
+
+  SELECT m.id, m.created_at INTO v_first_id, v_first_at
+  FROM public.list_message_thread_messages(v_thread, NULL, NULL) AS m
+  ORDER BY m.created_at, m.id
+  LIMIT 1;
+
+  -- thread messages forward cursor: after the first id returns later rows only.
+  SELECT count(*) INTO v_n
+  FROM public.list_message_thread_messages(v_thread, v_first_at, v_first_id) AS m
+  WHERE m.id = v_first_id;
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'thread messages forward cursor included the cursor id';
+  END IF;
+  SELECT count(*) INTO v_n
+  FROM public.list_message_thread_messages(v_thread, v_first_at, v_first_id) AS m;
+  IF v_n < 1 THEN
+    RAISE EXCEPTION 'thread messages forward cursor returned no newer rows';
+  END IF;
+  SELECT count(*) INTO v_n
+  FROM public.list_message_thread_messages(v_thread, v_last_at, v_last_id) AS m;
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'thread messages forward cursor at newest want 0, got %', v_n;
+  END IF;
+
+  -- Same-timestamp message tie-break uses id.
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  v_tie_msg_at := clock_timestamp() + interval '3 hours';
+  INSERT INTO public.messages (id, thread_id, sender_user_id, body, created_at)
+  VALUES
+    (
+      'a1910001-0000-4000-8000-0000000000a1',
+      v_thread,
+      v_guest,
+      'tie-lo',
+      v_tie_msg_at
+    ),
+    (
+      'a1910001-0000-4000-8000-0000000000a2',
+      v_thread,
+      v_guest,
+      'tie-hi',
+      v_tie_msg_at
+    );
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
+
+  SELECT m.id INTO v_tied_hi
+  FROM public.list_message_thread_messages(
+    v_thread, NULL, NULL, NULL, NULL, 1
+  ) AS m
+  ORDER BY m.created_at DESC, m.id DESC
+  LIMIT 1;
+  IF v_tied_hi IS DISTINCT FROM 'a1910001-0000-4000-8000-0000000000a2'::uuid THEN
+    RAISE EXCEPTION 'message pagination tie-break latest want hi id, got %', v_tied_hi;
+  END IF;
+  SELECT m.id INTO v_tied_lo
+  FROM public.list_message_thread_messages(
+    v_thread,
+    NULL,
+    NULL,
+    v_tie_msg_at,
+    'a1910001-0000-4000-8000-0000000000a2',
+    1
+  ) AS m
+  ORDER BY m.created_at DESC, m.id DESC
+  LIMIT 1;
+  IF v_tied_lo IS DISTINCT FROM 'a1910001-0000-4000-8000-0000000000a1'::uuid THEN
+    RAISE EXCEPTION 'message pagination tie-break older want lo id, got %', v_tied_lo;
+  END IF;
+
+  -- NULL last_message_at cursor: cross from a dated thread into the
+  -- NULLS LAST tail, then page between two NULL-timestamp threads by id.
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  UPDATE public.message_threads
+  SET last_message_at = clock_timestamp()
+  WHERE id = v_other_thread;
+  UPDATE public.message_threads
+  SET last_message_at = NULL
+  WHERE id IN (v_thread, v_booking_thread);
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+
+  SELECT t.id, t.last_message_at
+  INTO v_page1_id, v_page1_at
+  FROM public.list_campground_message_threads(v_park, NULL, NULL, 1) AS t
+  ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC
+  LIMIT 1;
+  IF v_page1_id IS DISTINCT FROM v_other_thread OR v_page1_at IS NULL THEN
+    RAISE EXCEPTION 'inbox NULL cursor: dated thread should sort first, got % / %',
+      v_page1_id, v_page1_at;
+  END IF;
+
+  SELECT count(*) INTO v_n
+  FROM public.list_campground_message_threads(
+    v_park, v_page1_at, v_page1_id, 100
+  ) AS t;
+  IF v_n IS DISTINCT FROM 2 THEN
+    RAISE EXCEPTION 'inbox NULL cursor: want 2 NULL-timestamp threads after dated cursor, got %', v_n;
+  END IF;
+  SELECT count(*) INTO v_n
+  FROM public.list_campground_message_threads(
+    v_park, v_page1_at, v_page1_id, 100
+  ) AS t
+  WHERE t.last_message_at IS NOT NULL OR t.id = v_other_thread;
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'inbox NULL cursor: dated cursor leaked a non-NULL thread';
+  END IF;
+
+  IF v_thread > v_booking_thread THEN
+    v_tied_hi := v_thread;
+    v_tied_lo := v_booking_thread;
+  ELSE
+    v_tied_hi := v_booking_thread;
+    v_tied_lo := v_thread;
+  END IF;
+
+  SELECT t.id INTO v_page2_id
+  FROM public.list_campground_message_threads(v_park, NULL, v_tied_hi, 1) AS t
+  ORDER BY t.id DESC
+  LIMIT 1;
+  IF v_page2_id IS DISTINCT FROM v_tied_lo THEN
+    RAISE EXCEPTION 'inbox NULL cursor: NULL id page want %, got %', v_tied_lo, v_page2_id;
+  END IF;
+  SELECT count(*) INTO v_n
+  FROM public.list_campground_message_threads(v_park, NULL, v_tied_lo, 25) AS t;
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'inbox NULL cursor: end of NULL tail want 0, got %', v_n;
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
+  SELECT t.id INTO v_page1_id
+  FROM public.list_my_message_threads(NULL, NULL, 1) AS t
+  ORDER BY t.id DESC
+  LIMIT 1;
+  IF v_page1_id IS DISTINCT FROM v_tied_hi THEN
+    RAISE EXCEPTION 'guest inbox NULL cursor: first NULL page want %, got %',
+      v_tied_hi, v_page1_id;
+  END IF;
+  SELECT t.id INTO v_page2_id
+  FROM public.list_my_message_threads(NULL, v_page1_id, 1) AS t
+  LIMIT 1;
+  IF v_page2_id IS DISTINCT FROM v_tied_lo THEN
+    RAISE EXCEPTION 'guest inbox NULL cursor: second NULL page want %, got %',
+      v_tied_lo, v_page2_id;
+  END IF;
+
+  -- Cursor validation errors.
+  BEGIN
+    PERFORM * FROM public.list_my_message_threads(clock_timestamp(), NULL, 25);
+    RAISE EXCEPTION 'before timestamp without id must be rejected';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '22023' THEN
+        RAISE EXCEPTION 'before timestamp without id want 22023, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  BEGIN
+    PERFORM * FROM public.list_campground_message_threads(
+      v_park, clock_timestamp(), NULL, 25
+    );
+    RAISE EXCEPTION 'park before timestamp without id must be rejected';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '22023' THEN
+        RAISE EXCEPTION 'park before timestamp without id want 22023, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
+  BEGIN
+    PERFORM * FROM public.list_message_thread_messages(
+      v_thread, clock_timestamp(), NULL
+    );
+    RAISE EXCEPTION 'partial after cursor must be rejected';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '22023' THEN
+        RAISE EXCEPTION 'partial after cursor want 22023, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+  BEGIN
+    PERFORM * FROM public.list_message_thread_messages(
+      v_thread, NULL, NULL, clock_timestamp(), NULL, 50
+    );
+    RAISE EXCEPTION 'partial before cursor must be rejected';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '22023' THEN
+        RAISE EXCEPTION 'partial before cursor want 22023, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+  BEGIN
+    PERFORM * FROM public.list_message_thread_messages(
+      v_thread,
+      v_first_at,
+      v_first_id,
+      v_last_at,
+      v_last_id,
+      50
+    );
+    RAISE EXCEPTION 'combined forward and backward cursors must be rejected';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_state IS DISTINCT FROM '22023' THEN
+        RAISE EXCEPTION 'combined cursors want 22023, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+
+  RAISE NOTICE 'messaging smoke passed (guest start, booking link, RLS, park reply, pagination)';
 END;
 $smoke$;
 
