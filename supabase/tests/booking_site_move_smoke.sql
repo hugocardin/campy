@@ -3,7 +3,7 @@
 -- Authorization, candidate listing, compatibility-warning override, keep-price
 -- vs re-quote, hard blocks (min stay, pets, inactive park), double-booking
 -- prevention, and audit rows.
--- Needs 20261224100000_park_ops_move_booking_site.sql.
+-- Needs 20261224110000_park_ops_move_booking_site.sql.
 -- Seeds rows inside one transaction, then ROLLBACKs.
 --
 -- Run via: npm run test:sql-smoke

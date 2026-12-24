@@ -2,7 +2,7 @@
 -- available site in the same campground.
 -- Leave the issue open. Apply this file only after merge.
 -- Do not apply to shared/live Supabase from this PR.
--- Timestamp is after main's 20261224080000 and open PR 223's 20261224090000.
+-- Timestamp is after main's 20261224090000 and open PR 224's 20261224100000.
 
 BEGIN;
 

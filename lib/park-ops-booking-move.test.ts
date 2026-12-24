@@ -12,7 +12,7 @@ import {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const migration = readFileSync(
-  join(root, "supabase/migrations/20261224100000_park_ops_move_booking_site.sql"),
+  join(root, "supabase/migrations/20261224110000_park_ops_move_booking_site.sql"),
   "utf8",
 );
 const smoke = readFileSync(
