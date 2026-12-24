@@ -139,6 +139,7 @@
     "edit": "Modifier",
     "ageBands": "Tranches d’âge",
     "petFees": "Frais pour animaux",
+    "assistant": "Assistant",
     "backToParks": "Tous les campings",
     "overviewTitle": "Aperçu du camping",
     "overviewHint": "Occupation, revenus et totaux de réservation du {first} au {last} inclusivement.",
@@ -585,5 +586,67 @@
     "petFeeAmount": "frais d’animaux {amount}",
     "createdLabel": "Créée",
     "createdUnknown": "Heure de création indisponible"
+  },
+  "AdminCampgroundAssistantPage": {
+    "pageHeader": {
+      "title": "{name} – Assistant du camping",
+      "description": "Propriétaire : {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Assistant de modification | Administration | Campy",
+      "description": "Prévisualiser et appliquer des changements de tarifs ou de disponibilité."
+    }
+  },
+  "assistant": {
+    "title": "Assistant de modification groupée",
+    "hint": "Décrivez un changement de tarif ou de disponibilité, ou téléversez un CSV. Rien n’est enregistré tant que vous n’avez pas vérifié l’aperçu et cliqué sur Appliquer.",
+    "csvLimits": "CSV seulement. Maximum {maxKb} Ko et {maxRows} lignes de données.",
+    "csvLabel": "Fichier CSV",
+    "csvTooLarge": "Ce fichier dépasse {maxKb} Ko.",
+    "csvSummary": "{rows} lignes de données",
+    "headers": "En-têtes",
+    "kindPricing": "Tarifs",
+    "kindAvailability": "Disponibilité",
+    "unmapped": "Non associé",
+    "confirmMapping": "Confirmer l’association des colonnes",
+    "previewCsv": "Prévisualiser le CSV",
+    "mappingConfirmed": "Association confirmée. Prévisualisez le CSV avant d’appliquer.",
+    "mappingNeeded": "Confirmez l’association des colonnes avant l’aperçu.",
+    "you": "Vous",
+    "assistant": "Assistant",
+    "placeholder": "Décrivez le changement groupé",
+    "send": "Envoyer",
+    "chatFailed": "L’assistant n’a pas pu répondre. Réessayez dans un moment.",
+    "xaiUnconfigured": "L’assistant n’est pas configuré. L’aperçu CSV et Appliquer restent disponibles.",
+    "dailyCap": "Vous avez atteint la limite quotidienne de messages de l’assistant.",
+    "capCheckFailed": "La limite quotidienne n’a pas pu être vérifiée. Réessayez plus tard.",
+    "mappingInvalid": "Associez les colonnes obligatoires avant de confirmer.",
+    "previewTitle": "Aperçu",
+    "conflicts": "Conflits",
+    "invalidRows": "Lignes invalides",
+    "apply": "Appliquer",
+    "previewFailed": "L’aperçu n’a pas pu être préparé.",
+    "applyBlocked": "L’application a été bloquée parce que l’aperçu n’est plus valide.",
+    "applyFailed": "L’application a échoué. Rien n’a été enregistré.",
+    "applied": "Changements appliqués.",
+    "field": {
+      "site_id": "Identifiant d’emplacement",
+      "site_name": "Nom d’emplacement",
+      "price_per_night_base": "Prix par nuit",
+      "pricing_rules": "Règles tarifaires",
+      "op": "Opération",
+      "block_id": "Identifiant de blocage",
+      "starts_on": "Début",
+      "ends_on": "Fin",
+      "note": "Remarque"
+    },
+    "csvError": {
+      "not_csv": "Téléversez un fichier .csv. Les fichiers Excel ne sont pas pris en charge.",
+      "too_large": "Ce CSV est trop volumineux.",
+      "too_many_rows": "Ce CSV contient trop de lignes.",
+      "too_many_columns": "Ce CSV contient trop de colonnes.",
+      "empty": "Ce CSV n’a aucune ligne de données.",
+      "invalid_csv": "Ce CSV n’a pas pu être lu."
+    }
   }
 }

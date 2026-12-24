@@ -22,6 +22,7 @@ const TAB_HREF: Record<ParkOpsTab, (id: string) => string> = {
   amenities: (id) => routes.platformAdmin.campgroundAmenities(id),
   ageBands: (id) => routes.platformAdmin.campgroundAgeBands(id),
   petFees: (id) => routes.platformAdmin.campgroundPetFees(id),
+  assistant: (id) => routes.platformAdmin.campgroundAssistant(id),
   edit: (id) => routes.platformAdmin.campgroundEdit(id),
 };
 
@@ -49,6 +50,7 @@ export default function ParkOpsNav({
     { id: "amenities", label: t("amenities") },
     { id: "ageBands", label: t("ageBands") },
     { id: "petFees", label: t("petFees") },
+    { id: "assistant", label: t("assistant") },
     { id: "edit", label: t("edit") },
   ];
 

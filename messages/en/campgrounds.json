@@ -139,6 +139,7 @@
     "edit": "Edit",
     "ageBands": "Age bands",
     "petFees": "Pet fees",
+    "assistant": "Assistant",
     "backToParks": "All campgrounds",
     "overviewTitle": "Park overview",
     "overviewHint": "Occupancy, revenue, and booking totals for {first} through {last}.",
@@ -585,5 +586,67 @@
     "petFeeAmount": "pet fees {amount}",
     "createdLabel": "Created",
     "createdUnknown": "Created time unavailable"
+  },
+  "AdminCampgroundAssistantPage": {
+    "pageHeader": {
+      "title": "{name} - Assistant",
+      "description": "Owner: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Bulk assistant | Admin | Campy",
+      "description": "Preview and apply bulk pricing or availability changes."
+    }
+  },
+  "assistant": {
+    "title": "Bulk edit assistant",
+    "hint": "Describe a pricing or availability change, or upload a CSV. Nothing is saved until you review the preview and click Apply.",
+    "csvLimits": "CSV only. Maximum {maxKb} KB and {maxRows} data rows.",
+    "csvLabel": "CSV file",
+    "csvTooLarge": "That file is larger than {maxKb} KB.",
+    "csvSummary": "{rows} data rows",
+    "headers": "Headers",
+    "kindPricing": "Pricing",
+    "kindAvailability": "Availability",
+    "unmapped": "Not mapped",
+    "confirmMapping": "Confirm column mapping",
+    "previewCsv": "Preview CSV",
+    "mappingConfirmed": "Column mapping confirmed. Preview the CSV before Apply.",
+    "mappingNeeded": "Confirm the column mapping before preview.",
+    "you": "You",
+    "assistant": "Assistant",
+    "placeholder": "Describe the bulk change",
+    "send": "Send",
+    "chatFailed": "The assistant could not reply. Try again in a moment.",
+    "xaiUnconfigured": "The assistant is not configured. CSV preview and Apply still work.",
+    "dailyCap": "You have reached today's assistant message limit.",
+    "capCheckFailed": "The daily message limit could not be checked. Try again later.",
+    "mappingInvalid": "Map the required columns before confirming.",
+    "previewTitle": "Preview",
+    "conflicts": "Conflicts",
+    "invalidRows": "Invalid rows",
+    "apply": "Apply",
+    "previewFailed": "The preview could not be prepared.",
+    "applyBlocked": "Apply was blocked because the preview is no longer clean.",
+    "applyFailed": "Apply failed. Nothing was saved.",
+    "applied": "Changes applied.",
+    "field": {
+      "site_id": "Site id",
+      "site_name": "Site name",
+      "price_per_night_base": "Nightly price",
+      "pricing_rules": "Pricing rules",
+      "op": "Operation",
+      "block_id": "Block id",
+      "starts_on": "Starts on",
+      "ends_on": "Ends on",
+      "note": "Note"
+    },
+    "csvError": {
+      "not_csv": "Upload a .csv file. Excel files are not supported.",
+      "too_large": "That CSV is too large.",
+      "too_many_rows": "That CSV has too many rows.",
+      "too_many_columns": "That CSV has too many columns.",
+      "empty": "That CSV has no data rows.",
+      "invalid_csv": "That CSV could not be read."
+    }
   }
 }

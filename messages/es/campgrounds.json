@@ -139,6 +139,7 @@
     "edit": "Editar",
     "ageBands": "Franjas de edad",
     "petFees": "Cargos por mascota",
+    "assistant": "Asistente",
     "backToParks": "Todos los campings",
     "overviewTitle": "Resumen del camping",
     "overviewHint": "Ocupación, ingresos y totales de reservas del {first} al {last}.",
@@ -585,5 +586,67 @@
     "petFeeAmount": "cargos de mascotas {amount}",
     "createdLabel": "Creada",
     "createdUnknown": "Hora de creación no disponible"
+  },
+  "AdminCampgroundAssistantPage": {
+    "pageHeader": {
+      "title": "{name} - Asistente",
+      "description": "Propietario: {ownerName} ({ownerEmail})"
+    },
+    "meta": {
+      "title": "Asistente de cambios | Admin | Campy",
+      "description": "Revise y aplique cambios masivos de precios o disponibilidad."
+    }
+  },
+  "assistant": {
+    "title": "Asistente de edición masiva",
+    "hint": "Describa un cambio de precios o disponibilidad, o suba un CSV. No se guarda nada hasta que revise la vista previa y pulse Aplicar.",
+    "csvLimits": "Solo CSV. Máximo {maxKb} KB y {maxRows} filas de datos.",
+    "csvLabel": "Archivo CSV",
+    "csvTooLarge": "Ese archivo supera {maxKb} KB.",
+    "csvSummary": "{rows} filas de datos",
+    "headers": "Encabezados",
+    "kindPricing": "Precios",
+    "kindAvailability": "Disponibilidad",
+    "unmapped": "Sin asignar",
+    "confirmMapping": "Confirmar asignación de columnas",
+    "previewCsv": "Vista previa del CSV",
+    "mappingConfirmed": "Asignación confirmada. Revise el CSV antes de aplicar.",
+    "mappingNeeded": "Confirme la asignación de columnas antes de la vista previa.",
+    "you": "Usted",
+    "assistant": "Asistente",
+    "placeholder": "Describa el cambio masivo",
+    "send": "Enviar",
+    "chatFailed": "El asistente no pudo responder. Inténtelo de nuevo en un momento.",
+    "xaiUnconfigured": "El asistente no está configurado. La vista previa del CSV y Aplicar siguen disponibles.",
+    "dailyCap": "Ha alcanzado el límite diario de mensajes del asistente.",
+    "capCheckFailed": "No se pudo comprobar el límite diario. Inténtelo más tarde.",
+    "mappingInvalid": "Asigne las columnas obligatorias antes de confirmar.",
+    "previewTitle": "Vista previa",
+    "conflicts": "Conflictos",
+    "invalidRows": "Filas no válidas",
+    "apply": "Aplicar",
+    "previewFailed": "No se pudo preparar la vista previa.",
+    "applyBlocked": "La aplicación se bloqueó porque la vista previa ya no es válida.",
+    "applyFailed": "La aplicación falló. No se guardó nada.",
+    "applied": "Cambios aplicados.",
+    "field": {
+      "site_id": "Id del sitio",
+      "site_name": "Nombre del sitio",
+      "price_per_night_base": "Precio por noche",
+      "pricing_rules": "Reglas de precio",
+      "op": "Operación",
+      "block_id": "Id del bloqueo",
+      "starts_on": "Inicio",
+      "ends_on": "Fin",
+      "note": "Nota"
+    },
+    "csvError": {
+      "not_csv": "Suba un archivo .csv. Los archivos de Excel no se admiten.",
+      "too_large": "Ese CSV es demasiado grande.",
+      "too_many_rows": "Ese CSV tiene demasiadas filas.",
+      "too_many_columns": "Ese CSV tiene demasiadas columnas.",
+      "empty": "Ese CSV no tiene filas de datos.",
+      "invalid_csv": "No se pudo leer ese CSV."
+    }
   }
 }
