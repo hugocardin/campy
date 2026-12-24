@@ -24,6 +24,12 @@
   "composeParkThreadLink": "Escribir al camping sin una reserva",
   "messageParkCta": "Escribir al camping",
   "messageBookingCta": "Escribir sobre esta reserva",
+  "loadMore": "Cargar más",
+  "loadingMore": "Cargando…",
+  "loadMoreFailed": "No se pudieron cargar más conversaciones. Inténtelo de nuevo.",
+  "loadOlder": "Cargar mensajes anteriores",
+  "loadingOlder": "Cargando mensajes anteriores…",
+  "loadOlderFailed": "No se pudieron cargar los mensajes anteriores. Inténtelo de nuevo.",
 
   "GuestInboxPage": {
     "pageHeader": {

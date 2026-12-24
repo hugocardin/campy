@@ -50,6 +50,8 @@ export default async function ProfileMessageThreadPage({ params }: PageProps) {
       <MessageThreadPanel
         header={result.data.header}
         initialMessages={result.data.messages}
+        initialHasOlder={result.data.hasOlder}
+        initialOlderCursor={result.data.olderCursor}
       />
     </div>
   );

@@ -24,6 +24,12 @@
   "composeParkThreadLink": "Message the campground without a booking",
   "messageParkCta": "Message campground",
   "messageBookingCta": "Message about this booking",
+  "loadMore": "Load more",
+  "loadingMore": "Loading…",
+  "loadMoreFailed": "Couldn't load more conversations. Try again.",
+  "loadOlder": "Load older messages",
+  "loadingOlder": "Loading older messages…",
+  "loadOlderFailed": "Couldn't load older messages. Try again.",
 
   "GuestInboxPage": {
     "pageHeader": {

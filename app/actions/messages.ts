@@ -1,9 +1,18 @@
 "use server";
 
-import { listMessageThreadMessagesAfter } from "@/data/messages/get-message-thread";
+import { listCampgroundMessageThreads } from "@/data/messages/list-campground-message-threads";
+import {
+  listMessageThreadMessagesAfter,
+  listOlderMessageThreadMessages,
+} from "@/data/messages/get-message-thread";
+import { listMyMessageThreads } from "@/data/messages/list-my-message-threads";
 import {
   parseMessageBody,
+  type GuestMessageThread,
+  type MessageInboxPage,
   type MessageThreadMessage,
+  type MessageThreadPage,
+  type ParkMessageThread,
 } from "@/lib/messaging";
 import {
   ActionResult,
@@ -227,6 +236,84 @@ export async function pollMessageThreadAction(input: {
       input.threadId,
       afterCreatedAt,
       afterId,
+    );
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export async function loadMoreMyMessageThreadsAction(input: {
+  beforeLastMessageAt?: unknown;
+  beforeId?: unknown;
+}): Promise<ActionResult<MessageInboxPage<GuestMessageThread>>> {
+  try {
+    if (typeof input.beforeId !== "string" || !isUuid(input.beforeId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "cursor",
+      });
+    }
+    const beforeLastMessageAt =
+      typeof input.beforeLastMessageAt === "string" &&
+      input.beforeLastMessageAt.trim() !== ""
+        ? input.beforeLastMessageAt
+        : null;
+    return listMyMessageThreads({
+      lastMessageAt: beforeLastMessageAt,
+      id: input.beforeId,
+    });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export async function loadMoreCampgroundMessageThreadsAction(input: {
+  campgroundId?: unknown;
+  beforeLastMessageAt?: unknown;
+  beforeId?: unknown;
+}): Promise<ActionResult<MessageInboxPage<ParkMessageThread>>> {
+  try {
+    if (
+      typeof input.campgroundId !== "string" ||
+      !isUuid(input.campgroundId)
+    ) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "campgroundId",
+      });
+    }
+    if (typeof input.beforeId !== "string" || !isUuid(input.beforeId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "cursor",
+      });
+    }
+    const beforeLastMessageAt =
+      typeof input.beforeLastMessageAt === "string" &&
+      input.beforeLastMessageAt.trim() !== ""
+        ? input.beforeLastMessageAt
+        : null;
+    return listCampgroundMessageThreads(input.campgroundId, {
+      lastMessageAt: beforeLastMessageAt,
+      id: input.beforeId,
+    });
+  } catch (err) {
+    return handleUnexpectedError(err);
+  }
+}
+
+export async function loadOlderMessageThreadMessagesAction(input: {
+  threadId?: unknown;
+  beforeCreatedAt?: unknown;
+  beforeId?: unknown;
+}): Promise<ActionResult<MessageThreadPage>> {
+  try {
+    if (typeof input.threadId !== "string" || !isUuid(input.threadId)) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "threadId",
+      });
+    }
+    return listOlderMessageThreadMessages(
+      input.threadId,
+      input.beforeCreatedAt,
+      input.beforeId,
     );
   } catch (err) {
     return handleUnexpectedError(err);

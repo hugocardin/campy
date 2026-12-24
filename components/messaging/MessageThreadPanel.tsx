@@ -1,18 +1,21 @@
 "use client";
 
 import {
+  loadOlderMessageThreadMessagesAction,
   markMessageThreadReadAction,
   pollMessageThreadAction,
   postMessageAction,
 } from "@/app/actions/messages";
 import MessageComposer from "@/components/messaging/MessageComposer";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useRouter } from "@/i18n/navigation";
 import { translateErrorCode } from "@/lib/errors";
 import { formatCanadianDateTime } from "@/lib/format-locale";
 import {
   MESSAGE_POLL_MS,
+  firstMessageCursor,
   lastMessageCursor,
   mergeThreadMessages,
   type MessageThreadHeader,
@@ -20,23 +23,41 @@ import {
 } from "@/lib/messaging";
 import { cn } from "@/lib/utils";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 type Props = {
   header: MessageThreadHeader;
   initialMessages: MessageThreadMessage[];
+  initialHasOlder: boolean;
+  initialOlderCursor: { createdAt: string; id: string } | null;
 };
 
-export default function MessageThreadPanel({ header, initialMessages }: Props) {
+export default function MessageThreadPanel({
+  header,
+  initialMessages,
+  initialHasOlder,
+  initialOlderCursor,
+}: Props) {
   const t = useTranslations("messaging");
   const tErrors = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
   const [messages, setMessages] = useState(initialMessages);
+  const [hasOlder, setHasOlder] = useState(initialHasOlder);
+  const [olderCursor, setOlderCursor] = useState(initialOlderCursor);
+  const [olderError, setOlderError] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef(messages);
   const inFlightRef = useRef(false);
   const threadIdRef = useRef(header.id);
+  const pendingScrollRestore = useRef<{
+    height: number;
+    top: number;
+  } | null>(null);
+  const stickToBottomRef = useRef(true);
+  const skipBottomOnPrependRef = useRef(false);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -49,6 +70,10 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
       threadIdRef.current = header.id;
       messagesRef.current = initialMessages;
       setMessages(initialMessages);
+      setHasOlder(initialHasOlder);
+      setOlderCursor(initialOlderCursor);
+      setOlderError(null);
+      stickToBottomRef.current = true;
       return;
     }
     setMessages((current) => {
@@ -56,7 +81,7 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
       messagesRef.current = merged;
       return merged;
     });
-  }, [header.id, initialMessages]);
+  }, [header.id, initialMessages, initialHasOlder, initialOlderCursor]);
 
   async function markRenderedRead(nextMessages: MessageThreadMessage[]) {
     const cursor = lastMessageCursor(nextMessages);
@@ -77,9 +102,23 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [header.id]);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages.length]);
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current;
+    const pending = pendingScrollRestore.current;
+    if (scroller && pending) {
+      scroller.scrollTop = scroller.scrollHeight - pending.height + pending.top;
+      pendingScrollRestore.current = null;
+      skipBottomOnPrependRef.current = false;
+      return;
+    }
+    if (skipBottomOnPrependRef.current) {
+      skipBottomOnPrependRef.current = false;
+      return;
+    }
+    if (stickToBottomRef.current) {
+      endRef.current?.scrollIntoView({ block: "end" });
+    }
+  }, [messages, header.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -124,6 +163,48 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [header.id]);
 
+  async function handleLoadOlder() {
+    if (!hasOlder || loadingOlder) return;
+    const cursor = olderCursor ?? firstMessageCursor(messagesRef.current);
+    if (!cursor) return;
+    const scroller = scrollerRef.current;
+    if (scroller) {
+      pendingScrollRestore.current = {
+        height: scroller.scrollHeight,
+        top: scroller.scrollTop,
+      };
+    }
+    skipBottomOnPrependRef.current = true;
+    stickToBottomRef.current = false;
+    setOlderError(null);
+    setLoadingOlder(true);
+    try {
+      const result = await loadOlderMessageThreadMessagesAction({
+        threadId: header.id,
+        beforeCreatedAt: cursor.createdAt,
+        beforeId: cursor.id,
+      });
+      if (!result.success) {
+        pendingScrollRestore.current = null;
+        skipBottomOnPrependRef.current = false;
+        setOlderError(
+          translateErrorCode(result.errorCode, tErrors, t("loadOlderFailed")),
+        );
+        return;
+      }
+      const merged = mergeThreadMessages(
+        result.data.messages,
+        messagesRef.current,
+      );
+      messagesRef.current = merged;
+      setMessages(merged);
+      setHasOlder(result.data.hasMore);
+      setOlderCursor(result.data.nextCursor);
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+
   const guestLabel = header.guestDeleted
     ? t("deletedGuest")
     : (header.guestFullName ?? t("guestFallback"));
@@ -148,7 +229,34 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
       </div>
 
       <Card className="border-border/60 shadow-sm">
-        <CardContent className="flex max-h-[min(32rem,70vh)] flex-col gap-3 overflow-y-auto p-4">
+        <CardContent
+          ref={scrollerRef}
+          className="flex max-h-[min(32rem,70vh)] flex-col gap-3 overflow-y-auto p-4"
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            stickToBottomRef.current =
+              el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+          }}
+        >
+          {hasOlder ? (
+            <div className="flex flex-col items-center gap-2">
+              {olderError ? (
+                <p className="text-sm text-destructive">{olderError}</p>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={loadingOlder}
+                aria-busy={loadingOlder || undefined}
+                onClick={() => {
+                  void handleLoadOlder();
+                }}
+              >
+                {loadingOlder ? t("loadingOlder") : t("loadOlder")}
+              </Button>
+            </div>
+          ) : null}
           {messages.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("noMessages")}</p>
           ) : (
@@ -230,6 +338,7 @@ export default function MessageThreadPanel({ header, initialMessages }: Props) {
               ),
             };
           }
+          stickToBottomRef.current = true;
           const cursor = lastMessageCursor(messagesRef.current);
           const refreshed = await pollMessageThreadAction({
             threadId: header.id,
