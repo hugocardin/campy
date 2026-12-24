@@ -2,6 +2,7 @@
   "singular": "Camping",
   "plural": "Campings",
   "noResult": "Aucun camping",
+
   "form": {
     "nameLabel": "Nom",
     "namePlaceholder": "Entrez le nom du camping",
@@ -32,10 +33,10 @@
     "currencyChangeConfirm": "Changer la devise des tarifs de {from} à {to} ? Les prix des emplacements existants seront lus en {to}, sans conversion.",
     "latitudeLabel": "Latitude",
     "latitudePlaceholder": "ex. 45.4215",
-    "latitudeRange": "Intervalle : -90° à +90°",
+    "latitudeRange": "Intervalle\u00A0: -90° à +90°",
     "longitudeLabel": "Longitude",
     "longitudePlaceholder": "ex. -75.6972",
-    "longitudeRange": "Intervalle : -180° à +180°",
+    "longitudeRange": "Intervalle\u00A0: -180° à +180°",
     "locationLabel": "Emplacement",
     "commissionTypeLabel": "Type de commission",
     "commissionTypePlaceholder": "Sélectionnez un type de commission",
@@ -51,7 +52,7 @@
     "commissionValueHintNone": "Choisissez un type de commission pour définir une valeur.",
     "commissionValueHintUnknown": "Choisissez un type de commission pris en charge avant de modifier la valeur.",
     "commissionValuePercentHint": "Pourcentage du total de la réservation (0–100).",
-    "commissionValueFixedHint": "Montant fixe dans la devise des tarifs (0–999 999,99).",
+    "commissionValueFixedHint": "Montant fixe dans la devise des tarifs (0–999\u00A0999,99).",
     "commissionValueUnset": "—",
     "commissionManagedByPlatform": "Géré par Campy",
     "petFeeAmountLabel": "Frais par animal",
@@ -64,11 +65,13 @@
     "active": "Actif",
     "inactive": "Inactif"
   },
+
   "commissionTypes": {
     "percent": "Pourcentage",
     "fixed": "Montant fixe",
     "unknown": "Type inconnu"
   },
+
   "errors": {
     "nameRequired": "Le nom du camping est requis",
     "ownerRequired": "Le propriétaire du camping est requis",
@@ -85,20 +88,22 @@
     "commissionTypeInvalid": "Choisissez un type de commission valide, ou aucun.",
     "commissionValueInvalid": "Entrez une valeur de commission valide (jusqu’à 2 décimales, sans séparateurs de milliers).",
     "commissionValuePercentRange": "Le pourcentage de commission doit être entre 0 et 100.",
-    "commissionValueFixedRange": "La commission fixe doit être entre 0 et 999 999,99.",
+    "commissionValueFixedRange": "La commission fixe doit être entre 0 et 999\u00A0999,99.",
     "petFeeAmountInvalid": "Entrez des frais pour animaux de 0 à {max, number} avec au plus 2 décimales.",
     "petFeeModeInvalid": "Choisissez par nuit ou par séjour pour les frais pour animaux.",
     "timezoneInvalid": "Choisissez un fuseau horaire IANA valide.",
     "timezoneUnavailable": "Le fuseau horaire du camping ne peut pas être enregistré tant que la mise à jour du fuseau n’est pas appliquée. Choisissez America/Toronto pour enregistrer les autres réglages, ou réessayez après cette mise à jour."
   },
+
   "actions": {
     "createCampground": "Créer un camping",
-    "confirmDeActivateAction": "{action, select, activate {Voulez-vous vraiment activer « {name} »?} other {Voulez-vous vraiment désactiver « {name} »?}}",
+    "confirmDeActivateAction": "{action, select, activate {Voulez-vous vraiment activer «\u00A0{name}\u00A0»?} other {Voulez-vous vraiment désactiver «\u00A0{name}\u00A0»?}}",
     "activate": "Activer",
     "deactivate": "Désactiver",
     "deleteCampgroundTitle": "Supprimer le camping?",
-    "deleteCampgroundDescription": "Supprimer définitivement « {name} », ses emplacements et les médias park-media du stockage. Désactivez d'abord le camping. Les campings avec des réservations ne peuvent pas être supprimés."
+    "deleteCampgroundDescription": "Supprimer définitivement «\u00A0{name}\u00A0», ses emplacements et les médias park-media du stockage. Désactivez d'abord le camping. Les campings avec des réservations ne peuvent pas être supprimés."
   },
+
   "AdminCampgroundsPage": {
     "pageHeader": {
       "title": "Gérer les campings",
@@ -109,6 +114,7 @@
       "description": "Gérer les campings."
     }
   },
+
   "AdminCampgroundCreatePage": {
     "pageHeader": {
       "title": "Créer un nouveau camping",
@@ -119,6 +125,7 @@
       "description": "Créer un camping."
     }
   },
+
   "parkOps": {
     "navLabel": "Sections du camping",
     "overview": "Aperçu",
@@ -153,52 +160,58 @@
     "openOccupancy": "Détail de l’occupation",
     "occupancyUnavailable": "Impossible de charger les totaux d’occupation. Ouvrez Occupation pour réessayer."
   },
+
   "AdminCampgroundDetailsPage": {
     "pageHeader": {
-      "title": "Camping : {name}",
-      "description": "Propriétaire : {ownerName} ({ownerEmail})"
+      "title": "Camping\u00A0: {name}",
+      "description": "Propriétaire\u00A0: {ownerName} ({ownerEmail})"
     },
     "meta": {
       "title": "Aperçu du camping | Administration | Campy",
       "description": "Occupation, revenus et état du camping."
     }
   },
+
   "AdminCampgroundAmenitiesPage": {
     "pageHeader": {
       "title": "{name} - Gérer les commodités du camping",
-      "description": "Propriétaire : {ownerName} ({ownerEmail})"
+      "description": "Propriétaire\u00A0: {ownerName} ({ownerEmail})"
     },
     "meta": {
       "title": "Gérer les commodités du camping | Administration | Campy",
       "description": "Gérer les commodités du camping."
     }
   },
+
   "AdminCampgroundAgeBandsPage": {
     "pageHeader": {
       "title": "{name} - Tranches d’âge des enfants",
-      "description": "Propriétaire : {ownerName} ({ownerEmail})"
+      "description": "Propriétaire\u00A0: {ownerName} ({ownerEmail})"
     },
     "meta": {
       "title": "Tranches d’âge des enfants | Administration | Campy",
       "description": "Configurer la tarification par tranche d’âge pour ce camping."
     }
   },
+
   "AdminCampgroundPetFeesPage": {
     "pageHeader": {
       "title": "{name} - Frais pour animaux",
-      "description": "Propriétaire : {ownerName} ({ownerEmail})"
+      "description": "Propriétaire\u00A0: {ownerName} ({ownerEmail})"
     },
     "meta": {
       "title": "Frais pour animaux | Administration | Campy",
       "description": "Configurer les frais pour animaux de ce camping."
     }
   },
+
   "petFees": {
     "title": "Frais pour animaux",
     "hint": "Les animaux sont distincts du nombre de voyageurs. 0 signifie aucun frais. Les règles par emplacement restent sur chaque emplacement.",
     "currencyHint": "Les frais sont facturés par animal dans la devise des tarifs de ce camping ({currency}).",
     "saved": "Frais pour animaux enregistrés."
   },
+
   "ageBands": {
     "manage": "Tranches d’âge",
     "title": "Tranches d’âge des enfants",
@@ -216,7 +229,7 @@
     "addBand": "Ajouter une tranche",
     "removeBand": "Retirer",
     "clear": "Effacer les tranches",
-    "clearConfirm": "Effacer toutes les tranches d’âge ? Chaque voyageur sera tarifé comme un adulte jusqu’à ce que vous ajoutiez de nouveau des tranches.",
+    "clearConfirm": "Effacer toutes les tranches d’âge\u00A0? Chaque voyageur sera tarifé comme un adulte jusqu’à ce que vous ajoutiez de nouveau des tranches.",
     "saved": "Tranches d’âge enregistrées.",
     "errors": {
       "invalid": "Ces tranches d’âge ne sont pas valides. Vérifiez les âges, les prix et les options.",
@@ -229,16 +242,18 @@
       "invalidAmount": "Entrez un prix par nuit de 0 ou plus, avec au plus 2 décimales."
     }
   },
+
   "AdminCampgroundEditPage": {
     "pageHeader": {
       "title": "Modifier {name}",
-      "description": "Propriétaire : {ownerName} ({ownerEmail})"
+      "description": "Propriétaire\u00A0: {ownerName} ({ownerEmail})"
     },
     "meta": {
       "title": "Modifier le camping | Administration | Campy",
       "description": "Modifier le camping."
     }
   },
+
   "media": {
     "coverTitle": "Photo de couverture",
     "coverHint": "Affichée sur les cartes de recherche et la page du camping. JPEG, PNG ou WebP.",
@@ -261,6 +276,7 @@
     "galleryCount": "{current} sur {max}",
     "galleryAtLimit": "Ce camping a déjà le nombre maximal de photos de galerie."
   },
+
   "CampgroundDetailsPage": {
     "sitesHeading": "Emplacements",
     "sitePhotoAlt": "Photo de {name}",
@@ -329,7 +345,7 @@
       "ratingLabel": "Note",
       "ratingOption": "{rating} sur 5 étoiles",
       "bodyLabel": "Avis (facultatif)",
-      "bodyPlaceholder": "Qu'est-ce qui vous a marqué pendant votre séjour ?",
+      "bodyPlaceholder": "Qu'est-ce qui vous a marqué pendant votre séjour\u00A0?",
       "bodyHint": "Jusqu'à {max} caractères.",
       "submit": "Envoyer l'avis",
       "listHeading": "Avis des visiteurs",
@@ -340,7 +356,7 @@
       "noEligibleStay": "Les avis sont disponibles après un séjour confirmé terminé.",
       "signInToReview": "Connectez-vous pour laisser un avis",
       "flagOpen": "Signaler l'avis",
-      "flagReasonLabel": "Pourquoi signalez-vous cet avis ?",
+      "flagReasonLabel": "Pourquoi signalez-vous cet avis\u00A0?",
       "flagReasonPlaceholder": "Décrivez brièvement le problème",
       "flagSubmit": "Envoyer le signalement",
       "flaggedLabel": "Vous avez signalé cet avis",
@@ -363,7 +379,7 @@
       "ownerReplyEditedAfter": "Avis modifié après la réponse du camping",
       "ownerReplySubmit": "Enregistrer la réponse",
       "ownerReplyClear": "Supprimer la réponse",
-      "ownerReplyClearConfirm": "Supprimer la réponse définitivement ?",
+      "ownerReplyClearConfirm": "Supprimer la réponse définitivement\u00A0?",
       "errors": {
         "ratingRequired": "Choisissez une note de 1 à 5.",
         "bodyTooLong": "Limitez votre avis à {max} caractères.",
@@ -391,6 +407,7 @@
       "descriptionFallback": "Consultez les détails d'un camping sur Campy."
     }
   },
+
   "BookSitePage": {
     "pageHeader": {
       "title": "Réserver {site}",
@@ -488,6 +505,7 @@
       "overPetCapacity": "Cet emplacement accepte au plus {max, plural, one {# animal} many {# animaux} other {# animaux}}."
     }
   },
+
   "AdminCampgroundBookingsPage": {
     "pageHeader": {
       "title": "Réservations — {name}",

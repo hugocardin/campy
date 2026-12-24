@@ -2,6 +2,7 @@
   "singular": "Camping",
   "plural": "Campings",
   "noResult": "Ningún camping",
+
   "form": {
     "nameLabel": "Nombre",
     "namePlaceholder": "Escriba el nombre del camping",
@@ -64,11 +65,13 @@
     "active": "Activo",
     "inactive": "Inactivo"
   },
+
   "commissionTypes": {
     "percent": "Porcentaje",
     "fixed": "Importe fijo",
     "unknown": "Tipo desconocido"
   },
+
   "errors": {
     "nameRequired": "El nombre del camping es obligatorio",
     "ownerRequired": "El propietario del camping es obligatorio",
@@ -91,6 +94,7 @@
     "timezoneInvalid": "Elija una zona horaria IANA válida.",
     "timezoneUnavailable": "La zona horaria del camping no se puede guardar hasta que se aplique la actualización de zona horaria. Elija America/Toronto para guardar los demás ajustes, o inténtelo después de esa actualización."
   },
+
   "actions": {
     "createCampground": "Crear camping",
     "confirmDeActivateAction": "{action, select, activate {¿Seguro que desea activar \"{name}\"?} other {¿Seguro que desea desactivar \"{name}\"?}}",
@@ -99,6 +103,7 @@
     "deleteCampgroundTitle": "¿Eliminar el camping?",
     "deleteCampgroundDescription": "Elimina de forma permanente \"{name}\", sus sitios y los medios del camping en el almacenamiento. Desactive el camping primero. Los campings con reservas no se pueden eliminar."
   },
+
   "AdminCampgroundsPage": {
     "pageHeader": {
       "title": "Gestionar campings",
@@ -109,6 +114,7 @@
       "description": "Gestione los campings."
     }
   },
+
   "AdminCampgroundCreatePage": {
     "pageHeader": {
       "title": "Crear un camping nuevo",
@@ -119,6 +125,7 @@
       "description": "Crear camping."
     }
   },
+
   "parkOps": {
     "navLabel": "Secciones del camping",
     "overview": "Resumen",
@@ -153,6 +160,7 @@
     "openOccupancy": "Lectura completa de ocupación",
     "occupancyUnavailable": "No se pudieron cargar los totales de ocupación. Abra Ocupación para intentarlo de nuevo."
   },
+
   "AdminCampgroundDetailsPage": {
     "pageHeader": {
       "title": "Camping: {name}",
@@ -163,6 +171,7 @@
       "description": "Ocupación, ingresos y estado del camping."
     }
   },
+
   "AdminCampgroundAmenitiesPage": {
     "pageHeader": {
       "title": "{name} - Gestionar los servicios del camping",
@@ -173,6 +182,7 @@
       "description": "Gestione los servicios del camping."
     }
   },
+
   "AdminCampgroundAgeBandsPage": {
     "pageHeader": {
       "title": "{name} - Franjas de edad infantil",
@@ -183,6 +193,7 @@
       "description": "Configure los precios por franja de edad infantil de este camping."
     }
   },
+
   "AdminCampgroundPetFeesPage": {
     "pageHeader": {
       "title": "{name} - Cargos por mascota",
@@ -193,12 +204,14 @@
       "description": "Configure los cargos por mascota de este camping."
     }
   },
+
   "petFees": {
     "title": "Cargos por mascota",
     "hint": "Las mascotas son independientes del número de huéspedes. 0 significa sin cargo. Las reglas de mascotas de cada sitio se quedan en el sitio.",
     "currencyHint": "El cargo se cobra por mascota en la moneda de los precios de este camping ({currency}).",
     "saved": "Cargos por mascota guardados."
   },
+
   "ageBands": {
     "manage": "Franjas de edad",
     "title": "Franjas de edad infantil",
@@ -229,6 +242,7 @@
       "invalidAmount": "Escriba un precio por noche de 0 o más, con como máximo 2 decimales."
     }
   },
+
   "AdminCampgroundEditPage": {
     "pageHeader": {
       "title": "Editar {name}",
@@ -239,6 +253,7 @@
       "description": "Editar camping."
     }
   },
+
   "media": {
     "coverTitle": "Foto de portada",
     "coverHint": "Se muestra en las tarjetas de búsqueda y en la página del camping para huéspedes. JPEG, PNG o WebP.",
@@ -261,6 +276,7 @@
     "galleryCount": "{current} de {max}",
     "galleryAtLimit": "Este camping ya tiene el número máximo de fotos de galería."
   },
+
   "CampgroundDetailsPage": {
     "sitesHeading": "Sitios",
     "sitePhotoAlt": "Foto de {name}",
@@ -391,6 +407,7 @@
       "descriptionFallback": "Vea los detalles del camping en Campy."
     }
   },
+
   "BookSitePage": {
     "pageHeader": {
       "title": "Reservar {site}",
@@ -488,6 +505,7 @@
       "overPetCapacity": "Este sitio admite como máximo {max, plural, one {# mascota} many {# mascotas} other {# mascotas}}."
     }
   },
+
   "AdminCampgroundBookingsPage": {
     "pageHeader": {
       "title": "Reservas — {name}",

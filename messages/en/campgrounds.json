@@ -2,6 +2,7 @@
   "singular": "Campground",
   "plural": "Campgrounds",
   "noResult": "No campground",
+
   "form": {
     "nameLabel": "Name",
     "namePlaceholder": "Enter campground name",
@@ -64,11 +65,13 @@
     "active": "Active",
     "inactive": "Inactive"
   },
+
   "commissionTypes": {
     "percent": "Percent",
     "fixed": "Fixed amount",
     "unknown": "Unknown type"
   },
+
   "errors": {
     "nameRequired": "Campground name is required",
     "ownerRequired": "Campground owner is required",
@@ -91,6 +94,7 @@
     "timezoneInvalid": "Choose a valid IANA timezone.",
     "timezoneUnavailable": "Park timezone can't be saved until the timezone update is applied. Choose America/Toronto to save the other settings, or try again after that update."
   },
+
   "actions": {
     "createCampground": "Create Campground",
     "confirmDeActivateAction": "{action, select, activate {Are you sure you want to activate \"{name}\"?} other {Are you sure you want to deactivate \"{name}\"?}}",
@@ -99,6 +103,7 @@
     "deleteCampgroundTitle": "Delete campground?",
     "deleteCampgroundDescription": "Permanently delete \"{name}\", its sites, and park media from storage. Deactivate the park first. Parks with bookings cannot be deleted."
   },
+
   "AdminCampgroundsPage": {
     "pageHeader": {
       "title": "Manage campgrounds",
@@ -109,6 +114,7 @@
       "description": "Manage the campgrounds."
     }
   },
+
   "AdminCampgroundCreatePage": {
     "pageHeader": {
       "title": "Create new campground",
@@ -119,6 +125,7 @@
       "description": "Create campground."
     }
   },
+
   "parkOps": {
     "navLabel": "Park sections",
     "overview": "Overview",
@@ -153,6 +160,7 @@
     "openOccupancy": "Full occupancy readout",
     "occupancyUnavailable": "Occupancy totals could not be loaded. Open Occupancy to try again."
   },
+
   "AdminCampgroundDetailsPage": {
     "pageHeader": {
       "title": "Campground : {name}",
@@ -163,6 +171,7 @@
       "description": "Occupancy, revenue, and park status."
     }
   },
+
   "AdminCampgroundAmenitiesPage": {
     "pageHeader": {
       "title": "{name} - Manage campground's amenities",
@@ -173,6 +182,7 @@
       "description": "Manage the campground's amenities."
     }
   },
+
   "AdminCampgroundAgeBandsPage": {
     "pageHeader": {
       "title": "{name} - Child age bands",
@@ -183,6 +193,7 @@
       "description": "Configure child age-band pricing for this campground."
     }
   },
+
   "AdminCampgroundPetFeesPage": {
     "pageHeader": {
       "title": "{name} - Pet fees",
@@ -193,12 +204,14 @@
       "description": "Configure pet fees for this campground."
     }
   },
+
   "petFees": {
     "title": "Pet fees",
     "hint": "Pets are separate from guest counts. 0 means no pet fee. Site pet rules stay on each site.",
     "currencyHint": "The fee is charged per pet in this park's listing currency ({currency}).",
     "saved": "Pet fees saved."
   },
+
   "ageBands": {
     "manage": "Age bands",
     "title": "Child age bands",
@@ -229,6 +242,7 @@
       "invalidAmount": "Enter a nightly price of 0 or more, with at most 2 decimal places."
     }
   },
+
   "AdminCampgroundEditPage": {
     "pageHeader": {
       "title": "Edit {name}",
@@ -239,6 +253,7 @@
       "description": "Edit campground."
     }
   },
+
   "media": {
     "coverTitle": "Cover photo",
     "coverHint": "Shown on search cards and the guest campground page. JPEG, PNG, or WebP.",
@@ -261,6 +276,7 @@
     "galleryCount": "{current} of {max}",
     "galleryAtLimit": "This campground already has the maximum number of gallery photos."
   },
+
   "CampgroundDetailsPage": {
     "sitesHeading": "Sites",
     "sitePhotoAlt": "Photo of {name}",
@@ -391,6 +407,7 @@
       "descriptionFallback": "View campground details on Campy."
     }
   },
+
   "BookSitePage": {
     "pageHeader": {
       "title": "Book {site}",
@@ -488,6 +505,7 @@
       "overPetCapacity": "This site allows at most {max, plural, one {# pet} other {# pets}}."
     }
   },
+
   "AdminCampgroundBookingsPage": {
     "pageHeader": {
       "title": "Bookings — {name}",
