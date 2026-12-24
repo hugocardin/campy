@@ -44,6 +44,14 @@ const IDENTICAL_VALUE_ALLOWLIST = new Set([
   "campgrounds.parkOps.assistant",
   "campgrounds.assistant.assistant",
   "campgrounds.guestAssistant.assistant",
+  // Owner plan names are product labels
+  "ownerPlans.AdminOwnerPlansPage.plans.starter",
+  "ownerPlans.AdminOwnerPlansPage.plans.standard",
+  "ownerPlans.AdminOwnerPlansPage.plans.pro",
+  "ownerPlans.AdminOwnerPlansPage.countries.CA",
+  "campgrounds.form.plan.starter",
+  "campgrounds.form.plan.standard",
+  "campgrounds.form.plan.pro",
 
   // Official names identical in en / fr
   "search.provinces.AB",
@@ -126,6 +134,12 @@ const ES_IDENTICAL_VALUE_ALLOWLIST = new Set([
   "sites.electricityAmps.amp15",
   "sites.electricityAmps.amp30",
   "sites.electricityAmps.amp50",
+  "ownerPlans.AdminOwnerPlansPage.plans.starter",
+  "ownerPlans.AdminOwnerPlansPage.plans.standard",
+  "ownerPlans.AdminOwnerPlansPage.plans.pro",
+  "campgrounds.form.plan.starter",
+  "campgrounds.form.plan.standard",
+  "campgrounds.form.plan.pro",
   "amenities.codes.WIFI",
   "legal.footer.navLabel",
 ]);

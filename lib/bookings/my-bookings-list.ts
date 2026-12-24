@@ -29,6 +29,7 @@ export const MY_BOOKING_DISPLAY_STATUSES = [
   "expired",
   "past",
   "renewal_hold",
+  "no_show",
 ] as const;
 export type MyBookingDisplayStatus =
   (typeof MY_BOOKING_DISPLAY_STATUSES)[number];
@@ -58,6 +59,11 @@ export type MyBookingListItem = {
   createdAt: string | null;
   parkTimezone: string | null;
   cancellation: BookingCancellationInfo | null;
+  paymentMode: "online" | "pay_at_park" | null;
+  depositAmount: number | null;
+  amountDueAtPark: number | null;
+  paidAtParkAt: string | null;
+  depositRefundDue: boolean;
 };
 
 export type GroupedMyBookings = Record<MyBookingListGroup, MyBookingListItem[]>;
@@ -203,6 +209,15 @@ export function parseMyBookingListRow(raw: unknown): MyBookingListItem | undefin
     createdAt,
     parkTimezone: null,
     cancellation: null,
+    paymentMode:
+      row.payment_mode === "pay_at_park" || row.payment_mode === "online"
+        ? row.payment_mode
+        : null,
+    depositAmount: asFiniteNumber(row.deposit_amount),
+    amountDueAtPark: asFiniteNumber(row.amount_due_at_park),
+    paidAtParkAt:
+      typeof row.paid_at_park_at === "string" ? row.paid_at_park_at : null,
+    depositRefundDue: row.deposit_refund_due === true,
   };
 }
 

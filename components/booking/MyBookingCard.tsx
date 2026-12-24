@@ -39,6 +39,7 @@ const STATUS_BADGE_CLASS: Record<MyBookingDisplayStatus, string> = {
   expired: "border-destructive/40 bg-destructive/10 text-destructive",
   past: "border-border bg-secondary text-secondary-foreground",
   renewal_hold: "border-warning/40 bg-warning/15 text-warning",
+  no_show: "border-border bg-muted text-muted-foreground",
 };
 
 const STATUS_COPY = {
@@ -49,6 +50,7 @@ const STATUS_COPY = {
   expired: "status.expired",
   past: "status.past",
   renewal_hold: "status.renewal_hold",
+  no_show: "status.no_show",
 } as const satisfies Record<MyBookingDisplayStatus, string>;
 
 function formatStayDate(locale: string, iso: string): string {
@@ -251,6 +253,31 @@ export default async function MyBookingCard({
                   : t("amountWithoutCurrency", { amount })
                 : t("amountUnknown")}
             </dd>
+            {booking.paymentMode === "pay_at_park" ? (
+              <dd className="text-xs text-muted-foreground">
+                {(booking.depositAmount ?? 0) > 0
+                  ? t("payAtParkSplit", {
+                      now:
+                        formatBookingAmount(
+                          booking.depositAmount ?? 0,
+                          locale,
+                          booking.currency,
+                        ) ?? "",
+                      park:
+                        formatBookingAmount(
+                          booking.amountDueAtPark ?? 0,
+                          locale,
+                          booking.currency,
+                        ) ?? "",
+                    })
+                  : t("payAtParkNoDeposit")}
+              </dd>
+            ) : null}
+            {booking.paidAtParkAt ? (
+              <dd className="text-xs text-muted-foreground">
+                {t("paidAtParkMarked")}
+              </dd>
+            ) : null}
           </div>
         </dl>
 

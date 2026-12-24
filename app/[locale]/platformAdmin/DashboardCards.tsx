@@ -1,4 +1,4 @@
-import { Flag, Leaf, MapPinned, Tags, Tent, Users } from "lucide-react";
+import { CreditCard, Flag, Leaf, MapPinned, Tags, Tent, Users } from "lucide-react";
 
 import { routes } from "@/lib/routes";
 import { useTranslations } from "next-intl";
@@ -12,6 +12,7 @@ export function DashboardCards() {
   const t_flaggedReviews = useTranslations("flaggedReviews");
   const t_siteTypes = useTranslations("siteTypes");
   const t_users = useTranslations("users");
+  const t_ownerPlans = useTranslations("ownerPlans");
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4">
@@ -55,6 +56,13 @@ export function DashboardCards() {
         icon={MapPinned}
         title={t_siteTypes("plural")}
         description={t_adminDashboard("siteTypesDescription")}
+      />
+
+      <DashboardCard
+        href={routes.platformAdmin.ownerPlans()}
+        icon={CreditCard}
+        title={t_ownerPlans("plural")}
+        description={t_adminDashboard("ownerPlansDescription")}
       />
     </div>
   );

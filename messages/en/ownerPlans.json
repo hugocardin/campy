@@ -1,0 +1,41 @@
+{
+  "plural": "Owner plans",
+  "AdminOwnerPlansPage": {
+    "pageHeader": {
+      "title": "Owner plans",
+      "description": "Set each plan's monthly fee, commission, and minimum fee per currency, and the pay-at-park deposit refund rules."
+    },
+    "meta": {
+      "title": "Owner plans | Admin | Campy",
+      "description": "Platform settings for owner plans and deposit refunds"
+    },
+    "loadError": "Plan settings could not be loaded. Try again in a moment.",
+    "placeholderBadge": "Placeholder",
+    "placeholderHint": "Seed amounts are placeholders. Replace them before go-live.",
+    "feesTitle": "Plan fees",
+    "planLabel": "Plan",
+    "currencyLabel": "Currency",
+    "monthlyFeeLabel": "Monthly fee",
+    "commissionPercentLabel": "Commission %",
+    "minimumFeeLabel": "Minimum fee",
+    "saveFee": "Save fee",
+    "feeSaved": "Plan fee saved.",
+    "refundTitle": "Deposit refund rules",
+    "refundHint": "The deposit is non-refundable by default. A guest cancel refunds it only inside the grace window, and only when check-in is more than the minimum days away. An owner cancel is always refundable.",
+    "countryLabel": "Country",
+    "graceHoursLabel": "Grace hours",
+    "minDaysLabel": "Minimum days before stay",
+    "saveRule": "Save rule",
+    "ruleSaved": "Refund rule saved.",
+    "plans": {
+      "starter": "Starter",
+      "standard": "Standard",
+      "pro": "Pro"
+    },
+    "countries": {
+      "CA": "Canada",
+      "US": "United States",
+      "MX": "Mexico"
+    }
+  }
+}

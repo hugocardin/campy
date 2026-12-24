@@ -14,6 +14,7 @@ describe("BOOKING_STATUS_NAMES", () => {
       "cancelled",
       "refunded",
       "renewal_hold",
+      "no_show",
     ]);
   });
 });

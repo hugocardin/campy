@@ -1,0 +1,41 @@
+{
+  "plural": "Forfaits propriétaires",
+  "AdminOwnerPlansPage": {
+    "pageHeader": {
+      "title": "Forfaits propriétaires",
+      "description": "Définir les frais mensuels, la commission et les frais minimums de chaque forfait par devise, ainsi que les règles de remboursement du dépôt payable au camping."
+    },
+    "meta": {
+      "title": "Forfaits propriétaires | Admin | Campy",
+      "description": "Paramètres de la plateforme pour les forfaits propriétaires et les remboursements de dépôt"
+    },
+    "loadError": "Les paramètres des forfaits n'ont pas pu être chargés. Réessayez dans un moment.",
+    "placeholderBadge": "Valeur provisoire",
+    "placeholderHint": "Les montants initiaux sont provisoires. Remplacez-les avant la mise en service.",
+    "feesTitle": "Frais des forfaits",
+    "planLabel": "Forfait",
+    "currencyLabel": "Devise",
+    "monthlyFeeLabel": "Frais mensuels",
+    "commissionPercentLabel": "Pourcentage de commission",
+    "minimumFeeLabel": "Frais minimums",
+    "saveFee": "Enregistrer les frais",
+    "feeSaved": "Frais du forfait enregistrés.",
+    "refundTitle": "Règles de remboursement du dépôt",
+    "refundHint": "Le dépôt n'est pas remboursable par défaut. Une annulation par le client le rembourse seulement pendant le délai de grâce, et seulement si l'arrivée est à plus du nombre minimum de jours. Une annulation par le propriétaire est toujours remboursable.",
+    "countryLabel": "Pays",
+    "graceHoursLabel": "Heures de grâce",
+    "minDaysLabel": "Jours minimums avant le séjour",
+    "saveRule": "Enregistrer la règle",
+    "ruleSaved": "Règle de remboursement enregistrée.",
+    "plans": {
+      "starter": "Starter",
+      "standard": "Standard",
+      "pro": "Pro"
+    },
+    "countries": {
+      "CA": "Canada",
+      "US": "États-Unis",
+      "MX": "Mexique"
+    }
+  }
+}

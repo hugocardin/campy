@@ -407,7 +407,7 @@ BEGIN
   EXECUTE 'RESET ROLE';
   IF has_function_privilege(
        'anon',
-       'public.create_booking(uuid,date,date,uuid,integer,integer,smallint[],integer)',
+       'public.create_booking(uuid,date,date,uuid,integer,integer,smallint[],integer,text)',
        'execute'
      ) THEN
     RAISE EXCEPTION 'anon must not have EXECUTE on create_booking';
