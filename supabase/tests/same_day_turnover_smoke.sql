@@ -384,6 +384,128 @@ BEGIN
   WHERE id = v_first;
   RAISE NOTICE 'ok existing shared turnover day stays valid and is reported';
 
+  -- A stay that also overlaps booked nights must not surface as turnover-only.
+  EXECUTE 'RESET ROLE';
+  INSERT INTO public.bookings (
+    user_id, site_id, check_in, check_out, total_price, status_id, guest_count
+  ) VALUES (
+    v_other_guest, v_site_season, v_out + 2, v_out + 4, 80, v_confirmed, 2
+  );
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', guest_jwt, true);
+  BEGIN
+    PERFORM public.create_booking(v_site_season, v_out, v_out + 3, NULL, 2);
+    RAISE EXCEPTION 'night overlap must be rejected';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE;
+      IF SQLERRM LIKE 'night overlap must be rejected%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM '23P01' THEN
+        RAISE EXCEPTION 'night overlap want 23P01, got % / %', err_state, SQLERRM;
+      END IF;
+  END;
+  RAISE NOTICE 'ok booked nights take precedence over turnover-only error';
+
+  -- Reviving an expired hold re-checks the turnover day.
+  -- The later stay arrives on the expired hold's checkout day, so the nights
+  -- do not overlap and the rejection must be the turnover rule.
+  EXECUTE 'RESET ROLE';
+  INSERT INTO public.sites (
+    id, campground_id, name, site_type_id, price_per_night_base,
+    pricing_rules, max_guests, driveway_type, max_rig_length, stay_mode
+  ) VALUES (
+    'a2360001-0000-4000-8000-000000000025', v_park, 'TO-4', v_site_type, 40,
+    '{}'::jsonb, 4, 'BACK_IN', 40, 'nightly'
+  );
+  INSERT INTO public.bookings (
+    user_id, site_id, check_in, check_out, total_price, status_id, guest_count
+  ) VALUES (
+    v_other_guest, 'a2360001-0000-4000-8000-000000000025',
+    v_in + 10, v_out + 10, 80, v_pending, 2
+  )
+  RETURNING id INTO v_hold;
+  -- Stay-pending updates may leave a past expiry; INSERT rewrites a past value.
+  UPDATE public.bookings
+  SET hold_expires_at = clock_timestamp() - interval '1 hour'
+  WHERE id = v_hold;
+  INSERT INTO public.bookings (
+    user_id, site_id, check_in, check_out, total_price, status_id, guest_count
+  ) VALUES (
+    v_guest, 'a2360001-0000-4000-8000-000000000025', v_out + 10, v_out + 12, 80, v_confirmed, 2
+  );
+  BEGIN
+    UPDATE public.bookings
+    SET hold_expires_at = clock_timestamp() + interval '1 hour',
+        updated_at = clock_timestamp()
+    WHERE id = v_hold;
+    RAISE EXCEPTION 'reviving an expired hold on a turnover day must fail';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE;
+      IF SQLERRM LIKE 'reviving an expired hold on a turnover day must fail%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM 'U0007' THEN
+        RAISE EXCEPTION 'expired hold revival want U0007, got % / %', err_state, SQLERRM;
+      END IF;
+  END;
+  RAISE NOTICE 'ok expired hold revival rechecks turnover day';
+
+  -- Helpers are not an anon RPC. Guest search still runs as SECURITY DEFINER.
+  IF has_function_privilege('anon', 'public.site_same_day_turnover(uuid)', 'execute')
+     OR has_function_privilege('authenticated', 'public.site_same_day_turnover(uuid)', 'execute')
+     OR has_function_privilege('anon', 'public.booking_dates_conflict(uuid, date, date, date, date)', 'execute')
+     OR has_function_privilege('authenticated', 'public.booking_dates_conflict(uuid, date, date, date, date)', 'execute') THEN
+    RAISE EXCEPTION 'anon/authenticated must not EXECUTE turnover helpers';
+  END IF;
+  EXECUTE 'SET LOCAL ROLE anon';
+  PERFORM set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
+  SELECT search_private.site_stay_is_free(v_site_move, v_out + 1, v_out + 2) INTO v_free;
+  IF v_free IS NULL THEN
+    RAISE EXCEPTION 'anon search must still evaluate site availability';
+  END IF;
+  RAISE NOTICE 'ok turnover helpers stay off the anon RPC surface';
+
+  -- Past shared turnover days are not reported.
+  EXECUTE 'RESET ROLE';
+  INSERT INTO public.sites (
+    id, campground_id, name, site_type_id, price_per_night_base,
+    pricing_rules, max_guests, driveway_type, max_rig_length, stay_mode
+  ) VALUES (
+    'a2360001-0000-4000-8000-000000000026', v_other_park, 'TO-P', v_site_type, 40,
+    '{}'::jsonb, 4, 'BACK_IN', 40, 'nightly'
+  );
+  UPDATE public.campgrounds
+  SET same_day_turnover = true
+  WHERE id = v_other_park;
+  INSERT INTO public.bookings (
+    user_id, site_id, check_in, check_out, total_price, status_id, guest_count
+  ) VALUES
+    (
+      v_other_guest, 'a2360001-0000-4000-8000-000000000026',
+      public.campground_local_date(v_other_park) - 10,
+      public.campground_local_date(v_other_park) - 8,
+      80, v_confirmed, 2
+    ),
+    (
+      v_guest, 'a2360001-0000-4000-8000-000000000026',
+      public.campground_local_date(v_other_park) - 8,
+      public.campground_local_date(v_other_park) - 6,
+      80, v_confirmed, 2
+    );
+  UPDATE public.campgrounds
+  SET same_day_turnover = false
+  WHERE id = v_other_park;
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', other_owner_jwt, true);
+  SELECT public.campground_has_shared_turnover_day(v_other_park) INTO v_shared;
+  IF v_shared IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'past shared turnover day must not keep the park-ops note';
+  END IF;
+  RAISE NOTICE 'ok past shared turnover day is not reported';
+
   -- RLS: other owner and guest cannot change the setting.
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', other_owner_jwt, true);

@@ -2,7 +2,10 @@ import { BackHeader } from "@/components/layout/back-header";
 import { getCampgroundAdminById } from "@/data/campgrounds/get-campgrounds-admin";
 import { getSitesOfCampground } from "@/data/campgrounds/get-campground-sites";
 import { listCampgroundBookings } from "@/data/bookings/list-campground-bookings";
+import { liveRenewalHoldIds } from "@/data/bookings/live-renewal-hold-ids";
 import { readServerNowMs } from "@/lib/bookings/server-now";
+import { parkOpsTodayIsoDate } from "@/lib/park-ops-bookings";
+import { resolveParkTimeZone } from "@/lib/park-timezone";
 import { getAvailabilityBlocksForCampground } from "@/data/sites/get-site-availability-blocks";
 import { Link, redirect } from "@/i18n/navigation";
 import { routes } from "@/lib/routes";
@@ -47,6 +50,24 @@ export default async function CampgroundAvailabilityPage({
 
   const campground = campgroundResult.data;
   const nowMs = readServerNowMs();
+  const parkToday = parkOpsTodayIsoDate(
+    resolveParkTimeZone(campground.timezone),
+    new Date(nowMs),
+  );
+
+  const renewalHoldIds = bookingsResult.success
+    ? bookingsResult.data
+        .filter((booking) => booking.status === "renewal_hold")
+        .map((booking) => booking.id)
+    : [];
+  const liveRenewalsResult = bookingsResult.success
+    ? await liveRenewalHoldIds(params.id, renewalHoldIds, parkToday)
+    : null;
+  const staysUnavailable =
+    !bookingsResult.success ||
+    (liveRenewalsResult != null && !liveRenewalsResult.success);
+  const liveRenewalIds =
+    liveRenewalsResult?.success === true ? liveRenewalsResult.data : null;
 
   if (!sitesResult.success || !blocksResult.success) {
     return (
@@ -84,8 +105,9 @@ export default async function CampgroundAvailabilityPage({
         blocks={blocksResult.data.blocks}
         listFloor={blocksResult.data.listFloor}
         sameDayTurnover={campground.sameDayTurnover}
+        staysUnavailable={staysUnavailable}
         stays={
-          bookingsResult.success
+          bookingsResult.success && liveRenewalIds
             ? bookingsResult.data
                 .filter((booking) => {
                   if (
@@ -99,6 +121,12 @@ export default async function CampgroundAvailabilityPage({
                     booking.status === "pending" &&
                     booking.holdExpiresAt != null &&
                     Date.parse(booking.holdExpiresAt) <= nowMs
+                  ) {
+                    return false;
+                  }
+                  if (
+                    booking.status === "renewal_hold" &&
+                    !liveRenewalIds.has(booking.id)
                   ) {
                     return false;
                   }

@@ -163,6 +163,8 @@
       "deleted": "{count, plural, one {# bloc retiré} many {# blocs retirés} other {# blocs retirés}}.",
       "partialDeleted": "{deleted} sur {requested, plural, one {# bloc retiré} many {# blocs retirés} other {# blocs retirés}}\u00A0; certains blocs n'ont pas pu être retirés (ils sont peut-être déjà absents). La liste a été actualisée.",
       "conflictsMore": "et {count} de plus",
+      "staysUnavailable": "Impossible de charger les séjours en cours de ce parc. Les nuits réservées et les jours de départ ne sont pas affichés.",
+      "cellStaysUnknown": "{site} : statut du séjour indisponible le {day}",
       "loadError": "Impossible de charger les emplacements ou les dates bloquées de ce camping. Réessayez.",
       "loadErrorBack": "Retour au camping",
       "mobileBlocked": "{count, plural, one {# nuit bloquée en {month}} many {# nuits bloquées en {month}} other {# nuits bloquées en {month}}}",

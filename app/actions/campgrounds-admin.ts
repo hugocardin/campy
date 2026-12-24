@@ -506,12 +506,15 @@ export async function updateCampgroundAction(
       website: websiteResult.data,
       phone: input.phone || null,
       timezone: timeZoneResult.data,
-      same_day_turnover: input.same_day_turnover !== false,
       updated_at: new Date().toISOString(),
 
       // This is the important part: convert to geography type
       location: `SRID=4326;${locationWKT}`,
     };
+
+    if (typeof input.same_day_turnover === "boolean") {
+      updatePayload.same_day_turnover = input.same_day_turnover;
+    }
 
     if (petFeeResult?.success) {
       updatePayload.pet_fee_amount = petFeeResult.data.pet_fee_amount;

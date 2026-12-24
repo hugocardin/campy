@@ -60,19 +60,21 @@ export default async function CampgroundEditPage({
   const campground = campgroundresult.data!;
   const allowPlatformFields = auth.data.isPlatformAdmin;
 
-  const sharedTurnoverResult = await getCampgroundHasSharedTurnoverDay(params.id);
+  const [sharedTurnoverResult, ownersResult, lockResult, commissionTypesResult] =
+    await Promise.all([
+      getCampgroundHasSharedTurnoverDay(params.id),
+      allowPlatformFields
+        ? getOwners()
+        : Promise.resolve({ success: true as const, data: [] }),
+      getCampgroundCurrencyLockReason(params.id),
+      allowPlatformFields
+        ? getAllCommissionTypes()
+        : Promise.resolve({ success: true as const, data: [] }),
+    ]);
   const sharedTurnoverDay =
-    sharedTurnoverResult.success && sharedTurnoverResult.data === true;
-
-  const [ownersResult, lockResult, commissionTypesResult] = await Promise.all([
-    allowPlatformFields
-      ? getOwners()
-      : Promise.resolve({ success: true as const, data: [] }),
-    getCampgroundCurrencyLockReason(params.id),
-    allowPlatformFields
-      ? getAllCommissionTypes()
-      : Promise.resolve({ success: true as const, data: [] }),
-  ]);
+    campground.sameDayTurnover === false &&
+    sharedTurnoverResult.success &&
+    sharedTurnoverResult.data === true;
 
   if (!ownersResult.success || !commissionTypesResult.success) {
     return redirect({

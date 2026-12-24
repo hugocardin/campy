@@ -59,6 +59,8 @@ type Props = {
   /** False when checkout and a new arrival cannot share a day. */
   sameDayTurnover: boolean;
   stays: AvailabilityStay[];
+  /** True when live stays could not be loaded, so the calendar must not show them as open. */
+  staysUnavailable?: boolean;
 };
 
 function conflictNamesFromDetails(
@@ -88,6 +90,7 @@ export default function CampgroundAvailabilityClient({
   listFloor,
   sameDayTurnover,
   stays,
+  staysUnavailable = false,
 }: Props) {
   const tc = useTranslations("common");
   const t_errors = useTranslations("errors");
@@ -446,6 +449,11 @@ export default function CampgroundAvailabilityClient({
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">{tb("calendarHint")}</p>
+          {staysUnavailable ? (
+            <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              {tb("staysUnavailable")}
+            </p>
+          ) : null}
           <div className="flex items-center gap-2">
             <Button
               type="button"
@@ -546,13 +554,17 @@ export default function CampgroundAvailabilityClient({
                           const notLoaded = day < listFloor;
                           const blocked =
                             !notLoaded && (blockedDays?.has(day) ?? false);
+                          const staysUnknown =
+                            !notLoaded && !blocked && staysUnavailable;
                           const booked =
                             !notLoaded &&
                             !blocked &&
+                            !staysUnknown &&
                             (bookedDays?.has(day) ?? false);
                           const turnover =
                             !notLoaded &&
                             !blocked &&
+                            !staysUnknown &&
                             !booked &&
                             (turnoverDays?.has(day) ?? false);
                           const label = notLoaded
@@ -565,21 +577,26 @@ export default function CampgroundAvailabilityClient({
                                   site: site.name,
                                   day: dayLabel,
                                 })
-                              : booked
-                                ? tb("cellBooked", {
+                              : staysUnknown
+                                ? tb("cellStaysUnknown", {
                                     site: site.name,
                                     day: dayLabel,
                                   })
-                                : turnover
-                                  ? tb("cellTurnover", {
+                                : booked
+                                  ? tb("cellBooked", {
                                       site: site.name,
                                       day: dayLabel,
                                     })
-                                  : tb("cellOpen", {
-                                      site: site.name,
-                                      day: dayLabel,
-                                    });
-                          const cellClass = notLoaded
+                                  : turnover
+                                    ? tb("cellTurnover", {
+                                        site: site.name,
+                                        day: dayLabel,
+                                      })
+                                    : tb("cellOpen", {
+                                        site: site.name,
+                                        day: dayLabel,
+                                      });
+                          const cellClass = notLoaded || staysUnknown
                             ? "mx-auto block h-4 w-4 rounded-sm bg-muted/40 ring-1 ring-inset ring-border"
                             : blocked
                               ? "mx-auto block h-4 w-4 rounded-sm bg-destructive/80"

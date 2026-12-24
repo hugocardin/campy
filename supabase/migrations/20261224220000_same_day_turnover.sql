@@ -146,25 +146,48 @@ AS $$
              AND public.seasonal_renewal_hold_is_live(b.id)
            )
          )
+     )
+     -- A booked-night overlap is dates-unavailable, even if another stay only
+     -- shares a checkout or arrival day.
+     AND NOT EXISTS (
+       SELECT 1
+       FROM public.bookings AS n
+       WHERE n.site_id = p_site_id
+         AND (p_exclude_booking_id IS NULL OR n.id IS DISTINCT FROM p_exclude_booking_id)
+         AND n.status_id IN (1, 2, 5)
+         AND public.booking_nights_overlap(
+               n.check_in, n.check_out, p_check_in, p_check_out
+             )
+         AND (
+           n.status_id = 2
+           OR (
+             n.status_id = 1
+             AND (n.hold_expires_at IS NULL OR n.hold_expires_at > now())
+           )
+           OR (
+             n.status_id = 5
+             AND public.seasonal_renewal_hold_is_live(n.id)
+           )
+         )
      );
 $$;
 
 COMMENT ON FUNCTION public.site_has_turnover_conflict(uuid, date, date, uuid) IS
   'True when same-day turnover is off and a live booking shares a check-in or checkout '
-  'day without sharing a booked night (#236). Night overlaps stay on bookings_no_overlap.';
+  'day without sharing a booked night, and no live booking shares a booked night (#236). '
+  'Night overlaps stay on bookings_no_overlap.';
 
-REVOKE ALL ON FUNCTION public.booking_nights_overlap(date, date, date, date) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.site_same_day_turnover(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.booking_dates_conflict(uuid, date, date, date, date) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.site_has_turnover_conflict(uuid, date, date, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.booking_nights_overlap(date, date, date, date) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.site_same_day_turnover(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.booking_dates_conflict(uuid, date, date, date, date) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.site_has_turnover_conflict(uuid, date, date, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.booking_nights_overlap(date, date, date, date) TO service_role;
 GRANT EXECUTE ON FUNCTION public.site_same_day_turnover(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.booking_dates_conflict(uuid, date, date, date, date) TO service_role;
 GRANT EXECUTE ON FUNCTION public.site_has_turnover_conflict(uuid, date, date, uuid) TO service_role;
 
--- search_private.site_stay_is_free is SECURITY DEFINER and calls these helpers.
-GRANT EXECUTE ON FUNCTION public.site_same_day_turnover(uuid) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.booking_dates_conflict(uuid, date, date, date, date) TO anon, authenticated;
+-- Callers are SECURITY DEFINER (owner executes the helpers). Do not grant
+-- anon/authenticated EXECUTE: that would expose site_same_day_turnover as an RPC.
 
 -- ---------------------------------------------------------------------------
 -- Write enforcement (concurrent inserts serialize on the site lock)
@@ -198,11 +221,22 @@ BEGIN
   END IF;
 
   -- Turning the setting off must not invalidate rows that already occupy the site.
+  -- An expired hold does not occupy, so reviving it must re-check the turnover day.
   IF TG_OP = 'UPDATE'
      AND NEW.site_id IS NOT DISTINCT FROM OLD.site_id
      AND NEW.check_in IS NOT DISTINCT FROM OLD.check_in
      AND NEW.check_out IS NOT DISTINCT FROM OLD.check_out
-     AND OLD.status_id IN (v_pending, v_confirmed, v_renewal) THEN
+     AND (
+       OLD.status_id = v_confirmed
+       OR (
+         OLD.status_id = v_pending
+         AND (OLD.hold_expires_at IS NULL OR OLD.hold_expires_at > now())
+       )
+       OR (
+         OLD.status_id = v_renewal
+         AND public.seasonal_renewal_hold_is_live(OLD.id)
+       )
+     ) THEN
     RETURN NEW;
   END IF;
 
@@ -275,13 +309,15 @@ BEGIN
         OR (b.status_id = 1 AND (b.hold_expires_at IS NULL OR b.hold_expires_at > now()))
         OR (b.status_id = 5 AND public.seasonal_renewal_hold_is_live(b.id))
       )
+      AND LEAST(a.check_out, b.check_out)
+            >= public.campground_local_date(p_campground_id)
   );
 END;
 $$;
 
 COMMENT ON FUNCTION public.campground_has_shared_turnover_day(uuid) IS
-  'True when live bookings on this campground already share a checkout/arrival day. '
-  'Park ops only. Does not change those bookings (#236).';
+  'True when live bookings on this campground share a checkout/arrival day that is '
+  'today or later in the park timezone. Park ops only. Does not change those bookings (#236).';
 
 REVOKE ALL ON FUNCTION public.campground_has_shared_turnover_day(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.campground_has_shared_turnover_day(uuid) FROM anon;

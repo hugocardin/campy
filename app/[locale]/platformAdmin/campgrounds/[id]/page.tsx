@@ -95,7 +95,9 @@ export default async function CampgroundDetailPage({
         allowDelete={isPlatformAdmin}
         allowActivate={isPlatformAdmin}
         sharedTurnoverDay={
-          sharedTurnoverResult.success && sharedTurnoverResult.data === true
+          campground.sameDayTurnover === false &&
+          sharedTurnoverResult.success &&
+          sharedTurnoverResult.data === true
         }
       />
     </Suspense>

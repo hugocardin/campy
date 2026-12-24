@@ -163,6 +163,8 @@
       "deleted": "Removed {count, plural, one {# block} other {# blocks}}.",
       "partialDeleted": "Removed {deleted} of {requested, plural, one {# block} other {# blocks}}; some blocks could not be removed (they may already be gone). The list has been refreshed.",
       "conflictsMore": "and {count} more",
+      "staysUnavailable": "Couldn't load live stays for this park. Booked nights and checkout days are not shown.",
+      "cellStaysUnknown": "{site}: stay status unavailable on {day}",
       "loadError": "Couldn't load sites or blocked dates for this park. Try again.",
       "loadErrorBack": "Back to campground",
       "mobileBlocked": "{count, plural, one {# blocked night in {month}} other {# blocked nights in {month}}}",
