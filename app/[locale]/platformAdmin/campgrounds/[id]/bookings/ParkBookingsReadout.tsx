@@ -1,3 +1,4 @@
+import MoveBookingSiteDialog from "@/components/park-ops/MoveBookingSiteDialog";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -36,6 +37,10 @@ import {
   type ParkOpsBookingListItem,
   type ParkOpsBookingSection,
 } from "@/lib/park-ops-bookings";
+import {
+  isParkOpsBookingMovable,
+  type BookingSiteMoveHistoryItem,
+} from "@/lib/park-ops-booking-move";
 import { routes } from "@/lib/routes";
 import { inclusiveLastNight, isIsoDateString } from "@/lib/site-availability-blocks";
 import { cn } from "@/lib/utils";
@@ -188,6 +193,7 @@ function createdLabel(
 }
 
 function BookingCards({
+  campgroundId,
   bookings,
   locale,
   currency,
@@ -195,8 +201,10 @@ function BookingCards({
   today,
   timeZone,
   arrivalsView,
+  movesByBooking,
   t,
 }: {
+  campgroundId: string;
   bookings: ParkOpsBookingListItem[];
   locale: string;
   currency: string | null;
@@ -204,6 +212,7 @@ function BookingCards({
   today: string;
   timeZone: string;
   arrivalsView: boolean;
+  movesByBooking: Map<string, BookingSiteMoveHistoryItem[]>;
   t: Copy;
 }) {
   if (bookings.length === 0) {
@@ -283,6 +292,19 @@ function BookingCards({
                   <dd>{createdLabel(t, locale, booking.createdAt, timeZone)}</dd>
                 </div>
               </dl>
+              {isParkOpsBookingMovable(booking, nowMs, today) ||
+              (movesByBooking.get(booking.id) ?? []).length > 0 ? (
+                <MoveBookingSiteDialog
+                  campgroundId={campgroundId}
+                  bookingId={booking.id}
+                  currentSiteName={booking.siteName}
+                  originalTotal={booking.totalPrice}
+                  currency={currency}
+                  locale={locale}
+                  history={movesByBooking.get(booking.id) ?? []}
+                  canMove={isParkOpsBookingMovable(booking, nowMs, today)}
+                />
+              ) : null}
               {/* Reserved for owner-initiated cancellation (F4 / #188). */}
               <span hidden data-slot="cancel-booking-action" />
             </li>
@@ -357,6 +379,19 @@ function BookingCards({
                     >
                       {t(`status.${displayStatus}`)}
                     </Badge>
+                    {isParkOpsBookingMovable(booking, nowMs, today) ||
+                    (movesByBooking.get(booking.id) ?? []).length > 0 ? (
+                      <MoveBookingSiteDialog
+                        campgroundId={campgroundId}
+                        bookingId={booking.id}
+                        currentSiteName={booking.siteName}
+                        originalTotal={booking.totalPrice}
+                        currency={currency}
+                        locale={locale}
+                        history={movesByBooking.get(booking.id) ?? []}
+                        canMove={isParkOpsBookingMovable(booking, nowMs, today)}
+                      />
+                    ) : null}
                     <span hidden data-slot="cancel-booking-action" />
                   </TableCell>
                   <TableCell>
@@ -385,6 +420,7 @@ type Props = {
   timeZone: string;
   section: ParkOpsBookingSection | null;
   arrivals: ParkOpsArrivalFilter | null;
+  moves: BookingSiteMoveHistoryItem[];
 };
 
 export default async function ParkBookingsReadout({
@@ -397,9 +433,16 @@ export default async function ParkBookingsReadout({
   timeZone,
   section,
   arrivals,
+  moves,
 }: Props) {
   const t = await getTranslations(PAGE_NAMESPACE);
   const grouped = groupParkOpsBookings(bookings, nowMs, today);
+  const movesByBooking = new Map<string, BookingSiteMoveHistoryItem[]>();
+  for (const move of moves) {
+    const list = movesByBooking.get(move.bookingId) ?? [];
+    list.push(move);
+    movesByBooking.set(move.bookingId, list);
+  }
   const arrivalRows = arrivals
     ? filterParkOpsArrivals(bookings, nowMs, today, arrivals)
     : null;
@@ -470,6 +513,7 @@ export default async function ParkBookingsReadout({
             </p>
           </div>
           <BookingCards
+            campgroundId={campgroundId}
             bookings={arrivalRows}
             locale={locale}
             currency={currency}
@@ -477,6 +521,7 @@ export default async function ParkBookingsReadout({
             today={today}
             timeZone={timeZone}
             arrivalsView
+            movesByBooking={movesByBooking}
             t={t}
           />
         </section>
@@ -491,6 +536,7 @@ export default async function ParkBookingsReadout({
             </p>
           </div>
           <BookingCards
+            campgroundId={campgroundId}
             bookings={grouped[section]}
             locale={locale}
             currency={currency}
@@ -498,6 +544,7 @@ export default async function ParkBookingsReadout({
             today={today}
             timeZone={timeZone}
             arrivalsView={false}
+            movesByBooking={movesByBooking}
             t={t}
           />
         </section>
@@ -513,6 +560,7 @@ export default async function ParkBookingsReadout({
               </p>
             </div>
             <BookingCards
+              campgroundId={campgroundId}
               bookings={grouped[id]}
               locale={locale}
               currency={currency}
@@ -520,6 +568,7 @@ export default async function ParkBookingsReadout({
               today={today}
               timeZone={timeZone}
               arrivalsView={false}
+              movesByBooking={movesByBooking}
               t={t}
             />
           </section>
