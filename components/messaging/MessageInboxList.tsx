@@ -55,8 +55,27 @@ export default function MessageInboxList(props: Props) {
     if (!hasMore || !cursor || pending) return;
     setError(null);
     startTransition(async () => {
-      if (props.variant === "guest") {
-        const result = await loadMoreMyMessageThreadsAction({
+      try {
+        if (props.variant === "guest") {
+          const result = await loadMoreMyMessageThreadsAction({
+            beforeLastMessageAt: cursor.lastMessageAt,
+            beforeId: cursor.id,
+          });
+          if (!result.success) {
+            setError(
+              translateErrorCode(result.errorCode, tErrors, t("loadMoreFailed")),
+            );
+            return;
+          }
+          setGuestThreads((current) =>
+            appendInboxThreads(current, result.data.threads),
+          );
+          setHasMore(result.data.hasMore);
+          setCursor(result.data.nextCursor);
+          return;
+        }
+        const result = await loadMoreCampgroundMessageThreadsAction({
+          campgroundId: props.campgroundId,
           beforeLastMessageAt: cursor.lastMessageAt,
           beforeId: cursor.id,
         });
@@ -66,29 +85,14 @@ export default function MessageInboxList(props: Props) {
           );
           return;
         }
-        setGuestThreads((current) =>
+        setParkThreads((current) =>
           appendInboxThreads(current, result.data.threads),
         );
         setHasMore(result.data.hasMore);
         setCursor(result.data.nextCursor);
-        return;
+      } catch {
+        setError(t("loadMoreFailed"));
       }
-      const result = await loadMoreCampgroundMessageThreadsAction({
-        campgroundId: props.campgroundId,
-        beforeLastMessageAt: cursor.lastMessageAt,
-        beforeId: cursor.id,
-      });
-      if (!result.success) {
-        setError(
-          translateErrorCode(result.errorCode, tErrors, t("loadMoreFailed")),
-        );
-        return;
-      }
-      setParkThreads((current) =>
-        appendInboxThreads(current, result.data.threads),
-      );
-      setHasMore(result.data.hasMore);
-      setCursor(result.data.nextCursor);
     });
   }
 

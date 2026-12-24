@@ -33,6 +33,16 @@ import { createClient } from "@/lib/supabase/server";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { after } from "next/server";
 
+function parseInboxBeforeLastMessageAt(
+  value: unknown,
+): { ok: true; value: string | null } | { ok: false } {
+  if (value == null) return { ok: true, value: null };
+  if (typeof value === "string" && value.trim() !== "") {
+    return { ok: true, value };
+  }
+  return { ok: false };
+}
+
 function mapMessagingError(error: PostgrestError): ActionResult<never> {
   if (error.code === "22023") {
     return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
@@ -252,13 +262,16 @@ export async function loadMoreMyMessageThreadsAction(input: {
         field: "cursor",
       });
     }
-    const beforeLastMessageAt =
-      typeof input.beforeLastMessageAt === "string" &&
-      input.beforeLastMessageAt.trim() !== ""
-        ? input.beforeLastMessageAt
-        : null;
+    const beforeLastMessageAt = parseInboxBeforeLastMessageAt(
+      input.beforeLastMessageAt,
+    );
+    if (!beforeLastMessageAt.ok) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "cursor",
+      });
+    }
     return listMyMessageThreads({
-      lastMessageAt: beforeLastMessageAt,
+      lastMessageAt: beforeLastMessageAt.value,
       id: input.beforeId,
     });
   } catch (err) {
@@ -285,13 +298,16 @@ export async function loadMoreCampgroundMessageThreadsAction(input: {
         field: "cursor",
       });
     }
-    const beforeLastMessageAt =
-      typeof input.beforeLastMessageAt === "string" &&
-      input.beforeLastMessageAt.trim() !== ""
-        ? input.beforeLastMessageAt
-        : null;
+    const beforeLastMessageAt = parseInboxBeforeLastMessageAt(
+      input.beforeLastMessageAt,
+    );
+    if (!beforeLastMessageAt.ok) {
+      return resultError(CommonErrorCode.COMMON_INVALID_FIELD, {
+        field: "cursor",
+      });
+    }
     return listCampgroundMessageThreads(input.campgroundId, {
-      lastMessageAt: beforeLastMessageAt,
+      lastMessageAt: beforeLastMessageAt.value,
       id: input.beforeId,
     });
   } catch (err) {

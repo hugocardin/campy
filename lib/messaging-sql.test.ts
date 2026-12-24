@@ -81,12 +81,24 @@ describe("messaging SQL pagination (issue 216)", () => {
     assert.match(pagination, /p_limit must be between 1 and 100/);
     assert.match(pagination, /ORDER BY t\.last_message_at DESC NULLS LAST, t\.id DESC/);
     assert.match(pagination, /p_after_created_at/);
+    assert.match(
+      pagination,
+      /\(m\.created_at, m\.id\) > \(p_after_created_at, p_after_id\)/,
+    );
+    assert.match(
+      pagination,
+      /\(m\.created_at, m\.id\) < \(p_before_created_at, p_before_id\)/,
+    );
   });
 
   it("covers inbox cursor boundaries, ties, end-of-list, and message cursors", () => {
     assert.match(smoke, /inbox pagination cursor boundary/);
     assert.match(smoke, /inbox pagination tie-break/);
     assert.match(smoke, /inbox pagination end of list/);
+    assert.match(smoke, /inbox NULL cursor/);
+    assert.match(smoke, /before timestamp without id/);
+    assert.match(smoke, /partial after cursor/);
+    assert.match(smoke, /combined forward and backward cursors/);
     assert.match(smoke, /thread messages backward cursor/);
     assert.match(smoke, /thread messages forward cursor/);
   });

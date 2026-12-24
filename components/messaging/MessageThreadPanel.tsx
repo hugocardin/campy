@@ -73,7 +73,10 @@ export default function MessageThreadPanel({
       setHasOlder(initialHasOlder);
       setOlderCursor(initialOlderCursor);
       setOlderError(null);
+      setLoadingOlder(false);
       stickToBottomRef.current = true;
+      pendingScrollRestore.current = null;
+      skipBottomOnPrependRef.current = false;
       return;
     }
     setMessages((current) => {
@@ -167,26 +170,17 @@ export default function MessageThreadPanel({
     if (!hasOlder || loadingOlder) return;
     const cursor = olderCursor ?? firstMessageCursor(messagesRef.current);
     if (!cursor) return;
-    const scroller = scrollerRef.current;
-    if (scroller) {
-      pendingScrollRestore.current = {
-        height: scroller.scrollHeight,
-        top: scroller.scrollTop,
-      };
-    }
-    skipBottomOnPrependRef.current = true;
-    stickToBottomRef.current = false;
+    const requestThreadId = header.id;
     setOlderError(null);
     setLoadingOlder(true);
     try {
       const result = await loadOlderMessageThreadMessagesAction({
-        threadId: header.id,
+        threadId: requestThreadId,
         beforeCreatedAt: cursor.createdAt,
         beforeId: cursor.id,
       });
+      if (threadIdRef.current !== requestThreadId) return;
       if (!result.success) {
-        pendingScrollRestore.current = null;
-        skipBottomOnPrependRef.current = false;
         setOlderError(
           translateErrorCode(result.errorCode, tErrors, t("loadOlderFailed")),
         );
@@ -196,12 +190,30 @@ export default function MessageThreadPanel({
         result.data.messages,
         messagesRef.current,
       );
+      if (merged !== messagesRef.current) {
+        const scroller = scrollerRef.current;
+        if (scroller) {
+          pendingScrollRestore.current = {
+            height: scroller.scrollHeight,
+            top: scroller.scrollTop,
+          };
+        }
+        skipBottomOnPrependRef.current = true;
+        stickToBottomRef.current = false;
+      }
       messagesRef.current = merged;
       setMessages(merged);
       setHasOlder(result.data.hasMore);
       setOlderCursor(result.data.nextCursor);
+    } catch {
+      if (threadIdRef.current !== requestThreadId) return;
+      pendingScrollRestore.current = null;
+      skipBottomOnPrependRef.current = false;
+      setOlderError(t("loadOlderFailed"));
     } finally {
-      setLoadingOlder(false);
+      if (threadIdRef.current === requestThreadId) {
+        setLoadingOlder(false);
+      }
     }
   }
 

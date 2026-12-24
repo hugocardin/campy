@@ -54,6 +54,56 @@ BEGIN
   END IF;
   v_limit := p_limit;
 
+  -- Branch the keyset so the planner can seek
+  -- message_threads_guest_last_idx instead of filtering a generic OR.
+  IF p_before_id IS NULL THEN
+    RETURN QUERY
+    SELECT
+      t.id,
+      t.campground_id,
+      c.name,
+      t.booking_id,
+      t.last_message_at,
+      t.last_message_preview,
+      (
+        t.last_message_at IS NOT NULL
+        AND t.last_sender_user_id IS DISTINCT FROM t.guest_user_id
+        AND (t.guest_last_read_at IS NULL OR t.last_message_at > t.guest_last_read_at)
+      ) AS unread,
+      t.created_at
+    FROM public.message_threads AS t
+    INNER JOIN public.campgrounds AS c ON c.id = t.campground_id
+    WHERE t.guest_user_id = v_uid
+    ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC
+    LIMIT v_limit;
+    RETURN;
+  END IF;
+
+  IF p_before_last_message_at IS NULL THEN
+    RETURN QUERY
+    SELECT
+      t.id,
+      t.campground_id,
+      c.name,
+      t.booking_id,
+      t.last_message_at,
+      t.last_message_preview,
+      (
+        t.last_message_at IS NOT NULL
+        AND t.last_sender_user_id IS DISTINCT FROM t.guest_user_id
+        AND (t.guest_last_read_at IS NULL OR t.last_message_at > t.guest_last_read_at)
+      ) AS unread,
+      t.created_at
+    FROM public.message_threads AS t
+    INNER JOIN public.campgrounds AS c ON c.id = t.campground_id
+    WHERE t.guest_user_id = v_uid
+      AND t.last_message_at IS NULL
+      AND t.id < p_before_id
+    ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC
+    LIMIT v_limit;
+    RETURN;
+  END IF;
+
   RETURN QUERY
   SELECT
     t.id,
@@ -72,19 +122,11 @@ BEGIN
   INNER JOIN public.campgrounds AS c ON c.id = t.campground_id
   WHERE t.guest_user_id = v_uid
     AND (
-      p_before_id IS NULL
+      t.last_message_at < p_before_last_message_at
+      OR t.last_message_at IS NULL
       OR (
-        (
-          p_before_last_message_at IS NOT NULL
-          AND (
-            t.last_message_at < p_before_last_message_at
-            OR t.last_message_at IS NULL
-          )
-        )
-        OR (
-          t.last_message_at IS NOT DISTINCT FROM p_before_last_message_at
-          AND t.id < p_before_id
-        )
+        t.last_message_at = p_before_last_message_at
+        AND t.id < p_before_id
       )
     )
   ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC
@@ -148,6 +190,66 @@ BEGIN
   END IF;
   v_limit := p_limit;
 
+  -- Branch the keyset so the planner can seek
+  -- message_threads_park_last_idx instead of filtering a generic OR.
+  IF p_before_id IS NULL THEN
+    RETURN QUERY
+    SELECT
+      t.id,
+      t.campground_id,
+      t.guest_user_id,
+      CASE
+        WHEN p.deleted_at IS NOT NULL THEN NULL
+        ELSE NULLIF(btrim(p.full_name), '')
+      END,
+      (p.deleted_at IS NOT NULL),
+      t.booking_id,
+      t.last_message_at,
+      t.last_message_preview,
+      (
+        t.last_message_at IS NOT NULL
+        AND t.last_sender_user_id IS NOT DISTINCT FROM t.guest_user_id
+        AND (t.park_last_read_at IS NULL OR t.last_message_at > t.park_last_read_at)
+      ) AS unread,
+      t.created_at
+    FROM public.message_threads AS t
+    LEFT JOIN public.profiles AS p ON p.id = t.guest_user_id
+    WHERE t.campground_id = p_campground_id
+    ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC
+    LIMIT v_limit;
+    RETURN;
+  END IF;
+
+  IF p_before_last_message_at IS NULL THEN
+    RETURN QUERY
+    SELECT
+      t.id,
+      t.campground_id,
+      t.guest_user_id,
+      CASE
+        WHEN p.deleted_at IS NOT NULL THEN NULL
+        ELSE NULLIF(btrim(p.full_name), '')
+      END,
+      (p.deleted_at IS NOT NULL),
+      t.booking_id,
+      t.last_message_at,
+      t.last_message_preview,
+      (
+        t.last_message_at IS NOT NULL
+        AND t.last_sender_user_id IS NOT DISTINCT FROM t.guest_user_id
+        AND (t.park_last_read_at IS NULL OR t.last_message_at > t.park_last_read_at)
+      ) AS unread,
+      t.created_at
+    FROM public.message_threads AS t
+    LEFT JOIN public.profiles AS p ON p.id = t.guest_user_id
+    WHERE t.campground_id = p_campground_id
+      AND t.last_message_at IS NULL
+      AND t.id < p_before_id
+    ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC
+    LIMIT v_limit;
+    RETURN;
+  END IF;
+
   RETURN QUERY
   SELECT
     t.id,
@@ -171,19 +273,11 @@ BEGIN
   LEFT JOIN public.profiles AS p ON p.id = t.guest_user_id
   WHERE t.campground_id = p_campground_id
     AND (
-      p_before_id IS NULL
+      t.last_message_at < p_before_last_message_at
+      OR t.last_message_at IS NULL
       OR (
-        (
-          p_before_last_message_at IS NOT NULL
-          AND (
-            t.last_message_at < p_before_last_message_at
-            OR t.last_message_at IS NULL
-          )
-        )
-        OR (
-          t.last_message_at IS NOT DISTINCT FROM p_before_last_message_at
-          AND t.id < p_before_id
-        )
+        t.last_message_at = p_before_last_message_at
+        AND t.id < p_before_id
       )
     )
   ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC
@@ -267,10 +361,7 @@ BEGIN
       m.created_at
     FROM public.messages AS m
     WHERE m.thread_id = p_thread_id
-      AND (
-        m.created_at > p_after_created_at
-        OR (m.created_at = p_after_created_at AND m.id > p_after_id)
-      )
+      AND (m.created_at, m.id) > (p_after_created_at, p_after_id)
     ORDER BY m.created_at, m.id;
     RETURN;
   END IF;
@@ -283,7 +374,34 @@ BEGIN
 
   -- Latest page (no before cursor) or older page: take newest matching
   -- rows, then return them oldest-first so the thread view can render
-  -- and prepend without reversing on the client.
+  -- and prepend without reversing on the client. Row-value comparison
+  -- keeps the boundary in the messages_thread_created_idx seek.
+  IF p_before_created_at IS NULL THEN
+    RETURN QUERY
+    SELECT
+      page.id,
+      page.thread_id,
+      page.sender_user_id,
+      page.sender_is_guest,
+      page.body,
+      page.created_at
+    FROM (
+      SELECT
+        m.id,
+        m.thread_id,
+        m.sender_user_id,
+        (m.sender_user_id = v_guest) AS sender_is_guest,
+        m.body,
+        m.created_at
+      FROM public.messages AS m
+      WHERE m.thread_id = p_thread_id
+      ORDER BY m.created_at DESC, m.id DESC
+      LIMIT v_limit
+    ) AS page
+    ORDER BY page.created_at, page.id;
+    RETURN;
+  END IF;
+
   RETURN QUERY
   SELECT
     page.id,
@@ -302,11 +420,7 @@ BEGIN
       m.created_at
     FROM public.messages AS m
     WHERE m.thread_id = p_thread_id
-      AND (
-        p_before_created_at IS NULL
-        OR m.created_at < p_before_created_at
-        OR (m.created_at = p_before_created_at AND m.id < p_before_id)
-      )
+      AND (m.created_at, m.id) < (p_before_created_at, p_before_id)
     ORDER BY m.created_at DESC, m.id DESC
     LIMIT v_limit
   ) AS page
