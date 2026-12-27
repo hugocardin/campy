@@ -117,11 +117,11 @@ BEGIN
 
   INSERT INTO public.sites (
     id, campground_id, name, site_type_id, price_per_night_base,
-    pricing_rules, max_guests
+    pricing_rules, max_guests, driveway_type, max_rig_length
   ) VALUES
-    (v_site_cad, v_park_cad, 'CAD site', v_site_type, 50, '{}'::jsonb, 4),
-    (v_site_usd, v_park_usd, 'USD site', v_site_type, 40, '{}'::jsonb, 4),
-    (v_site_mxn, v_park_mxn, 'MXN site', v_site_type, 1800, '{}'::jsonb, 4);
+    (v_site_cad, v_park_cad, 'CAD site', v_site_type, 50, '{}'::jsonb, 4, 'BACK_IN', 40),
+    (v_site_usd, v_park_usd, 'USD site', v_site_type, 40, '{}'::jsonb, 4, 'BACK_IN', 40),
+    (v_site_mxn, v_park_mxn, 'MXN site', v_site_type, 1800, '{}'::jsonb, 4, 'BACK_IN', 40);
 
   -- CAD 50, USD 40 (~57.46 CAD), MXN 1800 (~129.69 CAD). Max 60 CAD keeps CAD+USD.
   SELECT array_agg(id ORDER BY id)
