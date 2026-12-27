@@ -8,7 +8,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "@supabase/supabase-js";
 import {
   buildNotificationEmail,
-  localeFromPreferences,
+  localeForNotificationRecipient,
   type NotificationEmailEvent,
 } from "./email.ts";
 
@@ -146,11 +146,39 @@ Deno.serve(async (req) => {
     return json(200, { ok: true, skipped: "channel_off" });
   }
 
-  const { data: profile, error: profileError } = await admin
+  const loadedProfile = await admin
     .from("profiles")
-    .select("email, full_name, deleted_at, notification_preferences")
+    .select("email, full_name, deleted_at, notification_preferences, preferred_locale")
     .eq("id", record.recipient_user_id)
     .maybeSingle();
+  let profile: {
+    email: string | null;
+    full_name: string | null;
+    deleted_at: string | null;
+    notification_preferences: unknown;
+    preferred_locale?: string | null;
+  } | null = loadedProfile.data as {
+    email: string | null;
+    full_name: string | null;
+    deleted_at: string | null;
+    notification_preferences: unknown;
+    preferred_locale?: string | null;
+  } | null;
+  let profileError = loadedProfile.error;
+  if (
+    profileError &&
+    /preferred_locale/i.test(
+      `${profileError.message ?? ""} ${profileError.details ?? ""}`,
+    )
+  ) {
+    const fallback = await admin
+      .from("profiles")
+      .select("email, full_name, deleted_at, notification_preferences")
+      .eq("id", record.recipient_user_id)
+      .maybeSingle();
+    profile = fallback.data as typeof profile;
+    profileError = fallback.error;
+  }
   if (profileError) {
     return json(502, { ok: false, error: "profile_failed", retryable: true });
   }
@@ -164,6 +192,7 @@ Deno.serve(async (req) => {
       `
       id,
       user_id,
+      confirmation_locale,
       profiles ( full_name, deleted_at ),
       sites ( name, campgrounds ( name ) )
     `,
@@ -180,6 +209,7 @@ Deno.serve(async (req) => {
 
   const row = booking as unknown as {
     id: string;
+    confirmation_locale: string | null;
     profiles: { full_name: string | null; deleted_at: string | null } | null;
     sites: { name: string | null; campgrounds: { name: string | null } | null } | null;
   };
@@ -232,7 +262,15 @@ Deno.serve(async (req) => {
   const guestDeleted = Boolean(row.profiles?.deleted_at);
   const content = buildNotificationEmail({
     eventKey: record.event_key,
-    locale: localeFromPreferences(profile.notification_preferences),
+    locale: localeForNotificationRecipient({
+      preferredLocale:
+        typeof (profile as { preferred_locale?: unknown }).preferred_locale ===
+        "string"
+          ? ((profile as { preferred_locale?: string }).preferred_locale ?? null)
+          : null,
+      confirmationLocale: row.confirmation_locale,
+      notificationPreferences: profile.notification_preferences,
+    }),
     recipientName:
       typeof profile.full_name === "string" ? profile.full_name.trim() || null : null,
     parkName: row.sites?.campgrounds?.name?.trim() || "Campground",

@@ -17,6 +17,7 @@ export type MessageAlertRecipientSource = {
   fullName: string | null;
   deletedAt: string | null;
   notificationPreferences: unknown;
+  preferredLocale?: string | null;
   emailOnNewMessage: boolean | null;
   roleCode: string | null;
 };
@@ -58,7 +59,10 @@ function localeFromUnknown(value: unknown): MessageAlertLocale | null {
 /** Recipient stored locale if present; otherwise en. */
 export function resolveMessageAlertLocale(
   notificationPreferences: unknown,
+  preferredLocale?: string | null,
 ): MessageAlertLocale {
+  const fromProfile = localeFromUnknown(preferredLocale);
+  if (fromProfile) return fromProfile;
   if (
     notificationPreferences != null &&
     typeof notificationPreferences === "object" &&
@@ -159,7 +163,10 @@ export function selectMessageAlertRecipients(input: {
       id: row.id,
       email,
       fullName: row.fullName?.trim() || null,
-      locale: resolveMessageAlertLocale(row.notificationPreferences),
+      locale: resolveMessageAlertLocale(
+        row.notificationPreferences,
+        row.preferredLocale,
+      ),
       inbox,
       emailOnNewMessage: row.emailOnNewMessage,
     });

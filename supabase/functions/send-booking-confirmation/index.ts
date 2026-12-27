@@ -43,6 +43,7 @@ type BookingRow = {
     email: string | null;
     full_name: string | null;
     email_booking_updates: boolean | null;
+    preferred_locale?: string | null;
   } | null;
   sites: {
     name: string;
@@ -138,6 +139,37 @@ function resolveLocale(rowLocale: string | null | undefined): EmailLocale {
   return "en";
 }
 
+/** profiles.preferred_locale, then booking confirmation_locale, then en. */
+function resolveRecipientLocale(
+  preferredLocale: string | null | undefined,
+  confirmationLocale: string | null | undefined,
+): EmailLocale {
+  const preferred = resolveLocale(preferredLocale);
+  if (
+    preferredLocale === "en" ||
+    preferredLocale === "fr" ||
+    preferredLocale === "es"
+  ) {
+    return preferred;
+  }
+  return resolveLocale(confirmationLocale);
+}
+
+function isMissingPreferredLocaleColumn(error: {
+  code?: string;
+  message?: string;
+  details?: string | null;
+}): boolean {
+  const text = `${error.message ?? ""} ${error.details ?? ""} ${error.code ?? ""}`;
+  if (!/preferred_locale/i.test(text)) return false;
+  return (
+    error.code === "PGRST204" ||
+    error.code === "42703" ||
+    /could not find/i.test(text) ||
+    /does not exist/i.test(text)
+  );
+}
+
 function isUuid(value: unknown): value is string {
   return (
     typeof value === "string" &&
@@ -191,7 +223,7 @@ const BOOKING_SELECT = `
   confirmation_email_claimed_at,
   confirmation_locale,
   booking_statuses ( name ),
-  profiles ( email, full_name, email_booking_updates ),
+  profiles ( email, full_name, email_booking_updates, preferred_locale ),
   sites (
     name,
     campgrounds ( name, city, province, currency )
@@ -232,11 +264,23 @@ Deno.serve(async (req) => {
     },
   });
 
-  const { data, error } = await admin
+  const loaded = await admin
     .from("bookings")
     .select(BOOKING_SELECT)
     .eq("id", bookingId)
     .maybeSingle();
+
+  let data: unknown = loaded.data;
+  let error = loaded.error;
+  if (error && isMissingPreferredLocaleColumn(error)) {
+    const fallback = await admin
+      .from("bookings")
+      .select(BOOKING_SELECT.replace(", preferred_locale", ""))
+      .eq("id", bookingId)
+      .maybeSingle();
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error) {
     console.error("[send-booking-confirmation] load failed", error);
@@ -299,7 +343,13 @@ Deno.serve(async (req) => {
   ) {
     row.confirmation_locale = record.locale;
   }
-  const locale = resolveLocale(row.confirmation_locale);
+  const locale = resolveRecipientLocale(
+    row.profiles?.preferred_locale,
+    row.confirmation_locale ??
+      (record.locale === "en" || record.locale === "fr" || record.locale === "es"
+        ? record.locale
+        : null),
+  );
 
   const park = row.sites?.campgrounds;
   const siteName = row.sites?.name?.trim() || "Site";

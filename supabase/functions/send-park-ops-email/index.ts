@@ -180,6 +180,8 @@ function mapProfileSource(raw: unknown): ParkOpsRecipientSource | null {
     fullName: typeof row.full_name === "string" ? row.full_name : null,
     deletedAt: typeof row.deleted_at === "string" ? row.deleted_at : null,
     notificationPreferences: row.notification_preferences,
+    preferredLocale:
+      typeof row.preferred_locale === "string" ? row.preferred_locale : null,
     roleCode: roleCodeFromJoin(row.user_roles),
   };
 }
@@ -199,15 +201,33 @@ async function loadAdminSources(
 
   const sources: ParkOpsRecipientSource[] = [];
   for (let from = 0; from < 20_000; from += PAGE_SIZE) {
-    const { data, error } = await admin
+    const loaded = await admin
       .from("profiles")
       .select(
-        "id, email, full_name, deleted_at, notification_preferences, user_roles(code)",
+        "id, email, full_name, deleted_at, notification_preferences, preferred_locale, user_roles(code)",
       )
       .in("role_id", roleIds)
       .is("deleted_at", null)
       .order("id", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
+    let data: unknown[] | null = loaded.data;
+    let error = loaded.error;
+    if (
+      error &&
+      /preferred_locale/i.test(`${error.message ?? ""} ${error.details ?? ""}`)
+    ) {
+      const fallback = await admin
+        .from("profiles")
+        .select(
+          "id, email, full_name, deleted_at, notification_preferences, user_roles(code)",
+        )
+        .in("role_id", roleIds)
+        .is("deleted_at", null)
+        .order("id", { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      data = fallback.data;
+      error = fallback.error;
+    }
     if (error) throw error;
     const rows = data ?? [];
     for (const raw of rows) {
@@ -224,13 +244,29 @@ async function loadOwnerSource(
   ownerId: string | null,
 ): Promise<ParkOpsRecipientSource | null> {
   if (!ownerId) return null;
-  const { data, error } = await admin
+  const loaded = await admin
     .from("profiles")
     .select(
-      "id, email, full_name, deleted_at, notification_preferences, user_roles(code)",
+      "id, email, full_name, deleted_at, notification_preferences, preferred_locale, user_roles(code)",
     )
     .eq("id", ownerId)
     .maybeSingle();
+  let data: unknown = loaded.data;
+  let error = loaded.error;
+  if (
+    error &&
+    /preferred_locale/i.test(`${error.message ?? ""} ${error.details ?? ""}`)
+  ) {
+    const fallback = await admin
+      .from("profiles")
+      .select(
+        "id, email, full_name, deleted_at, notification_preferences, user_roles(code)",
+      )
+      .eq("id", ownerId)
+      .maybeSingle();
+    data = fallback.data;
+    error = fallback.error;
+  }
   if (error) throw error;
   return mapProfileSource(data);
 }

@@ -14,6 +14,7 @@ export type ParkOpsRecipientSource = {
   fullName: string | null;
   deletedAt: string | null;
   notificationPreferences: unknown;
+  preferredLocale?: string | null;
   roleCode: string | null;
 };
 
@@ -71,7 +72,10 @@ function localeFromUnknown(value: unknown): ParkOpsEmailLocale | null {
 /** Recipient preference if stored; otherwise en. */
 export function resolveParkOpsEmailLocale(
   notificationPreferences: unknown,
+  preferredLocale?: string | null,
 ): ParkOpsEmailLocale {
+  const fromProfile = localeFromUnknown(preferredLocale);
+  if (fromProfile) return fromProfile;
   if (
     notificationPreferences == null ||
     typeof notificationPreferences !== "object" ||
@@ -123,7 +127,10 @@ export function selectParkOpsRecipients(input: {
       id: row.id,
       email,
       fullName: name && name.length > 0 ? name : null,
-      locale: resolveParkOpsEmailLocale(row.notificationPreferences),
+      locale: resolveParkOpsEmailLocale(
+        row.notificationPreferences,
+        row.preferredLocale,
+      ),
     });
   };
 

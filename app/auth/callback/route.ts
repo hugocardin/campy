@@ -26,6 +26,14 @@ import {
   resolveDisplayCurrency,
   seedPreferredCurrencyIfUnset,
 } from "@/lib/display-currency";
+import {
+  LOCALE_MANUAL_SWITCH_COOKIE,
+  parsePreferredLocale,
+} from "@/lib/preferred-locale";
+import {
+  readProfilePreferredLocale,
+  seedPreferredLocaleIfUnset,
+} from "@/lib/preferred-locale-profile";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -77,9 +85,10 @@ export async function GET(request: NextRequest) {
     forwardedHost: request.headers.get("x-forwarded-host"),
     requestOrigin: requestUrl.origin,
   });
-  const successPath = recoveryFlow
-    ? buildLocalizedResetPasswordTarget(locale, redirectCandidate)
-    : buildLocalizedAuthTarget(locale, redirectCandidate);
+  const successPathFor = (nextLocale: string) =>
+    recoveryFlow
+      ? buildLocalizedResetPasswordTarget(nextLocale, redirectCandidate)
+      : buildLocalizedAuthTarget(nextLocale, redirectCandidate);
 
   const supabase = await createClient();
 
@@ -127,8 +136,20 @@ export async function GET(request: NextRequest) {
     }
     if (!recoveryFlow) {
       await seedPreferredCurrencyIfUnset(await resolveDisplayCurrency());
+      await seedPreferredLocaleIfUnset(locale);
     }
-    return redirectWithLocale(new URL(successPath, origin), locale);
+    const manualSwitch =
+      request.cookies.get(LOCALE_MANUAL_SWITCH_COOKIE)?.value === "1";
+    const preferred = await readProfilePreferredLocale();
+    const currentLocale = parsePreferredLocale(locale) ?? "en";
+    const nextLocale =
+      !manualSwitch && preferred && currentLocale === "en"
+        ? preferred
+        : currentLocale;
+    return redirectWithLocale(
+      new URL(successPathFor(nextLocale), origin),
+      nextLocale,
+    );
   }
 
   let sessionErrorCode: string | null = null;

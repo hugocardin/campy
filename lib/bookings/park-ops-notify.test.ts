@@ -125,6 +125,8 @@ describe("park-ops notification recipients", () => {
       resolveParkOpsEmailLocale({ preferred_locale: "en" }),
       "en",
     );
+    assert.equal(resolveParkOpsEmailLocale({ locale: "en" }, "fr"), "fr");
+    assert.equal(resolveParkOpsEmailLocale(null, "es"), "es");
   });
 });
 
