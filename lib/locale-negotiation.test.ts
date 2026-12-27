@@ -95,6 +95,23 @@ describe("Accept-Language → locale negotiation", () => {
     assert.equal(result.status, 200);
   });
 
+  it("signing in as en from an auto-negotiated locale stays on the unprefixed path", () => {
+    const bounced = negotiate(
+      { "accept-language": "es-MX", cookie: "NEXT_LOCALE=es" },
+      "/profile",
+    );
+    assert.equal(bounced.status, 307);
+    assert.equal(bounced.locationPath, "/es/profile");
+
+    const applied = negotiate(
+      { "accept-language": "es-MX", cookie: "NEXT_LOCALE=en" },
+      "/profile",
+    );
+    assert.equal(applied.status, 200);
+    assert.equal(applied.locale, "en");
+    assert.equal(applied.locationPath, null);
+  });
+
   it("NEXT_LOCALE=fr sends / to /fr", () => {
     const result = negotiate({ cookie: "NEXT_LOCALE=fr" });
     assert.equal(result.status, 307);

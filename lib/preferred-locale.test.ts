@@ -177,6 +177,23 @@ describe("preferredLocaleAfterSignIn", () => {
     );
   });
 
+  it("applies saved English when signing in from an auto-negotiated locale", () => {
+    assert.equal(
+      preferredLocaleAfterSignIn({
+        currentLocale: "es",
+        preferredLocale: "en",
+      }),
+      "en",
+    );
+    assert.equal(
+      preferredLocaleAfterSignIn({
+        currentLocale: "fr",
+        preferredLocale: "en",
+      }),
+      "en",
+    );
+  });
+
   it("keeps the current locale after a manual switch", () => {
     assert.equal(
       preferredLocaleAfterSignIn({

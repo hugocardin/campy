@@ -34,6 +34,8 @@ import { resolveDisplayCurrency, seedPreferredCurrencyIfUnset } from "@/lib/disp
 import {
   LOCALE_MANUAL_SWITCH_COOKIE,
   LOCALE_MANUAL_SWITCH_COOKIE_OPTIONS,
+  NEXT_LOCALE_COOKIE,
+  NEXT_LOCALE_COOKIE_OPTIONS,
   preferredLocaleAfterSignIn,
 } from "@/lib/preferred-locale";
 import {
@@ -81,6 +83,9 @@ async function finishAuthenticatedRedirect(
     preferredLocale: preferred,
     manualSwitch,
   });
+  // next-intl's server redirect does not write NEXT_LOCALE. Without this,
+  // an unprefixed English landing is bounced back by Accept-Language or .mx.
+  cookieStore.set(NEXT_LOCALE_COOKIE, nextLocale, NEXT_LOCALE_COOKIE_OPTIONS);
 
   return redirect({
     href: toSafeInternalHref(redirectTo),
