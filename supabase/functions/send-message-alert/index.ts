@@ -38,6 +38,8 @@ const PROFILE_SELECT_WITH_PREF =
   "id, email, full_name, deleted_at, notification_preferences, preferred_locale, email_on_new_message, user_roles(code)";
 const PROFILE_SELECT_WITHOUT_PREF =
   "id, email, full_name, deleted_at, notification_preferences, preferred_locale, user_roles(code)";
+const PROFILE_SELECT_WITHOUT_LOCALE =
+  "id, email, full_name, deleted_at, notification_preferences, email_on_new_message, user_roles(code)";
 const PROFILE_SELECT_LEGACY =
   "id, email, full_name, deleted_at, notification_preferences, user_roles(code)";
 
@@ -157,6 +159,15 @@ async function loadProfile(
     return mapProfileSource(withPref.data, true);
   }
   if (isMissingPreferredLocaleColumn(withPref.error)) {
+    const withoutLocale = await admin
+      .from("profiles")
+      .select(PROFILE_SELECT_WITHOUT_LOCALE)
+      .eq("id", userId)
+      .maybeSingle();
+    if (!withoutLocale.error) {
+      return mapProfileSource(withoutLocale.data, true);
+    }
+    if (!isMissingEmailPrefColumn(withoutLocale.error)) throw withoutLocale.error;
     const legacy = await admin
       .from("profiles")
       .select(PROFILE_SELECT_LEGACY)
@@ -222,7 +233,9 @@ async function loadAdminSources(
     let data: unknown[] | null = loaded.data;
     let error = loaded.error;
     if (error && isMissingPreferredLocaleColumn(error)) {
-      select = PROFILE_SELECT_LEGACY;
+      select = prefPresent
+        ? PROFILE_SELECT_WITHOUT_LOCALE
+        : PROFILE_SELECT_LEGACY;
       const fallback = await admin
         .from("profiles")
         .select(select)

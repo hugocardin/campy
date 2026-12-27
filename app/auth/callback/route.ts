@@ -28,7 +28,9 @@ import {
 } from "@/lib/display-currency";
 import {
   LOCALE_MANUAL_SWITCH_COOKIE,
-  parsePreferredLocale,
+  NEXT_LOCALE_COOKIE,
+  NEXT_LOCALE_COOKIE_OPTIONS,
+  preferredLocaleAfterSignIn,
 } from "@/lib/preferred-locale";
 import {
   readProfilePreferredLocale,
@@ -41,9 +43,9 @@ function redirectWithLocale(url: string | URL, locale: string) {
   const response = NextResponse.redirect(url);
   const allowed = routing.locales as readonly string[];
   response.cookies.set(
-    "NEXT_LOCALE",
+    NEXT_LOCALE_COOKIE,
     allowed.includes(locale) ? locale : routing.defaultLocale,
-    { path: "/", sameSite: "lax" },
+    NEXT_LOCALE_COOKIE_OPTIONS,
   );
   return response;
 }
@@ -141,11 +143,11 @@ export async function GET(request: NextRequest) {
     const manualSwitch =
       request.cookies.get(LOCALE_MANUAL_SWITCH_COOKIE)?.value === "1";
     const preferred = await readProfilePreferredLocale();
-    const currentLocale = parsePreferredLocale(locale) ?? "en";
-    const nextLocale =
-      !manualSwitch && preferred && currentLocale === "en"
-        ? preferred
-        : currentLocale;
+    const nextLocale = preferredLocaleAfterSignIn({
+      currentLocale: locale,
+      preferredLocale: preferred,
+      manualSwitch,
+    });
     return redirectWithLocale(
       new URL(successPathFor(nextLocale), origin),
       nextLocale,

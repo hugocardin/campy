@@ -209,6 +209,7 @@ Deno.serve(async (req) => {
 
   const row = booking as unknown as {
     id: string;
+    user_id: string | null;
     confirmation_locale: string | null;
     profiles: { full_name: string | null; deleted_at: string | null } | null;
     sites: { name: string | null; campgrounds: { name: string | null } | null } | null;
@@ -268,7 +269,10 @@ Deno.serve(async (req) => {
         "string"
           ? ((profile as { preferred_locale?: string }).preferred_locale ?? null)
           : null,
-      confirmationLocale: row.confirmation_locale,
+      confirmationLocale:
+        record.recipient_user_id === row.user_id
+          ? row.confirmation_locale
+          : null,
       notificationPreferences: profile.notification_preferences,
     }),
     recipientName:

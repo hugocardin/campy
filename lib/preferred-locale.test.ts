@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { routing } from "@/i18n/routing";
 import {
   localeSwitchMayCommit,
   mexicoFallbackRedirectPath,
+  NEXT_LOCALE_COOKIE_OPTIONS,
+  preferredLocaleAfterSignIn,
+  preferredLocaleRedirectEligible,
   preferredLocaleSeedValue,
   preferredLocaleSignInRedirectPath,
   resolveInitialLocale,
@@ -158,6 +162,98 @@ describe("preferredLocaleSignInRedirectPath", () => {
         preferredLocale: "en",
       }),
       null,
+    );
+  });
+});
+
+describe("preferredLocaleAfterSignIn", () => {
+  it("applies a saved locale that differs from an auto-negotiated locale", () => {
+    assert.equal(
+      preferredLocaleAfterSignIn({
+        currentLocale: "es",
+        preferredLocale: "fr",
+      }),
+      "fr",
+    );
+  });
+
+  it("keeps the current locale after a manual switch", () => {
+    assert.equal(
+      preferredLocaleAfterSignIn({
+        currentLocale: "es",
+        preferredLocale: "fr",
+        manualSwitch: true,
+      }),
+      "es",
+    );
+  });
+
+  it("keeps the current locale when no preference is saved", () => {
+    assert.equal(
+      preferredLocaleAfterSignIn({ currentLocale: "fr" }),
+      "fr",
+    );
+  });
+});
+
+describe("preferredLocaleRedirectEligible", () => {
+  it("allows a signed-in GET on an unprefixed path", () => {
+    assert.equal(
+      preferredLocaleRedirectEligible({
+        method: "GET",
+        hasNextAction: false,
+        pathname: "/profile",
+        manualSwitch: false,
+        staticAsset: false,
+      }),
+      true,
+    );
+  });
+
+  it("skips non-GET, server actions, prefixes, manual switches, and assets", () => {
+    const base = {
+      method: "GET",
+      hasNextAction: false,
+      pathname: "/profile",
+      manualSwitch: false,
+      staticAsset: false,
+    };
+    assert.equal(
+      preferredLocaleRedirectEligible({ ...base, method: "POST" }),
+      false,
+    );
+    assert.equal(
+      preferredLocaleRedirectEligible({ ...base, hasNextAction: true }),
+      false,
+    );
+    assert.equal(
+      preferredLocaleRedirectEligible({ ...base, pathname: "/fr/profile" }),
+      false,
+    );
+    assert.equal(
+      preferredLocaleRedirectEligible({ ...base, manualSwitch: true }),
+      false,
+    );
+    assert.equal(
+      preferredLocaleRedirectEligible({
+        ...base,
+        pathname: "/logo.png",
+        staticAsset: true,
+      }),
+      false,
+    );
+  });
+});
+
+describe("NEXT_LOCALE_COOKIE_OPTIONS", () => {
+  it("persists the locale cookie for a year", () => {
+    assert.equal(NEXT_LOCALE_COOKIE_OPTIONS.maxAge, 60 * 60 * 24 * 365);
+    assert.equal(NEXT_LOCALE_COOKIE_OPTIONS.path, "/");
+    assert.equal(
+      typeof routing.localeCookie === "object"
+        ? routing.localeCookie.maxAge
+        : undefined,
+      60 * 60 * 24 * 365,
     );
   });
 });

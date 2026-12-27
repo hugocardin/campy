@@ -18,6 +18,7 @@ import {
   NEXT_LOCALE_COOKIE,
   NEXT_LOCALE_COOKIE_OPTIONS,
   parsePreferredLocale,
+  preferredLocaleRedirectEligible,
   preferredLocaleSignInRedirectPath,
 } from "./lib/preferred-locale";
 import { canAccessPlatformAdminPath } from "./lib/platform-admin-access";
@@ -128,7 +129,7 @@ export default async function middleware(request: NextRequest) {
 
 function copyResponseCookies(from: NextResponse, to: NextResponse) {
   from.cookies.getAll().forEach((cookie) => {
-    to.cookies.set(cookie.name, cookie.value);
+    to.cookies.set(cookie);
   });
 }
 
@@ -138,7 +139,17 @@ async function preferredLocaleRedirectResponse(
   supabase: ReturnType<typeof createServerClient>,
   userId: string,
 ): Promise<NextResponse | null> {
-  if (request.cookies.get(LOCALE_MANUAL_SWITCH_COOKIE)?.value === "1") {
+  const pathname = request.nextUrl.pathname;
+  if (
+    !preferredLocaleRedirectEligible({
+      method: request.method,
+      hasNextAction: request.headers.has("next-action"),
+      pathname,
+      manualSwitch:
+        request.cookies.get(LOCALE_MANUAL_SWITCH_COOKIE)?.value === "1",
+      staticAsset: STATIC_ASSET_EXT.test(pathname),
+    })
+  ) {
     return null;
   }
 
@@ -163,7 +174,7 @@ async function preferredLocaleRedirectResponse(
   }
 
   const redirectPath = preferredLocaleSignInRedirectPath({
-    pathname: request.nextUrl.pathname,
+    pathname,
     preferredLocale: preferred,
     manualSwitch: false,
   });

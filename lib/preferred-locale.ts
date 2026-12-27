@@ -22,9 +22,12 @@ export const LOCALE_MANUAL_SWITCH_COOKIE_OPTIONS = {
 
 export const NEXT_LOCALE_COOKIE = "NEXT_LOCALE";
 
+/** Match next-intl's persistent locale cookie so a closed tab keeps the choice. */
 export const NEXT_LOCALE_COOKIE_OPTIONS = {
   path: "/",
   sameSite: "lax" as const,
+  maxAge: 60 * 60 * 24 * 365,
+  secure: process.env.NODE_ENV === "production",
 };
 
 const LOCALE_SET = new Set<string>(PREFERRED_LOCALES);
@@ -141,6 +144,39 @@ export function preferredLocaleSignInRedirectPath(input: {
   if (hasExplicitLocalePrefix(input.pathname)) return null;
   if (preferred === routing.defaultLocale) return null;
   return localizedPathname(preferred, input.pathname);
+}
+
+/**
+ * Sign-in locale: apply a saved preference when it differs from the current
+ * locale and the user did not manually switch. Prefixed destinations stay
+ * stable on later requests because middleware skips explicit locale prefixes.
+ */
+export function preferredLocaleAfterSignIn(input: {
+  currentLocale?: string | null;
+  preferredLocale?: string | null;
+  manualSwitch?: boolean;
+}): PreferredLocale {
+  const current = parsePreferredLocale(input.currentLocale) ?? routing.defaultLocale;
+  if (input.manualSwitch) return current;
+  return parsePreferredLocale(input.preferredLocale) ?? current;
+}
+
+/**
+ * Skip the profile lookup when this request cannot receive a locale redirect.
+ */
+export function preferredLocaleRedirectEligible(input: {
+  method: string;
+  hasNextAction: boolean;
+  pathname: string;
+  manualSwitch: boolean;
+  staticAsset: boolean;
+}): boolean {
+  if (input.method !== "GET") return false;
+  if (input.hasNextAction) return false;
+  if (input.manualSwitch) return false;
+  if (input.staticAsset) return false;
+  if (hasExplicitLocalePrefix(input.pathname)) return false;
+  return true;
 }
 
 /**

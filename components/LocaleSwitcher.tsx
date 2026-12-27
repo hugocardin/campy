@@ -56,12 +56,16 @@ function LocaleSwitcherMenu({ hrefForPath }: { hrefForPath: string }) {
             onSelect={() => {
               if (locale === currentLocale) return;
               startTransition(async () => {
-                const result = await setPreferredLocaleAction(locale);
-                if (!result.ok) {
+                try {
+                  const result = await setPreferredLocaleAction(locale);
+                  if (!result.ok) {
+                    toast.error(t("header.localeUpdateFailed"));
+                    return;
+                  }
+                  router.replace(hrefForPath, { locale });
+                } catch {
                   toast.error(t("header.localeUpdateFailed"));
-                  return;
                 }
-                router.replace(hrefForPath, { locale });
               });
             }}
           >

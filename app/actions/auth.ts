@@ -33,7 +33,8 @@ import {
 import { resolveDisplayCurrency, seedPreferredCurrencyIfUnset } from "@/lib/display-currency";
 import {
   LOCALE_MANUAL_SWITCH_COOKIE,
-  parsePreferredLocale,
+  LOCALE_MANUAL_SWITCH_COOKIE_OPTIONS,
+  preferredLocaleAfterSignIn,
 } from "@/lib/preferred-locale";
 import {
   readProfilePreferredLocale,
@@ -74,12 +75,12 @@ async function finishAuthenticatedRedirect(
   const manualSwitch =
     cookieStore.get(LOCALE_MANUAL_SWITCH_COOKIE)?.value === "1";
   const preferred = await readProfilePreferredLocale();
-  const currentLocale = parsePreferredLocale(locale) ?? "en";
-  // Apply saved language only on a generic/default-locale entry.
-  const nextLocale =
-    !manualSwitch && preferred && currentLocale === "en"
-      ? preferred
-      : currentLocale;
+  // Apply a saved language when it differs and this session did not switch.
+  const nextLocale = preferredLocaleAfterSignIn({
+    currentLocale: locale,
+    preferredLocale: preferred,
+    manualSwitch,
+  });
 
   return redirect({
     href: toSafeInternalHref(redirectTo),
@@ -469,6 +470,12 @@ export async function signOutAction(): Promise<void> {
     // Surface to the client so Header can toast instead of assuming revoke worked.
     throw new Error(error.message);
   }
+
+  const cookieStore = await cookies();
+  cookieStore.set(LOCALE_MANUAL_SWITCH_COOKIE, "", {
+    ...LOCALE_MANUAL_SWITCH_COOKIE_OPTIONS,
+    maxAge: 0,
+  });
 
   revalidateLocalizedPath("/", "layout");
 
