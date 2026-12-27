@@ -12,7 +12,7 @@ import { withSearchCardExtras } from "@/data/campgrounds/get-search-card-extras"
 import { getCurrentRigSearchPrefs } from "@/data/profile/get-rig-search-prefs";
 import { getAllSiteTypes } from "@/data/site-types/get-site-types";
 import { bookingEarliestCheckInUtcDate } from "@/lib/bookings/create";
-import { resolveGuestPriceCurrencyFilter } from "@/lib/campground-price";
+import { resolveDisplayCurrency } from "@/lib/display-currency";
 import {
   parseCampgroundGeo,
   parseCampgroundSort,
@@ -161,6 +161,8 @@ export default async function Home({ searchParams }: PageProps) {
   };
   const siteFiltersKey = buildCampgroundSiteFiltersCacheKey(siteFilters);
 
+  const displayCurrency = await resolveDisplayCurrency();
+
   const campgroundsResult = await getCampgrounds(
     q,
     sort,
@@ -296,19 +298,15 @@ export default async function Home({ searchParams }: PageProps) {
             bookmarkStateUnknown={bookmarkStateUnknown}
             emptyMessage={(() => {
               const trimmedQ = q?.trim();
-              const scopedCurrency = resolveGuestPriceCurrencyFilter({
-                currency: siteFiltersParsed.priceCurrency,
-                maxPrice: siteFiltersParsed.maxPrice,
-              });
-              if (scopedCurrency != null && trimmedQ) {
+              if (siteFiltersParsed.maxPrice != null && trimmedQ) {
                 return tControls("noResultsForCurrencyScope", {
                   query: trimmedQ,
-                  currency: scopedCurrency,
+                  currency: displayCurrency,
                 });
               }
-              if (scopedCurrency != null) {
+              if (siteFiltersParsed.maxPrice != null) {
                 return tControls("noResultsCurrencyScope", {
-                  currency: scopedCurrency,
+                  currency: displayCurrency,
                 });
               }
               if (trimmedQ) {

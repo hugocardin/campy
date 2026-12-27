@@ -43,7 +43,8 @@ import {
   parseCreateBookingStay,
   type ParseCreateBookingStayReason,
 } from "@/lib/bookings/create";
-import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import { PaymentCurrencyNote } from "@/components/currency/PaymentCurrencyNote";
+import { useDisplayCurrency } from "@/components/currency/DisplayCurrencyProvider";
 import type { GuestPriceCurrency } from "@/lib/campground-price";
 import { translateErrorCode, withErrorReference } from "@/lib/errors";
 import { GUEST_COUNT_MAX } from "@/lib/guest-count";
@@ -755,8 +756,9 @@ export default function BookSiteClient({
     });
   };
 
+  const { formatCheckout } = useDisplayCurrency();
   const formatMoney = (amount: number) =>
-    formatCampgroundPricePerNight(amount, locale, currency, {
+    formatCheckout(amount, locale, currency, {
       fractionDigits: 2,
     }) ?? "";
 
@@ -1212,6 +1214,7 @@ export default function BookSiteClient({
                   requestedMode={paymentChoice}
                   formatMoney={formatMoney}
                 />
+                <PaymentCurrencyNote listingCurrency={currency} />
                 {petFeesLoadFailed && formPets > 0 ? (
                   <p className="text-sm text-destructive">
                     {t("petFeesLoadError")}
@@ -1427,6 +1430,7 @@ export default function BookSiteClient({
                 : null
             }
           />
+          <PaymentCurrencyNote listingCurrency={currency} />
         </aside>
       </div>
     </div>

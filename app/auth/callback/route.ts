@@ -22,6 +22,10 @@ import {
 } from "@/lib/auth-live-session";
 import { isOAuthCallbackFlow } from "@/lib/auth-oauth";
 import { routing } from "@/i18n/routing";
+import {
+  resolveDisplayCurrency,
+  seedPreferredCurrencyIfUnset,
+} from "@/lib/display-currency";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -120,6 +124,9 @@ export async function GET(request: NextRequest) {
         ),
         locale,
       );
+    }
+    if (!recoveryFlow) {
+      await seedPreferredCurrencyIfUnset(await resolveDisplayCurrency());
     }
     return redirectWithLocale(new URL(successPath, origin), locale);
   }

@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { Campground } from "@/entities/campground";
 import { Link } from "@/i18n/navigation";
-import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import { useDisplayCurrency } from "@/components/currency/DisplayCurrencyProvider";
 import { formatCanadianDateTime } from "@/lib/format-locale";
 import {
   formatAverageRating,
@@ -29,7 +29,8 @@ export default function CampgroundMapPreview({
 }: Props) {
   const t = useTranslations("search.controls");
   const locale = useLocale();
-  const priceLabel = formatCampgroundPricePerNight(
+  const { currency: displayCurrency, formatBrowse } = useDisplayCurrency();
+  const priceLabel = formatBrowse(
     campground.seasonalRate ?? campground.minPricePerNight,
     locale,
     campground.priceCurrency,
@@ -73,11 +74,11 @@ export default function CampgroundMapPreview({
             {campground.seasonalRate != null
               ? t("seasonalFromPrice", {
                   price: priceLabel,
-                  currency: campground.priceCurrency,
+                  currency: displayCurrency,
                 })
               : t("fromPrice", {
                   price: priceLabel,
-                  currency: campground.priceCurrency,
+                  currency: displayCurrency,
                 })}
           </p>
         ) : null}

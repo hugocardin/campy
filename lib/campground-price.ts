@@ -1,8 +1,8 @@
 /**
- * Guest max-price / currency helpers (issue #24).
+ * Guest max-price / currency helpers (issue #24 / #241).
  * Amounts are nightly prices in the parent `campgrounds.currency` (CAD / USD /
- * MXN). No FX conversion — maxPrice is scoped to one currency; price sort alone
- * does **not** hide other currencies (#51).
+ * MXN). Display conversion lives in `lib/currency-exchange.ts`. Search maxPrice
+ * and price sort compare converted display-currency amounts.
  *
  * Without stay dates, filter/sort/cards use `sites.price_per_night_base`
  * (+ optional per-person when `guests` is set). With `checkIn`/`lastNight`
@@ -63,19 +63,15 @@ export function resolveCampgroundPriceCurrency(
 }
 
 /**
- * Currency to send as RPC `filter_currency`.
- * - With maxPrice: scopes results to that currency (default CAD).
- * - With price sort alone: preference only — RPC groups that currency first
- *   then sorts within each currency (does **not** hide other parks) — #51.
+ * Currency to send as RPC `filter_currency` (guest display currency).
+ * Always send a supported code so maxPrice and price sort convert across
+ * CAD / USD / MXN listings (#241).
  */
 export function resolveGuestPriceCurrencyFilter(options: {
   currency?: GuestPriceCurrency;
   maxPrice?: number;
-  /** When `price` / `price-desc`, send preference even without maxPrice. */
   sort?: string;
-}): GuestPriceCurrency | undefined {
-  const priceSort = options.sort === "price" || options.sort === "price-desc";
-  if (options.maxPrice == null && !priceSort) return undefined;
+}): GuestPriceCurrency {
   return options.currency ?? GUEST_PRICE_CURRENCY;
 }
 

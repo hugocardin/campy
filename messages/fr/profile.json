@@ -1,7 +1,6 @@
 {
   "cardTitle": "Informations du compte",
   "cardDescription": "Détails de base sur votre compte",
-
   "form": {
     "fullname": "Nom complet",
     "namePlaceholder": "Votre nom",
@@ -24,7 +23,6 @@
     "emailOnNewMessageOn": "Activé",
     "emailOnNewMessageOff": "Désactivé"
   },
-
   "errors": {
     "nameRequired": "Veuillez entrer votre nom",
     "nameTooLong": "Le nom est trop long ({max, number} caractères maximum)",
@@ -33,11 +31,9 @@
     "invalidNotificationPref": "Choisissez une préférence de notification valide",
     "messageEmailPrefUnavailable": "Les alertes de nouveau message ne peuvent pas encore être enregistrées. Réessayez dans un moment."
   },
-
   "accountLinks": {
     "title": "Compte"
   },
-
   "ProfilePage": {
     "pageHeader": {
       "title": "Votre profil",
@@ -49,7 +45,6 @@
       "description": "Gérez vos réservations, préférences et paramètres de compte sur Campy."
     }
   },
-
   "ProfileEditPage": {
     "pageHeader": {
       "title": "Modifier le profil",
@@ -60,7 +55,6 @@
       "description": "Modifiez votre nom, la longueur de véhicule et les préférences de notification sur Campy."
     }
   },
-
   "BookmarksPage": {
     "pageHeader": {
       "title": "Favoris",
@@ -81,7 +75,6 @@
     },
     "navLink": "Favoris"
   },
-
   "BookingsPage": {
     "pageHeader": {
       "title": "Mes réservations",
@@ -166,14 +159,13 @@
       "parkCancelled": "Le camping a annulé cette réservation.",
       "parkReason": "Motif : {reason}"
     },
-    "navLink": "Mes réservations"
+    "navLink": "Mes réservations",
+    "paymentInLocalCurrency": "Le paiement se fait dans la devise locale du camping ({currency})."
   },
-
   "MessagesPage": {
     "navLink": "Messagerie",
     "unread": "{count, plural, one {# conversation non lue} many {# conversations non lues} other {# conversations non lues}}"
   },
-
   "NotificationsPage": {
     "navLink": "Notifications"
   }

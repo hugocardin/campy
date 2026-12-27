@@ -40,18 +40,15 @@
   "loadingBookmarks": "Loading saved campgrounds",
   "loadingParkOps": "Loading park ops",
   "loadingAuth": "Loading sign in",
-
   "units": {
     "ft": "ft",
     "m": "m"
   },
-
   "ratingSummary": {
     "averageRating": "{average} · {count, plural, one {# review} other {# reviews}}",
     "averageRatingNone": "No reviews yet",
     "ratingAria": "Rated {average} out of 5, {count, plural, one {# review} other {# reviews}}"
   },
-
   "header": {
     "accountMenu": "Account menu",
     "profile": "Profile & preferences",
@@ -66,6 +63,13 @@
     "themeToggle": "Switch light or dark mode",
     "themeLight": "Light",
     "themeDark": "Dark",
-    "localeToggle": "Change language"
+    "localeToggle": "Change language",
+    "currencyToggle": "Change display currency",
+    "currencyCAD": "Canadian dollar (CAD)",
+    "currencyUSD": "US dollar (USD)",
+    "currencyMXN": "Mexican peso (MXN)"
+  },
+  "currency": {
+    "paymentInLocalCurrency": "Payment is in the campground's local currency ({currency})."
   }
 }

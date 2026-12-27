@@ -6,6 +6,11 @@ import { getUserRoleName } from "@/data/users/get-user-role";
 import { authRedirectTarget } from "./lib/auth-redirect";
 import { localizedPathname, stripLocalePrefix } from "./lib/locale-path";
 import { isPublicPath } from "./lib/auth-route-access";
+import {
+  DISPLAY_CURRENCY_COOKIE,
+  detectInitialDisplayCurrency,
+  parseDisplayCurrencyCookie,
+} from "./lib/currency-exchange";
 import { canAccessPlatformAdminPath } from "./lib/platform-admin-access";
 import { routes } from "./lib/routes";
 
@@ -18,6 +23,20 @@ export default async function middleware(request: NextRequest) {
 
   if (response.status !== 200) {
     return response;
+  }
+
+  if (!parseDisplayCurrencyCookie(request.cookies.get(DISPLAY_CURRENCY_COOKIE)?.value)) {
+    const detected = detectInitialDisplayCurrency({
+      host:
+        request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+        request.nextUrl.host,
+      geoCountry: request.headers.get("x-vercel-ip-country"),
+    });
+    response.cookies.set(DISPLAY_CURRENCY_COOKIE, detected, {
+      path: "/",
+      sameSite: "lax",
+      maxAge: 60 * 60 * 24 * 365,
+    });
   }
 
   const pathname = request.nextUrl.pathname;

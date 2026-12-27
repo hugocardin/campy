@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Campground } from "@/entities/campground";
 import { Link } from "@/i18n/navigation";
 import { formatDistanceKm } from "@/lib/campground-search";
-import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import { useDisplayCurrency } from "@/components/currency/DisplayCurrencyProvider";
 import { formatCanadianDateTime } from "@/lib/format-locale";
 import {
   formatAverageRating,
@@ -65,8 +65,9 @@ function CampgroundCard({
   const tAmenities = useTranslations("amenities.codes");
   const tUnits = useTranslations("common.units");
   const locale = useLocale();
+  const { currency: displayCurrency, formatBrowse } = useDisplayCurrency();
   const distanceLabel = formatDistanceKm(campground.distanceMeters);
-  const priceLabel = formatCampgroundPricePerNight(
+  const priceLabel = formatBrowse(
     campground.seasonalRate ?? campground.minPricePerNight,
     locale,
     campground.priceCurrency,
@@ -222,7 +223,7 @@ function CampgroundCard({
               <p>
                 {t("seasonalFromPrice", {
                   price: priceLabel,
-                  currency: campground.priceCurrency,
+                  currency: displayCurrency,
                 })}
               </p>
               {campground.seasonStart && campground.seasonEnd ? (
@@ -246,7 +247,7 @@ function CampgroundCard({
             <p className="text-sm font-medium">
               {t("fromPrice", {
                 price: priceLabel,
-                currency: campground.priceCurrency,
+                currency: displayCurrency,
               })}
             </p>
           ) : (

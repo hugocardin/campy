@@ -17,6 +17,7 @@ import { unstable_rethrow } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 import { toast } from "sonner";
+import CurrencySwitcher from "./CurrencySwitcher";
 import LocaleSwitcher from "../LocaleSwitcher";
 import ThemeToggle from "../ThemeToggle";
 
@@ -130,6 +131,7 @@ export default function Header() {
           <HeaderBrand brand={tc("brand")} />
           <div className="flex items-center gap-1 sm:gap-2">
             <ThemeToggle />
+            <CurrencySwitcher />
             <LocaleSwitcher />
             <Skeleton className="h-8 w-8 rounded-full sm:w-24" />
           </div>
@@ -145,6 +147,7 @@ export default function Header() {
 
         <div className="flex items-center gap-1 sm:gap-2">
           <ThemeToggle />
+          <CurrencySwitcher />
           <LocaleSwitcher />
 
           {user && accountLoading ? (

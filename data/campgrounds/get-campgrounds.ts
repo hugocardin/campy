@@ -26,7 +26,13 @@ import {
   formatGuestMaxPriceParam,
   formatGuestPriceCurrencyParam,
   resolveGuestPriceCurrencyFilter,
+  type GuestPriceCurrency,
 } from "@/lib/campground-price";
+import {
+  applyDisplayCurrencySearchFallback,
+  type ExchangeRateTable,
+} from "@/lib/currency-exchange";
+import { loadDisplayCurrencyState } from "@/lib/display-currency";
 import { formatDrivewayUrlParam } from "@/lib/driveway-type";
 import { electricityAmpsToRpcArg } from "@/lib/electricity-amps";
 import { ActionResult, resultSuccess } from "@/lib/errors";
@@ -150,6 +156,27 @@ export const getCampgroundProvinces = cache(
  * on returned rows so a mismatched country cannot appear if an older RPC
  * ignored the argument.
  */
+function maybeApplyDisplayCurrencyFallback<
+  T extends {
+    priceCurrency: string;
+    minPricePerNight?: number | null;
+    seasonalRate?: number | null;
+  },
+>(
+  rows: T[],
+  displayCurrency: GuestPriceCurrency,
+  rates: ExchangeRateTable,
+  fxSearchReady: boolean,
+  maxPrice: number | undefined,
+  sort: string,
+): T[] {
+  if (fxSearchReady) return rows;
+  return applyDisplayCurrencySearchFallback(rows, displayCurrency, rates, {
+    maxPrice,
+    sort,
+  });
+}
+
 function filterCampgroundsByCountry(
   rows: Campground[],
   countryCode: ReturnType<typeof parseCountryCode>,
@@ -161,9 +188,11 @@ function filterCampgroundsByCountry(
 function siteFilterRpcArgs(
   filters: CampgroundSiteFilters,
   sort?: string,
+  displayCurrency?: GuestPriceCurrency,
+  fxSearchReady = true,
 ) {
   const priceCurrency = resolveGuestPriceCurrencyFilter({
-    currency: filters.priceCurrency,
+    currency: displayCurrency ?? filters.priceCurrency,
     maxPrice: filters.maxPrice,
     sort,
   });
@@ -182,10 +211,10 @@ function siteFilterRpcArgs(
     stay_kind: filters.stayKind ?? null,
     require_site_types:
       filters.siteTypes.length > 0 ? filters.siteTypes : null,
-    max_price: filters.maxPrice ?? null,
+    max_price: fxSearchReady ? (filters.maxPrice ?? null) : null,
     require_amenity_codes:
       filters.amenityCodes.length > 0 ? filters.amenityCodes : null,
-    filter_currency: priceCurrency ?? null,
+    filter_currency: fxSearchReady ? priceCurrency : null,
     // Half-open [check_in, check_out). App omits invalid/partial pairs
     // (fail-open = no restriction); SQL normalizer still fail-closes for
     // direct RPC callers (#94 review).
@@ -318,6 +347,8 @@ export const getCampgrounds = cache(
           ? null
           : resolvedProvince;
       const siteFilters = parseSiteFiltersCacheKey(siteFiltersKey);
+      const displayState = await loadDisplayCurrencyState();
+      const fxSearchReady = displayState.ratesFromCache;
 
       let provinceAliases: string[] = [];
       if (provinceCode) {
@@ -339,6 +370,8 @@ export const getCampgrounds = cache(
       const rpcArgs = siteFilterRpcArgs(
         siteFilters,
         geo ? resolvedSort : resolvedSort === "distance" ? "name" : resolvedSort,
+        displayState.currency,
+        fxSearchReady,
       );
       const seasonalArgs = {
         require_amps: rpcArgs.require_amps,
@@ -392,6 +425,14 @@ export const getCampgrounds = cache(
           (result.data as CampgroundRow[]).map(toCampgroundDomain),
           countryCode,
         );
+        rows = maybeApplyDisplayCurrencyFallback(
+          rows,
+          displayState.currency,
+          displayState.rates,
+          fxSearchReady,
+          siteFilters.maxPrice,
+          resolvedSort,
+        );
         const truncated = rows.length > SEARCH_CAMPGROUNDS_LIMIT;
         if (truncated) {
           rows = rows.slice(0, SEARCH_CAMPGROUNDS_LIMIT);
@@ -414,7 +455,14 @@ export const getCampgrounds = cache(
             q: term || null,
             province_aliases:
               provinceAliases.length > 0 ? provinceAliases : null,
-            ...(seasonal ? seasonalArgs : siteFilterRpcArgs(siteFilters, nonGeoSort)),
+            ...(seasonal
+              ? seasonalArgs
+              : siteFilterRpcArgs(
+                  siteFilters,
+                  nonGeoSort,
+                  displayState.currency,
+                  fxSearchReady,
+                )),
             sort_key: nonGeoSort,
             result_limit: SEARCH_CAMPGROUNDS_LIMIT + 1,
             filter_country: countryCode,
@@ -426,9 +474,16 @@ export const getCampgrounds = cache(
         return result;
       }
 
-      const mapped = filterCampgroundsByCountry(
-        (result.data as CampgroundRow[]).map(toCampgroundDomain),
-        countryCode,
+      const mapped = maybeApplyDisplayCurrencyFallback(
+        filterCampgroundsByCountry(
+          (result.data as CampgroundRow[]).map(toCampgroundDomain),
+          countryCode,
+        ),
+        displayState.currency,
+        displayState.rates,
+        fxSearchReady,
+        siteFilters.maxPrice,
+        nonGeoSort,
       );
       const truncated = mapped.length > SEARCH_CAMPGROUNDS_LIMIT;
       const campgrounds = truncated

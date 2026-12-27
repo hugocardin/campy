@@ -9,7 +9,7 @@
   "details": "Détails",
   "edit": "Modifier",
   "error": "Erreur",
-  "errorReference": "Référence\u00A0: {errorId}",
+  "errorReference": "Référence : {errorId}",
   "somethingWentWrong": "Une erreur s'est produite",
   "logoAlt": "Logo Campy",
   "save": "Enregistrer",
@@ -40,18 +40,15 @@
   "loadingBookmarks": "Chargement des campings favoris",
   "loadingParkOps": "Chargement des opérations du parc",
   "loadingAuth": "Chargement de la connexion",
-
   "units": {
     "ft": "pi",
     "m": "m"
   },
-
   "ratingSummary": {
     "averageRating": "{average} · {count, plural, one {# avis} many {# avis} other {# avis}}",
     "averageRatingNone": "Aucun avis pour l'instant",
     "ratingAria": "Note de {average} sur 5, {count, plural, one {# avis} many {# avis} other {# avis}}"
   },
-
   "header": {
     "accountMenu": "Menu du compte",
     "profile": "Profil et préférences",
@@ -66,6 +63,13 @@
     "themeToggle": "Basculer le mode clair ou sombre",
     "themeLight": "Clair",
     "themeDark": "Sombre",
-    "localeToggle": "Changer de langue"
+    "localeToggle": "Changer de langue",
+    "currencyToggle": "Changer la devise d'affichage",
+    "currencyCAD": "Dollar canadien (CAD)",
+    "currencyUSD": "Dollar américain (USD)",
+    "currencyMXN": "Peso mexicain (MXN)"
+  },
+  "currency": {
+    "paymentInLocalCurrency": "Le paiement se fait dans la devise locale du camping ({currency})."
   }
 }

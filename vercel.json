@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/arrivals-digest",
       "schedule": "30 12 * * *"
+    },
+    {
+      "path": "/api/cron/currency-exchange-rates",
+      "schedule": "35 12 * * *"
     }
   ]
 }
