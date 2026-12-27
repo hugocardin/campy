@@ -100,17 +100,17 @@ BEGIN
     currency, commission_type_id, commission_value
   ) VALUES
     (
-      v_park_cad, v_owner, 'CAD FX Park', 'Banff', 'AB', 'CA',
+      v_park_cad, v_owner, 'Zqx241CadCamp', 'Banff', 'AB', 'CA',
       public.ST_SetSRID(public.ST_MakePoint(-115.57, 51.18), 4326)::public.geography,
       true, 'CAD', v_commission_type, 10
     ),
     (
-      v_park_usd, v_owner, 'USD FX Park', 'Seattle', 'WA', 'US',
+      v_park_usd, v_owner, 'Zqx241UsdCamp', 'Seattle', 'WA', 'US',
       public.ST_SetSRID(public.ST_MakePoint(-122.33, 47.61), 4326)::public.geography,
       true, 'USD', v_commission_type, 10
     ),
     (
-      v_park_mxn, v_owner, 'MXN FX Park', 'Todos Santos', 'BCS', 'MX',
+      v_park_mxn, v_owner, 'Zqx241MxnCamp', 'Todos Santos', 'BCS', 'MX',
       public.ST_SetSRID(public.ST_MakePoint(-110.22, 23.45), 4326)::public.geography,
       true, 'MXN', v_commission_type, 10
     );
@@ -127,11 +127,12 @@ BEGIN
   SELECT array_agg(id ORDER BY id)
   INTO v_ids
   FROM public.search_campgrounds(
-    q := 'FX Park',
+    q := 'Zqx241',
     max_price := 60,
     filter_currency := 'CAD',
     sort_key := 'price'
-  );
+  ) AS s
+  WHERE s.id IN (v_park_cad, v_park_usd, v_park_mxn);
   IF v_ids IS DISTINCT FROM ARRAY[v_park_cad, v_park_usd] THEN
     RAISE EXCEPTION 'CAD max 60 should keep CAD+USD parks, got %', v_ids;
   END IF;
@@ -140,10 +141,11 @@ BEGIN
   v_ids := ARRAY(
     SELECT s.id
     FROM public.search_campgrounds(
-      q := 'FX Park',
+      q := 'Zqx241',
       filter_currency := 'CAD',
       sort_key := 'price'
     ) AS s
+    WHERE s.id IN (v_park_cad, v_park_usd, v_park_mxn)
   );
   IF v_ids IS DISTINCT FROM ARRAY[v_park_cad, v_park_usd, v_park_mxn] THEN
     RAISE EXCEPTION 'CAD price sort should be CAD, USD, MXN got %', v_ids;
@@ -152,7 +154,7 @@ BEGIN
   -- Returned card amounts stay in listing currency.
   IF EXISTS (
     SELECT 1
-    FROM public.search_campgrounds(q := 'FX Park', filter_currency := 'USD') AS s
+    FROM public.search_campgrounds(q := 'Zqx241', filter_currency := 'USD') AS s
     WHERE (s.id = v_park_mxn AND (s.min_price_per_night IS DISTINCT FROM 1800
       OR s.price_currency IS DISTINCT FROM 'MXN'))
   ) THEN
