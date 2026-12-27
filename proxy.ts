@@ -8,6 +8,7 @@ import { localizedPathname, stripLocalePrefix } from "./lib/locale-path";
 import { isPublicPath } from "./lib/auth-route-access";
 import {
   DISPLAY_CURRENCY_COOKIE,
+  DISPLAY_CURRENCY_COOKIE_OPTIONS,
   detectInitialDisplayCurrency,
   parseDisplayCurrencyCookie,
 } from "./lib/currency-exchange";
@@ -32,11 +33,11 @@ export default async function middleware(request: NextRequest) {
         request.nextUrl.host,
       geoCountry: request.headers.get("x-vercel-ip-country"),
     });
-    response.cookies.set(DISPLAY_CURRENCY_COOKIE, detected, {
-      path: "/",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 365,
-    });
+    response.cookies.set(
+      DISPLAY_CURRENCY_COOKIE,
+      detected,
+      DISPLAY_CURRENCY_COOKIE_OPTIONS,
+    );
   }
 
   const pathname = request.nextUrl.pathname;

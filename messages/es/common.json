@@ -67,7 +67,8 @@
     "currencyToggle": "Cambiar la moneda de visualización",
     "currencyCAD": "Dólar canadiense (CAD)",
     "currencyUSD": "Dólar estadounidense (USD)",
-    "currencyMXN": "Peso mexicano (MXN)"
+    "currencyMXN": "Peso mexicano (MXN)",
+    "currencyUpdateFailed": "No se pudo actualizar la moneda de visualización. Inténtalo de nuevo."
   },
   "currency": {
     "paymentInLocalCurrency": "El pago se realiza en la moneda local del camping ({currency})."

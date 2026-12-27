@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import {
   DISPLAY_CURRENCY_COOKIE,
@@ -26,23 +27,25 @@ function requestHost(headerStore: Headers): string | null {
   );
 }
 
-export async function loadExchangeRates(): Promise<{
-  rates: ExchangeRateTable;
-  fromCache: boolean;
-}> {
-  try {
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("currency_exchange_rates")
-      .select("base_currency, quote_currency, rate");
-    if (error || !data) {
+export const loadExchangeRates = cache(
+  async (): Promise<{
+    rates: ExchangeRateTable;
+    fromCache: boolean;
+  }> => {
+    try {
+      const supabase = await createClient();
+      const { data, error } = await supabase
+        .from("currency_exchange_rates")
+        .select("base_currency, quote_currency, rate");
+      if (error || !data) {
+        return { rates: exchangeRatesFromRows(null), fromCache: false };
+      }
+      return { rates: exchangeRatesFromRows(data), fromCache: true };
+    } catch {
       return { rates: exchangeRatesFromRows(null), fromCache: false };
     }
-    return { rates: exchangeRatesFromRows(data), fromCache: true };
-  } catch {
-    return { rates: exchangeRatesFromRows(null), fromCache: false };
-  }
-}
+  },
+);
 
 async function readProfilePreferredCurrency(): Promise<
   GuestPriceCurrency | undefined
@@ -73,34 +76,38 @@ async function readProfilePreferredCurrency(): Promise<
   }
 }
 
-export async function resolveDisplayCurrency(): Promise<GuestPriceCurrency> {
-  const profile = await readProfilePreferredCurrency();
-  if (profile) return profile;
+export const resolveDisplayCurrency = cache(
+  async (): Promise<GuestPriceCurrency> => {
+    const profile = await readProfilePreferredCurrency();
+    if (profile) return profile;
 
-  const cookieStore = await cookies();
-  const fromCookie = parseDisplayCurrencyCookie(
-    cookieStore.get(DISPLAY_CURRENCY_COOKIE)?.value,
-  );
-  if (fromCookie) return fromCookie;
+    const cookieStore = await cookies();
+    const fromCookie = parseDisplayCurrencyCookie(
+      cookieStore.get(DISPLAY_CURRENCY_COOKIE)?.value,
+    );
+    if (fromCookie) return fromCookie;
 
-  const headerStore = await headers();
-  return detectInitialDisplayCurrency({
-    host: requestHost(headerStore),
-    geoCountry: headerStore.get("x-vercel-ip-country"),
-  });
-}
+    const headerStore = await headers();
+    return detectInitialDisplayCurrency({
+      host: requestHost(headerStore),
+      geoCountry: headerStore.get("x-vercel-ip-country"),
+    });
+  },
+);
 
-export async function loadDisplayCurrencyState(): Promise<DisplayCurrencyState> {
-  const [currency, rateState] = await Promise.all([
-    resolveDisplayCurrency(),
-    loadExchangeRates(),
-  ]);
-  return {
-    currency,
-    rates: rateState.rates,
-    ratesFromCache: rateState.fromCache,
-  };
-}
+export const loadDisplayCurrencyState = cache(
+  async (): Promise<DisplayCurrencyState> => {
+    const [currency, rateState] = await Promise.all([
+      resolveDisplayCurrency(),
+      loadExchangeRates(),
+    ]);
+    return {
+      currency,
+      rates: rateState.rates,
+      ratesFromCache: rateState.fromCache,
+    };
+  },
+);
 
 export async function seedPreferredCurrencyIfUnset(
   currency: GuestPriceCurrency,
@@ -111,21 +118,11 @@ export async function seedPreferredCurrencyIfUnset(
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return;
-    const current = await supabase
-      .from("profiles")
-      .select("preferred_currency")
-      .eq("id", user.id)
-      .maybeSingle();
-    if (current.error) return;
-    const stored = parseGuestPriceCurrency(
-      (current.data as { preferred_currency?: string | null } | null)
-        ?.preferred_currency,
-    );
-    if (stored) return;
     await supabase
       .from("profiles")
       .update({ preferred_currency: currency })
-      .eq("id", user.id);
+      .eq("id", user.id)
+      .is("preferred_currency", null);
   } catch {
     // Column missing until the coordinator applies the migration.
   }

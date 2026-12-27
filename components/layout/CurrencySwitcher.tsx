@@ -14,6 +14,7 @@ import { Coins } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { useTransition } from "react";
+import { toast } from "sonner";
 
 export default function CurrencySwitcher() {
   const t = useTranslations("common");
@@ -44,7 +45,11 @@ export default function CurrencySwitcher() {
             onSelect={() => {
               if (code === currency) return;
               startTransition(async () => {
-                await setDisplayCurrencyAction(code);
+                const result = await setDisplayCurrencyAction(code);
+                if (!result.ok) {
+                  toast.error(t("header.currencyUpdateFailed"));
+                  return;
+                }
                 router.refresh();
               });
             }}

@@ -38,4 +38,31 @@ describe("fetchFrankfurterRates", () => {
     assert.equal(badStatus, null);
     assert.equal(SEED_EXCHANGE_RATES.USD.CAD, 1.4364);
   });
+
+  it("rejects non-finite rates and ignores a malformed feed date", async () => {
+    const infinite = await fetchFrankfurterRates(async () =>
+      ({
+        ok: true,
+        json: async () => ({
+          date: "2026-12-24",
+          rates: { CAD: Number.POSITIVE_INFINITY, MXN: 19.9364 },
+        }),
+      }) as Response,
+    );
+    assert.equal(infinite, null);
+
+    const fetched = await fetchFrankfurterRates(async (_url, init) => {
+      assert.ok(init?.signal);
+      return new Response(
+        JSON.stringify({
+          date: "24-12-2026",
+          rates: { CAD: 1.4364, MXN: 19.9364 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+    assert.ok(fetched);
+    assert.match(fetched.rateDate, /^\d{4}-\d{2}-\d{2}$/);
+    assert.notEqual(fetched.rateDate, "24-12-2026");
+  });
 });

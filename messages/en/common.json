@@ -67,7 +67,8 @@
     "currencyToggle": "Change display currency",
     "currencyCAD": "Canadian dollar (CAD)",
     "currencyUSD": "US dollar (USD)",
-    "currencyMXN": "Mexican peso (MXN)"
+    "currencyMXN": "Mexican peso (MXN)",
+    "currencyUpdateFailed": "Could not update display currency. Try again."
   },
   "currency": {
     "paymentInLocalCurrency": "Payment is in the campground's local currency ({currency})."

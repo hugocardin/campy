@@ -10,6 +10,7 @@ import {
   CampgroundSiteFilters,
   CampgroundSort,
   SEARCH_CAMPGROUNDS_LIMIT,
+  SEARCH_CAMPGROUNDS_RPC_MAX,
   SEARCH_QUERY_CHECK_IN,
   SEARCH_QUERY_GUESTS,
   SEARCH_QUERY_LAST_NIGHT,
@@ -349,6 +350,13 @@ export const getCampgrounds = cache(
       const siteFilters = parseSiteFiltersCacheKey(siteFiltersKey);
       const displayState = await loadDisplayCurrencyState();
       const fxSearchReady = displayState.ratesFromCache;
+      // Pre-migration fallback converts in JS after the RPC returns. Fetch the
+      // RPC cap so listing-currency ORDER BY + LIMIT cannot drop a cheaper
+      // converted park before that filter/sort. SQL conversion replaces this
+      // once the rates table exists.
+      const searchResultLimit = fxSearchReady
+        ? SEARCH_CAMPGROUNDS_LIMIT + 1
+        : SEARCH_CAMPGROUNDS_RPC_MAX;
 
       let provinceAliases: string[] = [];
       if (provinceCode) {
@@ -411,7 +419,7 @@ export const getCampgrounds = cache(
                 provinceAliases.length > 0 ? provinceAliases : null,
               ...(seasonal ? seasonalArgs : rpcArgs),
               sort_key: resolvedSort,
-              result_limit: SEARCH_CAMPGROUNDS_LIMIT + 1,
+              result_limit: searchResultLimit,
               filter_country: countryCode,
             },
           ),
@@ -433,8 +441,12 @@ export const getCampgrounds = cache(
           siteFilters.maxPrice,
           resolvedSort,
         );
-        const truncated = rows.length > SEARCH_CAMPGROUNDS_LIMIT;
-        if (truncated) {
+        const hitFallbackCap =
+          !fxSearchReady &&
+          (result.data as CampgroundRow[]).length >= SEARCH_CAMPGROUNDS_RPC_MAX;
+        const truncated =
+          rows.length > SEARCH_CAMPGROUNDS_LIMIT || hitFallbackCap;
+        if (rows.length > SEARCH_CAMPGROUNDS_LIMIT) {
           rows = rows.slice(0, SEARCH_CAMPGROUNDS_LIMIT);
         }
         return resultSuccess({ campgrounds: rows, truncated });
@@ -464,7 +476,7 @@ export const getCampgrounds = cache(
                   fxSearchReady,
                 )),
             sort_key: nonGeoSort,
-            result_limit: SEARCH_CAMPGROUNDS_LIMIT + 1,
+            result_limit: searchResultLimit,
             filter_country: countryCode,
           },
         ),
@@ -485,10 +497,15 @@ export const getCampgrounds = cache(
         siteFilters.maxPrice,
         nonGeoSort,
       );
-      const truncated = mapped.length > SEARCH_CAMPGROUNDS_LIMIT;
-      const campgrounds = truncated
-        ? mapped.slice(0, SEARCH_CAMPGROUNDS_LIMIT)
-        : mapped;
+      const hitFallbackCap =
+        !fxSearchReady &&
+        (result.data as CampgroundRow[]).length >= SEARCH_CAMPGROUNDS_RPC_MAX;
+      const truncated =
+        mapped.length > SEARCH_CAMPGROUNDS_LIMIT || hitFallbackCap;
+      const campgrounds =
+        mapped.length > SEARCH_CAMPGROUNDS_LIMIT
+          ? mapped.slice(0, SEARCH_CAMPGROUNDS_LIMIT)
+          : mapped;
       return resultSuccess({ campgrounds, truncated });
     } catch (err) {
       return handleUnexpectedError(err);

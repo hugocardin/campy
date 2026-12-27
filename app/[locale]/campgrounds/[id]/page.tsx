@@ -5,6 +5,7 @@ import CampgroundLocationMapDynamic from "@/components/campground/CampgroundLoca
 import CampgroundReviewsClient from "@/components/campground/CampgroundReviewsClient";
 import CampgroundSiteCard from "@/components/campground/CampgroundSiteCard";
 import CampgroundStayPanel from "@/components/campground/CampgroundStayPanel";
+import { PaymentCurrencyNote } from "@/components/currency/PaymentCurrencyNote";
 import RatingSummary from "@/components/campground/RatingSummary";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -733,6 +734,9 @@ export default async function CampgroundDetailsPage({
                 ) : null}
               </div>
             ) : null}
+            <div className="mt-2 empty:hidden">
+              <PaymentCurrencyNote listingCurrency={campground.priceCurrency} />
+            </div>
             {seasonalBrowse && !selectedSeason ? (
               <p className="text-sm text-muted-foreground">
                 {t("seasonalStayEmpty")}
@@ -937,6 +941,9 @@ export default async function CampgroundDetailsPage({
             ctaLabel={t("stayPanelSeeSites")}
             ctaHref="#sites"
           />
+          <div className="mt-2 empty:hidden">
+            <PaymentCurrencyNote listingCurrency={campground.priceCurrency} />
+          </div>
         </aside>
       </div>
     </div>

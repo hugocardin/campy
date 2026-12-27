@@ -20,6 +20,15 @@ import { countryDefaultCurrency, type CountryCode } from "@/lib/countries";
 
 export const DISPLAY_CURRENCY_COOKIE = "campy_display_currency";
 
+/** Server-set preference. No client code reads this cookie. */
+export const DISPLAY_CURRENCY_COOKIE_OPTIONS = {
+  path: "/",
+  sameSite: "lax" as const,
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  maxAge: 60 * 60 * 24 * 365,
+};
+
 export const DISPLAY_CURRENCY_FALLBACK: GuestPriceCurrency = "CAD";
 
 /** Frankfurter/ECB 2026-12-24 seed, USD base. 1 base = rate quote. */

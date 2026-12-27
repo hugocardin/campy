@@ -69,6 +69,7 @@ export async function fetchFrankfurterRates(
     const response = await fetchImpl(FRANKFURTER_LATEST, {
       method: "GET",
       cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) return null;
     const body = (await response.json()) as FrankfurterLatest;
@@ -77,14 +78,20 @@ export async function fetchFrankfurterRates(
     if (
       typeof cad !== "number" ||
       typeof mxn !== "number" ||
+      !Number.isFinite(cad) ||
+      !Number.isFinite(mxn) ||
       !(cad > 0) ||
       !(mxn > 0)
     ) {
       return null;
     }
+    const rateDate =
+      typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date)
+        ? body.date
+        : new Date().toISOString().slice(0, 10);
     return {
       rates: crossRatesFromUsd(cad, mxn),
-      rateDate: typeof body.date === "string" ? body.date : new Date().toISOString().slice(0, 10),
+      rateDate,
     };
   } catch {
     return null;
