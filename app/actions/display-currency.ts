@@ -16,13 +16,6 @@ export async function setDisplayCurrencyAction(
   const currency = parseGuestPriceCurrency(raw);
   if (!currency) return { ok: false };
 
-  const cookieStore = await cookies();
-  cookieStore.set(
-    DISPLAY_CURRENCY_COOKIE,
-    currency,
-    DISPLAY_CURRENCY_COOKIE_OPTIONS,
-  );
-
   try {
     const supabase = await createClient();
     const {
@@ -44,6 +37,13 @@ export async function setDisplayCurrencyAction(
     console.error("[setDisplayCurrencyAction] profile update threw", error);
     return { ok: false };
   }
+
+  const cookieStore = await cookies();
+  cookieStore.set(
+    DISPLAY_CURRENCY_COOKIE,
+    currency,
+    DISPLAY_CURRENCY_COOKIE_OPTIONS,
+  );
 
   revalidateLocalizedPath("/", "layout");
   return { ok: true };
