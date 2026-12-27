@@ -4,10 +4,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Link } from "@/i18n/navigation";
-import {
-  formatCampgroundPricePerNight,
-  parseGuestPriceCurrency,
-} from "@/lib/campground-price";
+import { parseGuestPriceCurrency } from "@/lib/campground-price";
+import { formatGuestCheckoutPrice } from "@/lib/currency-exchange";
+import { loadDisplayCurrencyState } from "@/lib/display-currency";
 import {
   canadianIntlLocale,
   formatCanadianDateTime,
@@ -66,6 +65,7 @@ function formatBookingAmount(
   amount: number,
   locale: string,
   currency: string | null,
+  display: Awaited<ReturnType<typeof loadDisplayCurrencyState>>,
 ): string | null {
   if (!Number.isFinite(amount)) return null;
   const knownCurrency = parseGuestPriceCurrency(currency);
@@ -75,9 +75,14 @@ function formatBookingAmount(
       maximumFractionDigits: 2,
     }).format(amount);
   }
-  return formatCampgroundPricePerNight(amount, locale, knownCurrency, {
-    fractionDigits: 2,
-  });
+  return formatGuestCheckoutPrice(
+    amount,
+    locale,
+    knownCurrency,
+    display.currency,
+    display.rates,
+    { fractionDigits: 2 },
+  );
 }
 
 type Props = {
@@ -94,13 +99,16 @@ export default async function MyBookingCard({
   todayUtc,
 }: Props) {
   const t = await getTranslations(PAGE_NAMESPACE);
+  const displayCurrency = await loadDisplayCurrencyState();
   const displayStatus = displayStatusForMyBooking(booking, nowMs, todayUtc);
   const people = partyPeopleCount(booking);
   const lastNight = inclusiveLastNight(booking.checkOut);
+  const listingCurrency = parseGuestPriceCurrency(booking.currency);
   const amount = formatBookingAmount(
     booking.totalPrice,
     locale,
     booking.currency,
+    displayCurrency,
   );
   const parkHref =
     booking.campgroundPublic && booking.campgroundId
@@ -170,6 +178,7 @@ export default async function MyBookingCard({
                   booking.petFeeTotal,
                   locale,
                   booking.currency,
+                  displayCurrency,
                 ) ?? "",
             })
           : t("petsCount", { count: booking.petCount });
@@ -248,7 +257,7 @@ export default async function MyBookingCard({
             </dt>
             <dd className="text-sm font-semibold tracking-tight">
               {amount
-                ? parseGuestPriceCurrency(booking.currency)
+                ? listingCurrency
                   ? amount
                   : t("amountWithoutCurrency", { amount })
                 : t("amountUnknown")}
@@ -262,15 +271,25 @@ export default async function MyBookingCard({
                           booking.depositAmount ?? 0,
                           locale,
                           booking.currency,
+                          displayCurrency,
                         ) ?? "",
                       park:
                         formatBookingAmount(
                           booking.amountDueAtPark ?? 0,
                           locale,
                           booking.currency,
+                          displayCurrency,
                         ) ?? "",
                     })
                   : t("payAtParkNoDeposit")}
+              </dd>
+            ) : null}
+            {listingCurrency &&
+            listingCurrency !== displayCurrency.currency ? (
+              <dd className="text-xs text-muted-foreground">
+                {t("paymentInLocalCurrency", {
+                  currency: listingCurrency,
+                })}
               </dd>
             ) : null}
             {booking.paidAtParkAt ? (

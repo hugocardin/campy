@@ -16,7 +16,6 @@ import {
 } from "@/lib/campground-search";
 import { isIsoDateString } from "@/lib/site-availability-blocks";
 import {
-  GUEST_PRICE_CURRENCY,
   formatGuestMaxPriceParam,
   parseGuestMaxPrice,
 } from "@/lib/campground-price";
@@ -1502,7 +1501,7 @@ export default function CampgroundListControls({
           rigLength: resolveDrawerRigLength(drawerDraft),
           rigUnit: drawerDraft.rigUnit,
           maxPrice,
-          priceCurrency: maxPrice != null ? GUEST_PRICE_CURRENCY : undefined,
+          priceCurrency: undefined,
           amenityCodes: amenityCodesPreservingPets(
             drawerDraft.amenityCodes,
             appliedParty.pets,

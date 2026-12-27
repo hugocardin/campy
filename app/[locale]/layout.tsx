@@ -13,9 +13,11 @@ import "@fontsource/geist-sans/500.css";
 import "@fontsource/geist-sans/600.css";
 import "@fontsource/geist-sans/700.css";
 
+import { DisplayCurrencyProvider } from "@/components/currency/DisplayCurrencyProvider";
 import GuestMainChrome from "@/components/layout/GuestMainChrome";
 import Header from "@/components/layout/header";
 import MainScrollReset from "@/components/layout/MainScrollReset";
+import { loadDisplayCurrencyState } from "@/lib/display-currency";
 import { getMessages } from "next-intl/server";
 import { Toaster } from "sonner";
 import "./globals.css";
@@ -41,6 +43,7 @@ export default async function LocaleLayout({
   }
 
   const messages = await getMessages();
+  const displayCurrency = await loadDisplayCurrencyState();
   // Pass a timezone-stable year so the client footer hydrates with the same value.
   const copyrightYear = new Date().getUTCFullYear();
 
@@ -61,25 +64,30 @@ export default async function LocaleLayout({
           disableTransitionOnChange
         >
           <NextIntlClientProvider locale={locale} messages={messages}>
-            <Header />
-
-            <main
-              id="app-main"
-              className="flex-1 flex flex-col min-h-0 overflow-y-auto"
+            <DisplayCurrencyProvider
+              currency={displayCurrency.currency}
+              rates={displayCurrency.rates}
             >
-              <MainScrollReset />
-              <GuestMainChrome year={copyrightYear}>{children}</GuestMainChrome>
-            </main>
+              <Header />
 
-            <Toaster
-              richColors
-              position="top-right"
-              closeButton
-              toastOptions={{
-                duration: 5000,
-                className: "border-border",
-              }}
-            />
+              <main
+                id="app-main"
+                className="flex-1 flex flex-col min-h-0 overflow-y-auto"
+              >
+                <MainScrollReset />
+                <GuestMainChrome year={copyrightYear}>{children}</GuestMainChrome>
+              </main>
+
+              <Toaster
+                richColors
+                position="top-right"
+                closeButton
+                toastOptions={{
+                  duration: 5000,
+                  className: "border-border",
+                }}
+              />
+            </DisplayCurrencyProvider>
           </NextIntlClientProvider>
         </ThemeProvider>
       </body>

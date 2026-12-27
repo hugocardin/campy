@@ -30,6 +30,7 @@ import {
   resultError,
   resultSuccess,
 } from "@/lib/errors";
+import { resolveDisplayCurrency, seedPreferredCurrencyIfUnset } from "@/lib/display-currency";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
 import { routes } from "@/lib/routes";
 import { toSafeInternalHref } from "@/lib/safe-internal-href";
@@ -52,6 +53,7 @@ async function finishAuthenticatedRedirect(redirectTo: string): Promise<never> {
   revalidateLocalizedPath("/", "layout");
 
   const locale = await getLocale();
+  await seedPreferredCurrencyIfUnset(await resolveDisplayCurrency());
   return redirect({
     href: toSafeInternalHref(redirectTo),
     locale,

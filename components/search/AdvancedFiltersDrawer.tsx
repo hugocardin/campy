@@ -16,10 +16,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { CampgroundSiteFilters } from "@/lib/campground-search";
-import {
-  GUEST_MAX_PRICE_CAP,
-  GUEST_PRICE_CURRENCY,
-} from "@/lib/campground-price";
+import { GUEST_MAX_PRICE_CAP } from "@/lib/campground-price";
+import { useDisplayCurrency } from "@/components/currency/DisplayCurrencyProvider";
 import {
   COUNTRY_CODES,
   countryForRegionCode,
@@ -169,6 +167,7 @@ export default function AdvancedFiltersDrawer({
   const t = useTranslations("search.controls");
   const tAmenities = useTranslations("amenities");
   const locale = useLocale();
+  const { currency: displayCurrency } = useDisplayCurrency();
   const nameLocale = countryNameLocaleFromUi(locale);
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -675,11 +674,11 @@ export default function AdvancedFiltersDrawer({
                 }
               />
               <span className="text-sm font-medium text-muted-foreground">
-                {GUEST_PRICE_CURRENCY}
+                {displayCurrency}
               </span>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              {t("maxPriceCadHint")}
+              {t("maxPriceCadHint", { currency: displayCurrency })}
             </p>
           </div>
 

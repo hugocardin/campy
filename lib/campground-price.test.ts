@@ -86,8 +86,8 @@ describe("guest price currency", () => {
     assert.equal(resolveCampgroundPriceCurrency("usd"), "USD");
   });
 
-  it("sends filter currency for maxPrice scope or price-sort preference", () => {
-    assert.equal(resolveGuestPriceCurrencyFilter({}), undefined);
+  it("sends the guest display currency for search conversion", () => {
+    assert.equal(resolveGuestPriceCurrencyFilter({}), "CAD");
     assert.equal(
       resolveGuestPriceCurrencyFilter({ maxPrice: 50 }),
       "CAD",
@@ -112,7 +112,7 @@ describe("guest price currency", () => {
     );
     assert.equal(
       resolveGuestPriceCurrencyFilter({ sort: "name", currency: "USD" }),
-      undefined,
+      "USD",
     );
   });
 

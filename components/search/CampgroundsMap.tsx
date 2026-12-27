@@ -7,7 +7,7 @@ import {
   type CampgroundRadiusKm,
   roundCampgroundCoord,
 } from "@/lib/campground-search";
-import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import { useDisplayCurrency } from "@/components/currency/DisplayCurrencyProvider";
 import { listingMapView } from "@/lib/countries";
 import { cn } from "@/lib/utils";
 import L, { type LatLngTuple } from "leaflet";
@@ -282,6 +282,7 @@ export default function CampgroundsMap({
 }: Props) {
   const t = useTranslations("search.controls");
   const locale = useLocale();
+  const { formatBrowse } = useDisplayCurrency();
 
   const locatedFromProps = useMemo(
     () => campgrounds.filter(hasValidCoords),
@@ -428,7 +429,7 @@ export default function CampgroundsMap({
             isHighlighted={highlightedId === campground.id}
             faded={showingStalePins}
             priceLabel={
-              formatCampgroundPricePerNight(
+              formatBrowse(
                 campground.minPricePerNight,
                 locale,
                 campground.priceCurrency,

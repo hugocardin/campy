@@ -15,7 +15,8 @@ import { Label } from "@/components/ui/label";
 import type { BookingRpcRow } from "@/lib/bookings/rpc-row";
 import type { BookStayQuery } from "@/lib/bookings/book-query";
 import { holdRemainingMs } from "@/lib/bookings/hold-countdown";
-import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import { PaymentCurrencyNote } from "@/components/currency/PaymentCurrencyNote";
+import { useDisplayCurrency } from "@/components/currency/DisplayCurrencyProvider";
 import { formatCanadianDateTime } from "@/lib/format-locale";
 import type { GuestPriceCurrency } from "@/lib/campground-price";
 import type { CampgroundBookingTerms } from "@/lib/owner-plans";
@@ -123,10 +124,10 @@ export default function SeasonalBookClient({
     router.refresh();
   }, [holdExpired, hold, pending, router, tErrors]);
 
-  const priceLabel =
-    formatCampgroundPricePerNight(seasonalRate, locale, currency, {
-      fractionDigits: 2,
-    }) ?? "";
+  const { formatCheckout } = useDisplayCurrency();
+  const formatMoney = (amount: number) =>
+    formatCheckout(amount, locale, currency, { fractionDigits: 2 }) ?? "";
+  const priceLabel = formatMoney(seasonalRate);
   const formatSeasonDate = (iso: string) =>
     formatCanadianDateTime(locale, new Date(`${iso}T00:00:00Z`), {
       dateStyle: "medium",
@@ -321,12 +322,9 @@ export default function SeasonalBookClient({
                 terms={bookingTerms}
                 stayTotal={seasonalRate}
                 requestedMode={paymentChoice}
-                formatMoney={(amount) =>
-                  formatCampgroundPricePerNight(amount, locale, currency, {
-                    fractionDigits: 2,
-                  }) ?? ""
-                }
+                formatMoney={formatMoney}
               />
+              <PaymentCurrencyNote listingCurrency={currency} />
               <Button type="button" onClick={createHold} disabled={pending}>
                 {t("seasonalHoldCta")}
               </Button>
@@ -343,11 +341,7 @@ export default function SeasonalBookClient({
                 terms={bookingTerms}
                 stayTotal={Number(hold.total_price)}
                 requestedMode={paymentChoice}
-                formatMoney={(amount) =>
-                  formatCampgroundPricePerNight(amount, locale, currency, {
-                    fractionDigits: 2,
-                  }) ?? ""
-                }
+                formatMoney={formatMoney}
                 depositAmount={paymentSnapshot?.depositAmount}
                 amountDueAtPark={paymentSnapshot?.amountDueAtPark}
                 paymentMode={paymentSnapshot?.paymentMode}
@@ -355,24 +349,15 @@ export default function SeasonalBookClient({
               <p>
                 {paymentSnapshot?.paymentMode === "pay_at_park"
                   ? t("payAmountNow", {
-                      total:
-                        formatCampgroundPricePerNight(
-                          Number(paymentSnapshot.depositAmount ?? 0),
-                          locale,
-                          currency,
-                          { fractionDigits: 2 },
-                        ) ?? "",
+                      total: formatMoney(
+                        Number(paymentSnapshot.depositAmount ?? 0),
+                      ),
                     })
                   : t("payAmount", {
-                      total:
-                        formatCampgroundPricePerNight(
-                          Number(hold.total_price),
-                          locale,
-                          currency,
-                          { fractionDigits: 2 },
-                        ) ?? "",
+                      total: formatMoney(Number(hold.total_price)),
                     })}
               </p>
+              <PaymentCurrencyNote listingCurrency={currency} />
               <p>{t("payStubNotice")}</p>
               <div className="flex flex-wrap gap-2">
                 {paymentSnapshot?.paymentMode === "pay_at_park" &&

@@ -5,6 +5,7 @@ import CampgroundLocationMapDynamic from "@/components/campground/CampgroundLoca
 import CampgroundReviewsClient from "@/components/campground/CampgroundReviewsClient";
 import CampgroundSiteCard from "@/components/campground/CampgroundSiteCard";
 import CampgroundStayPanel from "@/components/campground/CampgroundStayPanel";
+import { PaymentCurrencyNote } from "@/components/currency/PaymentCurrencyNote";
 import RatingSummary from "@/components/campground/RatingSummary";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,7 +50,8 @@ import {
 import { stayPartyCapacityCount } from "@/lib/age-band-pricing";
 import { bookingEarliestCheckInUtcDate } from "@/lib/bookings/create";
 import { isSimulatedPaymentsEnabled } from "@/lib/bookings/simulated-pay";
-import { formatCampgroundPricePerNight } from "@/lib/campground-price";
+import { formatGuestBrowsePrice } from "@/lib/currency-exchange";
+import { loadDisplayCurrencyState } from "@/lib/display-currency";
 import { campgroundHeroPhotoUrls } from "@/lib/campground-hero-photos";
 import { hasValidCampgroundLocation } from "@/lib/campground-location";
 import { parseSearchStayDates } from "@/lib/campground-search";
@@ -457,6 +459,7 @@ export default async function CampgroundDetailsPage({
     galleryPhotos,
   );
   const tUnits = await getTranslations("common.units");
+  const displayCurrency = await loadDisplayCurrencyState();
 
   const siteNightlyPrice = (site: NonNullable<typeof sites>[number]) => {
     const nightly =
@@ -490,10 +493,12 @@ export default async function CampgroundDetailsPage({
     [];
   const startingSeasonal =
     seasonalSiteRates.length > 0 ? Math.min(...seasonalSiteRates) : null;
-  const startingPriceLabel = formatCampgroundPricePerNight(
+  const startingPriceLabel = formatGuestBrowsePrice(
     seasonalBrowse ? startingSeasonal : startingNightly,
     locale,
     campground.priceCurrency,
+    displayCurrency.currency,
+    displayCurrency.rates,
     { fractionDigits: 2 },
   );
 
@@ -716,10 +721,12 @@ export default async function CampgroundDetailsPage({
                   <p>
                     {t("seasonalStayRate", {
                       price:
-                        formatCampgroundPricePerNight(
+                        formatGuestBrowsePrice(
                           selectedSeason.seasonalRate,
                           locale,
                           campground.priceCurrency,
+                          displayCurrency.currency,
+                          displayCurrency.rates,
                           { fractionDigits: 2 },
                         ) ?? "",
                     })}
@@ -727,6 +734,9 @@ export default async function CampgroundDetailsPage({
                 ) : null}
               </div>
             ) : null}
+            <div className="mt-2 empty:hidden">
+              <PaymentCurrencyNote listingCurrency={campground.priceCurrency} />
+            </div>
             {seasonalBrowse && !selectedSeason ? (
               <p className="text-sm text-muted-foreground">
                 {t("seasonalStayEmpty")}
@@ -838,13 +848,15 @@ export default async function CampgroundDetailsPage({
                         photoAlt={t("sitePhotoAlt", { name: site.name })}
                         noPhotoLabel={t("siteNoPhoto")}
                         chips={chips}
-                        priceLabel={formatCampgroundPricePerNight(
+                        priceLabel={formatGuestBrowsePrice(
                           seasonalBrowse
                             ? (seasonalSiteById.get(site.id)?.seasonalRate ??
                               null)
                             : siteNightlyPrice(site),
                           locale,
                           campground.priceCurrency,
+                          displayCurrency.currency,
+                          displayCurrency.rates,
                           { fractionDigits: 2 },
                         )}
                         priceCaption={
@@ -929,6 +941,9 @@ export default async function CampgroundDetailsPage({
             ctaLabel={t("stayPanelSeeSites")}
             ctaHref="#sites"
           />
+          <div className="mt-2 empty:hidden">
+            <PaymentCurrencyNote listingCurrency={campground.priceCurrency} />
+          </div>
         </aside>
       </div>
     </div>

@@ -40,18 +40,15 @@
   "loadingBookmarks": "Cargando los campings guardados",
   "loadingParkOps": "Cargando las operaciones del camping",
   "loadingAuth": "Cargando el inicio de sesión",
-
   "units": {
     "ft": "pies",
     "m": "m"
   },
-
   "ratingSummary": {
     "averageRating": "{average} · {count, plural, one {# reseña} many {# reseñas} other {# reseñas}}",
     "averageRatingNone": "Aún no hay reseñas",
     "ratingAria": "Calificación de {average} sobre 5, {count, plural, one {# reseña} many {# reseñas} other {# reseñas}}"
   },
-
   "header": {
     "accountMenu": "Menú de la cuenta",
     "profile": "Perfil y preferencias",
@@ -66,6 +63,14 @@
     "themeToggle": "Cambiar el modo claro u oscuro",
     "themeLight": "Claro",
     "themeDark": "Oscuro",
-    "localeToggle": "Cambiar idioma"
+    "localeToggle": "Cambiar idioma",
+    "currencyToggle": "Cambiar la moneda de visualización",
+    "currencyCAD": "Dólar canadiense (CAD)",
+    "currencyUSD": "Dólar estadounidense (USD)",
+    "currencyMXN": "Peso mexicano (MXN)",
+    "currencyUpdateFailed": "No se pudo actualizar la moneda de visualización. Inténtalo de nuevo."
+  },
+  "currency": {
+    "paymentInLocalCurrency": "El pago se realiza en la moneda local del camping ({currency})."
   }
 }
