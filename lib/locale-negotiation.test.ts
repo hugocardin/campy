@@ -95,6 +95,23 @@ describe("Accept-Language → locale negotiation", () => {
     assert.equal(result.status, 200);
   });
 
+  it("signing in as en from an auto-negotiated locale stays on the unprefixed path", () => {
+    const bounced = negotiate(
+      { "accept-language": "es-MX", cookie: "NEXT_LOCALE=es" },
+      "/profile",
+    );
+    assert.equal(bounced.status, 307);
+    assert.equal(bounced.locationPath, "/es/profile");
+
+    const applied = negotiate(
+      { "accept-language": "es-MX", cookie: "NEXT_LOCALE=en" },
+      "/profile",
+    );
+    assert.equal(applied.status, 200);
+    assert.equal(applied.locale, "en");
+    assert.equal(applied.locationPath, null);
+  });
+
   it("NEXT_LOCALE=fr sends / to /fr", () => {
     const result = negotiate({ cookie: "NEXT_LOCALE=fr" });
     assert.equal(result.status, 307);
@@ -116,6 +133,38 @@ describe("Accept-Language → locale negotiation", () => {
   it("Spanish visit stays on /es", () => {
     const result = negotiate({ "accept-language": "es" }, "/es");
     assert.equal(result.locale, "es");
+    assert.equal(result.status, 200);
+  });
+});
+
+describe("first-visit MX locale fallback", () => {
+  it(".mx host with no cookie or Accept-Language → /es", () => {
+    const request = new NextRequest("http://campy.mx/", {
+      headers: { host: "campy.mx" },
+    });
+    const response = handleI18nRouting(request);
+    assert.equal(response.status, 307);
+    const location = response.headers.get("location");
+    assert.ok(location);
+    assert.equal(new URL(location, "http://campy.mx").pathname, "/es");
+  });
+
+  it("MX geo with unmatched Accept-Language → /es", () => {
+    const result = negotiate({
+      host: "localhost",
+      "accept-language": "de-DE",
+      "x-vercel-ip-country": "MX",
+    });
+    assert.equal(result.status, 307);
+    assert.equal(result.locationPath, "/es");
+  });
+
+  it("Accept-Language en wins over MX geo", () => {
+    const result = negotiate({
+      "accept-language": "en-GB",
+      "x-vercel-ip-country": "MX",
+    });
+    assert.equal(result.locale, "en");
     assert.equal(result.status, 200);
   });
 });

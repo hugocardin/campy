@@ -64,6 +64,7 @@
     "themeLight": "Light",
     "themeDark": "Dark",
     "localeToggle": "Change language",
+    "localeUpdateFailed": "Could not update language. Try again.",
     "currencyToggle": "Change display currency",
     "currencyCAD": "Canadian dollar (CAD)",
     "currencyUSD": "US dollar (USD)",

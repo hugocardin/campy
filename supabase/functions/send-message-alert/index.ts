@@ -35,8 +35,12 @@ const SUPABASE_SERVICE_ROLE_KEY =
 const RESEND_TIMEOUT_MS = 10_000;
 const PAGE_SIZE = 1000;
 const PROFILE_SELECT_WITH_PREF =
-  "id, email, full_name, deleted_at, notification_preferences, email_on_new_message, user_roles(code)";
+  "id, email, full_name, deleted_at, notification_preferences, preferred_locale, email_on_new_message, user_roles(code)";
 const PROFILE_SELECT_WITHOUT_PREF =
+  "id, email, full_name, deleted_at, notification_preferences, preferred_locale, user_roles(code)";
+const PROFILE_SELECT_WITHOUT_LOCALE =
+  "id, email, full_name, deleted_at, notification_preferences, email_on_new_message, user_roles(code)";
+const PROFILE_SELECT_LEGACY =
   "id, email, full_name, deleted_at, notification_preferences, user_roles(code)";
 
 type AdminClient = SupabaseClient;
@@ -97,6 +101,21 @@ function isAuthorized(req: Request): boolean {
   return jwtRole(token) === "service_role";
 }
 
+function isMissingPreferredLocaleColumn(error: {
+  code?: string;
+  message?: string;
+  details?: string | null;
+}): boolean {
+  const text = `${error.message ?? ""} ${error.details ?? ""} ${error.code ?? ""}`;
+  if (!/preferred_locale/i.test(text)) return false;
+  return (
+    error.code === "PGRST204" ||
+    error.code === "42703" ||
+    /could not find/i.test(text) ||
+    /does not exist/i.test(text)
+  );
+}
+
 function isUuid(value: unknown): value is string {
   return (
     typeof value === "string" &&
@@ -120,6 +139,8 @@ function mapProfileSource(
     fullName: typeof row.full_name === "string" ? row.full_name : null,
     deletedAt: typeof row.deleted_at === "string" ? row.deleted_at : null,
     notificationPreferences: row.notification_preferences,
+    preferredLocale:
+      typeof row.preferred_locale === "string" ? row.preferred_locale : null,
     emailOnNewMessage: typeof pref === "boolean" ? pref : true,
     roleCode: roleCodeFromJoin(row.user_roles),
   };
@@ -137,14 +158,41 @@ async function loadProfile(
   if (!withPref.error) {
     return mapProfileSource(withPref.data, true);
   }
+  if (isMissingPreferredLocaleColumn(withPref.error)) {
+    const withoutLocale = await admin
+      .from("profiles")
+      .select(PROFILE_SELECT_WITHOUT_LOCALE)
+      .eq("id", userId)
+      .maybeSingle();
+    if (!withoutLocale.error) {
+      return mapProfileSource(withoutLocale.data, true);
+    }
+    if (!isMissingEmailPrefColumn(withoutLocale.error)) throw withoutLocale.error;
+    const legacy = await admin
+      .from("profiles")
+      .select(PROFILE_SELECT_LEGACY)
+      .eq("id", userId)
+      .maybeSingle();
+    if (legacy.error) throw legacy.error;
+    return mapProfileSource(legacy.data, false);
+  }
   if (!isMissingEmailPrefColumn(withPref.error)) throw withPref.error;
   const withoutPref = await admin
     .from("profiles")
     .select(PROFILE_SELECT_WITHOUT_PREF)
     .eq("id", userId)
     .maybeSingle();
-  if (withoutPref.error) throw withoutPref.error;
-  return mapProfileSource(withoutPref.data, false);
+  if (!withoutPref.error) {
+    return mapProfileSource(withoutPref.data, false);
+  }
+  if (!isMissingPreferredLocaleColumn(withoutPref.error)) throw withoutPref.error;
+  const legacy = await admin
+    .from("profiles")
+    .select(PROFILE_SELECT_LEGACY)
+    .eq("id", userId)
+    .maybeSingle();
+  if (legacy.error) throw legacy.error;
+  return mapProfileSource(legacy.data, false);
 }
 
 async function loadAdminSources(
@@ -170,18 +218,34 @@ async function loadAdminSources(
     prefPresent = false;
   }
 
-  const select = prefPresent
+  let select = prefPresent
     ? PROFILE_SELECT_WITH_PREF
     : PROFILE_SELECT_WITHOUT_PREF;
   const sources: MessageAlertRecipientSource[] = [];
   for (let from = 0; from < 20_000; from += PAGE_SIZE) {
-    const { data, error } = await admin
+    const loaded = await admin
       .from("profiles")
       .select(select)
       .in("role_id", roleIds)
       .is("deleted_at", null)
       .order("id", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
+    let data: unknown[] | null = loaded.data;
+    let error = loaded.error;
+    if (error && isMissingPreferredLocaleColumn(error)) {
+      select = prefPresent
+        ? PROFILE_SELECT_WITHOUT_LOCALE
+        : PROFILE_SELECT_LEGACY;
+      const fallback = await admin
+        .from("profiles")
+        .select(select)
+        .in("role_id", roleIds)
+        .is("deleted_at", null)
+        .order("id", { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      data = fallback.data;
+      error = fallback.error;
+    }
     if (error) throw error;
     const rows = data ?? [];
     for (const raw of rows) {

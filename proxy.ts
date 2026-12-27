@@ -12,6 +12,15 @@ import {
   detectInitialDisplayCurrency,
   parseDisplayCurrencyCookie,
 } from "./lib/currency-exchange";
+import { isMissingProfilesColumn } from "./lib/notification-preferences";
+import {
+  LOCALE_MANUAL_SWITCH_COOKIE,
+  NEXT_LOCALE_COOKIE,
+  NEXT_LOCALE_COOKIE_OPTIONS,
+  parsePreferredLocale,
+  preferredLocaleRedirectEligible,
+  preferredLocaleSignInRedirectPath,
+} from "./lib/preferred-locale";
 import { canAccessPlatformAdminPath } from "./lib/platform-admin-access";
 import { routes } from "./lib/routes";
 
@@ -65,6 +74,16 @@ export default async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  if (user) {
+    const preferredRedirect = await preferredLocaleRedirectResponse(
+      request,
+      response,
+      supabase,
+      user.id,
+    );
+    if (preferredRedirect) return preferredRedirect;
+  }
+
   const isPublic =
     isPublicPath(pathnameWithoutLocale) ||
     pathname.startsWith("/_next") ||
@@ -106,6 +125,74 @@ export default async function middleware(request: NextRequest) {
   }
 
   return response;
+}
+
+function copyResponseCookies(from: NextResponse, to: NextResponse) {
+  from.cookies.getAll().forEach((cookie) => {
+    to.cookies.set(cookie);
+  });
+}
+
+async function preferredLocaleRedirectResponse(
+  request: NextRequest,
+  response: NextResponse,
+  supabase: ReturnType<typeof createServerClient>,
+  userId: string,
+): Promise<NextResponse | null> {
+  const pathname = request.nextUrl.pathname;
+  if (
+    !preferredLocaleRedirectEligible({
+      method: request.method,
+      hasNextAction: request.headers.has("next-action"),
+      pathname,
+      manualSwitch:
+        request.cookies.get(LOCALE_MANUAL_SWITCH_COOKIE)?.value === "1",
+      staticAsset: STATIC_ASSET_EXT.test(pathname),
+    })
+  ) {
+    return null;
+  }
+
+  let preferred: string | null = null;
+  try {
+    const query = await supabase
+      .from("profiles")
+      .select("preferred_locale")
+      .eq("id", userId)
+      .maybeSingle();
+    if (query.error) {
+      if (!isMissingProfilesColumn(query.error, "preferred_locale")) {
+        return null;
+      }
+      return null;
+    }
+    preferred =
+      (query.data as { preferred_locale?: string | null } | null)
+        ?.preferred_locale ?? null;
+  } catch {
+    return null;
+  }
+
+  const redirectPath = preferredLocaleSignInRedirectPath({
+    pathname,
+    preferredLocale: preferred,
+    manualSwitch: false,
+  });
+  if (!redirectPath) return null;
+
+  const url = request.nextUrl.clone();
+  url.pathname = redirectPath;
+  const redirect = NextResponse.redirect(url);
+  copyResponseCookies(response, redirect);
+  const locale = parsePreferredLocale(preferred);
+  if (locale) {
+    redirect.cookies.set(
+      NEXT_LOCALE_COOKIE,
+      locale,
+      NEXT_LOCALE_COOKIE_OPTIONS,
+    );
+  }
+  return redirect;
 }
 
 export const config = {

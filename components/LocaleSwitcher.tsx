@@ -1,5 +1,6 @@
 "use client";
 
+import { setPreferredLocaleAction } from "@/app/actions/preferred-locale";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -7,12 +8,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Link, usePathname } from "@/i18n/navigation";
+import { usePathname, useRouter } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { Globe } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { Suspense } from "react";
+import { Suspense, useTransition } from "react";
+import { toast } from "sonner";
 
 const localeNames: Record<string, string> = {
   en: "English",
@@ -27,6 +29,8 @@ function localeCode(locale: string): string {
 function LocaleSwitcherMenu({ hrefForPath }: { hrefForPath: string }) {
   const currentLocale = useLocale();
   const t = useTranslations("common");
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
 
   return (
     <DropdownMenu>
@@ -36,6 +40,7 @@ function LocaleSwitcherMenu({ hrefForPath }: { hrefForPath: string }) {
           size="sm"
           className="h-8 gap-1 rounded-full px-1.5 text-xs font-medium sm:gap-1.5 sm:px-2.5 [&_svg]:size-3.5"
           aria-label={t("header.localeToggle")}
+          disabled={pending}
         >
           <Globe className="h-3.5 w-3.5" aria-hidden />
           <span>{localeCode(currentLocale)}</span>
@@ -46,21 +51,25 @@ function LocaleSwitcherMenu({ hrefForPath }: { hrefForPath: string }) {
         {routing.locales.map((locale) => (
           <DropdownMenuItem
             key={locale}
-            asChild={locale !== currentLocale}
-            disabled={locale === currentLocale}
-            className={locale === currentLocale ? "font-medium" : undefined}
+            disabled={locale === currentLocale || pending}
+            className={locale === currentLocale ? "font-medium" : "cursor-pointer"}
+            onSelect={() => {
+              if (locale === currentLocale) return;
+              startTransition(async () => {
+                try {
+                  const result = await setPreferredLocaleAction(locale);
+                  if (!result.ok) {
+                    toast.error(t("header.localeUpdateFailed"));
+                    return;
+                  }
+                  router.replace(hrefForPath, { locale });
+                } catch {
+                  toast.error(t("header.localeUpdateFailed"));
+                }
+              });
+            }}
           >
-            {locale === currentLocale ? (
-              localeNames[locale] || localeCode(locale)
-            ) : (
-              <Link
-                href={hrefForPath}
-                locale={locale}
-                className="cursor-pointer"
-              >
-                {localeNames[locale] || localeCode(locale)}
-              </Link>
-            )}
+            {localeNames[locale] || localeCode(locale)}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

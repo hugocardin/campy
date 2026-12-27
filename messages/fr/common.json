@@ -64,6 +64,7 @@
     "themeLight": "Clair",
     "themeDark": "Sombre",
     "localeToggle": "Changer de langue",
+    "localeUpdateFailed": "Impossible de mettre à jour la langue. Réessayez.",
     "currencyToggle": "Changer la devise d'affichage",
     "currencyCAD": "Dollar canadien (CAD)",
     "currencyUSD": "Dollar américain (USD)",

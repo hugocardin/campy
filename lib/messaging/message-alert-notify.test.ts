@@ -41,6 +41,8 @@ describe("resolveMessageAlertLocale", () => {
     assert.equal(resolveMessageAlertLocale({ email_locale: "es-MX" }), "es");
     assert.equal(resolveMessageAlertLocale({}), "en");
     assert.equal(resolveMessageAlertLocale(null), "en");
+    assert.equal(resolveMessageAlertLocale({ locale: "en" }, "fr"), "fr");
+    assert.equal(resolveMessageAlertLocale(null, "es"), "es");
   });
 });
 

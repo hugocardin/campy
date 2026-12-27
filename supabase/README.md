@@ -38,6 +38,8 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 
 **Spanish locale (#190):** UI and transactional emails support `es` alongside `en` and `fr`. `bookings.confirmation_locale` accepts `es` in `migrations/20261224070000_bookings_confirmation_locale_es.sql`. Apply after merge; do not apply from the PR. Static message catalogs live in `messages/es/`.
 
+**Preferred language (#242):** `profiles.preferred_locale` (`en` / `fr` / `es`) in `migrations/20261227020000_preferred_locale.sql`. Header language switcher writes the profile when signed in. Apply after merge; do not apply from the PR. SQL checks: `supabase/tests/preferred_locale_smoke.sql` (local/disposable DB only). Leave issue 242 open.
+
 ## Auth redirect allow-list (D6.1 sign-up `emailRedirectTo`)
 
 When **Confirm email** is enabled, `authAction` sign-up passes

@@ -60,6 +60,21 @@ export function resolveCancellationEmailLocale(
   return "en";
 }
 
+/** profiles.preferred_locale, then booking confirmation_locale, then en. */
+export function resolveCancellationRecipientLocale(
+  preferredLocale: string | null | undefined,
+  confirmationLocale: string | null | undefined,
+): EmailLocale {
+  if (
+    preferredLocale === "en" ||
+    preferredLocale === "fr" ||
+    preferredLocale === "es"
+  ) {
+    return preferredLocale;
+  }
+  return resolveCancellationEmailLocale(confirmationLocale);
+}
+
 export function buildBookingCancellationEmail(
   input: BookingCancellationEmailInput,
 ): { subject: string; html: string; text: string } {

@@ -31,7 +31,19 @@ import {
   resultSuccess,
 } from "@/lib/errors";
 import { resolveDisplayCurrency, seedPreferredCurrencyIfUnset } from "@/lib/display-currency";
+import {
+  LOCALE_MANUAL_SWITCH_COOKIE,
+  LOCALE_MANUAL_SWITCH_COOKIE_OPTIONS,
+  NEXT_LOCALE_COOKIE,
+  NEXT_LOCALE_COOKIE_OPTIONS,
+  preferredLocaleAfterSignIn,
+} from "@/lib/preferred-locale";
+import {
+  readProfilePreferredLocale,
+  seedPreferredLocaleIfUnset,
+} from "@/lib/preferred-locale-profile";
 import { revalidateLocalizedPath } from "@/lib/revalidate-localized-path";
+import { cookies } from "next/headers";
 import { routes } from "@/lib/routes";
 import { toSafeInternalHref } from "@/lib/safe-internal-href";
 import { AuthError } from "@supabase/supabase-js";
@@ -47,16 +59,37 @@ import { createClient } from "@/lib/supabase/server";
 import { AUTH_MODES, AuthMode } from "@/lib/types/auth";
 import { getLocale } from "next-intl/server";
 
-async function finishAuthenticatedRedirect(redirectTo: string): Promise<never> {
+async function finishAuthenticatedRedirect(
+  redirectTo: string,
+  options?: { seedLocale?: boolean },
+): Promise<never> {
   // Refresh the whole localized tree so auth-dependent UI can update after
   // soft navigation; Header also syncs via getSession on pathname change.
   revalidateLocalizedPath("/", "layout");
 
   const locale = await getLocale();
   await seedPreferredCurrencyIfUnset(await resolveDisplayCurrency());
+  if (options?.seedLocale) {
+    await seedPreferredLocaleIfUnset(locale);
+  }
+
+  const cookieStore = await cookies();
+  const manualSwitch =
+    cookieStore.get(LOCALE_MANUAL_SWITCH_COOKIE)?.value === "1";
+  const preferred = await readProfilePreferredLocale();
+  // Apply a saved language when it differs and this session did not switch.
+  const nextLocale = preferredLocaleAfterSignIn({
+    currentLocale: locale,
+    preferredLocale: preferred,
+    manualSwitch,
+  });
+  // next-intl's server redirect does not write NEXT_LOCALE. Without this,
+  // an unprefixed English landing is bounced back by Accept-Language or .mx.
+  cookieStore.set(NEXT_LOCALE_COOKIE, nextLocale, NEXT_LOCALE_COOKIE_OPTIONS);
+
   return redirect({
     href: toSafeInternalHref(redirectTo),
-    locale,
+    locale: nextLocale,
   });
 }
 
@@ -210,7 +243,7 @@ export async function authAction(
     if (!live.success) {
       return live;
     }
-    return finishAuthenticatedRedirect(safeRedirect);
+    return finishAuthenticatedRedirect(safeRedirect, { seedLocale: true });
   }
 
   // Confirmation required → stay on the form and show "check your email".
@@ -442,6 +475,12 @@ export async function signOutAction(): Promise<void> {
     // Surface to the client so Header can toast instead of assuming revoke worked.
     throw new Error(error.message);
   }
+
+  const cookieStore = await cookies();
+  cookieStore.set(LOCALE_MANUAL_SWITCH_COOKIE, "", {
+    ...LOCALE_MANUAL_SWITCH_COOKIE_OPTIONS,
+    maxAge: 0,
+  });
 
   revalidateLocalizedPath("/", "layout");
 

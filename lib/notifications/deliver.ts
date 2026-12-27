@@ -104,6 +104,20 @@ export async function emitInAppNotifications(input: {
 export async function loadRecipientLocale(userId: string): Promise<string> {
   try {
     const admin = await adminClient();
+    const withPreferred = await admin
+      .from("profiles")
+      .select("notification_preferences, preferred_locale")
+      .eq("id", userId)
+      .maybeSingle();
+    if (!withPreferred.error) {
+      const row = withPreferred.data as {
+        notification_preferences?: unknown;
+        preferred_locale?: string | null;
+      } | null;
+      return localeFromNotificationPreferences(row?.notification_preferences, {
+        preferredLocale: row?.preferred_locale,
+      });
+    }
     const { data } = await admin
       .from("profiles")
       .select("notification_preferences")

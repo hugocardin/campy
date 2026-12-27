@@ -48,6 +48,29 @@ export function localeFromPreferences(value: unknown): EmailLocale {
   return "en";
 }
 
+/** profiles.preferred_locale, then booking confirmation_locale, then prefs, then en. */
+export function localeForNotificationRecipient(input: {
+  preferredLocale?: string | null;
+  confirmationLocale?: string | null;
+  notificationPreferences?: unknown;
+}): EmailLocale {
+  if (
+    input.preferredLocale === "en" ||
+    input.preferredLocale === "fr" ||
+    input.preferredLocale === "es"
+  ) {
+    return input.preferredLocale;
+  }
+  if (
+    input.confirmationLocale === "en" ||
+    input.confirmationLocale === "fr" ||
+    input.confirmationLocale === "es"
+  ) {
+    return input.confirmationLocale;
+  }
+  return localeFromPreferences(input.notificationPreferences);
+}
+
 export function buildNotificationEmail(input: {
   eventKey: NotificationEmailEvent;
   locale: EmailLocale;

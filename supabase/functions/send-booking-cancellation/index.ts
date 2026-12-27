@@ -13,7 +13,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "@supabase/supabase-js";
 import {
   buildBookingCancellationEmail,
-  resolveCancellationEmailLocale,
+  resolveCancellationRecipientLocale,
 } from "./email.ts";
 
 type BookingRow = {
@@ -29,6 +29,7 @@ type BookingRow = {
     email: string | null;
     full_name: string | null;
     deleted_at: string | null;
+    preferred_locale?: string | null;
   } | null;
   sites: {
     name: string;
@@ -145,7 +146,7 @@ const BOOKING_SELECT = `
   stay_type,
   confirmation_locale,
   booking_statuses ( name ),
-  profiles ( email, full_name, deleted_at ),
+  profiles ( email, full_name, deleted_at, preferred_locale ),
   sites (
     name,
     campgrounds ( name, city, province )
@@ -181,11 +182,22 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data, error } = await admin
+  const loaded = await admin
     .from("bookings")
     .select(BOOKING_SELECT)
     .eq("id", bookingId)
     .maybeSingle();
+  let data: unknown = loaded.data;
+  let error = loaded.error;
+  if (error && /preferred_locale/i.test(`${error.message ?? ""} ${error.details ?? ""}`)) {
+    const fallback = await admin
+      .from("bookings")
+      .select(BOOKING_SELECT.replace(", preferred_locale", ""))
+      .eq("id", bookingId)
+      .maybeSingle();
+    data = fallback.data;
+    error = fallback.error;
+  }
   if (error) {
     console.error("[send-booking-cancellation] booking load failed", error);
     return json(502, { ok: false, error: "booking_load_failed", retryable: true });
@@ -267,7 +279,10 @@ Deno.serve(async (req) => {
     });
   }
 
-  const locale = resolveCancellationEmailLocale(row.confirmation_locale);
+  const locale = resolveCancellationRecipientLocale(
+    row.profiles?.preferred_locale,
+    row.confirmation_locale,
+  );
   const park = row.sites?.campgrounds;
   const locationParts = [park?.city, park?.province]
     .map((p) => (typeof p === "string" ? p.trim() : ""))
