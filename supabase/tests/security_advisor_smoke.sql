@@ -7,8 +7,10 @@
 -- v_campgrounds still load as anon, and that anon / authenticated cannot
 -- EXECUTE release_expired_seasonal_renewal_holds,
 -- _campy_cancel_deposit_refundable,
--- release_expired_seasonal_renewal_holds_for_site, or
--- seasonal_effective_rate while service_role still can. A catalog check
+-- release_expired_seasonal_renewal_holds_for_site,
+-- seasonal_effective_rate, campground_local_date, campy_plan_commission,
+-- campy_booking_payment_amounts, seasonal_renewal_hold_is_live, or
+-- seasonal_window_is_free while service_role still can. A catalog check
 -- fails if any other public SECURITY DEFINER function, excluding trigger
 -- returns, is executable by anon or authenticated outside the allowlist.
 -- Seeds rows inside one transaction, then ROLLBACKs.
@@ -26,9 +28,17 @@ DECLARE
   v_park uuid := 'a1980001-0000-4000-8000-000000000010';
   v_site uuid := 'a1980001-0000-4000-8000-000000000021';
   v_site_cancel uuid := 'a1980001-0000-4000-8000-000000000022';
+  v_season uuid := 'a1980001-0000-4000-8000-000000000031';
+  v_hold uuid;
   v_booking uuid;
   v_refundable boolean;
   v_rate numeric;
+  v_local_date date;
+  v_hold_live boolean;
+  v_window_free boolean;
+  v_commission numeric;
+  v_deposit numeric;
+  v_due numeric;
   v_user_role_id integer;
   v_guest_jwt text;
 
@@ -37,6 +47,28 @@ DECLARE
   v_site_type_id integer;
   v_pending_id integer;
   v_confirmed_id integer;
+  v_renewal_id integer;
+  v_season_start date;
+  v_season_end date;
+  v_available boolean;
+  v_shared boolean;
+  v_helper_sigs text[] := ARRAY[
+    'public.campground_local_date(uuid)',
+    'public.campy_plan_commission(text,text,numeric)',
+    'public.campy_booking_payment_amounts(text,text,numeric,text)',
+    'public.seasonal_renewal_hold_is_live(uuid)',
+    'public.seasonal_window_is_free(uuid,date,date)'
+  ];
+  v_helper_names text[] := ARRAY[
+    'campground_local_date',
+    'campy_plan_commission',
+    'campy_booking_payment_amounts',
+    'seasonal_renewal_hold_is_live',
+    'seasonal_window_is_free'
+  ];
+  v_helper_calls text[];
+  v_i integer;
+  v_client_role text;
 
   owner_jwt text;
   admin_jwt text;
@@ -60,6 +92,7 @@ BEGIN
   SELECT st.id INTO v_site_type_id FROM public.site_types AS st WHERE st.code = 'RV' LIMIT 1;
   SELECT bs.id INTO v_pending_id FROM public.booking_statuses AS bs WHERE bs.name = 'pending';
   SELECT bs.id INTO v_confirmed_id FROM public.booking_statuses AS bs WHERE bs.name = 'confirmed';
+  SELECT bs.id INTO v_renewal_id FROM public.booking_statuses AS bs WHERE bs.name = 'renewal_hold';
 
   IF v_owner_role_id IS NULL OR v_admin_role_id IS NULL OR v_user_role_id IS NULL THEN
     RAISE EXCEPTION 'user_roles missing owner/platform_admin/user';
@@ -67,9 +100,24 @@ BEGIN
   IF v_site_type_id IS NULL THEN
     RAISE EXCEPTION 'site_types missing RV';
   END IF;
-  IF v_pending_id IS NULL OR v_confirmed_id IS NULL THEN
-    RAISE EXCEPTION 'booking_statuses missing pending/confirmed';
+  IF v_pending_id IS NULL OR v_confirmed_id IS NULL OR v_renewal_id IS NULL THEN
+    RAISE EXCEPTION 'booking_statuses missing pending/confirmed/renewal_hold';
   END IF;
+
+  -- Keep the seeded season ahead of seasonal_site_is_available's start-date floor.
+  v_season_start := (date_trunc('year', current_date) + interval '2 years')::date;
+  v_season_end := v_season_start + 9;
+
+  v_helper_calls := ARRAY[
+    format('SELECT public.campground_local_date(%L::uuid)', v_park),
+    'SELECT public.campy_plan_commission(''starter'', ''CAD'', 100)',
+    'SELECT * FROM public.campy_booking_payment_amounts(''starter'', ''CAD'', 100, ''pay_at_park'')',
+    format('SELECT public.seasonal_renewal_hold_is_live(%L::uuid)', v_site),
+    format(
+      'SELECT public.seasonal_window_is_free(%L::uuid, %L::date, %L::date)',
+      v_site, v_season_start, v_season_end + 1
+    )
+  ];
 
   EXECUTE 'RESET ROLE';
   EXECUTE 'RESET SESSION AUTHORIZATION';
@@ -645,6 +693,185 @@ BEGIN
   RAISE NOTICE 'ok guest seasonal view still loads after rate helper revoke';
 
   -- -------------------------------------------------------------------------
+  -- DEFINER-only helpers: anon and authenticated cannot EXECUTE; service_role
+  -- and the owner still can. Nested DEFINER callers keep working.
+  -- -------------------------------------------------------------------------
+  FOR v_i IN 1..array_length(v_helper_sigs, 1) LOOP
+    IF has_function_privilege('anon', v_helper_sigs[v_i], 'execute')
+       OR has_function_privilege('authenticated', v_helper_sigs[v_i], 'execute') THEN
+      RAISE EXCEPTION 'anon and authenticated must not EXECUTE %', v_helper_names[v_i];
+    END IF;
+    IF NOT has_function_privilege('service_role', v_helper_sigs[v_i], 'execute') THEN
+      RAISE EXCEPTION 'service_role must keep EXECUTE on %', v_helper_names[v_i];
+    END IF;
+  END LOOP;
+
+  FOREACH v_client_role IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+    EXECUTE 'RESET ROLE';
+    EXECUTE format('SET LOCAL ROLE %I', v_client_role);
+    IF v_client_role = 'anon' THEN
+      PERFORM set_config('request.jwt.claims', anon_jwt, true);
+    ELSE
+      PERFORM set_config('request.jwt.claims', v_guest_jwt, true);
+    END IF;
+
+    FOR v_i IN 1..array_length(v_helper_calls, 1) LOOP
+      BEGIN
+        EXECUTE v_helper_calls[v_i];
+        RAISE EXCEPTION '% % must be denied', v_client_role, v_helper_names[v_i];
+      EXCEPTION
+        WHEN insufficient_privilege THEN
+          GET STACKED DIAGNOSTICS err_msg = MESSAGE_TEXT;
+          IF err_msg NOT LIKE 'permission denied for function ' || v_helper_names[v_i] || '%' THEN
+            RAISE EXCEPTION '% % want permission denied for function %, got %',
+              v_client_role, v_helper_names[v_i], v_helper_names[v_i], err_msg;
+          END IF;
+        WHEN OTHERS THEN
+          GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+          IF err_msg LIKE v_client_role || ' ' || v_helper_names[v_i] || ' must be denied%' THEN
+            RAISE;
+          END IF;
+          RAISE EXCEPTION '% % want permission denied for function %, got % / %',
+            v_client_role, v_helper_names[v_i], v_helper_names[v_i], err_state, err_msg;
+      END;
+    END LOOP;
+  END LOOP;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE service_role';
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object('role', 'service_role')::text,
+    true
+  );
+  SELECT public.campground_local_date(v_park) INTO v_local_date;
+  IF v_local_date IS NULL THEN
+    RAISE EXCEPTION 'service_role campground_local_date want a date, got %', v_local_date;
+  END IF;
+  SELECT public.campy_plan_commission('starter', 'CAD', 100) INTO v_commission;
+  IF v_commission IS DISTINCT FROM 12 THEN
+    RAISE EXCEPTION 'service_role campy_plan_commission starter 100 CAD want 12, got %',
+      v_commission;
+  END IF;
+  SELECT a.commission_amount, a.deposit_amount, a.amount_due_at_park
+    INTO v_commission, v_deposit, v_due
+  FROM public.campy_booking_payment_amounts(
+    'starter', 'CAD', 100, 'pay_at_park'
+  ) AS a;
+  IF v_commission IS DISTINCT FROM 12
+     OR v_deposit IS DISTINCT FROM 12
+     OR v_due IS DISTINCT FROM 88 THEN
+    RAISE EXCEPTION 'service_role campy_booking_payment_amounts want 12/12/88, got %/%/%',
+      v_commission, v_deposit, v_due;
+  END IF;
+  EXECUTE 'RESET ROLE';
+  SELECT public.campground_local_date(v_park) INTO v_local_date;
+  IF v_local_date IS NULL THEN
+    RAISE EXCEPTION 'owner campground_local_date want a date, got %', v_local_date;
+  END IF;
+  SELECT public.campy_plan_commission('starter', 'CAD', 100) INTO v_commission;
+  IF v_commission IS DISTINCT FROM 12 THEN
+    RAISE EXCEPTION 'owner campy_plan_commission starter 100 CAD want 12, got %',
+      v_commission;
+  END IF;
+
+  -- Seasonal site, future season, and rate so the window helper and
+  -- seasonal_site_is_available evaluate a real free window.
+  UPDATE public.sites
+  SET stay_mode = 'both'
+  WHERE id = v_site;
+  INSERT INTO public.campground_seasons (
+    id, campground_id, name, start_date, end_date, renewal_deadline, active
+  ) VALUES (
+    v_season, v_park, 'Advisor Smoke Season', v_season_start, v_season_end, NULL, true
+  );
+  INSERT INTO public.campground_season_site_type_rates (season_id, site_type_id, amount)
+  VALUES (v_season, v_site_type_id, 1200);
+
+  EXECUTE 'SET LOCAL ROLE service_role';
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object('role', 'service_role')::text,
+    true
+  );
+  SELECT public.seasonal_window_is_free(v_site, v_season_start, v_season_end + 1)
+    INTO v_window_free;
+  IF v_window_free IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'service_role seasonal_window_is_free want true on a free season window, got %',
+      v_window_free;
+  END IF;
+  SELECT public.seasonal_renewal_hold_is_live(v_site) INTO v_hold_live;
+  IF v_hold_live IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'service_role seasonal_renewal_hold_is_live want false for a site id, got %',
+      v_hold_live;
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  SELECT public.seasonal_window_is_free(v_site, v_season_start, v_season_end + 1)
+    INTO v_window_free;
+  IF v_window_free IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'owner seasonal_window_is_free want true on a free season window, got %',
+      v_window_free;
+  END IF;
+  RAISE NOTICE 'ok DEFINER-only helpers deny anon/authenticated and allow service_role';
+
+  -- Free seasonal site: anon availability must reach seasonal_window_is_free.
+  EXECUTE 'SET LOCAL ROLE anon';
+  PERFORM set_config('request.jwt.claims', anon_jwt, true);
+  SELECT public.seasonal_site_is_available(v_season, v_site) INTO v_available;
+  IF v_available IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'anon seasonal_site_is_available want true on a free rated season, got %',
+      v_available;
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  INSERT INTO public.bookings (
+    user_id, site_id, check_in, check_out, total_price, status_id,
+    stay_type, season_id, guest_count
+  ) VALUES (
+    v_guest, v_site, v_season_start, v_season_end + 1, 1200, v_renewal_id,
+    'seasonal', v_season, 2
+  )
+  RETURNING id INTO v_hold;
+
+  SELECT public.seasonal_renewal_hold_is_live(v_hold) INTO v_hold_live;
+  IF v_hold_live IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'owner seasonal_renewal_hold_is_live want true for a live hold, got %',
+      v_hold_live;
+  END IF;
+  SELECT public.seasonal_window_is_free(v_site, v_season_start, v_season_end + 1)
+    INTO v_window_free;
+  IF v_window_free IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'seasonal_window_is_free want false while a live hold covers the season, got %',
+      v_window_free;
+  END IF;
+  SELECT public.seasonal_window_is_free(v_site, v_season_end + 3, v_season_end + 5)
+    INTO v_window_free;
+  IF v_window_free IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'seasonal_window_is_free want true on a window after the hold, got %',
+      v_window_free;
+  END IF;
+
+  -- Back-to-back nightly stay shares the hold checkout day. Default
+  -- same_day_turnover allows the insert; the park-ops note still reports it.
+  INSERT INTO public.bookings (
+    user_id, site_id, check_in, check_out, total_price, status_id, guest_count
+  ) VALUES (
+    v_guest, v_site, v_season_end + 1, v_season_end + 3, 80, v_confirmed_id, 2
+  );
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  SELECT public.campground_has_shared_turnover_day(v_park) INTO v_shared;
+  IF v_shared IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'owner campground_has_shared_turnover_day want true for a live hold and the next arrival, got %',
+      v_shared;
+  END IF;
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  RAISE NOTICE 'ok DEFINER callers still run after helper revoke';
+
+  -- -------------------------------------------------------------------------
   -- Catalog guard: every public SECURITY DEFINER function that anon or
   -- authenticated can EXECUTE, excluding trigger returns and extension
   -- members, must be on the client-callable allowlist.
@@ -746,15 +973,7 @@ BEGIN
         'public.set_campground_review_hidden(uuid,boolean,text)'::regprocedure,
         'public.set_campground_review_owner_reply(uuid,text)'::regprocedure,
         'public.set_user_role(uuid,text)'::regprocedure,
-        'public.start_message_thread(uuid,uuid,text)'::regprocedure,
-        -- Still client-executable, but only called from SECURITY DEFINER SQL.
-        -- Listed so the guard matches current grants. This PR does not
-        -- change these grants. Leave #198 open.
-        'public.campground_local_date(uuid)'::regprocedure,
-        'public.campy_booking_payment_amounts(text,text,numeric,text)'::regprocedure,
-        'public.campy_plan_commission(text,text,numeric)'::regprocedure,
-        'public.seasonal_renewal_hold_is_live(uuid)'::regprocedure,
-        'public.seasonal_window_is_free(uuid,date,date)'::regprocedure
+        'public.start_message_thread(uuid,uuid,text)'::regprocedure
       ]::oid[])
   ) AS leaked;
   IF v_unlocked IS NOT NULL THEN
