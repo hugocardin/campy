@@ -9,8 +9,7 @@
 --   * _campy_cancel_deposit_refundable(bookings, text) is an internal
 --     helper used only from the SECURITY DEFINER cancel RPCs.
 -- Keep service_role. Leave issue 198 open. Apply after merge. Do not
--- apply to shared/live Supabase from this PR. Latest main migration is
--- 20261227020000_preferred_locale.sql.
+-- apply to shared/live Supabase from this PR.
 
 BEGIN;
 
