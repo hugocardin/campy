@@ -40,6 +40,8 @@ Schema and RLS currently live primarily in the hosted Supabase project. This fol
 
 **Preferred language (#242):** `profiles.preferred_locale` (`en` / `fr` / `es`) in `migrations/20261227020000_preferred_locale.sql`. Header language switcher writes the profile when signed in. Apply after merge; do not apply from the PR. SQL checks: `supabase/tests/preferred_locale_smoke.sql` (local/disposable DB only). Leave issue 242 open.
 
+**Security advisor function grants (#198):** `anon` and `authenticated` lose EXECUTE on `release_expired_seasonal_renewal_holds(integer)` and `_campy_cancel_deposit_refundable(bookings, text)` in `migrations/20261229050000_revoke_server_only_function_execute.sql`. Cron and cancel keep working through `service_role` and the SECURITY DEFINER caller RPCs. Apply after merge; do not apply from the PR. SQL checks: `supabase/tests/security_advisor_smoke.sql` (local/disposable DB only). Leave issue 198 open.
+
 ## Auth redirect allow-list (D6.1 sign-up `emailRedirectTo`)
 
 When **Confirm email** is enabled, `authAction` sign-up passes

@@ -3,9 +3,11 @@
 -- Asserts the remaining advisor-flagged helpers have a locked search_path on
 -- every overload, that campground_text_matches was dropped after the search
 -- RPCs inlined the same predicate, that those RPCs still find parks, that
--- anon cannot EXECUTE current_user_role_code(), and that guest search /
--- v_campgrounds still load as anon. Seeds rows inside one transaction, then
--- ROLLBACKs.
+-- anon cannot EXECUTE current_user_role_code(), that guest search /
+-- v_campgrounds still load as anon, and that anon / authenticated cannot
+-- EXECUTE release_expired_seasonal_renewal_holds or
+-- _campy_cancel_deposit_refundable while service_role still can. Seeds rows
+-- inside one transaction, then ROLLBACKs.
 --
 -- Run via: npm run test:sql-smoke  (= sequential *_smoke.sql on the local fixture)
 -- Do not run against the shared/live Supabase project.
@@ -16,8 +18,14 @@ DO $smoke$
 DECLARE
   v_owner uuid := 'a1980001-0000-4000-8000-000000000001';
   v_admin uuid := 'a1980001-0000-4000-8000-000000000002';
+  v_guest uuid := 'a1980001-0000-4000-8000-000000000003';
   v_park uuid := 'a1980001-0000-4000-8000-000000000010';
   v_site uuid := 'a1980001-0000-4000-8000-000000000021';
+  v_site_cancel uuid := 'a1980001-0000-4000-8000-000000000022';
+  v_booking uuid;
+  v_refundable boolean;
+  v_user_role_id integer;
+  v_guest_jwt text;
 
   v_owner_role_id integer;
   v_admin_role_id integer;
@@ -43,12 +51,13 @@ DECLARE
 BEGIN
   SELECT ur.id INTO v_owner_role_id FROM public.user_roles AS ur WHERE ur.code = 'owner';
   SELECT ur.id INTO v_admin_role_id FROM public.user_roles AS ur WHERE ur.code = 'platform_admin';
+  SELECT ur.id INTO v_user_role_id FROM public.user_roles AS ur WHERE ur.code = 'user';
   SELECT st.id INTO v_site_type_id FROM public.site_types AS st WHERE st.code = 'RV' LIMIT 1;
   SELECT bs.id INTO v_pending_id FROM public.booking_statuses AS bs WHERE bs.name = 'pending';
   SELECT bs.id INTO v_confirmed_id FROM public.booking_statuses AS bs WHERE bs.name = 'confirmed';
 
-  IF v_owner_role_id IS NULL OR v_admin_role_id IS NULL THEN
-    RAISE EXCEPTION 'user_roles missing owner/platform_admin';
+  IF v_owner_role_id IS NULL OR v_admin_role_id IS NULL OR v_user_role_id IS NULL THEN
+    RAISE EXCEPTION 'user_roles missing owner/platform_admin/user';
   END IF;
   IF v_site_type_id IS NULL THEN
     RAISE EXCEPTION 'site_types missing RV';
@@ -63,12 +72,14 @@ BEGIN
 
   INSERT INTO auth.users (id, email) VALUES
     (v_owner, 'security-advisor-smoke-owner@example.com'),
-    (v_admin, 'security-advisor-smoke-admin@example.com')
+    (v_admin, 'security-advisor-smoke-admin@example.com'),
+    (v_guest, 'security-advisor-smoke-guest@example.com')
   ON CONFLICT (id) DO NOTHING;
 
   INSERT INTO public.profiles (id, role_id, full_name, email) VALUES
     (v_owner, v_owner_role_id, 'Security Advisor Smoke Owner', 'security-advisor-smoke-owner@example.com'),
-    (v_admin, v_admin_role_id, 'Security Advisor Smoke Admin', 'security-advisor-smoke-admin@example.com')
+    (v_admin, v_admin_role_id, 'Security Advisor Smoke Admin', 'security-advisor-smoke-admin@example.com'),
+    (v_guest, v_user_role_id, 'Security Advisor Smoke Guest', 'security-advisor-smoke-guest@example.com')
   ON CONFLICT (id) DO UPDATE
     SET role_id = EXCLUDED.role_id,
         deleted_at = NULL;
@@ -89,14 +100,15 @@ BEGIN
   INSERT INTO public.sites (
     id, campground_id, name, site_type_id, price_per_night_base,
     max_guests, driveway_type, max_rig_length
-  ) VALUES (
-    v_site, v_park, 'ADV-1', v_site_type_id, 40, 4, 'BACK_IN', 40
-  )
+  ) VALUES
+    (v_site, v_park, 'ADV-1', v_site_type_id, 40, 4, 'BACK_IN', 40),
+    (v_site_cancel, v_park, 'ADV-2', v_site_type_id, 40, 4, 'BACK_IN', 40)
   ON CONFLICT (id) DO UPDATE
     SET price_per_night_base = EXCLUDED.price_per_night_base;
 
   owner_jwt := json_build_object('sub', v_owner::text, 'role', 'authenticated')::text;
   admin_jwt := json_build_object('sub', v_admin::text, 'role', 'authenticated')::text;
+  v_guest_jwt := json_build_object('sub', v_guest::text, 'role', 'authenticated')::text;
 
   -- -------------------------------------------------------------------------
   -- Locked search_path on exact signatures, and no unlocked overload remains.
@@ -369,6 +381,175 @@ BEGIN
   EXECUTE 'RESET SESSION AUTHORIZATION';
   PERFORM set_config('request.jwt.claims', '', true);
   RAISE NOTICE 'ok restrict_campground_updates still enforces platform_admin';
+
+  -- -------------------------------------------------------------------------
+  -- Server-only helpers: anon and authenticated cannot EXECUTE; service_role
+  -- and the owner still can. Guest cancel still works through the DEFINER RPC.
+  -- -------------------------------------------------------------------------
+  IF has_function_privilege(
+       'anon',
+       'public.release_expired_seasonal_renewal_holds(integer)',
+       'execute'
+     )
+     OR has_function_privilege(
+       'authenticated',
+       'public.release_expired_seasonal_renewal_holds(integer)',
+       'execute'
+     ) THEN
+    RAISE EXCEPTION 'anon and authenticated must not EXECUTE release_expired_seasonal_renewal_holds';
+  END IF;
+  IF NOT has_function_privilege(
+       'service_role',
+       'public.release_expired_seasonal_renewal_holds(integer)',
+       'execute'
+     ) THEN
+    RAISE EXCEPTION 'service_role must keep EXECUTE on release_expired_seasonal_renewal_holds';
+  END IF;
+
+  IF has_function_privilege(
+       'anon',
+       'public._campy_cancel_deposit_refundable(public.bookings, text)',
+       'execute'
+     )
+     OR has_function_privilege(
+       'authenticated',
+       'public._campy_cancel_deposit_refundable(public.bookings, text)',
+       'execute'
+     ) THEN
+    RAISE EXCEPTION 'anon and authenticated must not EXECUTE _campy_cancel_deposit_refundable';
+  END IF;
+  IF NOT has_function_privilege(
+       'service_role',
+       'public._campy_cancel_deposit_refundable(public.bookings, text)',
+       'execute'
+     ) THEN
+    RAISE EXCEPTION 'service_role must keep EXECUTE on _campy_cancel_deposit_refundable';
+  END IF;
+
+  EXECUTE 'SET LOCAL ROLE anon';
+  PERFORM set_config('request.jwt.claims', anon_jwt, true);
+  BEGIN
+    PERFORM public.release_expired_seasonal_renewal_holds(1);
+    RAISE EXCEPTION 'anon release_expired_seasonal_renewal_holds must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'anon release_expired_seasonal_renewal_holds must be denied%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'anon release_expired_seasonal_renewal_holds want 42501, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+  BEGIN
+    PERFORM public._campy_cancel_deposit_refundable(NULL::public.bookings, 'guest');
+    RAISE EXCEPTION 'anon _campy_cancel_deposit_refundable must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'anon _campy_cancel_deposit_refundable must be denied%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'anon _campy_cancel_deposit_refundable want 42501, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', v_guest_jwt, true);
+  BEGIN
+    PERFORM public.release_expired_seasonal_renewal_holds(1);
+    RAISE EXCEPTION 'authenticated release_expired_seasonal_renewal_holds must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'authenticated release_expired_seasonal_renewal_holds must be denied%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'authenticated release_expired_seasonal_renewal_holds want 42501, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+  BEGIN
+    PERFORM public._campy_cancel_deposit_refundable(NULL::public.bookings, 'guest');
+    RAISE EXCEPTION 'authenticated _campy_cancel_deposit_refundable must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'authenticated _campy_cancel_deposit_refundable must be denied%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'authenticated _campy_cancel_deposit_refundable want 42501, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE service_role';
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object('role', 'service_role')::text,
+    true
+  );
+  SELECT public.release_expired_seasonal_renewal_holds(1) INTO v_n;
+  IF v_n IS NULL OR v_n < 0 THEN
+    RAISE EXCEPTION 'service_role release_expired_seasonal_renewal_holds want a count, got %', v_n;
+  END IF;
+  SELECT public._campy_cancel_deposit_refundable(NULL::public.bookings, 'guest')
+    INTO v_refundable;
+  IF v_refundable IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'service_role _campy_cancel_deposit_refundable want false for empty booking, got %',
+      v_refundable;
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  SELECT public.release_expired_seasonal_renewal_holds(1) INTO v_n;
+  IF v_n IS NULL OR v_n < 0 THEN
+    RAISE EXCEPTION 'owner release_expired_seasonal_renewal_holds want a count, got %', v_n;
+  END IF;
+  RAISE NOTICE 'ok server-only helpers deny anon/authenticated and allow service_role';
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', v_guest_jwt, true);
+  SELECT c.id INTO v_booking
+  FROM public.create_booking(
+    v_site_cancel,
+    (timezone('America/Vancouver', now()))::date + 21,
+    (timezone('America/Vancouver', now()))::date + 23,
+    NULL,
+    2
+  ) AS c;
+  EXECUTE 'RESET ROLE';
+  UPDATE public.bookings
+  SET status_id = v_confirmed_id, hold_expires_at = NULL, updated_at = clock_timestamp()
+  WHERE id = v_booking;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', v_guest_jwt, true);
+  PERFORM * FROM public.cancel_my_confirmed_booking(v_booking);
+  EXECUTE 'RESET ROLE';
+  SELECT bs.name INTO v_role
+  FROM public.bookings AS b
+  JOIN public.booking_statuses AS bs ON bs.id = b.status_id
+  WHERE b.id = v_booking;
+  IF v_role IS DISTINCT FROM 'cancelled' THEN
+    RAISE EXCEPTION 'guest cancel after helper revoke want cancelled, got %', v_role;
+  END IF;
+  PERFORM set_config('request.jwt.claims', '', true);
+  RAISE NOTICE 'ok guest cancel still works after helper revoke';
 END;
 $smoke$;
 
