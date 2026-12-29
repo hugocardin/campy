@@ -648,6 +648,8 @@ BEGIN
   -- Catalog guard: every public SECURITY DEFINER function that anon or
   -- authenticated can EXECUTE, excluding trigger returns and extension
   -- members, must be on the client-callable allowlist.
+  -- Only add a signature after confirming the function enforces its own
+  -- auth, is required by an RLS policy, or is an intentional client RPC.
   -- -------------------------------------------------------------------------
   SELECT string_agg(leaked.signature, ', ' ORDER BY leaked.signature)
   INTO v_unlocked
@@ -670,24 +672,29 @@ BEGIN
         OR has_function_privilege('authenticated', p.oid, 'execute')
       )
       AND p.oid <> ALL (ARRAY[
-        'public.apply_bulk_site_availability_blocks(uuid,jsonb)'::regprocedure,
-        'public.apply_bulk_site_pricing_rules(uuid,jsonb)'::regprocedure,
-        'public.campground_currency_lock_reason(uuid)'::regprocedure,
-        'public.campground_has_shared_turnover_day(uuid)'::regprocedure,
-        'public.campground_local_date(uuid)'::regprocedure,
-        'public.campground_occupancy_by_site(uuid,date,date)'::regprocedure,
-        'public.campground_reviews_moderation_caps(uuid[])'::regprocedure,
-        'public.campy_booking_payment_amounts(text,text,numeric,text)'::regprocedure,
+        -- RLS policy helpers. The calling role must keep EXECUTE.
         'public._campy_caller_is_live()'::regprocedure,
-        'public.campy_plan_commission(text,text,numeric)'::regprocedure,
-        'public._campy_write_caller_allowed()'::regprocedure,
         'public.can_access_message_thread(uuid)'::regprocedure,
-        'public.cancel_my_confirmed_booking(uuid)'::regprocedure,
-        'public.cancel_pending_booking_hold(uuid)'::regprocedure,
         'public.can_manage_campground(uuid)'::regprocedure,
         'public.can_manage_park_media_object(text)'::regprocedure,
         'public.can_manage_site(uuid)'::regprocedure,
         'public.can_moderate_campground_reviews(uuid)'::regprocedure,
+        'public.current_user_role_code()'::regprocedure,
+        'public.is_live_park_owner(uuid)'::regprocedure,
+        'public.is_platform_admin()'::regprocedure,
+        'public.is_support_admin()'::regprocedure,
+        'public.my_owned_site_ids()'::regprocedure,
+        -- Write-RPC gate, explicitly granted to authenticated (#80/#81).
+        'public._campy_write_caller_allowed()'::regprocedure,
+        -- Client RPCs. Each checks auth.uid() or the caller role inside.
+        'public.apply_bulk_site_availability_blocks(uuid,jsonb)'::regprocedure,
+        'public.apply_bulk_site_pricing_rules(uuid,jsonb)'::regprocedure,
+        'public.campground_currency_lock_reason(uuid)'::regprocedure,
+        'public.campground_has_shared_turnover_day(uuid)'::regprocedure,
+        'public.campground_occupancy_by_site(uuid,date,date)'::regprocedure,
+        'public.campground_reviews_moderation_caps(uuid[])'::regprocedure,
+        'public.cancel_my_confirmed_booking(uuid)'::regprocedure,
+        'public.cancel_pending_booking_hold(uuid)'::regprocedure,
         'public.claim_guest_assistant_message(integer)'::regprocedure,
         'public.claim_park_ops_assistant_message(uuid,integer)'::regprocedure,
         'public.confirm_pay_at_park_booking(uuid)'::regprocedure,
@@ -697,16 +704,12 @@ BEGIN
         'public.count_unread_notifications()'::regprocedure,
         'public.create_booking(uuid,date,date,uuid,integer,integer,smallint[],integer,text)'::regprocedure,
         'public.create_seasonal_booking(uuid,uuid,integer,integer,smallint[],integer,text)'::regprocedure,
-        'public.current_user_role_code()'::regprocedure,
         'public.dismiss_campground_review_flags(uuid)'::regprocedure,
         'public.flag_campground_review(uuid,text)'::regprocedure,
         'public.get_campground_booking_terms(uuid)'::regprocedure,
         'public.get_campgrounds_admin(uuid)'::regprocedure,
         'public.get_message_thread(uuid)'::regprocedure,
         'public.is_campground_park_owner(uuid)'::regprocedure,
-        'public.is_live_park_owner(uuid)'::regprocedure,
-        'public.is_platform_admin()'::regprocedure,
-        'public.is_support_admin()'::regprocedure,
         'public.list_booking_site_move_candidates(uuid)'::regprocedure,
         'public.list_campground_bookings_for_ops(uuid)'::regprocedure,
         'public.list_campground_booking_site_moves(uuid)'::regprocedure,
@@ -725,7 +728,6 @@ BEGIN
         'public.move_booking_site(uuid,uuid,boolean,text)'::regprocedure,
         'public.my_campground_reviews(uuid)'::regprocedure,
         'public.my_flagged_review_ids(uuid)'::regprocedure,
-        'public.my_owned_site_ids()'::regprocedure,
         'public.my_reviewed_booking_ids(uuid)'::regprocedure,
         'public.park_cancel_confirmed_booking(uuid,text)'::regprocedure,
         'public.post_message(uuid,text)'::regprocedure,
@@ -739,14 +741,20 @@ BEGIN
         'public.save_my_notification_preference(text,boolean,boolean)'::regprocedure,
         'public.search_seasonal_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text)'::regprocedure,
         'public.search_seasonal_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text,double precision,double precision,double precision)'::regprocedure,
-        'public.seasonal_renewal_hold_is_live(uuid)'::regprocedure,
         'public.seasonal_site_is_available(uuid,uuid)'::regprocedure,
-        'public.seasonal_window_is_free(uuid,date,date)'::regprocedure,
         'public.set_campground_age_bands(uuid,jsonb)'::regprocedure,
         'public.set_campground_review_hidden(uuid,boolean,text)'::regprocedure,
         'public.set_campground_review_owner_reply(uuid,text)'::regprocedure,
         'public.set_user_role(uuid,text)'::regprocedure,
-        'public.start_message_thread(uuid,uuid,text)'::regprocedure
+        'public.start_message_thread(uuid,uuid,text)'::regprocedure,
+        -- Still client-executable, but only called from SECURITY DEFINER SQL.
+        -- Listed so the guard matches current grants. This PR does not
+        -- change these grants. Leave #198 open.
+        'public.campground_local_date(uuid)'::regprocedure,
+        'public.campy_booking_payment_amounts(text,text,numeric,text)'::regprocedure,
+        'public.campy_plan_commission(text,text,numeric)'::regprocedure,
+        'public.seasonal_renewal_hold_is_live(uuid)'::regprocedure,
+        'public.seasonal_window_is_free(uuid,date,date)'::regprocedure
       ]::oid[])
   ) AS leaked;
   IF v_unlocked IS NOT NULL THEN
