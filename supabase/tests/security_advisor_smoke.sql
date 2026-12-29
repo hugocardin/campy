@@ -3,9 +3,15 @@
 -- Asserts the remaining advisor-flagged helpers have a locked search_path on
 -- every overload, that campground_text_matches was dropped after the search
 -- RPCs inlined the same predicate, that those RPCs still find parks, that
--- anon cannot EXECUTE current_user_role_code(), and that guest search /
--- v_campgrounds still load as anon. Seeds rows inside one transaction, then
--- ROLLBACKs.
+-- anon cannot EXECUTE current_user_role_code(), that guest search /
+-- v_campgrounds still load as anon, and that anon / authenticated cannot
+-- EXECUTE release_expired_seasonal_renewal_holds,
+-- _campy_cancel_deposit_refundable,
+-- release_expired_seasonal_renewal_holds_for_site, or
+-- seasonal_effective_rate while service_role still can. A catalog check
+-- fails if any other public SECURITY DEFINER function, excluding trigger
+-- returns, is executable by anon or authenticated outside the allowlist.
+-- Seeds rows inside one transaction, then ROLLBACKs.
 --
 -- Run via: npm run test:sql-smoke  (= sequential *_smoke.sql on the local fixture)
 -- Do not run against the shared/live Supabase project.
@@ -16,8 +22,15 @@ DO $smoke$
 DECLARE
   v_owner uuid := 'a1980001-0000-4000-8000-000000000001';
   v_admin uuid := 'a1980001-0000-4000-8000-000000000002';
+  v_guest uuid := 'a1980001-0000-4000-8000-000000000003';
   v_park uuid := 'a1980001-0000-4000-8000-000000000010';
   v_site uuid := 'a1980001-0000-4000-8000-000000000021';
+  v_site_cancel uuid := 'a1980001-0000-4000-8000-000000000022';
+  v_booking uuid;
+  v_refundable boolean;
+  v_rate numeric;
+  v_user_role_id integer;
+  v_guest_jwt text;
 
   v_owner_role_id integer;
   v_admin_role_id integer;
@@ -43,12 +56,13 @@ DECLARE
 BEGIN
   SELECT ur.id INTO v_owner_role_id FROM public.user_roles AS ur WHERE ur.code = 'owner';
   SELECT ur.id INTO v_admin_role_id FROM public.user_roles AS ur WHERE ur.code = 'platform_admin';
+  SELECT ur.id INTO v_user_role_id FROM public.user_roles AS ur WHERE ur.code = 'user';
   SELECT st.id INTO v_site_type_id FROM public.site_types AS st WHERE st.code = 'RV' LIMIT 1;
   SELECT bs.id INTO v_pending_id FROM public.booking_statuses AS bs WHERE bs.name = 'pending';
   SELECT bs.id INTO v_confirmed_id FROM public.booking_statuses AS bs WHERE bs.name = 'confirmed';
 
-  IF v_owner_role_id IS NULL OR v_admin_role_id IS NULL THEN
-    RAISE EXCEPTION 'user_roles missing owner/platform_admin';
+  IF v_owner_role_id IS NULL OR v_admin_role_id IS NULL OR v_user_role_id IS NULL THEN
+    RAISE EXCEPTION 'user_roles missing owner/platform_admin/user';
   END IF;
   IF v_site_type_id IS NULL THEN
     RAISE EXCEPTION 'site_types missing RV';
@@ -63,12 +77,14 @@ BEGIN
 
   INSERT INTO auth.users (id, email) VALUES
     (v_owner, 'security-advisor-smoke-owner@example.com'),
-    (v_admin, 'security-advisor-smoke-admin@example.com')
+    (v_admin, 'security-advisor-smoke-admin@example.com'),
+    (v_guest, 'security-advisor-smoke-guest@example.com')
   ON CONFLICT (id) DO NOTHING;
 
   INSERT INTO public.profiles (id, role_id, full_name, email) VALUES
     (v_owner, v_owner_role_id, 'Security Advisor Smoke Owner', 'security-advisor-smoke-owner@example.com'),
-    (v_admin, v_admin_role_id, 'Security Advisor Smoke Admin', 'security-advisor-smoke-admin@example.com')
+    (v_admin, v_admin_role_id, 'Security Advisor Smoke Admin', 'security-advisor-smoke-admin@example.com'),
+    (v_guest, v_user_role_id, 'Security Advisor Smoke Guest', 'security-advisor-smoke-guest@example.com')
   ON CONFLICT (id) DO UPDATE
     SET role_id = EXCLUDED.role_id,
         deleted_at = NULL;
@@ -89,14 +105,15 @@ BEGIN
   INSERT INTO public.sites (
     id, campground_id, name, site_type_id, price_per_night_base,
     max_guests, driveway_type, max_rig_length
-  ) VALUES (
-    v_site, v_park, 'ADV-1', v_site_type_id, 40, 4, 'BACK_IN', 40
-  )
+  ) VALUES
+    (v_site, v_park, 'ADV-1', v_site_type_id, 40, 4, 'BACK_IN', 40),
+    (v_site_cancel, v_park, 'ADV-2', v_site_type_id, 40, 4, 'BACK_IN', 40)
   ON CONFLICT (id) DO UPDATE
     SET price_per_night_base = EXCLUDED.price_per_night_base;
 
   owner_jwt := json_build_object('sub', v_owner::text, 'role', 'authenticated')::text;
   admin_jwt := json_build_object('sub', v_admin::text, 'role', 'authenticated')::text;
+  v_guest_jwt := json_build_object('sub', v_guest::text, 'role', 'authenticated')::text;
 
   -- -------------------------------------------------------------------------
   -- Locked search_path on exact signatures, and no unlocked overload remains.
@@ -369,6 +386,411 @@ BEGIN
   EXECUTE 'RESET SESSION AUTHORIZATION';
   PERFORM set_config('request.jwt.claims', '', true);
   RAISE NOTICE 'ok restrict_campground_updates still enforces platform_admin';
+
+  -- -------------------------------------------------------------------------
+  -- Server-only helpers: anon and authenticated cannot EXECUTE; service_role
+  -- and the owner still can. Guest cancel still works through the DEFINER RPC.
+  -- -------------------------------------------------------------------------
+  IF has_function_privilege(
+       'anon',
+       'public.release_expired_seasonal_renewal_holds(integer)',
+       'execute'
+     )
+     OR has_function_privilege(
+       'authenticated',
+       'public.release_expired_seasonal_renewal_holds(integer)',
+       'execute'
+     ) THEN
+    RAISE EXCEPTION 'anon and authenticated must not EXECUTE release_expired_seasonal_renewal_holds';
+  END IF;
+  IF NOT has_function_privilege(
+       'service_role',
+       'public.release_expired_seasonal_renewal_holds(integer)',
+       'execute'
+     ) THEN
+    RAISE EXCEPTION 'service_role must keep EXECUTE on release_expired_seasonal_renewal_holds';
+  END IF;
+
+  IF has_function_privilege(
+       'anon',
+       'public._campy_cancel_deposit_refundable(public.bookings, text)',
+       'execute'
+     )
+     OR has_function_privilege(
+       'authenticated',
+       'public._campy_cancel_deposit_refundable(public.bookings, text)',
+       'execute'
+     ) THEN
+    RAISE EXCEPTION 'anon and authenticated must not EXECUTE _campy_cancel_deposit_refundable';
+  END IF;
+  IF NOT has_function_privilege(
+       'service_role',
+       'public._campy_cancel_deposit_refundable(public.bookings, text)',
+       'execute'
+     ) THEN
+    RAISE EXCEPTION 'service_role must keep EXECUTE on _campy_cancel_deposit_refundable';
+  END IF;
+
+  IF has_function_privilege(
+       'anon',
+       'public.release_expired_seasonal_renewal_holds_for_site(uuid)',
+       'execute'
+     )
+     OR has_function_privilege(
+       'authenticated',
+       'public.release_expired_seasonal_renewal_holds_for_site(uuid)',
+       'execute'
+     ) THEN
+    RAISE EXCEPTION 'anon and authenticated must not EXECUTE release_expired_seasonal_renewal_holds_for_site';
+  END IF;
+  IF NOT has_function_privilege(
+       'service_role',
+       'public.release_expired_seasonal_renewal_holds_for_site(uuid)',
+       'execute'
+     ) THEN
+    RAISE EXCEPTION 'service_role must keep EXECUTE on release_expired_seasonal_renewal_holds_for_site';
+  END IF;
+
+  IF has_function_privilege(
+       'anon',
+       'public.seasonal_effective_rate(uuid, uuid)',
+       'execute'
+     )
+     OR has_function_privilege(
+       'authenticated',
+       'public.seasonal_effective_rate(uuid, uuid)',
+       'execute'
+     ) THEN
+    RAISE EXCEPTION 'anon and authenticated must not EXECUTE seasonal_effective_rate';
+  END IF;
+  IF NOT has_function_privilege(
+       'service_role',
+       'public.seasonal_effective_rate(uuid, uuid)',
+       'execute'
+     ) THEN
+    RAISE EXCEPTION 'service_role must keep EXECUTE on seasonal_effective_rate';
+  END IF;
+
+  EXECUTE 'SET LOCAL ROLE anon';
+  PERFORM set_config('request.jwt.claims', anon_jwt, true);
+  BEGIN
+    PERFORM public.release_expired_seasonal_renewal_holds(1);
+    RAISE EXCEPTION 'anon release_expired_seasonal_renewal_holds must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'anon release_expired_seasonal_renewal_holds must be denied%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'anon release_expired_seasonal_renewal_holds want 42501, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+  BEGIN
+    PERFORM public._campy_cancel_deposit_refundable(NULL::public.bookings, 'guest');
+    RAISE EXCEPTION 'anon _campy_cancel_deposit_refundable must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'anon _campy_cancel_deposit_refundable must be denied%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'anon _campy_cancel_deposit_refundable want 42501, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+  BEGIN
+    PERFORM public.release_expired_seasonal_renewal_holds_for_site(v_site);
+    RAISE EXCEPTION 'anon release_expired_seasonal_renewal_holds_for_site must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'anon release_expired_seasonal_renewal_holds_for_site must be denied%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'anon release_expired_seasonal_renewal_holds_for_site want 42501, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+  BEGIN
+    PERFORM public.seasonal_effective_rate(v_site, v_site);
+    RAISE EXCEPTION 'anon seasonal_effective_rate must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'anon seasonal_effective_rate must be denied%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'anon seasonal_effective_rate want 42501, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', v_guest_jwt, true);
+  BEGIN
+    PERFORM public.release_expired_seasonal_renewal_holds(1);
+    RAISE EXCEPTION 'authenticated release_expired_seasonal_renewal_holds must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'authenticated release_expired_seasonal_renewal_holds must be denied%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'authenticated release_expired_seasonal_renewal_holds want 42501, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+  BEGIN
+    PERFORM public._campy_cancel_deposit_refundable(NULL::public.bookings, 'guest');
+    RAISE EXCEPTION 'authenticated _campy_cancel_deposit_refundable must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'authenticated _campy_cancel_deposit_refundable must be denied%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'authenticated _campy_cancel_deposit_refundable want 42501, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+  BEGIN
+    PERFORM public.release_expired_seasonal_renewal_holds_for_site(v_site);
+    RAISE EXCEPTION 'authenticated release_expired_seasonal_renewal_holds_for_site must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'authenticated release_expired_seasonal_renewal_holds_for_site must be denied%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'authenticated release_expired_seasonal_renewal_holds_for_site want 42501, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+  BEGIN
+    PERFORM public.seasonal_effective_rate(v_site, v_site);
+    RAISE EXCEPTION 'authenticated seasonal_effective_rate must be denied';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'authenticated seasonal_effective_rate must be denied%' THEN
+        RAISE;
+      END IF;
+      IF err_state IS DISTINCT FROM '42501' THEN
+        RAISE EXCEPTION 'authenticated seasonal_effective_rate want 42501, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE service_role';
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object('role', 'service_role')::text,
+    true
+  );
+  SELECT public.release_expired_seasonal_renewal_holds(1) INTO v_n;
+  IF v_n IS NULL OR v_n < 0 THEN
+    RAISE EXCEPTION 'service_role release_expired_seasonal_renewal_holds want a count, got %', v_n;
+  END IF;
+  SELECT public._campy_cancel_deposit_refundable(NULL::public.bookings, 'guest')
+    INTO v_refundable;
+  IF v_refundable IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'service_role _campy_cancel_deposit_refundable want false for empty booking, got %',
+      v_refundable;
+  END IF;
+  PERFORM public.release_expired_seasonal_renewal_holds_for_site(v_site);
+  SELECT public.seasonal_effective_rate(v_site, v_site) INTO v_rate;
+
+  EXECUTE 'RESET ROLE';
+  SELECT public.release_expired_seasonal_renewal_holds(1) INTO v_n;
+  IF v_n IS NULL OR v_n < 0 THEN
+    RAISE EXCEPTION 'owner release_expired_seasonal_renewal_holds want a count, got %', v_n;
+  END IF;
+  PERFORM public.release_expired_seasonal_renewal_holds_for_site(v_site);
+  SELECT public.seasonal_effective_rate(v_site, v_site) INTO v_rate;
+  RAISE NOTICE 'ok server-only helpers deny anon/authenticated and allow service_role';
+
+  -- Guest seasonal view is SECURITY DEFINER and calls seasonal_effective_rate
+  -- as the owner, so anon can still load it after the helper revoke.
+  EXECUTE 'SET LOCAL ROLE anon';
+  PERFORM set_config('request.jwt.claims', anon_jwt, true);
+  PERFORM * FROM public.list_guest_campground_seasonal(v_park);
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  RAISE NOTICE 'ok guest seasonal view still loads after rate helper revoke';
+
+  -- -------------------------------------------------------------------------
+  -- Catalog guard: every public SECURITY DEFINER function that anon or
+  -- authenticated can EXECUTE, excluding trigger returns and extension
+  -- members, must be on the client-callable allowlist.
+  -- Only add a signature after confirming the function enforces its own
+  -- auth, is required by an RLS policy, or is an intentional client RPC.
+  -- -------------------------------------------------------------------------
+  SELECT string_agg(leaked.signature, ', ' ORDER BY leaked.signature)
+  INTO v_unlocked
+  FROM (
+    SELECT p.oid::regprocedure::text AS signature
+    FROM pg_proc AS p
+    JOIN pg_namespace AS n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.prosecdef
+      AND p.prorettype <> 'trigger'::regtype
+      AND NOT EXISTS (
+        SELECT 1
+        FROM pg_depend AS d
+        WHERE d.objid = p.oid
+          AND d.classid = 'pg_proc'::regclass
+          AND d.deptype = 'e'
+      )
+      AND (
+        has_function_privilege('anon', p.oid, 'execute')
+        OR has_function_privilege('authenticated', p.oid, 'execute')
+      )
+      AND p.oid <> ALL (ARRAY[
+        -- RLS policy helpers. The calling role must keep EXECUTE.
+        'public._campy_caller_is_live()'::regprocedure,
+        'public.can_access_message_thread(uuid)'::regprocedure,
+        'public.can_manage_campground(uuid)'::regprocedure,
+        'public.can_manage_park_media_object(text)'::regprocedure,
+        'public.can_manage_site(uuid)'::regprocedure,
+        'public.can_moderate_campground_reviews(uuid)'::regprocedure,
+        'public.current_user_role_code()'::regprocedure,
+        'public.is_live_park_owner(uuid)'::regprocedure,
+        'public.is_platform_admin()'::regprocedure,
+        'public.is_support_admin()'::regprocedure,
+        'public.my_owned_site_ids()'::regprocedure,
+        -- Write-RPC gate, explicitly granted to authenticated (#80/#81).
+        'public._campy_write_caller_allowed()'::regprocedure,
+        -- Client RPCs. Each checks auth.uid() or the caller role inside.
+        'public.apply_bulk_site_availability_blocks(uuid,jsonb)'::regprocedure,
+        'public.apply_bulk_site_pricing_rules(uuid,jsonb)'::regprocedure,
+        'public.campground_currency_lock_reason(uuid)'::regprocedure,
+        'public.campground_has_shared_turnover_day(uuid)'::regprocedure,
+        'public.campground_occupancy_by_site(uuid,date,date)'::regprocedure,
+        'public.campground_reviews_moderation_caps(uuid[])'::regprocedure,
+        'public.cancel_my_confirmed_booking(uuid)'::regprocedure,
+        'public.cancel_pending_booking_hold(uuid)'::regprocedure,
+        'public.claim_guest_assistant_message(integer)'::regprocedure,
+        'public.claim_park_ops_assistant_message(uuid,integer)'::regprocedure,
+        'public.confirm_pay_at_park_booking(uuid)'::regprocedure,
+        'public.confirm_seasonal_renewal(uuid)'::regprocedure,
+        'public.count_unread_campground_message_threads(uuid)'::regprocedure,
+        'public.count_unread_my_message_threads()'::regprocedure,
+        'public.count_unread_notifications()'::regprocedure,
+        'public.create_booking(uuid,date,date,uuid,integer,integer,smallint[],integer,text)'::regprocedure,
+        'public.create_seasonal_booking(uuid,uuid,integer,integer,smallint[],integer,text)'::regprocedure,
+        'public.dismiss_campground_review_flags(uuid)'::regprocedure,
+        'public.flag_campground_review(uuid,text)'::regprocedure,
+        'public.get_campground_booking_terms(uuid)'::regprocedure,
+        'public.get_campgrounds_admin(uuid)'::regprocedure,
+        'public.get_message_thread(uuid)'::regprocedure,
+        'public.is_campground_park_owner(uuid)'::regprocedure,
+        'public.list_booking_site_move_candidates(uuid)'::regprocedure,
+        'public.list_campground_bookings_for_ops(uuid)'::regprocedure,
+        'public.list_campground_booking_site_moves(uuid)'::regprocedure,
+        'public.list_campground_message_threads(uuid,timestamp with time zone,uuid,integer)'::regprocedure,
+        'public.list_guest_campground_seasonal(uuid)'::regprocedure,
+        'public.list_message_thread_messages(uuid,timestamp with time zone,uuid,timestamp with time zone,uuid,integer)'::regprocedure,
+        'public.list_my_booking_parks()'::regprocedure,
+        'public.list_my_message_threads(timestamp with time zone,uuid,integer)'::regprocedure,
+        'public.list_my_notification_settings()'::regprocedure,
+        'public.list_open_flagged_campground_reviews(integer)'::regprocedure,
+        'public.list_seasonal_roster(uuid)'::regprocedure,
+        'public.mark_all_notifications_read()'::regprocedure,
+        'public.mark_message_thread_read(uuid,timestamp with time zone)'::regprocedure,
+        'public.mark_notification_read(uuid)'::regprocedure,
+        'public.mark_pay_at_park_booking(uuid,text)'::regprocedure,
+        'public.move_booking_site(uuid,uuid,boolean,text)'::regprocedure,
+        'public.my_campground_reviews(uuid)'::regprocedure,
+        'public.my_flagged_review_ids(uuid)'::regprocedure,
+        'public.my_reviewed_booking_ids(uuid)'::regprocedure,
+        'public.park_cancel_confirmed_booking(uuid,text)'::regprocedure,
+        'public.post_message(uuid,text)'::regprocedure,
+        'public.preview_bulk_site_availability_blocks(uuid,jsonb)'::regprocedure,
+        'public.preview_bulk_site_pricing_rules(uuid,jsonb)'::regprocedure,
+        'public.quote_nightly_site(uuid,date,date,integer,integer,smallint[],integer)'::regprocedure,
+        'public.record_guest_assistant_usage(uuid,text,integer,integer,integer,bigint)'::regprocedure,
+        'public.record_park_ops_assistant_usage(uuid,text,integer,integer,integer,bigint)'::regprocedure,
+        'public.release_seasonal_renewal(uuid)'::regprocedure,
+        'public.rollover_seasonal_renewals(uuid,uuid)'::regprocedure,
+        'public.save_my_notification_preference(text,boolean,boolean)'::regprocedure,
+        'public.search_seasonal_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text)'::regprocedure,
+        'public.search_seasonal_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text,double precision,double precision,double precision)'::regprocedure,
+        'public.seasonal_site_is_available(uuid,uuid)'::regprocedure,
+        'public.set_campground_age_bands(uuid,jsonb)'::regprocedure,
+        'public.set_campground_review_hidden(uuid,boolean,text)'::regprocedure,
+        'public.set_campground_review_owner_reply(uuid,text)'::regprocedure,
+        'public.set_user_role(uuid,text)'::regprocedure,
+        'public.start_message_thread(uuid,uuid,text)'::regprocedure,
+        -- Still client-executable, but only called from SECURITY DEFINER SQL.
+        -- Listed so the guard matches current grants. This PR does not
+        -- change these grants. Leave #198 open.
+        'public.campground_local_date(uuid)'::regprocedure,
+        'public.campy_booking_payment_amounts(text,text,numeric,text)'::regprocedure,
+        'public.campy_plan_commission(text,text,numeric)'::regprocedure,
+        'public.seasonal_renewal_hold_is_live(uuid)'::regprocedure,
+        'public.seasonal_window_is_free(uuid,date,date)'::regprocedure
+      ]::oid[])
+  ) AS leaked;
+  IF v_unlocked IS NOT NULL THEN
+    RAISE EXCEPTION 'public SECURITY DEFINER functions executable by anon or authenticated outside the allowlist: %',
+      v_unlocked;
+  END IF;
+  RAISE NOTICE 'ok client-executable SECURITY DEFINER functions match the allowlist';
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', v_guest_jwt, true);
+  SELECT c.id INTO v_booking
+  FROM public.create_booking(
+    v_site_cancel,
+    (timezone('America/Vancouver', now()))::date + 21,
+    (timezone('America/Vancouver', now()))::date + 23,
+    NULL,
+    2
+  ) AS c;
+  EXECUTE 'RESET ROLE';
+  UPDATE public.bookings
+  SET status_id = v_confirmed_id, hold_expires_at = NULL, updated_at = clock_timestamp()
+  WHERE id = v_booking;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', v_guest_jwt, true);
+  PERFORM * FROM public.cancel_my_confirmed_booking(v_booking);
+  EXECUTE 'RESET ROLE';
+  SELECT bs.name INTO v_role
+  FROM public.bookings AS b
+  JOIN public.booking_statuses AS bs ON bs.id = b.status_id
+  WHERE b.id = v_booking;
+  IF v_role IS DISTINCT FROM 'cancelled' THEN
+    RAISE EXCEPTION 'guest cancel after helper revoke want cancelled, got %', v_role;
+  END IF;
+  PERFORM set_config('request.jwt.claims', '', true);
+  RAISE NOTICE 'ok guest cancel still works after helper revoke';
 END;
 $smoke$;
 
