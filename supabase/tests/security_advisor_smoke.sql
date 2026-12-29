@@ -48,8 +48,8 @@ DECLARE
   v_pending_id integer;
   v_confirmed_id integer;
   v_renewal_id integer;
-  v_season_start date := date '2028-06-01';
-  v_season_end date := date '2028-06-10';
+  v_season_start date;
+  v_season_end date;
   v_available boolean;
   v_shared boolean;
   v_helper_sigs text[] := ARRAY[
@@ -103,6 +103,10 @@ BEGIN
   IF v_pending_id IS NULL OR v_confirmed_id IS NULL OR v_renewal_id IS NULL THEN
     RAISE EXCEPTION 'booking_statuses missing pending/confirmed/renewal_hold';
   END IF;
+
+  -- Keep the seeded season ahead of seasonal_site_is_available's start-date floor.
+  v_season_start := (date_trunc('year', current_date) + interval '2 years')::date;
+  v_season_end := v_season_start + 9;
 
   v_helper_calls := ARRAY[
     format('SELECT public.campground_local_date(%L::uuid)', v_park),
