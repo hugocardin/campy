@@ -110,7 +110,7 @@ describe("country config SQL (issue 194 slice 1)", () => {
     const smoke = readFileSync(smokePath, "utf8");
     assert.match(smoke, /normalize_listing_country/);
     assert.match(smoke, /normalize_listing_region/);
-    assert.match(smoke, /is_valid_listing_postal/);
+    assert.match(smoke, /normalize_listing_postal\('CA', 'v6b1a1'\) IS NULL/);
     assert.match(smoke, /country_invalid/);
     assert.match(smoke, /region_invalid/);
     assert.match(smoke, /GET STACKED DIAGNOSTICS/);

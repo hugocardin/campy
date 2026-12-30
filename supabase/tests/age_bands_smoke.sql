@@ -334,18 +334,18 @@ BEGIN
     RAISE EXCEPTION 'capacity-counting child must add 1, got %', v_cap;
   END IF;
 
-  v_match := public.campground_has_matching_site(
+  v_match := public.campground_matching_site_min_price(
     v_park, '{}'::smallint[], '{}'::text[], NULL, NULL, NULL, ARRAY[]::text[],
     NULL, NULL, NULL, NULL, 2, ARRAY[3]::smallint[], NULL
-  );
+  ) IS NOT NULL;
   IF v_match IS NOT TRUE THEN
     RAISE EXCEPTION 'max_guests=2 must accept 2 adults + infant excluded from capacity';
   END IF;
 
-  v_match := public.campground_has_matching_site(
+  v_match := public.campground_matching_site_min_price(
     v_park, '{}'::smallint[], '{}'::text[], NULL, NULL, NULL, ARRAY[]::text[],
     NULL, NULL, NULL, NULL, 2, ARRAY[8]::smallint[], NULL
-  );
+  ) IS NOT NULL;
   IF v_match IS NOT FALSE THEN
     RAISE EXCEPTION 'max_guests=2 must reject 2 adults + capacity-counting child';
   END IF;

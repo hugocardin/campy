@@ -1,4 +1,4 @@
--- Security advisor smoke (#198, #249, #251).
+-- Security advisor smoke (#198, #249, #250, #251).
 --
 -- Asserts the remaining advisor-flagged helpers have a locked search_path on
 -- every overload, that campground_text_matches was dropped after the search
@@ -214,8 +214,27 @@ DECLARE
   v_reply text;
   v_desc text;
   v_active boolean;
-  v_updated timestamptz;
   v_name text;
+  v_trigger_sigs text[] := ARRAY[
+    'public._campy_message_after_insert()',
+    'public.audit_notification_event_type_change()',
+    'public.bookings_refuse_same_day_turnover()',
+    'public.bookings_seasonal_guard()',
+    'public.campground_age_bands_enforce_coverage()',
+    'public.campground_review_flags_before_insert()',
+    'public.campground_season_site_rates_guard()',
+    'public.campground_seasons_guard_booked_dates()',
+    'public.campgrounds_normalize_listing_location()',
+    'public.guard_notification_read_at()',
+    'public.protect_campground_currency_change()',
+    'public.protect_hookup_amenity_codes()',
+    'public.protect_seeded_site_type_codes()',
+    'public.restrict_campground_updates()',
+    'public.site_types_enforce_sites_compatible()',
+    'public.sites_enforce_type_attributes()',
+    'public.sites_lock_campground_for_currency()'
+  ];
+  v_policy_qual text;
   v_unlocked text;
   err_state text;
   err_msg text;
@@ -318,15 +337,6 @@ BEGIN
     RAISE EXCEPTION '_campy_normalize_owner_reply(text) search_path not locked, got %', v_cfg;
   END IF;
 
-  SELECT p.proconfig INTO v_cfg
-  FROM pg_proc AS p
-  WHERE p.oid = 'public.update_timestamp()'::regprocedure;
-  IF v_cfg IS NULL OR NOT EXISTS (
-    SELECT 1 FROM unnest(v_cfg) AS cfg WHERE cfg IN ('search_path=', 'search_path=""')
-  ) THEN
-    RAISE EXCEPTION 'update_timestamp() search_path not locked, got %', v_cfg;
-  END IF;
-
   SELECT string_agg(p.oid::regprocedure::text, ', ' ORDER BY p.oid::regprocedure::text)
   INTO v_unlocked
   FROM pg_proc AS p
@@ -334,8 +344,7 @@ BEGIN
   WHERE n.nspname = 'public'
     AND p.proname IN (
       '_campy_booking_status_id',
-      '_campy_normalize_owner_reply',
-      'update_timestamp'
+      '_campy_normalize_owner_reply'
     )
     AND NOT EXISTS (
       SELECT 1
@@ -410,22 +419,6 @@ BEGIN
   END IF;
   IF public._campy_normalize_owner_reply(U&'\200B') IS NOT NULL THEN
     RAISE EXCEPTION '_campy_normalize_owner_reply ZWSP-only must be NULL';
-  END IF;
-
-  CREATE TEMP TABLE security_advisor_ts (
-    id integer PRIMARY KEY,
-    updated_at timestamptz NOT NULL
-  ) ON COMMIT DROP;
-  INSERT INTO security_advisor_ts (id, updated_at)
-  VALUES (1, timestamptz '2000-01-01 00:00:00+00');
-  CREATE TRIGGER security_advisor_ts_trg
-    BEFORE UPDATE ON security_advisor_ts
-    FOR EACH ROW
-    EXECUTE FUNCTION public.update_timestamp();
-  UPDATE security_advisor_ts SET id = id WHERE id = 1;
-  SELECT t.updated_at INTO v_updated FROM security_advisor_ts AS t WHERE t.id = 1;
-  IF v_updated IS NULL OR v_updated <= timestamptz '2000-01-01 00:00:00+00' THEN
-    RAISE EXCEPTION 'update_timestamp trigger did not stamp updated_at, got %', v_updated;
   END IF;
   RAISE NOTICE 'ok locked helpers still return expected results';
 
@@ -531,6 +524,22 @@ BEGIN
   SELECT count(*) INTO v_n FROM public.commission_types;
   IF v_n < 1 THEN
     RAISE EXCEPTION 'owner must still read commission_types via current_user_role_code RLS';
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', admin_jwt, true);
+  SELECT count(*) INTO v_n FROM public.commission_types;
+  IF v_n < 1 THEN
+    RAISE EXCEPTION 'platform_admin must still read commission_types via current_user_role_code RLS';
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', v_guest_jwt, true);
+  SELECT count(*) INTO v_n FROM public.commission_types;
+  IF v_n IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'signed-in guest must not read commission_types, got %', v_n;
   END IF;
   RAISE NOTICE 'ok authenticated role helper and commission_types RLS';
 
@@ -1644,6 +1653,139 @@ BEGIN
     RAISE EXCEPTION 'search_private.site_stay_is_free must stay executable by anon and authenticated';
   END IF;
   RAISE NOTICE 'ok private/search_private owner execute and site_stay_is_free grants';
+
+  -- -------------------------------------------------------------------------
+  -- Pre-payment cleanup (#250).
+  -- -------------------------------------------------------------------------
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'RESET SESSION AUTHORIZATION';
+  PERFORM set_config('request.jwt.claims', '', true);
+
+  IF NOT EXISTS (SELECT 1 FROM public.bookings WHERE site_id = v_site) THEN
+    RAISE EXCEPTION 'expected a booking on the smoke site before negative CHECK probes';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM unnest(v_guest_allowlist) AS wanted(signature)
+    WHERE wanted.signature LIKE '%update_timestamp%'
+       OR wanted.signature LIKE '%campground_has_matching_site%'
+       OR wanted.signature LIKE '%is_valid_listing_postal%'
+  ) THEN
+    RAISE EXCEPTION 'guest allowlist must not name a dropped #250 function';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc AS p
+    JOIN pg_namespace AS n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname IN (
+        'update_timestamp',
+        'campground_has_matching_site',
+        'is_valid_listing_postal'
+      )
+  ) THEN
+    RAISE EXCEPTION 'dropped #250 functions must no longer exist';
+  END IF;
+
+  IF to_regclass('public.bookings_site_idx') IS NOT NULL THEN
+    RAISE EXCEPTION 'bookings_site_idx must be dropped';
+  END IF;
+  IF to_regclass('public.bookings_dates_idx') IS NULL THEN
+    RAISE EXCEPTION 'bookings_dates_idx must remain';
+  END IF;
+
+  IF to_regclass('public.campground_season_site_rates_site_id_idx') IS NULL
+     OR to_regclass('public.booking_site_moves_from_site_id_idx') IS NULL
+     OR to_regclass('public.booking_site_moves_to_site_id_idx') IS NULL
+     OR to_regclass('public.campground_amenities_amenity_id_idx') IS NULL
+     OR to_regclass('public.site_amenities_amenity_id_idx') IS NULL
+     OR to_regclass('public.user_notification_preferences_event_key_idx') IS NULL THEN
+    RAISE EXCEPTION 'missing #250 foreign-key index';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'bookings_total_price_nonneg'
+      AND conrelid = 'public.bookings'::regclass
+      AND convalidated
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'bookings_commission_amount_nonneg'
+      AND conrelid = 'public.bookings'::regclass
+      AND convalidated
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'sites_price_per_night_base_nonneg'
+      AND conrelid = 'public.sites'::regclass
+      AND convalidated
+  ) THEN
+    RAISE EXCEPTION 'missing validated non-negative CHECK';
+  END IF;
+
+  BEGIN
+    UPDATE public.bookings SET total_price = -1 WHERE site_id = v_site;
+    RAISE EXCEPTION 'bookings.total_price must reject a negative value';
+  EXCEPTION
+    WHEN check_violation THEN
+      NULL;
+  END;
+  BEGIN
+    UPDATE public.bookings SET commission_amount = -1 WHERE site_id = v_site;
+    RAISE EXCEPTION 'bookings.commission_amount must reject a negative value';
+  EXCEPTION
+    WHEN check_violation THEN
+      NULL;
+  END;
+  BEGIN
+    UPDATE public.sites SET price_per_night_base = -1 WHERE id = v_site;
+    RAISE EXCEPTION 'sites.price_per_night_base must reject a negative value';
+  EXCEPTION
+    WHEN check_violation THEN
+      NULL;
+  END;
+
+  SELECT pg_get_expr(pol.polqual, pol.polrelid) INTO v_policy_qual
+  FROM pg_policy AS pol
+  JOIN pg_class AS c ON c.oid = pol.polrelid
+  JOIN pg_namespace AS n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public'
+    AND c.relname = 'commission_types'
+    AND pol.polname = 'Owners, admins and platform_admin can read commission_types';
+  IF v_policy_qual IS NULL
+     OR v_policy_qual NOT ILIKE '%SELECT%current_user_role_code%'
+     OR v_policy_qual NOT ILIKE '%owner%'
+     OR v_policy_qual NOT ILIKE '%admin%'
+     OR v_policy_qual NOT ILIKE '%platform_admin%' THEN
+    RAISE EXCEPTION 'commission_types SELECT policy must evaluate current_user_role_code through SELECT, got %',
+      v_policy_qual;
+  END IF;
+
+  FOR v_i IN 1..array_length(v_trigger_sigs, 1) LOOP
+    IF to_regprocedure(v_trigger_sigs[v_i]) IS NULL THEN
+      RAISE EXCEPTION 'trigger function missing: %', v_trigger_sigs[v_i];
+    END IF;
+    IF has_function_privilege('authenticated', v_trigger_sigs[v_i], 'execute') THEN
+      RAISE EXCEPTION 'authenticated must not EXECUTE %', v_trigger_sigs[v_i];
+    END IF;
+    IF NOT has_function_privilege('service_role', v_trigger_sigs[v_i], 'execute') THEN
+      RAISE EXCEPTION 'service_role must keep EXECUTE on %', v_trigger_sigs[v_i];
+    END IF;
+  END LOOP;
+
+  IF to_regclass('public.owners_stripe') IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1
+       FROM pg_class AS c
+       JOIN pg_namespace AS n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public'
+         AND c.relname = 'owners_stripe'
+         AND c.relrowsecurity
+     ) THEN
+    RAISE EXCEPTION 'owners_stripe must have RLS enabled when the table exists';
+  END IF;
+  RAISE NOTICE 'ok #250 cleanup: drops, indexes, checks, RLS, and trigger grants';
 END;
 $smoke$;
 
