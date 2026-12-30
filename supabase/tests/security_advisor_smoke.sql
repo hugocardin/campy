@@ -26,8 +26,9 @@
 -- keep their defaults, DROP + CREATE of a guest RPC drops anon EXECUTE
 -- until it is granted again, CREATE OR REPLACE keeps grants, and new
 -- private / search_private functions stay owner-executable and receive no
--- PUBLIC EXECUTE. Existing table, sequence, and function grants stay, and
--- guest reads as anon still work.
+-- PUBLIC EXECUTE. Existing table, view, sequence, and function grants stay.
+-- Listed guest-readable relations and guest column grants stay
+-- anon-readable, and guest reads as anon still work.
 -- Seeds rows inside one transaction, then ROLLBACKs.
 --
 -- Run via: npm run test:sql-smoke  (= sequential *_smoke.sql on the local fixture)
@@ -145,6 +146,95 @@ DECLARE
     -- Index / CHECK helpers on tables anon can read
     'public.amenity_code_canonical_key(text)',
     'public.electricity_amps_valid(smallint[])'
+  ];
+  -- Guest-readable relations that currently have table-level anon SELECT.
+  -- Extension relations such as spatial_ref_sys stay out of this list.
+  -- campgrounds and campground_reviews use column grants below.
+  v_guest_readable_relations text[] := ARRAY[
+    'public.amenities',
+    'public.amenity_categories',
+    'public.booking_statuses',
+    'public.campground_age_bands',
+    'public.campground_amenities',
+    'public.currency_exchange_rates',
+    'public.deposit_refund_rules',
+    'public.site_amenities',
+    'public.site_types',
+    'public.sites',
+    'public.v_campground_review_stats',
+    'public.v_campgrounds'
+  ];
+  v_guest_column_relations text[] := ARRAY[
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campgrounds',
+    'public.campground_reviews',
+    'public.campground_reviews',
+    'public.campground_reviews',
+    'public.campground_reviews',
+    'public.campground_reviews',
+    'public.campground_reviews',
+    'public.campground_reviews',
+    'public.campground_reviews',
+    'public.campground_reviews',
+    'public.campground_reviews',
+    'public.campground_reviews',
+    'public.campground_reviews'
+  ];
+  v_guest_column_names text[] := ARRAY[
+    'active',
+    'address',
+    'city',
+    'country',
+    'cover_photo',
+    'created_at',
+    'currency',
+    'description',
+    'id',
+    'location',
+    'name',
+    'owner_id',
+    'payment_mode',
+    'pet_fee_amount',
+    'pet_fee_mode',
+    'phone',
+    'photos',
+    'plan_code',
+    'postal_code',
+    'province',
+    'updated_at',
+    'website',
+    'author_display_name',
+    'body',
+    'booking_confirmed',
+    'campground_id',
+    'created_at',
+    'edited_at',
+    'hidden_at',
+    'id',
+    'owner_replied_at',
+    'owner_reply',
+    'rating',
+    'updated_at'
   ];
 
   owner_jwt text;
@@ -1326,17 +1416,49 @@ BEGIN
   END IF;
 
   -- Existing grants stay after the default-privilege change. Guest reads
-  -- as anon already ran earlier in this smoke.
-  IF NOT has_table_privilege('anon', 'public.sites', 'SELECT') THEN
-    RAISE EXCEPTION 'anon must keep SELECT on existing public.sites';
+  -- as anon already ran earlier in this smoke. The relation list is the
+  -- current guest-readable set, including sites and v_campgrounds.
+  -- Column grants cover campgrounds and campground_reviews, which have
+  -- no table-level anon SELECT.
+  IF cardinality(v_guest_column_relations)
+       IS DISTINCT FROM cardinality(v_guest_column_names) THEN
+    RAISE EXCEPTION 'guest column grant lists must stay the same length';
   END IF;
-  IF NOT has_table_privilege('anon', 'public.v_campgrounds', 'SELECT') THEN
-    RAISE EXCEPTION 'anon must keep SELECT on existing public.v_campgrounds';
+  SELECT string_agg(wanted.rel, ', ' ORDER BY wanted.rel)
+  INTO v_unlocked
+  FROM unnest(v_guest_readable_relations) AS wanted(rel)
+  WHERE to_regclass(wanted.rel) IS NULL
+     OR NOT has_table_privilege('anon', wanted.rel, 'SELECT');
+  IF v_unlocked IS NOT NULL THEN
+    RAISE EXCEPTION 'anon must keep SELECT on guest-readable relations, missing: %',
+      v_unlocked;
+  END IF;
+  SELECT string_agg(wanted.rel || '.' || wanted.col, ', ' ORDER BY wanted.rel, wanted.col)
+  INTO v_unlocked
+  FROM unnest(v_guest_column_relations, v_guest_column_names) AS wanted(rel, col)
+  WHERE to_regclass(wanted.rel) IS NULL
+     OR CASE
+          WHEN NOT EXISTS (
+            SELECT 1
+            FROM pg_attribute AS a
+            WHERE a.attrelid = to_regclass(wanted.rel)
+              AND a.attname = wanted.col
+              AND a.attnum > 0
+              AND NOT a.attisdropped
+          ) THEN true
+          ELSE NOT has_column_privilege('anon', wanted.rel, wanted.col, 'SELECT')
+        END;
+  IF v_unlocked IS NOT NULL THEN
+    RAISE EXCEPTION 'anon must keep SELECT on guest column grants, missing: %',
+      v_unlocked;
   END IF;
   IF NOT has_sequence_privilege(
-       'anon', 'public.amenity_categories_id_seq', 'USAGE'
+       'authenticated', 'public.amenity_categories_id_seq', 'USAGE'
+     )
+     OR NOT has_sequence_privilege(
+       'service_role', 'public.amenity_categories_id_seq', 'USAGE'
      ) THEN
-    RAISE EXCEPTION 'anon must keep USAGE on existing public.amenity_categories_id_seq';
+    RAISE EXCEPTION 'authenticated and service_role must keep USAGE on existing public.amenity_categories_id_seq';
   END IF;
   IF NOT has_function_privilege(
        'authenticated', 'public.current_user_role_code()', 'execute'
@@ -1348,7 +1470,7 @@ BEGIN
      ) THEN
     RAISE EXCEPTION 'anon must keep EXECUTE on existing list_campground_province_raws';
   END IF;
-  RAISE NOTICE 'ok existing table, sequence, and function grants unchanged';
+  RAISE NOTICE 'ok existing table, view, column, sequence, and function grants unchanged';
 
   CREATE TABLE public.campy_251_default_table (
     id integer
