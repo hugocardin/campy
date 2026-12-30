@@ -75,16 +75,17 @@ BEGIN
     RAISE EXCEPTION 'Texas is not a CA region';
   END IF;
 
-  IF public.is_valid_listing_postal('CA', 'v6b1a1') IS NOT TRUE THEN
+  -- is_valid_listing_postal was a wrapper around normalize_listing_postal IS NOT NULL.
+  IF public.normalize_listing_postal('CA', 'v6b1a1') IS NULL THEN
     RAISE EXCEPTION 'CA postal v6b1a1 should be valid';
   END IF;
-  IF public.is_valid_listing_postal('US', '98101-1234') IS NOT TRUE THEN
+  IF public.normalize_listing_postal('US', '98101-1234') IS NULL THEN
     RAISE EXCEPTION 'US ZIP+4 should be valid';
   END IF;
-  IF public.is_valid_listing_postal('MX', '06000') IS NOT TRUE THEN
+  IF public.normalize_listing_postal('MX', '06000') IS NULL THEN
     RAISE EXCEPTION 'MX postal 06000 should be valid';
   END IF;
-  IF public.is_valid_listing_postal('CA', '98101') IS NOT FALSE THEN
+  IF public.normalize_listing_postal('CA', '98101') IS NOT NULL THEN
     RAISE EXCEPTION 'US ZIP must not validate as CA postal';
   END IF;
   IF public.normalize_listing_postal('CA', 'V6B1A1') IS DISTINCT FROM 'V6B 1A1' THEN

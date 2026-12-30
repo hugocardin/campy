@@ -8,7 +8,7 @@
  *
  * Keep SQL helpers in the matching migration in sync (pinned by tests):
  * `normalize_listing_country`, `normalize_listing_region`,
- * `is_valid_listing_postal`.
+ * `normalize_listing_postal`.
  */
 
 import type { GuestPriceCurrency } from "@/lib/campground-price";
