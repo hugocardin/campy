@@ -1,4 +1,4 @@
--- Security advisor smoke (#198).
+-- Security advisor smoke (#198, #249).
 --
 -- Asserts the remaining advisor-flagged helpers have a locked search_path on
 -- every overload, that campground_text_matches was dropped after the search
@@ -14,10 +14,16 @@
 -- cannot EXECUTE confirm_seasonal_renewal, release_seasonal_renewal,
 -- rollover_seasonal_renewals, or list_seasonal_roster while authenticated
 -- and service_role still can. A catalog check fails if any public
--- SECURITY DEFINER function, excluding trigger returns, is executable by
--- anon outside the guest allowlist, or by authenticated outside the
+-- function, including SECURITY INVOKER helpers and trigger functions and
+-- excluding extension members, is executable by anon outside the guest
+-- allowlist, or if any public SECURITY DEFINER function, excluding trigger
+-- returns and extension members, is executable by authenticated outside the
 -- signed-in allowlist. The four park-ops RPCs stay on the signed-in list
--- because authenticated park operators still call them.
+-- because authenticated park operators still call them. Rolled-back checks
+-- also cover default privileges: a new public function created by the
+-- migration role gets no anon EXECUTE, DROP + CREATE of a guest RPC drops
+-- anon EXECUTE until it is granted again, CREATE OR REPLACE keeps grants,
+-- and new private / search_private functions stay owner-executable.
 -- Seeds rows inside one transaction, then ROLLBACKs.
 --
 -- Run via: npm run test:sql-smoke  (= sequential *_smoke.sql on the local fixture)
@@ -72,6 +78,8 @@ DECLARE
     'seasonal_window_is_free'
   ];
   v_helper_calls text[];
+  v_fn_def text;
+  v_owner_exec boolean;
   v_park_ops_sigs text[] := ARRAY[
     'public.confirm_seasonal_renewal(uuid)',
     'public.release_seasonal_renewal(uuid)',
@@ -380,6 +388,18 @@ BEGIN
   WHERE s.id = v_park;
   IF v_n IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'anon suggest_campgrounds text match must still find the smoke park, got %', v_n;
+  END IF;
+
+  PERFORM * FROM public.get_campground_booking_terms(v_park);
+  PERFORM * FROM public.list_public_campground_reviews(v_park);
+  PERFORM * FROM public.list_campground_province_raws();
+  IF public.quote_nightly_site(
+       v_site,
+       (timezone('America/Vancouver', now()))::date + 21,
+       (timezone('America/Vancouver', now()))::date + 23,
+       2
+     ) IS NULL THEN
+    RAISE EXCEPTION 'anon quote_nightly_site must still price the smoke site';
   END IF;
 
   SELECT count(*) INTO v_n
@@ -842,6 +862,21 @@ BEGIN
     RAISE EXCEPTION 'anon seasonal_site_is_available want true on a free rated season, got %',
       v_available;
   END IF;
+  PERFORM * FROM public.list_guest_campground_seasonal(v_park);
+  SELECT count(*) INTO v_n
+  FROM public.search_seasonal_campgrounds() AS s
+  WHERE s.id = v_park;
+  IF v_n IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'anon search_seasonal_campgrounds must still find the smoke park, got %',
+      v_n;
+  END IF;
+  SELECT count(*) INTO v_n
+  FROM public.search_seasonal_campgrounds_near(49.70, -123.15, 50000) AS s
+  WHERE s.id = v_park;
+  IF v_n IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'anon search_seasonal_campgrounds_near must still find the smoke park, got %',
+      v_n;
+  END IF;
 
   EXECUTE 'RESET ROLE';
   INSERT INTO public.bookings (
@@ -1027,16 +1062,69 @@ BEGIN
   RAISE NOTICE 'ok park-ops seasonal RPCs deny anon and allow authenticated';
 
   -- -------------------------------------------------------------------------
-  -- Catalog guard: public SECURITY DEFINER functions, excluding trigger
-  -- returns and extension members.
-  --   * anon EXECUTE is allowed only for guest/public RPCs.
-  --   * authenticated EXECUTE is allowed for those guest RPCs plus
-  --     signed-in RPCs and RLS helpers.
+  -- Catalog guard: public functions, including SECURITY INVOKER helpers and
+  -- trigger functions, excluding extension members.
+  --   * anon EXECUTE is allowed only for the guest allowlist (guest RPCs,
+  --     INVOKER helpers those RPCs call, and index / CHECK helpers).
+  --   * authenticated EXECUTE on SECURITY DEFINER functions is allowed for
+  --     guest RPCs plus signed-in RPCs and RLS helpers.
   -- An authenticated-only RPC that becomes anon-executable fails the anon
   -- check, even if authenticated still needs it.
-  -- Only add a signature after confirming the function enforces its own
-  -- auth, is required by an RLS policy, or is an intentional client RPC.
+  -- Only add a signature after confirming guests need it, the function
+  -- enforces its own auth, is required by an RLS policy, or is an
+  -- intentional client RPC.
   -- -------------------------------------------------------------------------
+  SELECT string_agg(wanted.signature, ', ' ORDER BY wanted.signature)
+  INTO v_unlocked
+  FROM unnest(ARRAY[
+    'public.get_campground_booking_terms(uuid)',
+    'public.list_guest_campground_seasonal(uuid)',
+    'public.quote_nightly_site(uuid,date,date,integer,integer,smallint[],integer)',
+    'public.search_seasonal_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text)',
+    'public.search_seasonal_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text,double precision,double precision,double precision)',
+    'public.seasonal_site_is_available(uuid,uuid)',
+    'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)',
+    'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)',
+    'public.suggest_campgrounds(text,integer)',
+    'public.list_public_campground_reviews(uuid,integer,timestamp with time zone,uuid)',
+    'public.list_campground_province_raws()',
+    'public.campground_search_prepare()',
+    'public.campground_matching_site_min_price(uuid,smallint[],text[],text,numeric,text,text[],numeric,date,date,integer,integer,smallint[],integer)',
+    'public.campground_age_bands_snapshot(uuid)',
+    'public.campground_is_pet_friendly(uuid)',
+    'public.convert_currency_amount(numeric,text,text)',
+    'public.currency_exchange_rate(text,text)',
+    'public.seed_currency_exchange_rate(text,text)',
+    'public.immutable_unaccent(text)',
+    'public.fold_listing_key(text)',
+    'public.normalize_campground_site_filter_params(smallint[],boolean,boolean,text,numeric,text,text[],numeric,date,date,integer)',
+    'public.normalize_guest_amenity_ids(text[])',
+    'public.normalize_listing_country(text)',
+    'public.normalize_listing_currency(text)',
+    'public.normalize_pet_count(integer)',
+    'public.normalize_stay_party(integer,integer,smallint[])',
+    'public.booking_child_ages_ok(smallint[])',
+    'public.booking_max_nights()',
+    'public.guest_count_min()',
+    'public.guest_count_max()',
+    'public.electricity_amp_values()',
+    'public.stay_party_capacity_count(integer,integer,smallint[],jsonb)',
+    'public.age_band_for_child(jsonb,integer)',
+    'public.site_effective_nightly_price(numeric,jsonb,date,date,integer,integer,smallint[],jsonb,integer,numeric,text)',
+    'public.site_stay_total_price(numeric,jsonb,date,date,integer,integer,smallint[],jsonb,integer,numeric,text)',
+    'public.site_price_for_night(numeric,jsonb,date,integer,integer,smallint[],jsonb,integer,numeric,text)',
+    'public.site_party_nightly_surcharge(jsonb,integer,integer,smallint[],jsonb)',
+    'public.site_per_person_surcharge(jsonb,integer)',
+    'public.amenity_code_canonical_key(text)',
+    'public.electricity_amps_valid(smallint[])'
+  ]) AS wanted(signature)
+  WHERE to_regprocedure(wanted.signature) IS NULL
+     OR NOT has_function_privilege('anon', wanted.signature, 'execute');
+  IF v_unlocked IS NOT NULL THEN
+    RAISE EXCEPTION 'anon must EXECUTE every guest allowlist function, missing: %',
+      v_unlocked;
+  END IF;
+
   SELECT string_agg(leaked.signature, ', ' ORDER BY leaked.signature)
   INTO v_unlocked
   FROM (
@@ -1044,8 +1132,6 @@ BEGIN
     FROM pg_proc AS p
     JOIN pg_namespace AS n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public'
-      AND p.prosecdef
-      AND p.prorettype <> 'trigger'::regtype
       AND NOT EXISTS (
         SELECT 1
         FROM pg_depend AS d
@@ -1061,12 +1147,69 @@ BEGIN
         'public.quote_nightly_site(uuid,date,date,integer,integer,smallint[],integer)'::regprocedure,
         'public.search_seasonal_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text)'::regprocedure,
         'public.search_seasonal_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text,double precision,double precision,double precision)'::regprocedure,
-        'public.seasonal_site_is_available(uuid,uuid)'::regprocedure
+        'public.seasonal_site_is_available(uuid,uuid)'::regprocedure,
+        'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)'::regprocedure,
+        'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)'::regprocedure,
+        'public.suggest_campgrounds(text,integer)'::regprocedure,
+        'public.list_public_campground_reviews(uuid,integer,timestamp with time zone,uuid)'::regprocedure,
+        'public.list_campground_province_raws()'::regprocedure,
+        -- INVOKER helpers those guest RPCs call.
+        'public.campground_search_prepare()'::regprocedure,
+        'public.campground_matching_site_min_price(uuid,smallint[],text[],text,numeric,text,text[],numeric,date,date,integer,integer,smallint[],integer)'::regprocedure,
+        'public.campground_age_bands_snapshot(uuid)'::regprocedure,
+        'public.campground_is_pet_friendly(uuid)'::regprocedure,
+        'public.convert_currency_amount(numeric,text,text)'::regprocedure,
+        'public.currency_exchange_rate(text,text)'::regprocedure,
+        'public.seed_currency_exchange_rate(text,text)'::regprocedure,
+        'public.immutable_unaccent(text)'::regprocedure,
+        'public.fold_listing_key(text)'::regprocedure,
+        'public.normalize_campground_site_filter_params(smallint[],boolean,boolean,text,numeric,text,text[],numeric,date,date,integer)'::regprocedure,
+        'public.normalize_guest_amenity_ids(text[])'::regprocedure,
+        'public.normalize_listing_country(text)'::regprocedure,
+        'public.normalize_listing_currency(text)'::regprocedure,
+        'public.normalize_pet_count(integer)'::regprocedure,
+        'public.normalize_stay_party(integer,integer,smallint[])'::regprocedure,
+        'public.booking_child_ages_ok(smallint[])'::regprocedure,
+        'public.booking_max_nights()'::regprocedure,
+        'public.guest_count_min()'::regprocedure,
+        'public.guest_count_max()'::regprocedure,
+        'public.electricity_amp_values()'::regprocedure,
+        'public.stay_party_capacity_count(integer,integer,smallint[],jsonb)'::regprocedure,
+        'public.age_band_for_child(jsonb,integer)'::regprocedure,
+        'public.site_effective_nightly_price(numeric,jsonb,date,date,integer,integer,smallint[],jsonb,integer,numeric,text)'::regprocedure,
+        'public.site_stay_total_price(numeric,jsonb,date,date,integer,integer,smallint[],jsonb,integer,numeric,text)'::regprocedure,
+        'public.site_price_for_night(numeric,jsonb,date,integer,integer,smallint[],jsonb,integer,numeric,text)'::regprocedure,
+        'public.site_party_nightly_surcharge(jsonb,integer,integer,smallint[],jsonb)'::regprocedure,
+        'public.site_per_person_surcharge(jsonb,integer)'::regprocedure,
+        -- Index / CHECK helpers on tables anon can read.
+        'public.amenity_code_canonical_key(text)'::regprocedure,
+        'public.electricity_amps_valid(smallint[])'::regprocedure
       ]::oid[])
   ) AS leaked;
   IF v_unlocked IS NOT NULL THEN
-    RAISE EXCEPTION 'public SECURITY DEFINER functions executable by anon outside the guest allowlist: %',
+    RAISE EXCEPTION 'public functions executable by anon outside the guest allowlist: %',
       v_unlocked;
+  END IF;
+
+  IF has_function_privilege('anon', 'public.append_site_photo(uuid,uuid,text)', 'execute')
+     OR has_function_privilege('anon', 'public.remove_site_photo(uuid,uuid,text)', 'execute') THEN
+    RAISE EXCEPTION 'anon must not EXECUTE append_site_photo or remove_site_photo';
+  END IF;
+  IF NOT has_function_privilege(
+       'authenticated', 'public.append_site_photo(uuid,uuid,text)', 'execute'
+     )
+     OR NOT has_function_privilege(
+       'authenticated', 'public.remove_site_photo(uuid,uuid,text)', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'authenticated must keep EXECUTE on append_site_photo and remove_site_photo';
+  END IF;
+  IF NOT has_function_privilege(
+       'service_role', 'public.append_site_photo(uuid,uuid,text)', 'execute'
+     )
+     OR NOT has_function_privilege(
+       'service_role', 'public.remove_site_photo(uuid,uuid,text)', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'service_role must keep EXECUTE on append_site_photo and remove_site_photo';
   END IF;
 
   SELECT string_agg(leaked.signature, ', ' ORDER BY leaked.signature)
@@ -1201,6 +1344,98 @@ BEGIN
   END IF;
   PERFORM set_config('request.jwt.claims', '', true);
   RAISE NOTICE 'ok guest cancel still works after helper revoke';
+
+  -- -------------------------------------------------------------------------
+  -- Default privileges (#249). These CREATE / DROP statements stay inside
+  -- this transaction and roll back with the rest of the smoke.
+  -- -------------------------------------------------------------------------
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'RESET SESSION AUTHORIZATION';
+
+  IF current_user IS DISTINCT FROM 'postgres' THEN
+    RAISE EXCEPTION 'default-privilege smoke must run as the migration role postgres, got %',
+      current_user;
+  END IF;
+
+  CREATE FUNCTION public.campy_249_default_probe()
+  RETURNS integer
+  LANGUAGE sql
+  AS $$ SELECT 1 $$;
+
+  IF has_function_privilege('anon', 'public.campy_249_default_probe()', 'execute') THEN
+    RAISE EXCEPTION 'new public function must not grant anon EXECUTE by default';
+  END IF;
+  IF NOT has_function_privilege(
+       'authenticated', 'public.campy_249_default_probe()', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'new public function must still grant authenticated EXECUTE by default';
+  END IF;
+  IF NOT has_function_privilege(
+       'service_role', 'public.campy_249_default_probe()', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'new public function must still grant service_role EXECUTE by default';
+  END IF;
+  DROP FUNCTION public.campy_249_default_probe();
+  RAISE NOTICE 'ok new public function denies anon and keeps authenticated/service_role';
+
+  v_fn_def := pg_get_functiondef('public.list_campground_province_raws()'::regprocedure);
+  EXECUTE v_fn_def;
+  IF NOT has_function_privilege(
+       'anon', 'public.list_campground_province_raws()', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'CREATE OR REPLACE must keep anon EXECUTE on list_campground_province_raws';
+  END IF;
+
+  DROP FUNCTION public.list_campground_province_raws();
+  EXECUTE v_fn_def;
+  IF has_function_privilege(
+       'anon', 'public.list_campground_province_raws()', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'DROP + CREATE must leave list_campground_province_raws without anon EXECUTE';
+  END IF;
+  GRANT EXECUTE ON FUNCTION public.list_campground_province_raws() TO anon;
+  IF NOT has_function_privilege(
+       'anon', 'public.list_campground_province_raws()', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'explicit GRANT must restore anon EXECUTE on list_campground_province_raws';
+  END IF;
+  RAISE NOTICE 'ok CREATE OR REPLACE keeps grants and DROP + CREATE needs anon re-grant';
+
+  CREATE FUNCTION search_private.campy_249_owner_probe()
+  RETURNS integer
+  LANGUAGE sql
+  AS $$ SELECT 1 $$;
+  SELECT has_function_privilege(
+           current_user, 'search_private.campy_249_owner_probe()', 'execute'
+         )
+    INTO v_owner_exec;
+  IF v_owner_exec IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'new search_private function must stay executable by its owner';
+  END IF;
+  DROP FUNCTION search_private.campy_249_owner_probe();
+
+  CREATE FUNCTION private.campy_249_owner_probe()
+  RETURNS integer
+  LANGUAGE sql
+  AS $$ SELECT 1 $$;
+  SELECT has_function_privilege(
+           current_user, 'private.campy_249_owner_probe()', 'execute'
+         )
+    INTO v_owner_exec;
+  IF v_owner_exec IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'new private function must stay executable by its owner';
+  END IF;
+  DROP FUNCTION private.campy_249_owner_probe();
+
+  IF NOT has_function_privilege(
+       'anon', 'search_private.site_stay_is_free(uuid,date,date)', 'execute'
+     )
+     OR NOT has_function_privilege(
+       'authenticated', 'search_private.site_stay_is_free(uuid,date,date)', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'search_private.site_stay_is_free must stay executable by anon and authenticated';
+  END IF;
+  RAISE NOTICE 'ok private/search_private owner execute and site_stay_is_free grants';
 END;
 $smoke$;
 
