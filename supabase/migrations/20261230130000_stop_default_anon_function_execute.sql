@@ -18,9 +18,11 @@
 -- that guest search calls needs GRANT EXECUTE ... TO anon, authenticated.
 --
 -- Existing non-extension public functions outside the guest allowlist lose
--- anon EXECUTE and leftover PUBLIC EXECUTE. authenticated and service_role
--- grants are unchanged. Guest RPCs and the INVOKER helpers they call keep
--- explicit anon EXECUTE.
+-- anon EXECUTE and leftover PUBLIC EXECUTE. Before those revokes, the block
+-- snapshots authenticated and service_role EXECUTE on every non-extension
+-- public function and raises if either role's grant changes, including a
+-- grant that existed only through PUBLIC. Guest RPCs and the INVOKER helpers
+-- they call keep explicit anon EXECUTE.
 --
 -- Leave issues 198 and 249 open. Apply after merge. Do not apply to
 -- shared/live Supabase from this PR.
@@ -84,6 +86,10 @@ DECLARE
   v_allowed_oids oid[];
   v_sig text;
   v_missing text;
+  v_changed text;
+  v_priv_oids oid[];
+  v_authenticated_exec boolean[];
+  v_service_role_exec boolean[];
 BEGIN
   SELECT string_agg(wanted.signature, ', ' ORDER BY wanted.signature)
   INTO v_missing
@@ -101,6 +107,33 @@ BEGIN
   FOREACH v_sig IN ARRAY v_allowed LOOP
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO anon', v_sig);
   END LOOP;
+
+  SELECT coalesce(array_agg(p.oid ORDER BY p.oid), '{}'),
+         coalesce(
+           array_agg(
+             has_function_privilege('authenticated', p.oid, 'EXECUTE')
+             ORDER BY p.oid
+           ),
+           '{}'
+         ),
+         coalesce(
+           array_agg(
+             has_function_privilege('service_role', p.oid, 'EXECUTE')
+             ORDER BY p.oid
+           ),
+           '{}'
+         )
+  INTO v_priv_oids, v_authenticated_exec, v_service_role_exec
+  FROM pg_proc AS p
+  JOIN pg_namespace AS n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'
+    AND NOT EXISTS (
+      SELECT 1
+      FROM pg_depend AS d
+      WHERE d.objid = p.oid
+        AND d.classid = 'pg_proc'::regclass
+        AND d.deptype = 'e'
+    );
 
   FOR v_sig IN
     SELECT p.oid::regprocedure::text
@@ -120,6 +153,27 @@ BEGIN
     EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', v_sig);
     EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM anon', v_sig);
   END LOOP;
+
+  SELECT string_agg(changed.signature, ', ' ORDER BY changed.signature)
+  INTO v_changed
+  FROM (
+    SELECT snap.oid::regprocedure::text AS signature
+    FROM unnest(
+      v_priv_oids,
+      v_authenticated_exec,
+      v_service_role_exec
+    ) AS snap(oid, authenticated_exec, service_role_exec)
+    WHERE has_function_privilege('authenticated', snap.oid, 'EXECUTE')
+          IS DISTINCT FROM snap.authenticated_exec
+       OR has_function_privilege('service_role', snap.oid, 'EXECUTE')
+          IS DISTINCT FROM snap.service_role_exec
+  ) AS changed;
+
+  IF v_changed IS NOT NULL THEN
+    RAISE EXCEPTION
+      'authenticated or service_role EXECUTE changed on existing public functions: %',
+      v_changed;
+  END IF;
 END;
 $revoke$;
 

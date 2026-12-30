@@ -23,7 +23,8 @@
 -- also cover default privileges: a new public function created by the
 -- migration role gets no anon EXECUTE, DROP + CREATE of a guest RPC drops
 -- anon EXECUTE until it is granted again, CREATE OR REPLACE keeps grants,
--- and new private / search_private functions stay owner-executable.
+-- and new private / search_private functions stay owner-executable and
+-- receive no PUBLIC EXECUTE.
 -- Seeds rows inside one transaction, then ROLLBACKs.
 --
 -- Run via: npm run test:sql-smoke  (= sequential *_smoke.sql on the local fixture)
@@ -96,6 +97,52 @@ DECLARE
   v_roster_count bigint;
   v_i integer;
   v_client_role text;
+  v_guest_allowlist text[] := ARRAY[
+    -- Guest RPCs, SECURITY DEFINER
+    'public.get_campground_booking_terms(uuid)',
+    'public.list_guest_campground_seasonal(uuid)',
+    'public.quote_nightly_site(uuid,date,date,integer,integer,smallint[],integer)',
+    'public.search_seasonal_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text,double precision,double precision,double precision)',
+    'public.search_seasonal_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text)',
+    'public.seasonal_site_is_available(uuid,uuid)',
+    -- Guest RPCs, SECURITY INVOKER
+    'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)',
+    'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)',
+    'public.suggest_campgrounds(text,integer)',
+    'public.list_public_campground_reviews(uuid,integer,timestamp with time zone,uuid)',
+    'public.list_campground_province_raws()',
+    -- INVOKER helpers guest RPCs call
+    'public.campground_search_prepare()',
+    'public.campground_matching_site_min_price(uuid,smallint[],text[],text,numeric,text,text[],numeric,date,date,integer,integer,smallint[],integer)',
+    'public.campground_age_bands_snapshot(uuid)',
+    'public.campground_is_pet_friendly(uuid)',
+    'public.convert_currency_amount(numeric,text,text)',
+    'public.currency_exchange_rate(text,text)',
+    'public.seed_currency_exchange_rate(text,text)',
+    'public.immutable_unaccent(text)',
+    'public.fold_listing_key(text)',
+    'public.normalize_campground_site_filter_params(smallint[],boolean,boolean,text,numeric,text,text[],numeric,date,date,integer)',
+    'public.normalize_guest_amenity_ids(text[])',
+    'public.normalize_listing_country(text)',
+    'public.normalize_listing_currency(text)',
+    'public.normalize_pet_count(integer)',
+    'public.normalize_stay_party(integer,integer,smallint[])',
+    'public.booking_child_ages_ok(smallint[])',
+    'public.booking_max_nights()',
+    'public.guest_count_min()',
+    'public.guest_count_max()',
+    'public.electricity_amp_values()',
+    'public.stay_party_capacity_count(integer,integer,smallint[],jsonb)',
+    'public.age_band_for_child(jsonb,integer)',
+    'public.site_effective_nightly_price(numeric,jsonb,date,date,integer,integer,smallint[],jsonb,integer,numeric,text)',
+    'public.site_stay_total_price(numeric,jsonb,date,date,integer,integer,smallint[],jsonb,integer,numeric,text)',
+    'public.site_price_for_night(numeric,jsonb,date,integer,integer,smallint[],jsonb,integer,numeric,text)',
+    'public.site_party_nightly_surcharge(jsonb,integer,integer,smallint[],jsonb)',
+    'public.site_per_person_surcharge(jsonb,integer)',
+    -- Index / CHECK helpers on tables anon can read
+    'public.amenity_code_canonical_key(text)',
+    'public.electricity_amps_valid(smallint[])'
+  ];
 
   owner_jwt text;
   admin_jwt text;
@@ -1076,48 +1123,7 @@ BEGIN
   -- -------------------------------------------------------------------------
   SELECT string_agg(wanted.signature, ', ' ORDER BY wanted.signature)
   INTO v_unlocked
-  FROM unnest(ARRAY[
-    'public.get_campground_booking_terms(uuid)',
-    'public.list_guest_campground_seasonal(uuid)',
-    'public.quote_nightly_site(uuid,date,date,integer,integer,smallint[],integer)',
-    'public.search_seasonal_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text)',
-    'public.search_seasonal_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text,double precision,double precision,double precision)',
-    'public.seasonal_site_is_available(uuid,uuid)',
-    'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)',
-    'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)',
-    'public.suggest_campgrounds(text,integer)',
-    'public.list_public_campground_reviews(uuid,integer,timestamp with time zone,uuid)',
-    'public.list_campground_province_raws()',
-    'public.campground_search_prepare()',
-    'public.campground_matching_site_min_price(uuid,smallint[],text[],text,numeric,text,text[],numeric,date,date,integer,integer,smallint[],integer)',
-    'public.campground_age_bands_snapshot(uuid)',
-    'public.campground_is_pet_friendly(uuid)',
-    'public.convert_currency_amount(numeric,text,text)',
-    'public.currency_exchange_rate(text,text)',
-    'public.seed_currency_exchange_rate(text,text)',
-    'public.immutable_unaccent(text)',
-    'public.fold_listing_key(text)',
-    'public.normalize_campground_site_filter_params(smallint[],boolean,boolean,text,numeric,text,text[],numeric,date,date,integer)',
-    'public.normalize_guest_amenity_ids(text[])',
-    'public.normalize_listing_country(text)',
-    'public.normalize_listing_currency(text)',
-    'public.normalize_pet_count(integer)',
-    'public.normalize_stay_party(integer,integer,smallint[])',
-    'public.booking_child_ages_ok(smallint[])',
-    'public.booking_max_nights()',
-    'public.guest_count_min()',
-    'public.guest_count_max()',
-    'public.electricity_amp_values()',
-    'public.stay_party_capacity_count(integer,integer,smallint[],jsonb)',
-    'public.age_band_for_child(jsonb,integer)',
-    'public.site_effective_nightly_price(numeric,jsonb,date,date,integer,integer,smallint[],jsonb,integer,numeric,text)',
-    'public.site_stay_total_price(numeric,jsonb,date,date,integer,integer,smallint[],jsonb,integer,numeric,text)',
-    'public.site_price_for_night(numeric,jsonb,date,integer,integer,smallint[],jsonb,integer,numeric,text)',
-    'public.site_party_nightly_surcharge(jsonb,integer,integer,smallint[],jsonb)',
-    'public.site_per_person_surcharge(jsonb,integer)',
-    'public.amenity_code_canonical_key(text)',
-    'public.electricity_amps_valid(smallint[])'
-  ]) AS wanted(signature)
+  FROM unnest(v_guest_allowlist) AS wanted(signature)
   WHERE to_regprocedure(wanted.signature) IS NULL
      OR NOT has_function_privilege('anon', wanted.signature, 'execute');
   IF v_unlocked IS NOT NULL THEN
@@ -1140,51 +1146,10 @@ BEGIN
           AND d.deptype = 'e'
       )
       AND has_function_privilege('anon', p.oid, 'execute')
-      AND p.oid <> ALL (ARRAY[
-        -- Guest / public RPCs. Each is safe for an unsigned caller.
-        'public.get_campground_booking_terms(uuid)'::regprocedure,
-        'public.list_guest_campground_seasonal(uuid)'::regprocedure,
-        'public.quote_nightly_site(uuid,date,date,integer,integer,smallint[],integer)'::regprocedure,
-        'public.search_seasonal_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text)'::regprocedure,
-        'public.search_seasonal_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text,double precision,double precision,double precision)'::regprocedure,
-        'public.seasonal_site_is_available(uuid,uuid)'::regprocedure,
-        'public.search_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)'::regprocedure,
-        'public.search_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,date,date,integer,integer,smallint[],integer,text)'::regprocedure,
-        'public.suggest_campgrounds(text,integer)'::regprocedure,
-        'public.list_public_campground_reviews(uuid,integer,timestamp with time zone,uuid)'::regprocedure,
-        'public.list_campground_province_raws()'::regprocedure,
-        -- INVOKER helpers those guest RPCs call.
-        'public.campground_search_prepare()'::regprocedure,
-        'public.campground_matching_site_min_price(uuid,smallint[],text[],text,numeric,text,text[],numeric,date,date,integer,integer,smallint[],integer)'::regprocedure,
-        'public.campground_age_bands_snapshot(uuid)'::regprocedure,
-        'public.campground_is_pet_friendly(uuid)'::regprocedure,
-        'public.convert_currency_amount(numeric,text,text)'::regprocedure,
-        'public.currency_exchange_rate(text,text)'::regprocedure,
-        'public.seed_currency_exchange_rate(text,text)'::regprocedure,
-        'public.immutable_unaccent(text)'::regprocedure,
-        'public.fold_listing_key(text)'::regprocedure,
-        'public.normalize_campground_site_filter_params(smallint[],boolean,boolean,text,numeric,text,text[],numeric,date,date,integer)'::regprocedure,
-        'public.normalize_guest_amenity_ids(text[])'::regprocedure,
-        'public.normalize_listing_country(text)'::regprocedure,
-        'public.normalize_listing_currency(text)'::regprocedure,
-        'public.normalize_pet_count(integer)'::regprocedure,
-        'public.normalize_stay_party(integer,integer,smallint[])'::regprocedure,
-        'public.booking_child_ages_ok(smallint[])'::regprocedure,
-        'public.booking_max_nights()'::regprocedure,
-        'public.guest_count_min()'::regprocedure,
-        'public.guest_count_max()'::regprocedure,
-        'public.electricity_amp_values()'::regprocedure,
-        'public.stay_party_capacity_count(integer,integer,smallint[],jsonb)'::regprocedure,
-        'public.age_band_for_child(jsonb,integer)'::regprocedure,
-        'public.site_effective_nightly_price(numeric,jsonb,date,date,integer,integer,smallint[],jsonb,integer,numeric,text)'::regprocedure,
-        'public.site_stay_total_price(numeric,jsonb,date,date,integer,integer,smallint[],jsonb,integer,numeric,text)'::regprocedure,
-        'public.site_price_for_night(numeric,jsonb,date,integer,integer,smallint[],jsonb,integer,numeric,text)'::regprocedure,
-        'public.site_party_nightly_surcharge(jsonb,integer,integer,smallint[],jsonb)'::regprocedure,
-        'public.site_per_person_surcharge(jsonb,integer)'::regprocedure,
-        -- Index / CHECK helpers on tables anon can read.
-        'public.amenity_code_canonical_key(text)'::regprocedure,
-        'public.electricity_amps_valid(smallint[])'::regprocedure
-      ]::oid[])
+      AND p.oid <> ALL (
+        SELECT to_regprocedure(wanted.signature)::oid
+        FROM unnest(v_guest_allowlist) AS wanted(signature)
+      )
   ) AS leaked;
   IF v_unlocked IS NOT NULL THEN
     RAISE EXCEPTION 'public functions executable by anon outside the guest allowlist: %',
@@ -1412,6 +1377,22 @@ BEGIN
   IF v_owner_exec IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'new search_private function must stay executable by its owner';
   END IF;
+  IF EXISTS (
+       SELECT 1
+       FROM pg_proc AS p
+       CROSS JOIN LATERAL aclexplode(
+         coalesce(p.proacl, acldefault('f', p.proowner))
+       ) AS a
+       WHERE p.oid = 'search_private.campy_249_owner_probe()'::regprocedure
+         AND a.grantee = 0
+     ) THEN
+    RAISE EXCEPTION 'new search_private function must not grant PUBLIC EXECUTE';
+  END IF;
+  IF has_function_privilege(
+       'anon', 'search_private.campy_249_owner_probe()', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'new search_private function must not grant anon EXECUTE by default';
+  END IF;
   DROP FUNCTION search_private.campy_249_owner_probe();
 
   CREATE FUNCTION private.campy_249_owner_probe()
@@ -1424,6 +1405,22 @@ BEGIN
     INTO v_owner_exec;
   IF v_owner_exec IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'new private function must stay executable by its owner';
+  END IF;
+  IF EXISTS (
+       SELECT 1
+       FROM pg_proc AS p
+       CROSS JOIN LATERAL aclexplode(
+         coalesce(p.proacl, acldefault('f', p.proowner))
+       ) AS a
+       WHERE p.oid = 'private.campy_249_owner_probe()'::regprocedure
+         AND a.grantee = 0
+     ) THEN
+    RAISE EXCEPTION 'new private function must not grant PUBLIC EXECUTE';
+  END IF;
+  IF has_function_privilege(
+       'anon', 'private.campy_249_owner_probe()', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'new private function must not grant anon EXECUTE by default';
   END IF;
   DROP FUNCTION private.campy_249_owner_probe();
 
