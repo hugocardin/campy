@@ -10,9 +10,13 @@
 -- release_expired_seasonal_renewal_holds_for_site,
 -- seasonal_effective_rate, campground_local_date, campy_plan_commission,
 -- campy_booking_payment_amounts, seasonal_renewal_hold_is_live, or
--- seasonal_window_is_free while service_role still can. A catalog check
--- fails if any other public SECURITY DEFINER function, excluding trigger
--- returns, is executable by anon or authenticated outside the allowlist.
+-- seasonal_window_is_free while service_role still can, and that anon
+-- cannot EXECUTE confirm_seasonal_renewal, release_seasonal_renewal,
+-- rollover_seasonal_renewals, or list_seasonal_roster while authenticated
+-- and service_role still can. A catalog check fails if any other public
+-- SECURITY DEFINER function, excluding trigger returns, is executable by
+-- anon or authenticated outside the allowlist. The four park-ops RPCs stay
+-- on that allowlist because authenticated park operators still call them.
 -- Seeds rows inside one transaction, then ROLLBACKs.
 --
 -- Run via: npm run test:sql-smoke  (= sequential *_smoke.sql on the local fixture)
@@ -67,6 +71,20 @@ DECLARE
     'seasonal_window_is_free'
   ];
   v_helper_calls text[];
+  v_park_ops_sigs text[] := ARRAY[
+    'public.confirm_seasonal_renewal(uuid)',
+    'public.release_seasonal_renewal(uuid)',
+    'public.rollover_seasonal_renewals(uuid,uuid)',
+    'public.list_seasonal_roster(uuid)'
+  ];
+  v_park_ops_names text[] := ARRAY[
+    'confirm_seasonal_renewal',
+    'release_seasonal_renewal',
+    'rollover_seasonal_renewals',
+    'list_seasonal_roster'
+  ];
+  v_park_ops_calls text[];
+  v_roster_count bigint;
   v_i integer;
   v_client_role text;
 
@@ -872,6 +890,162 @@ BEGIN
   RAISE NOTICE 'ok DEFINER callers still run after helper revoke';
 
   -- -------------------------------------------------------------------------
+  -- Park-ops seasonal RPCs: anon cannot EXECUTE; authenticated and
+  -- service_role keep EXECUTE. Each already rejects non-managers through
+  -- can_manage_campground. They stay on the client-callable allowlist
+  -- because signed-in park operators still call them.
+  -- -------------------------------------------------------------------------
+  v_park_ops_calls := ARRAY[
+    format(
+      'SELECT public.confirm_seasonal_renewal(%L::uuid)',
+      '00000000-0000-4000-8000-000000000000'
+    ),
+    format(
+      'SELECT public.release_seasonal_renewal(%L::uuid)',
+      '00000000-0000-4000-8000-000000000000'
+    ),
+    format(
+      'SELECT * FROM public.rollover_seasonal_renewals(%L::uuid, %L::uuid)',
+      v_park, '00000000-0000-4000-8000-000000000000'
+    ),
+    format('SELECT * FROM public.list_seasonal_roster(%L::uuid)', v_season)
+  ];
+
+  FOR v_i IN 1..array_length(v_park_ops_sigs, 1) LOOP
+    IF has_function_privilege('anon', v_park_ops_sigs[v_i], 'execute') THEN
+      RAISE EXCEPTION 'anon must not EXECUTE %', v_park_ops_names[v_i];
+    END IF;
+    IF NOT has_function_privilege(
+         'authenticated', v_park_ops_sigs[v_i], 'execute'
+       ) THEN
+      RAISE EXCEPTION 'authenticated must keep EXECUTE on %', v_park_ops_names[v_i];
+    END IF;
+    IF NOT has_function_privilege(
+         'service_role', v_park_ops_sigs[v_i], 'execute'
+       ) THEN
+      RAISE EXCEPTION 'service_role must keep EXECUTE on %', v_park_ops_names[v_i];
+    END IF;
+  END LOOP;
+
+  EXECUTE 'SET LOCAL ROLE anon';
+  PERFORM set_config('request.jwt.claims', anon_jwt, true);
+  FOR v_i IN 1..array_length(v_park_ops_calls, 1) LOOP
+    BEGIN
+      EXECUTE v_park_ops_calls[v_i];
+      RAISE EXCEPTION 'anon % must be denied', v_park_ops_names[v_i];
+    EXCEPTION
+      WHEN insufficient_privilege THEN
+        GET STACKED DIAGNOSTICS err_msg = MESSAGE_TEXT;
+        -- can_manage_campground also raises 42501 ('park_ops required').
+        -- Anon must fail on the grant, before the RPC body runs.
+        IF err_msg NOT LIKE 'permission denied for function '
+             || v_park_ops_names[v_i] || '%' THEN
+          RAISE EXCEPTION 'anon % want permission denied for function %, got %',
+            v_park_ops_names[v_i], v_park_ops_names[v_i], err_msg;
+        END IF;
+      WHEN OTHERS THEN
+        GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+        IF err_msg LIKE 'anon ' || v_park_ops_names[v_i] || ' must be denied%' THEN
+          RAISE;
+        END IF;
+        RAISE EXCEPTION 'anon % want permission denied for function %, got % / %',
+          v_park_ops_names[v_i], v_park_ops_names[v_i], err_state, err_msg;
+    END;
+  END LOOP;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+  SELECT count(*) INTO v_roster_count
+  FROM public.list_seasonal_roster(v_season) AS r
+  WHERE r.booking_id = v_hold;
+  IF v_roster_count IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'owner list_seasonal_roster want the live hold, got %',
+      v_roster_count;
+  END IF;
+  BEGIN
+    PERFORM public.confirm_seasonal_renewal(
+      '00000000-0000-4000-8000-000000000000'::uuid
+    );
+    RAISE EXCEPTION 'owner confirm_seasonal_renewal dummy id must fail inside the RPC';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'owner confirm_seasonal_renewal dummy id must fail inside the RPC%' THEN
+        RAISE;
+      END IF;
+      IF err_msg LIKE 'permission denied for function confirm_seasonal_renewal%' THEN
+        RAISE EXCEPTION 'authenticated must keep EXECUTE on confirm_seasonal_renewal';
+      END IF;
+      IF err_state IS DISTINCT FROM 'P0002' THEN
+        RAISE EXCEPTION 'owner confirm_seasonal_renewal dummy want P0002, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+  BEGIN
+    PERFORM public.release_seasonal_renewal(
+      '00000000-0000-4000-8000-000000000000'::uuid
+    );
+    RAISE EXCEPTION 'owner release_seasonal_renewal dummy id must fail inside the RPC';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'owner release_seasonal_renewal dummy id must fail inside the RPC%' THEN
+        RAISE;
+      END IF;
+      IF err_msg LIKE 'permission denied for function release_seasonal_renewal%' THEN
+        RAISE EXCEPTION 'authenticated must keep EXECUTE on release_seasonal_renewal';
+      END IF;
+      IF err_state IS DISTINCT FROM 'P0002' THEN
+        RAISE EXCEPTION 'owner release_seasonal_renewal dummy want P0002, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+  BEGIN
+    PERFORM * FROM public.rollover_seasonal_renewals(
+      v_park, '00000000-0000-4000-8000-000000000000'::uuid
+    );
+    RAISE EXCEPTION 'owner rollover_seasonal_renewals dummy id must fail inside the RPC';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS err_state = RETURNED_SQLSTATE, err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'owner rollover_seasonal_renewals dummy id must fail inside the RPC%' THEN
+        RAISE;
+      END IF;
+      IF err_msg LIKE 'permission denied for function rollover_seasonal_renewals%' THEN
+        RAISE EXCEPTION 'authenticated must keep EXECUTE on rollover_seasonal_renewals';
+      END IF;
+      IF err_state IS DISTINCT FROM 'P0002' THEN
+        RAISE EXCEPTION 'owner rollover_seasonal_renewals dummy want P0002, got % / %',
+          err_state, err_msg;
+      END IF;
+  END;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE service_role';
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object('role', 'service_role')::text,
+    true
+  );
+  BEGIN
+    PERFORM * FROM public.list_seasonal_roster(v_season);
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      GET STACKED DIAGNOSTICS err_msg = MESSAGE_TEXT;
+      IF err_msg LIKE 'permission denied for function list_seasonal_roster%' THEN
+        RAISE EXCEPTION 'service_role must keep EXECUTE on list_seasonal_roster';
+      END IF;
+    WHEN OTHERS THEN
+      -- A business error still proves the grant let the call through.
+      NULL;
+  END;
+
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+  RAISE NOTICE 'ok park-ops seasonal RPCs deny anon and allow authenticated';
+
+  -- -------------------------------------------------------------------------
   -- Catalog guard: every public SECURITY DEFINER function that anon or
   -- authenticated can EXECUTE, excluding trigger returns and extension
   -- members, must be on the client-callable allowlist.
@@ -914,6 +1088,8 @@ BEGIN
         -- Write-RPC gate, explicitly granted to authenticated (#80/#81).
         'public._campy_write_caller_allowed()'::regprocedure,
         -- Client RPCs. Each checks auth.uid() or the caller role inside.
+        -- The four seasonal park-ops RPCs stay listed: authenticated keeps
+        -- EXECUTE after the anon revoke.
         'public.apply_bulk_site_availability_blocks(uuid,jsonb)'::regprocedure,
         'public.apply_bulk_site_pricing_rules(uuid,jsonb)'::regprocedure,
         'public.campground_currency_lock_reason(uuid)'::regprocedure,

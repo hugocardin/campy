@@ -100,6 +100,44 @@ BEGIN
   other_jwt := json_build_object('sub', v_other::text, 'role', 'authenticated')::text;
   guest_jwt := json_build_object('sub', v_guest::text, 'role', 'authenticated')::text;
 
+  -- Park-ops seasonal RPCs: anon EXECUTE revoked; authenticated and
+  -- service_role keep EXECUTE so owners can still confirm, release,
+  -- roll over, and list the roster (#198).
+  IF has_function_privilege('anon', 'public.confirm_seasonal_renewal(uuid)', 'execute')
+     OR has_function_privilege('anon', 'public.release_seasonal_renewal(uuid)', 'execute')
+     OR has_function_privilege('anon', 'public.rollover_seasonal_renewals(uuid,uuid)', 'execute')
+     OR has_function_privilege('anon', 'public.list_seasonal_roster(uuid)', 'execute') THEN
+    RAISE EXCEPTION 'anon must not EXECUTE seasonal park-ops RPCs';
+  END IF;
+  IF NOT has_function_privilege(
+       'authenticated', 'public.confirm_seasonal_renewal(uuid)', 'execute'
+     )
+     OR NOT has_function_privilege(
+       'authenticated', 'public.release_seasonal_renewal(uuid)', 'execute'
+     )
+     OR NOT has_function_privilege(
+       'authenticated', 'public.rollover_seasonal_renewals(uuid,uuid)', 'execute'
+     )
+     OR NOT has_function_privilege(
+       'authenticated', 'public.list_seasonal_roster(uuid)', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'authenticated must keep EXECUTE on seasonal park-ops RPCs';
+  END IF;
+  IF NOT has_function_privilege(
+       'service_role', 'public.confirm_seasonal_renewal(uuid)', 'execute'
+     )
+     OR NOT has_function_privilege(
+       'service_role', 'public.release_seasonal_renewal(uuid)', 'execute'
+     )
+     OR NOT has_function_privilege(
+       'service_role', 'public.rollover_seasonal_renewals(uuid,uuid)', 'execute'
+     )
+     OR NOT has_function_privilege(
+       'service_role', 'public.list_seasonal_roster(uuid)', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'service_role must keep EXECUTE on seasonal park-ops RPCs';
+  END IF;
+
   -- Owner can create non-overlapping seasons and a site-type season total.
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', owner_jwt, true);
