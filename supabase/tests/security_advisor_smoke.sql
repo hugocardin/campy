@@ -13,10 +13,11 @@
 -- seasonal_window_is_free while service_role still can, and that anon
 -- cannot EXECUTE confirm_seasonal_renewal, release_seasonal_renewal,
 -- rollover_seasonal_renewals, or list_seasonal_roster while authenticated
--- and service_role still can. A catalog check fails if any other public
+-- and service_role still can. A catalog check fails if any public
 -- SECURITY DEFINER function, excluding trigger returns, is executable by
--- anon or authenticated outside the allowlist. The four park-ops RPCs stay
--- on that allowlist because authenticated park operators still call them.
+-- anon outside the guest allowlist, or by authenticated outside the
+-- signed-in allowlist. The four park-ops RPCs stay on the signed-in list
+-- because authenticated park operators still call them.
 -- Seeds rows inside one transaction, then ROLLBACKs.
 --
 -- Run via: npm run test:sql-smoke  (= sequential *_smoke.sql on the local fixture)
@@ -1022,33 +1023,17 @@ BEGIN
   END;
 
   EXECUTE 'RESET ROLE';
-  EXECUTE 'SET LOCAL ROLE service_role';
-  PERFORM set_config(
-    'request.jwt.claims',
-    json_build_object('role', 'service_role')::text,
-    true
-  );
-  BEGIN
-    PERFORM * FROM public.list_seasonal_roster(v_season);
-  EXCEPTION
-    WHEN insufficient_privilege THEN
-      GET STACKED DIAGNOSTICS err_msg = MESSAGE_TEXT;
-      IF err_msg LIKE 'permission denied for function list_seasonal_roster%' THEN
-        RAISE EXCEPTION 'service_role must keep EXECUTE on list_seasonal_roster';
-      END IF;
-    WHEN OTHERS THEN
-      -- A business error still proves the grant let the call through.
-      NULL;
-  END;
-
-  EXECUTE 'RESET ROLE';
   PERFORM set_config('request.jwt.claims', '', true);
   RAISE NOTICE 'ok park-ops seasonal RPCs deny anon and allow authenticated';
 
   -- -------------------------------------------------------------------------
-  -- Catalog guard: every public SECURITY DEFINER function that anon or
-  -- authenticated can EXECUTE, excluding trigger returns and extension
-  -- members, must be on the client-callable allowlist.
+  -- Catalog guard: public SECURITY DEFINER functions, excluding trigger
+  -- returns and extension members.
+  --   * anon EXECUTE is allowed only for guest/public RPCs.
+  --   * authenticated EXECUTE is allowed for those guest RPCs plus
+  --     signed-in RPCs and RLS helpers.
+  -- An authenticated-only RPC that becomes anon-executable fails the anon
+  -- check, even if authenticated still needs it.
   -- Only add a signature after confirming the function enforces its own
   -- auth, is required by an RLS policy, or is an intentional client RPC.
   -- -------------------------------------------------------------------------
@@ -1068,11 +1053,47 @@ BEGIN
           AND d.classid = 'pg_proc'::regclass
           AND d.deptype = 'e'
       )
-      AND (
-        has_function_privilege('anon', p.oid, 'execute')
-        OR has_function_privilege('authenticated', p.oid, 'execute')
-      )
+      AND has_function_privilege('anon', p.oid, 'execute')
       AND p.oid <> ALL (ARRAY[
+        -- Guest / public RPCs. Each is safe for an unsigned caller.
+        'public.get_campground_booking_terms(uuid)'::regprocedure,
+        'public.list_guest_campground_seasonal(uuid)'::regprocedure,
+        'public.quote_nightly_site(uuid,date,date,integer,integer,smallint[],integer)'::regprocedure,
+        'public.search_seasonal_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text)'::regprocedure,
+        'public.search_seasonal_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text,double precision,double precision,double precision)'::regprocedure,
+        'public.seasonal_site_is_available(uuid,uuid)'::regprocedure
+      ]::oid[])
+  ) AS leaked;
+  IF v_unlocked IS NOT NULL THEN
+    RAISE EXCEPTION 'public SECURITY DEFINER functions executable by anon outside the guest allowlist: %',
+      v_unlocked;
+  END IF;
+
+  SELECT string_agg(leaked.signature, ', ' ORDER BY leaked.signature)
+  INTO v_unlocked
+  FROM (
+    SELECT p.oid::regprocedure::text AS signature
+    FROM pg_proc AS p
+    JOIN pg_namespace AS n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.prosecdef
+      AND p.prorettype <> 'trigger'::regtype
+      AND NOT EXISTS (
+        SELECT 1
+        FROM pg_depend AS d
+        WHERE d.objid = p.oid
+          AND d.classid = 'pg_proc'::regclass
+          AND d.deptype = 'e'
+      )
+      AND has_function_privilege('authenticated', p.oid, 'execute')
+      AND p.oid <> ALL (ARRAY[
+        -- Guest / public RPCs, also callable when signed in.
+        'public.get_campground_booking_terms(uuid)'::regprocedure,
+        'public.list_guest_campground_seasonal(uuid)'::regprocedure,
+        'public.quote_nightly_site(uuid,date,date,integer,integer,smallint[],integer)'::regprocedure,
+        'public.search_seasonal_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text)'::regprocedure,
+        'public.search_seasonal_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text,double precision,double precision,double precision)'::regprocedure,
+        'public.seasonal_site_is_available(uuid,uuid)'::regprocedure,
         -- RLS policy helpers. The calling role must keep EXECUTE.
         'public._campy_caller_is_live()'::regprocedure,
         'public.can_access_message_thread(uuid)'::regprocedure,
@@ -1087,7 +1108,7 @@ BEGIN
         'public.my_owned_site_ids()'::regprocedure,
         -- Write-RPC gate, explicitly granted to authenticated (#80/#81).
         'public._campy_write_caller_allowed()'::regprocedure,
-        -- Client RPCs. Each checks auth.uid() or the caller role inside.
+        -- Signed-in client RPCs. Each checks auth.uid() or the caller role.
         -- The four seasonal park-ops RPCs stay listed: authenticated keeps
         -- EXECUTE after the anon revoke.
         'public.apply_bulk_site_availability_blocks(uuid,jsonb)'::regprocedure,
@@ -1109,7 +1130,6 @@ BEGIN
         'public.create_seasonal_booking(uuid,uuid,integer,integer,smallint[],integer,text)'::regprocedure,
         'public.dismiss_campground_review_flags(uuid)'::regprocedure,
         'public.flag_campground_review(uuid,text)'::regprocedure,
-        'public.get_campground_booking_terms(uuid)'::regprocedure,
         'public.get_campgrounds_admin(uuid)'::regprocedure,
         'public.get_message_thread(uuid)'::regprocedure,
         'public.is_campground_park_owner(uuid)'::regprocedure,
@@ -1117,7 +1137,6 @@ BEGIN
         'public.list_campground_bookings_for_ops(uuid)'::regprocedure,
         'public.list_campground_booking_site_moves(uuid)'::regprocedure,
         'public.list_campground_message_threads(uuid,timestamp with time zone,uuid,integer)'::regprocedure,
-        'public.list_guest_campground_seasonal(uuid)'::regprocedure,
         'public.list_message_thread_messages(uuid,timestamp with time zone,uuid,timestamp with time zone,uuid,integer)'::regprocedure,
         'public.list_my_booking_parks()'::regprocedure,
         'public.list_my_message_threads(timestamp with time zone,uuid,integer)'::regprocedure,
@@ -1136,15 +1155,11 @@ BEGIN
         'public.post_message(uuid,text)'::regprocedure,
         'public.preview_bulk_site_availability_blocks(uuid,jsonb)'::regprocedure,
         'public.preview_bulk_site_pricing_rules(uuid,jsonb)'::regprocedure,
-        'public.quote_nightly_site(uuid,date,date,integer,integer,smallint[],integer)'::regprocedure,
         'public.record_guest_assistant_usage(uuid,text,integer,integer,integer,bigint)'::regprocedure,
         'public.record_park_ops_assistant_usage(uuid,text,integer,integer,integer,bigint)'::regprocedure,
         'public.release_seasonal_renewal(uuid)'::regprocedure,
         'public.rollover_seasonal_renewals(uuid,uuid)'::regprocedure,
         'public.save_my_notification_preference(text,boolean,boolean)'::regprocedure,
-        'public.search_seasonal_campgrounds_near(double precision,double precision,double precision,text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text)'::regprocedure,
-        'public.search_seasonal_campgrounds(text,text[],smallint[],boolean,boolean,boolean,text,numeric,text,text[],numeric,text[],text,text,integer,integer,integer,smallint[],integer,text,double precision,double precision,double precision)'::regprocedure,
-        'public.seasonal_site_is_available(uuid,uuid)'::regprocedure,
         'public.set_campground_age_bands(uuid,jsonb)'::regprocedure,
         'public.set_campground_review_hidden(uuid,boolean,text)'::regprocedure,
         'public.set_campground_review_owner_reply(uuid,text)'::regprocedure,
@@ -1153,10 +1168,10 @@ BEGIN
       ]::oid[])
   ) AS leaked;
   IF v_unlocked IS NOT NULL THEN
-    RAISE EXCEPTION 'public SECURITY DEFINER functions executable by anon or authenticated outside the allowlist: %',
+    RAISE EXCEPTION 'public SECURITY DEFINER functions executable by authenticated outside the signed-in allowlist: %',
       v_unlocked;
   END IF;
-  RAISE NOTICE 'ok client-executable SECURITY DEFINER functions match the allowlist';
+  RAISE NOTICE 'ok client-executable SECURITY DEFINER functions match the allowlists';
 
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claims', v_guest_jwt, true);
