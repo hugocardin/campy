@@ -1,4 +1,4 @@
--- Security advisor smoke (#198, #249).
+-- Security advisor smoke (#198, #249, #251).
 --
 -- Asserts the remaining advisor-flagged helpers have a locked search_path on
 -- every overload, that campground_text_matches was dropped after the search
@@ -21,10 +21,14 @@
 -- signed-in allowlist. The four park-ops RPCs stay on the signed-in list
 -- because authenticated park operators still call them. Rolled-back checks
 -- also cover default privileges: a new public function created by the
--- migration role gets no anon EXECUTE, DROP + CREATE of a guest RPC drops
--- anon EXECUTE until it is granted again, CREATE OR REPLACE keeps grants,
--- and new private / search_private functions stay owner-executable and
--- receive no PUBLIC EXECUTE.
+-- migration role gets no anon or authenticated EXECUTE, a new public table
+-- and sequence give anon no privileges while authenticated and service_role
+-- keep their defaults, DROP + CREATE of a guest RPC drops anon EXECUTE
+-- until it is granted again, CREATE OR REPLACE keeps grants, and new
+-- private / search_private functions stay owner-executable and receive no
+-- PUBLIC EXECUTE. Existing table, view, sequence, and function grants stay.
+-- Listed guest-readable relations and the column grants guest reads
+-- need stay anon-readable, and guest reads as anon still work.
 -- Seeds rows inside one transaction, then ROLLBACKs.
 --
 -- Run via: npm run test:sql-smoke  (= sequential *_smoke.sql on the local fixture)
@@ -142,6 +146,62 @@ DECLARE
     -- Index / CHECK helpers on tables anon can read
     'public.amenity_code_canonical_key(text)',
     'public.electricity_amps_valid(smallint[])'
+  ];
+  -- Guest-readable relations that currently have table-level anon SELECT.
+  -- Extension relations such as spatial_ref_sys stay out of this list.
+  -- campgrounds and campground_reviews use column grants below.
+  v_guest_readable_relations text[] := ARRAY[
+    'public.amenities',
+    'public.amenity_categories',
+    'public.booking_statuses',
+    'public.campground_age_bands',
+    'public.campground_amenities',
+    'public.currency_exchange_rates',
+    'public.deposit_refund_rules',
+    'public.site_amenities',
+    'public.site_types',
+    'public.sites',
+    'public.v_campground_review_stats',
+    'public.v_campgrounds'
+  ];
+  -- Columns guest reads need. Each entry is relation.column so a shifted
+  -- name cannot check the wrong table. campgrounds.owner_id, created_at,
+  -- and updated_at stay granted but are not guest reads.
+  -- phone is on the guest campground select and search results.
+  -- hidden_at and booking_confirmed are read by the public review list,
+  -- review stats, and search rating filter.
+  v_guest_column_grants text[] := ARRAY[
+    'public.campgrounds.active',
+    'public.campgrounds.address',
+    'public.campgrounds.city',
+    'public.campgrounds.country',
+    'public.campgrounds.cover_photo',
+    'public.campgrounds.currency',
+    'public.campgrounds.description',
+    'public.campgrounds.id',
+    'public.campgrounds.location',
+    'public.campgrounds.name',
+    'public.campgrounds.payment_mode',
+    'public.campgrounds.pet_fee_amount',
+    'public.campgrounds.pet_fee_mode',
+    'public.campgrounds.phone',
+    'public.campgrounds.photos',
+    'public.campgrounds.plan_code',
+    'public.campgrounds.postal_code',
+    'public.campgrounds.province',
+    'public.campgrounds.website',
+    'public.campground_reviews.author_display_name',
+    'public.campground_reviews.body',
+    'public.campground_reviews.booking_confirmed',
+    'public.campground_reviews.campground_id',
+    'public.campground_reviews.created_at',
+    'public.campground_reviews.edited_at',
+    'public.campground_reviews.hidden_at',
+    'public.campground_reviews.id',
+    'public.campground_reviews.owner_replied_at',
+    'public.campground_reviews.owner_reply',
+    'public.campground_reviews.rating',
+    'public.campground_reviews.updated_at'
   ];
 
   owner_jwt text;
@@ -1311,8 +1371,8 @@ BEGIN
   RAISE NOTICE 'ok guest cancel still works after helper revoke';
 
   -- -------------------------------------------------------------------------
-  -- Default privileges (#249). These CREATE / DROP statements stay inside
-  -- this transaction and roll back with the rest of the smoke.
+  -- Default privileges (#249, #251). These CREATE / DROP statements stay
+  -- inside this transaction and roll back with the rest of the smoke.
   -- -------------------------------------------------------------------------
   EXECUTE 'RESET ROLE';
   EXECUTE 'RESET SESSION AUTHORIZATION';
@@ -1322,6 +1382,157 @@ BEGIN
       current_user;
   END IF;
 
+  -- Existing grants stay after the default-privilege change. Guest reads
+  -- as anon already ran earlier in this smoke. The relation list is the
+  -- current guest-readable set, including sites and v_campgrounds.
+  -- Column grants cover only the campgrounds and campground_reviews
+  -- columns guest reads need. Those tables have no table-level anon SELECT.
+  SELECT string_agg(wanted.rel, ', ' ORDER BY wanted.rel)
+  INTO v_unlocked
+  FROM unnest(v_guest_readable_relations) AS wanted(rel)
+  WHERE to_regclass(wanted.rel) IS NULL
+     OR NOT has_table_privilege('anon', wanted.rel, 'SELECT');
+  IF v_unlocked IS NOT NULL THEN
+    RAISE EXCEPTION 'anon must keep SELECT on guest-readable relations, missing: %',
+      v_unlocked;
+  END IF;
+  SELECT string_agg(wanted.pair, ', ' ORDER BY wanted.pair)
+  INTO v_unlocked
+  FROM unnest(v_guest_column_grants) AS wanted(pair)
+  CROSS JOIN LATERAL (
+    SELECT
+      split_part(wanted.pair, '.', 1) || '.' || split_part(wanted.pair, '.', 2) AS rel,
+      split_part(wanted.pair, '.', 3) AS col
+  ) AS parsed
+  WHERE split_part(wanted.pair, '.', 4) <> ''
+     OR to_regclass(parsed.rel) IS NULL
+     OR CASE
+          WHEN NOT EXISTS (
+            SELECT 1
+            FROM pg_attribute AS a
+            WHERE a.attrelid = to_regclass(parsed.rel)
+              AND a.attname = parsed.col
+              AND a.attnum > 0
+              AND NOT a.attisdropped
+          ) THEN true
+          ELSE NOT has_column_privilege('anon', parsed.rel, parsed.col, 'SELECT')
+        END;
+  IF v_unlocked IS NOT NULL THEN
+    RAISE EXCEPTION 'anon must keep SELECT on guest column grants, missing: %',
+      v_unlocked;
+  END IF;
+  IF NOT has_sequence_privilege(
+       'authenticated', 'public.amenity_categories_id_seq', 'USAGE'
+     )
+     OR NOT has_sequence_privilege(
+       'service_role', 'public.amenity_categories_id_seq', 'USAGE'
+     ) THEN
+    RAISE EXCEPTION 'authenticated and service_role must keep USAGE on existing public.amenity_categories_id_seq';
+  END IF;
+  IF NOT has_function_privilege(
+       'authenticated', 'public.current_user_role_code()', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'authenticated must keep EXECUTE on existing current_user_role_code';
+  END IF;
+  IF NOT has_function_privilege(
+       'anon', 'public.list_campground_province_raws()', 'execute'
+     ) THEN
+    RAISE EXCEPTION 'anon must keep EXECUTE on existing list_campground_province_raws';
+  END IF;
+  RAISE NOTICE 'ok existing table, view, column, sequence, and function grants unchanged';
+
+  CREATE TABLE public.campy_251_default_table (
+    id integer
+  );
+  CREATE SEQUENCE public.campy_251_default_seq;
+
+  IF has_table_privilege('anon', 'public.campy_251_default_table', 'SELECT')
+     OR has_table_privilege('anon', 'public.campy_251_default_table', 'INSERT')
+     OR has_table_privilege('anon', 'public.campy_251_default_table', 'UPDATE')
+     OR has_table_privilege('anon', 'public.campy_251_default_table', 'DELETE')
+     OR has_table_privilege('anon', 'public.campy_251_default_table', 'TRUNCATE')
+     OR has_table_privilege('anon', 'public.campy_251_default_table', 'REFERENCES')
+     OR has_table_privilege('anon', 'public.campy_251_default_table', 'TRIGGER') THEN
+    RAISE EXCEPTION 'new public table must not grant anon any privilege by default';
+  END IF;
+  IF NOT has_table_privilege(
+       'authenticated', 'public.campy_251_default_table', 'SELECT'
+     )
+     OR NOT has_table_privilege(
+       'authenticated', 'public.campy_251_default_table', 'INSERT'
+     )
+     OR NOT has_table_privilege(
+       'authenticated', 'public.campy_251_default_table', 'UPDATE'
+     )
+     OR NOT has_table_privilege(
+       'authenticated', 'public.campy_251_default_table', 'DELETE'
+     )
+     OR NOT has_table_privilege(
+       'authenticated', 'public.campy_251_default_table', 'TRUNCATE'
+     )
+     OR NOT has_table_privilege(
+       'authenticated', 'public.campy_251_default_table', 'REFERENCES'
+     )
+     OR NOT has_table_privilege(
+       'authenticated', 'public.campy_251_default_table', 'TRIGGER'
+     ) THEN
+    RAISE EXCEPTION 'new public table must still grant authenticated default privileges';
+  END IF;
+  IF NOT has_table_privilege(
+       'service_role', 'public.campy_251_default_table', 'SELECT'
+     )
+     OR NOT has_table_privilege(
+       'service_role', 'public.campy_251_default_table', 'INSERT'
+     )
+     OR NOT has_table_privilege(
+       'service_role', 'public.campy_251_default_table', 'UPDATE'
+     )
+     OR NOT has_table_privilege(
+       'service_role', 'public.campy_251_default_table', 'DELETE'
+     )
+     OR NOT has_table_privilege(
+       'service_role', 'public.campy_251_default_table', 'TRUNCATE'
+     )
+     OR NOT has_table_privilege(
+       'service_role', 'public.campy_251_default_table', 'REFERENCES'
+     )
+     OR NOT has_table_privilege(
+       'service_role', 'public.campy_251_default_table', 'TRIGGER'
+     ) THEN
+    RAISE EXCEPTION 'new public table must still grant service_role default privileges';
+  END IF;
+
+  IF has_sequence_privilege('anon', 'public.campy_251_default_seq', 'USAGE')
+     OR has_sequence_privilege('anon', 'public.campy_251_default_seq', 'SELECT')
+     OR has_sequence_privilege('anon', 'public.campy_251_default_seq', 'UPDATE') THEN
+    RAISE EXCEPTION 'new public sequence must not grant anon any privilege by default';
+  END IF;
+  IF NOT has_sequence_privilege(
+       'authenticated', 'public.campy_251_default_seq', 'USAGE'
+     )
+     OR NOT has_sequence_privilege(
+       'authenticated', 'public.campy_251_default_seq', 'SELECT'
+     )
+     OR NOT has_sequence_privilege(
+       'authenticated', 'public.campy_251_default_seq', 'UPDATE'
+     ) THEN
+    RAISE EXCEPTION 'new public sequence must still grant authenticated default privileges';
+  END IF;
+  IF NOT has_sequence_privilege(
+       'service_role', 'public.campy_251_default_seq', 'USAGE'
+     )
+     OR NOT has_sequence_privilege(
+       'service_role', 'public.campy_251_default_seq', 'SELECT'
+     )
+     OR NOT has_sequence_privilege(
+       'service_role', 'public.campy_251_default_seq', 'UPDATE'
+     ) THEN
+    RAISE EXCEPTION 'new public sequence must still grant service_role default privileges';
+  END IF;
+  DROP TABLE public.campy_251_default_table;
+  DROP SEQUENCE public.campy_251_default_seq;
+  RAISE NOTICE 'ok new public table and sequence deny anon and keep authenticated/service_role';
+
   CREATE FUNCTION public.campy_249_default_probe()
   RETURNS integer
   LANGUAGE sql
@@ -1330,10 +1541,10 @@ BEGIN
   IF has_function_privilege('anon', 'public.campy_249_default_probe()', 'execute') THEN
     RAISE EXCEPTION 'new public function must not grant anon EXECUTE by default';
   END IF;
-  IF NOT has_function_privilege(
+  IF has_function_privilege(
        'authenticated', 'public.campy_249_default_probe()', 'execute'
      ) THEN
-    RAISE EXCEPTION 'new public function must still grant authenticated EXECUTE by default';
+    RAISE EXCEPTION 'new public function must not grant authenticated EXECUTE by default';
   END IF;
   IF NOT has_function_privilege(
        'service_role', 'public.campy_249_default_probe()', 'execute'
@@ -1341,7 +1552,7 @@ BEGIN
     RAISE EXCEPTION 'new public function must still grant service_role EXECUTE by default';
   END IF;
   DROP FUNCTION public.campy_249_default_probe();
-  RAISE NOTICE 'ok new public function denies anon and keeps authenticated/service_role';
+  RAISE NOTICE 'ok new public function denies anon and authenticated and keeps service_role';
 
   v_fn_def := pg_get_functiondef('public.list_campground_province_raws()'::regprocedure);
   EXECUTE v_fn_def;
