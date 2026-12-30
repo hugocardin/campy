@@ -115,4 +115,22 @@ GRANT EXECUTE ON FUNCTION public.sites_lock_campground_for_currency() TO service
 
 ALTER TABLE IF EXISTS public.owners_stripe ENABLE ROW LEVEL SECURITY;
 
+-- Fail the apply if any overload of a dropped function is still present.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc AS p
+    JOIN pg_namespace AS n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname IN (
+        'update_timestamp',
+        'campground_has_matching_site',
+        'is_valid_listing_postal'
+      )
+  ) THEN
+    RAISE EXCEPTION '#250: leftover overload of a dropped function';
+  END IF;
+END $$;
+
 COMMIT;

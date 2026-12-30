@@ -577,7 +577,7 @@ export function resolveHookupRpcFilters(
   return {
     water,
     sewer,
-    // Overlap semantics in campground_has_matching_site — not AND of all tiers.
+    // Overlap semantics in campground_matching_site_min_price — not AND of all tiers.
     amps: n.amps.length > 0 ? n.amps : [...ELECTRICITY_AMP_VALUES],
   };
 }

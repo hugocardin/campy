@@ -15,7 +15,6 @@ WHERE n.nspname = 'public'
   AND p.proname IN (
     '_campy_booking_status_id',
     '_campy_normalize_owner_reply',
-    'update_timestamp',
     'search_campgrounds',
     'search_campgrounds_near',
     'suggest_campgrounds'

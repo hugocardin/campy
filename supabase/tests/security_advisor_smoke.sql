@@ -41,6 +41,7 @@ DECLARE
   v_owner uuid := 'a1980001-0000-4000-8000-000000000001';
   v_admin uuid := 'a1980001-0000-4000-8000-000000000002';
   v_guest uuid := 'a1980001-0000-4000-8000-000000000003';
+  v_support_admin uuid := 'a1980001-0000-4000-8000-000000000004';
   v_park uuid := 'a1980001-0000-4000-8000-000000000010';
   v_site uuid := 'a1980001-0000-4000-8000-000000000021';
   v_site_cancel uuid := 'a1980001-0000-4000-8000-000000000022';
@@ -60,6 +61,7 @@ DECLARE
 
   v_owner_role_id integer;
   v_admin_role_id integer;
+  v_support_admin_role_id integer;
   v_site_type_id integer;
   v_pending_id integer;
   v_confirmed_id integer;
@@ -206,6 +208,7 @@ DECLARE
 
   owner_jwt text;
   admin_jwt text;
+  support_admin_jwt text;
   anon_jwt text := json_build_object('role', 'anon')::text;
 
   v_cfg text[];
@@ -236,19 +239,25 @@ DECLARE
   ];
   v_policy_qual text;
   v_unlocked text;
+  v_review_flag uuid;
+  v_site_rate uuid;
+  v_max_rig numeric;
   err_state text;
   err_msg text;
+  err_constraint text;
 BEGIN
   SELECT ur.id INTO v_owner_role_id FROM public.user_roles AS ur WHERE ur.code = 'owner';
   SELECT ur.id INTO v_admin_role_id FROM public.user_roles AS ur WHERE ur.code = 'platform_admin';
+  SELECT ur.id INTO v_support_admin_role_id FROM public.user_roles AS ur WHERE ur.code = 'admin';
   SELECT ur.id INTO v_user_role_id FROM public.user_roles AS ur WHERE ur.code = 'user';
   SELECT st.id INTO v_site_type_id FROM public.site_types AS st WHERE st.code = 'RV' LIMIT 1;
   SELECT bs.id INTO v_pending_id FROM public.booking_statuses AS bs WHERE bs.name = 'pending';
   SELECT bs.id INTO v_confirmed_id FROM public.booking_statuses AS bs WHERE bs.name = 'confirmed';
   SELECT bs.id INTO v_renewal_id FROM public.booking_statuses AS bs WHERE bs.name = 'renewal_hold';
 
-  IF v_owner_role_id IS NULL OR v_admin_role_id IS NULL OR v_user_role_id IS NULL THEN
-    RAISE EXCEPTION 'user_roles missing owner/platform_admin/user';
+  IF v_owner_role_id IS NULL OR v_admin_role_id IS NULL
+     OR v_support_admin_role_id IS NULL OR v_user_role_id IS NULL THEN
+    RAISE EXCEPTION 'user_roles missing owner/admin/platform_admin/user';
   END IF;
   IF v_site_type_id IS NULL THEN
     RAISE EXCEPTION 'site_types missing RV';
@@ -279,12 +288,14 @@ BEGIN
   INSERT INTO auth.users (id, email) VALUES
     (v_owner, 'security-advisor-smoke-owner@example.com'),
     (v_admin, 'security-advisor-smoke-admin@example.com'),
+    (v_support_admin, 'security-advisor-smoke-support@example.com'),
     (v_guest, 'security-advisor-smoke-guest@example.com')
   ON CONFLICT (id) DO NOTHING;
 
   INSERT INTO public.profiles (id, role_id, full_name, email) VALUES
     (v_owner, v_owner_role_id, 'Security Advisor Smoke Owner', 'security-advisor-smoke-owner@example.com'),
     (v_admin, v_admin_role_id, 'Security Advisor Smoke Admin', 'security-advisor-smoke-admin@example.com'),
+    (v_support_admin, v_support_admin_role_id, 'Security Advisor Smoke Support', 'security-advisor-smoke-support@example.com'),
     (v_guest, v_user_role_id, 'Security Advisor Smoke Guest', 'security-advisor-smoke-guest@example.com')
   ON CONFLICT (id) DO UPDATE
     SET role_id = EXCLUDED.role_id,
@@ -314,6 +325,7 @@ BEGIN
 
   owner_jwt := json_build_object('sub', v_owner::text, 'role', 'authenticated')::text;
   admin_jwt := json_build_object('sub', v_admin::text, 'role', 'authenticated')::text;
+  support_admin_jwt := json_build_object('sub', v_support_admin::text, 'role', 'authenticated')::text;
   v_guest_jwt := json_build_object('sub', v_guest::text, 'role', 'authenticated')::text;
 
   -- -------------------------------------------------------------------------
@@ -532,6 +544,18 @@ BEGIN
   SELECT count(*) INTO v_n FROM public.commission_types;
   IF v_n < 1 THEN
     RAISE EXCEPTION 'platform_admin must still read commission_types via current_user_role_code RLS';
+  END IF;
+
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claims', support_admin_jwt, true);
+  v_role := public.current_user_role_code();
+  IF v_role IS DISTINCT FROM 'admin' THEN
+    RAISE EXCEPTION 'support admin current_user_role_code want admin, got %', v_role;
+  END IF;
+  SELECT count(*) INTO v_n FROM public.commission_types;
+  IF v_n < 1 THEN
+    RAISE EXCEPTION 'admin must still read commission_types via current_user_role_code RLS';
   END IF;
 
   EXECUTE 'RESET ROLE';
@@ -1729,21 +1753,33 @@ BEGIN
     RAISE EXCEPTION 'bookings.total_price must reject a negative value';
   EXCEPTION
     WHEN check_violation THEN
-      NULL;
+      GET STACKED DIAGNOSTICS err_constraint = CONSTRAINT_NAME;
+      IF err_constraint IS DISTINCT FROM 'bookings_total_price_nonneg' THEN
+        RAISE EXCEPTION 'bookings.total_price negative write want bookings_total_price_nonneg, got %',
+          err_constraint;
+      END IF;
   END;
   BEGIN
     UPDATE public.bookings SET commission_amount = -1 WHERE site_id = v_site;
     RAISE EXCEPTION 'bookings.commission_amount must reject a negative value';
   EXCEPTION
     WHEN check_violation THEN
-      NULL;
+      GET STACKED DIAGNOSTICS err_constraint = CONSTRAINT_NAME;
+      IF err_constraint IS DISTINCT FROM 'bookings_commission_amount_nonneg' THEN
+        RAISE EXCEPTION 'bookings.commission_amount negative write want bookings_commission_amount_nonneg, got %',
+          err_constraint;
+      END IF;
   END;
   BEGIN
     UPDATE public.sites SET price_per_night_base = -1 WHERE id = v_site;
     RAISE EXCEPTION 'sites.price_per_night_base must reject a negative value';
   EXCEPTION
     WHEN check_violation THEN
-      NULL;
+      GET STACKED DIAGNOSTICS err_constraint = CONSTRAINT_NAME;
+      IF err_constraint IS DISTINCT FROM 'sites_price_per_night_base_nonneg' THEN
+        RAISE EXCEPTION 'sites.price_per_night_base negative write want sites_price_per_night_base_nonneg, got %',
+          err_constraint;
+      END IF;
   END;
 
   SELECT pg_get_expr(pol.polqual, pol.polrelid) INTO v_policy_qual
@@ -1755,9 +1791,9 @@ BEGIN
     AND pol.polname = 'Owners, admins and platform_admin can read commission_types';
   IF v_policy_qual IS NULL
      OR v_policy_qual NOT ILIKE '%SELECT%current_user_role_code%'
-     OR v_policy_qual NOT ILIKE '%owner%'
-     OR v_policy_qual NOT ILIKE '%admin%'
-     OR v_policy_qual NOT ILIKE '%platform_admin%' THEN
+     OR v_policy_qual NOT ILIKE '%''owner''::text%'
+     OR v_policy_qual NOT ILIKE '%''admin''::text%'
+     OR v_policy_qual NOT ILIKE '%''platform_admin''::text%' THEN
     RAISE EXCEPTION 'commission_types SELECT policy must evaluate current_user_role_code through SELECT, got %',
       v_policy_qual;
   END IF;
@@ -1766,6 +1802,9 @@ BEGIN
     IF to_regprocedure(v_trigger_sigs[v_i]) IS NULL THEN
       RAISE EXCEPTION 'trigger function missing: %', v_trigger_sigs[v_i];
     END IF;
+    IF has_function_privilege('anon', v_trigger_sigs[v_i], 'execute') THEN
+      RAISE EXCEPTION 'anon must not EXECUTE %', v_trigger_sigs[v_i];
+    END IF;
     IF has_function_privilege('authenticated', v_trigger_sigs[v_i], 'execute') THEN
       RAISE EXCEPTION 'authenticated must not EXECUTE %', v_trigger_sigs[v_i];
     END IF;
@@ -1773,6 +1812,76 @@ BEGIN
       RAISE EXCEPTION 'service_role must keep EXECUTE on %', v_trigger_sigs[v_i];
     END IF;
   END LOOP;
+
+  -- Authenticated writes that fire the revoked triggers. Direct table
+  -- INSERT is not granted on bookings or campground_review_flags, so the
+  -- guest path uses create_booking and flag_campground_review.
+  EXECUTE 'RESET ROLE';
+  EXECUTE 'RESET SESSION AUTHORIZATION';
+  EXECUTE 'SET LOCAL SESSION AUTHORIZATION authenticated';
+  PERFORM set_config('request.jwt.claims', owner_jwt, true);
+
+  UPDATE public.sites
+  SET max_rig_length = 41,
+      campground_id = v_park
+  WHERE id = v_site;
+  SELECT s.max_rig_length INTO v_max_rig FROM public.sites AS s WHERE s.id = v_site;
+  IF v_max_rig IS DISTINCT FROM 41 THEN
+    RAISE EXCEPTION 'owner site update after trigger revoke want max_rig_length 41, got %',
+      v_max_rig;
+  END IF;
+
+  UPDATE public.campgrounds
+  SET description = 'Advisor smoke owner edit after trigger revoke',
+      postal_code = postal_code
+  WHERE id = v_park;
+  SELECT c.description INTO v_desc FROM public.campgrounds AS c WHERE c.id = v_park;
+  IF v_desc IS DISTINCT FROM 'Advisor smoke owner edit after trigger revoke' THEN
+    RAISE EXCEPTION 'owner campground update after trigger revoke failed, got %', v_desc;
+  END IF;
+
+  INSERT INTO public.campground_season_site_rates (season_id, site_id, amount)
+  VALUES (v_season, v_site, 1300)
+  RETURNING id INTO v_site_rate;
+  IF v_site_rate IS NULL THEN
+    RAISE EXCEPTION 'owner season site rate insert after trigger revoke returned no row';
+  END IF;
+  UPDATE public.campground_season_site_rates
+  SET amount = 1310
+  WHERE id = v_site_rate;
+  SELECT r.amount INTO v_rate
+  FROM public.campground_season_site_rates AS r
+  WHERE r.id = v_site_rate;
+  IF v_rate IS DISTINCT FROM 1310 THEN
+    RAISE EXCEPTION 'owner season site rate update after trigger revoke want 1310, got %',
+      v_rate;
+  END IF;
+
+  EXECUTE 'RESET SESSION AUTHORIZATION';
+  EXECUTE 'SET LOCAL SESSION AUTHORIZATION authenticated';
+  PERFORM set_config('request.jwt.claims', v_guest_jwt, true);
+  SELECT c.id INTO v_booking
+  FROM public.create_booking(
+    v_site_cancel,
+    (timezone('America/Vancouver', now()))::date + 40,
+    (timezone('America/Vancouver', now()))::date + 42,
+    NULL,
+    2
+  ) AS c;
+  IF v_booking IS NULL THEN
+    RAISE EXCEPTION 'guest create_booking after trigger revoke returned no row';
+  END IF;
+
+  SELECT public.flag_campground_review(
+    '88888888-8888-4888-8888-888888888888',
+    'Advisor smoke review flag after trigger revoke'
+  ) INTO v_review_flag;
+  IF v_review_flag IS NULL THEN
+    RAISE EXCEPTION 'guest review flag after trigger revoke returned no row';
+  END IF;
+
+  EXECUTE 'RESET SESSION AUTHORIZATION';
+  PERFORM set_config('request.jwt.claims', '', true);
 
   IF to_regclass('public.owners_stripe') IS NOT NULL
      AND NOT EXISTS (
