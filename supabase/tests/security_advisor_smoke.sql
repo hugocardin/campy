@@ -27,8 +27,8 @@
 -- until it is granted again, CREATE OR REPLACE keeps grants, and new
 -- private / search_private functions stay owner-executable and receive no
 -- PUBLIC EXECUTE. Existing table, view, sequence, and function grants stay.
--- Listed guest-readable relations and guest column grants stay
--- anon-readable, and guest reads as anon still work.
+-- Listed guest-readable relations and the column grants guest reads
+-- need stay anon-readable, and guest reads as anon still work.
 -- Seeds rows inside one transaction, then ROLLBACKs.
 --
 -- Run via: npm run test:sql-smoke  (= sequential *_smoke.sql on the local fixture)
@@ -164,77 +164,44 @@ DECLARE
     'public.v_campground_review_stats',
     'public.v_campgrounds'
   ];
-  v_guest_column_relations text[] := ARRAY[
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campgrounds',
-    'public.campground_reviews',
-    'public.campground_reviews',
-    'public.campground_reviews',
-    'public.campground_reviews',
-    'public.campground_reviews',
-    'public.campground_reviews',
-    'public.campground_reviews',
-    'public.campground_reviews',
-    'public.campground_reviews',
-    'public.campground_reviews',
-    'public.campground_reviews',
-    'public.campground_reviews'
-  ];
-  v_guest_column_names text[] := ARRAY[
-    'active',
-    'address',
-    'city',
-    'country',
-    'cover_photo',
-    'created_at',
-    'currency',
-    'description',
-    'id',
-    'location',
-    'name',
-    'owner_id',
-    'payment_mode',
-    'pet_fee_amount',
-    'pet_fee_mode',
-    'phone',
-    'photos',
-    'plan_code',
-    'postal_code',
-    'province',
-    'updated_at',
-    'website',
-    'author_display_name',
-    'body',
-    'booking_confirmed',
-    'campground_id',
-    'created_at',
-    'edited_at',
-    'hidden_at',
-    'id',
-    'owner_replied_at',
-    'owner_reply',
-    'rating',
-    'updated_at'
+  -- Columns guest reads need. Each entry is relation.column so a shifted
+  -- name cannot check the wrong table. campgrounds.owner_id, created_at,
+  -- and updated_at stay granted but are not guest reads.
+  -- phone is on the guest campground select and search results.
+  -- hidden_at and booking_confirmed are read by the public review list,
+  -- review stats, and search rating filter.
+  v_guest_column_grants text[] := ARRAY[
+    'public.campgrounds.active',
+    'public.campgrounds.address',
+    'public.campgrounds.city',
+    'public.campgrounds.country',
+    'public.campgrounds.cover_photo',
+    'public.campgrounds.currency',
+    'public.campgrounds.description',
+    'public.campgrounds.id',
+    'public.campgrounds.location',
+    'public.campgrounds.name',
+    'public.campgrounds.payment_mode',
+    'public.campgrounds.pet_fee_amount',
+    'public.campgrounds.pet_fee_mode',
+    'public.campgrounds.phone',
+    'public.campgrounds.photos',
+    'public.campgrounds.plan_code',
+    'public.campgrounds.postal_code',
+    'public.campgrounds.province',
+    'public.campgrounds.website',
+    'public.campground_reviews.author_display_name',
+    'public.campground_reviews.body',
+    'public.campground_reviews.booking_confirmed',
+    'public.campground_reviews.campground_id',
+    'public.campground_reviews.created_at',
+    'public.campground_reviews.edited_at',
+    'public.campground_reviews.hidden_at',
+    'public.campground_reviews.id',
+    'public.campground_reviews.owner_replied_at',
+    'public.campground_reviews.owner_reply',
+    'public.campground_reviews.rating',
+    'public.campground_reviews.updated_at'
   ];
 
   owner_jwt text;
@@ -1418,12 +1385,8 @@ BEGIN
   -- Existing grants stay after the default-privilege change. Guest reads
   -- as anon already ran earlier in this smoke. The relation list is the
   -- current guest-readable set, including sites and v_campgrounds.
-  -- Column grants cover campgrounds and campground_reviews, which have
-  -- no table-level anon SELECT.
-  IF cardinality(v_guest_column_relations)
-       IS DISTINCT FROM cardinality(v_guest_column_names) THEN
-    RAISE EXCEPTION 'guest column grant lists must stay the same length';
-  END IF;
+  -- Column grants cover only the campgrounds and campground_reviews
+  -- columns guest reads need. Those tables have no table-level anon SELECT.
   SELECT string_agg(wanted.rel, ', ' ORDER BY wanted.rel)
   INTO v_unlocked
   FROM unnest(v_guest_readable_relations) AS wanted(rel)
@@ -1433,20 +1396,26 @@ BEGIN
     RAISE EXCEPTION 'anon must keep SELECT on guest-readable relations, missing: %',
       v_unlocked;
   END IF;
-  SELECT string_agg(wanted.rel || '.' || wanted.col, ', ' ORDER BY wanted.rel, wanted.col)
+  SELECT string_agg(wanted.pair, ', ' ORDER BY wanted.pair)
   INTO v_unlocked
-  FROM unnest(v_guest_column_relations, v_guest_column_names) AS wanted(rel, col)
-  WHERE to_regclass(wanted.rel) IS NULL
+  FROM unnest(v_guest_column_grants) AS wanted(pair)
+  CROSS JOIN LATERAL (
+    SELECT
+      split_part(wanted.pair, '.', 1) || '.' || split_part(wanted.pair, '.', 2) AS rel,
+      split_part(wanted.pair, '.', 3) AS col
+  ) AS parsed
+  WHERE split_part(wanted.pair, '.', 4) <> ''
+     OR to_regclass(parsed.rel) IS NULL
      OR CASE
           WHEN NOT EXISTS (
             SELECT 1
             FROM pg_attribute AS a
-            WHERE a.attrelid = to_regclass(wanted.rel)
-              AND a.attname = wanted.col
+            WHERE a.attrelid = to_regclass(parsed.rel)
+              AND a.attname = parsed.col
               AND a.attnum > 0
               AND NOT a.attisdropped
           ) THEN true
-          ELSE NOT has_column_privilege('anon', wanted.rel, wanted.col, 'SELECT')
+          ELSE NOT has_column_privilege('anon', parsed.rel, parsed.col, 'SELECT')
         END;
   IF v_unlocked IS NOT NULL THEN
     RAISE EXCEPTION 'anon must keep SELECT on guest column grants, missing: %',
